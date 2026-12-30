@@ -6,10 +6,13 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { DatabaseTrouble } from "@loom/contract";
+import { t } from "@loom/language";
 import { databaseFile } from "../db/stores.ts";
 import { inWords, isDamage } from "./backup-error.ts";
 import { checkBackupFile, isNewerBackup } from "./backup-files.ts";
 import type { BackupStore } from "./backup-store.ts";
+import { inKeptLanguage } from "../settings/kept-language.ts";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 /** What Loom reads to open at all; damage elsewhere shows when the next backup is made. */
 const readAtStart = ["projects", "settings", "devices", "worktrees", "workspaces", "sessions"];
@@ -31,7 +34,7 @@ export async function findTrouble(
     if (!isDamage(error)) throw error;
     return describeTrouble(dataDir, store, error);
   }
-  return describeTrouble(dataDir, store, new Error("There is nothing in it."));
+  return describeTrouble(dataDir, store, new SpokenError(() => t("server.backups.nothingIn")));
 }
 
 /** Reads what Loom starts with. False when none of it is there. Throws what SQLite says. */
@@ -79,17 +82,20 @@ export async function describeTrouble(
     offer = { name, madeAt, size };
     break;
   }
-  const why = newer
-    ? "The backups that open are from a newer Loom. Update Loom, then start it again."
-    : backups.length > 0
-      ? "None of Loom's backups opens."
-      : "Loom found no backup.";
+  const noOffer = () => {
+    const why = newer
+      ? t("server.backups.allNewer")
+      : backups.length > 0
+        ? t("server.backups.noneOpens")
+        : t("server.backups.noneFound");
+    return [why, problem?.()].filter(Boolean).join(" ");
+  };
   return {
     kind: damage === null ? "missing" : "damaged",
     file: join(dataDir, databaseFile),
-    why: damage === null ? null : inSentence(damage),
+    why: damage === null ? null : inKeptLanguage(dataDir, () => inSentence(damage)),
     offer,
-    noOffer: offer ? null : [why, problem].filter(Boolean).join(" "),
+    noOffer: offer ? null : inKeptLanguage(dataDir, noOffer),
   };
 }
 

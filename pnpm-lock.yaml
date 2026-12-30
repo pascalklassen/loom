@@ -237,6 +237,9 @@ importers:
       '@loom/contract':
         specifier: workspace:*
         version: link:../../packages/contract
+      '@loom/language':
+        specifier: workspace:*
+        version: link:../../packages/language
       '@loom/server':
         specifier: workspace:*
         version: link:../server

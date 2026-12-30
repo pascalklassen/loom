@@ -7,13 +7,14 @@ import { join, resolve as absolute } from "node:path";
 import {
   imageRoute,
   midTurn,
-  publicOriginProblem,
   serverFileName,
   workspaceStateFacts,
   type DatabaseTrouble,
+  type Settings,
   type ProjectWithRepository,
   type FileNowInput,
 } from "@loom/contract";
+import { inFigures, t } from "@loom/language";
 import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { attachmentsDir } from "./attachments/attachment-files.ts";
@@ -84,6 +85,9 @@ import { SourceTasks } from "./workspaces/source-task.ts";
 import { Workspaces } from "./workspaces/workspaces.ts";
 import { branchPrefix, ghLoginOnce } from "./worktrees/branch-prefix.ts";
 import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
+import { forThePerson } from "./settings/for-the-person.ts";
+import { inKeptLanguage, keepLanguage, keptLanguage } from "./settings/kept-language.ts";
+import { originProblem } from "./public-origin.ts";
 
 export interface LoomServerOptions {
   /** 0 picks a free port. */
@@ -103,6 +107,8 @@ export interface LoomServerOptions {
    * from `--public-origin`. Joined with the stored setting at start.
    */
   publicOrigins?: readonly string[];
+  /** Hears of each language the person picks. */
+  onLanguage?: (language: Settings["language"]) => void;
   /** Where children's PATH came from, for the Doctor (login-shell.ts). */
   pathSource?: PathSource;
   /** The time everything stored goes by. Default: the system's. */
@@ -161,7 +167,7 @@ const hearMs = 200;
  */
 export async function startLoomServer(options: LoomServerOptions): Promise<LoomServer> {
   for (const origin of options.publicOrigins ?? []) {
-    const problem = publicOriginProblem(origin);
+    const problem = originProblem(origin);
     if (problem) throw new Error(`Bad public origin ${origin}: ${problem}`);
   }
   mkdirSync(options.dataDir, { recursive: true });
@@ -189,7 +195,7 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
         await step();
       } catch (error) {
         console.error("[backups] The backup couldn't take the database's place:", error);
-        failure = inWords(error);
+        failure = inKeptLanguage(options.dataDir, () => inWords(error));
       }
       running = await start(port, failure);
     };
@@ -220,7 +226,10 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
       return running.publicOrigins;
     },
     linkOrigin: () => running.linkOrigin(),
-    busy: () => (restarting ? "Loom is going back to a backup." : running.busy()),
+    busy: () =>
+      restarting
+        ? inKeptLanguage(options.dataDir, () => t("server.busy.restoring"))
+        : running.busy(),
     close: async () => {
       await restarting;
       await running.close();
@@ -263,6 +272,7 @@ async function startRecovery(
   const now = () => clock.now();
   // The Devices that were signed in are in the database that doesn't open.
   const signIns = openDatabase({ path: ":memory:", migrations: loomMigrations() });
+  new SettingsStore(signIns).update({ language: keptLanguage(options.dataDir) });
   const devices = new Devices(signIns, { now });
   const credentials = new Credentials({ devices, now, secret });
   const recovery = await Recovery.open({
@@ -284,6 +294,7 @@ async function startRecovery(
     credentials,
     devices,
     router: createRecoveryRouter({ backups: recovery, startedAt }),
+    db: signIns,
   });
   return {
     port: front.port,
@@ -316,8 +327,12 @@ async function startLoom(
   const ticker = new Ticker();
   const today = new Today(clock);
   const projects = new Projects(stores.db);
-  const settings = new SettingsStore(stores.db);
-  const themes = new Themes(defaultThemesDir());
+  const settings = new SettingsStore(stores.db, (language) => {
+    options.onLanguage?.(language);
+    void keepLanguage(options.dataDir, language);
+  });
+  void keepLanguage(options.dataDir, settings.read().language);
+  const themes = new Themes(stores.db, defaultThemesDir());
   // A change to the setting applies at the next start, like the listener's port.
   let port = 0;
   const publicOrigins = [
@@ -359,6 +374,7 @@ async function startLoom(
     restoreFailure,
   });
   const doctor = new Doctor({
+    say: (write) => forThePerson(stores.db, write),
     worktreeRoot,
     projects: () => projects.list(),
     defenderExcludedRoot: () => settings.read().defenderExcludedRoot,
@@ -544,6 +560,7 @@ async function startLoom(
   };
   const vapidKeys = await loadVapidKeys(options.dataDir);
   const notifier = new Notifier({
+    say: (write) => forThePerson(stores.db, write),
     sessions,
     projects,
     presence,
@@ -614,11 +631,12 @@ async function startLoom(
     credentials,
     devices,
     router,
+    db: stores.db,
     routes: (app) => {
       // An image tab's bytes, same-origin.
-      app.get(imageRoute, serveImage(files));
-      attachmentRoutes(app, attachments);
-      exportRoutes(app, exports);
+      app.get(imageRoute, serveImage(files, stores.db));
+      attachmentRoutes(app, attachments, stores.db);
+      exportRoutes(app, exports, stores.db);
     },
     onClientGone: (id) => presence.disconnect(id),
   });
@@ -648,21 +666,16 @@ async function startLoom(
     credentials,
     publicOrigins,
     linkOrigin,
-    busy: () => {
-      const working = sessions.list().filter((session) => midTurn(session.state));
-      if (working.length > 0) {
-        return working.length === 1
-          ? `An agent is working on “${working[0]!.title}”.`
-          : `${working.length} agents are working.`;
-      }
-      const workspace = workspaces
-        .list()
-        .find((candidate) => workspaceStateFacts[candidate.state].busy);
-      if (workspace) {
-        return `The Workspace “${workspace.title}” is ${workspace.state.replace("-", " ")}.`;
-      }
-      return exports.running ? "Loom is exporting Pages." : null;
-    },
+    busy: () =>
+      forThePerson(stores.db, () => {
+        const working = sessions.list().filter((session) => midTurn(session.state));
+        if (working.length === 1) return t("server.busy.agentOn", { chat: working[0]!.title });
+        if (working.length > 1)
+          return t("server.busy.agents", { number: inFigures(working.length) });
+        const settingUp = workspaces.list().find(({ state }) => state === "setting-up");
+        if (settingUp) return t("server.busy.settingUp", { workspace: settingUp.title });
+        return workspaces.cannotStop()?.() ?? (exports.running ? t("server.busy.exporting") : null);
+      }),
     close: async ({ stopWork } = { stopWork: false }) => {
       closed = true;
       stopPruning();

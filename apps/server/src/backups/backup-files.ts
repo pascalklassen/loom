@@ -6,11 +6,13 @@ import { readdir, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
+import { t } from "@loom/language";
 import { copyFileAtomic, fillFileAtomic, syncFile, tempPathPrefix } from "../atomic-file.ts";
 import { isFromNewerBuild } from "../db/database.ts";
 import { loomMigrations } from "../db/stores.ts";
 import { hashOfFile } from "../file-hash.ts";
 import { integrityProblem } from "./integrity-check.ts";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 /** `loom-2026-12-28T08-15-00Z.db`: the time in UTC, without the colons Windows refuses. */
 const backupName = /^loom-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z\.db$/;
@@ -70,7 +72,7 @@ export async function readBackupSizes(folder: string): Promise<(BackupFile & { s
   return found.flat();
 }
 
-export class DamagedBackupError extends Error {
+export class DamagedBackupError extends SpokenError {
   override name = "DamagedBackupError";
 }
 
@@ -108,10 +110,11 @@ export async function copyBackupFile(from: string, folder: string): Promise<void
 /** Opens a backup and has SQLite check all of it. Throws `DamagedBackupError`. */
 export async function checkBackupFile(path: string): Promise<void> {
   const problem = await integrityProblem(addressOf(path));
-  if (problem !== null) throw new DamagedBackupError(`The copy is damaged: ${problem}`);
+  if (problem !== null)
+    throw new DamagedBackupError(() => t("refused.backups.copyDamaged", { why: problem }));
   readBackupFile(path, (db) => {
     if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'projects'").get()) {
-      throw new DamagedBackupError("The copy holds nothing of Loom's.");
+      throw new DamagedBackupError(() => t("refused.backups.copyEmpty"));
     }
   });
 }

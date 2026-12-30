@@ -11,6 +11,7 @@
 
 import { copyFile, lstat, mkdir, readdir, readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
+import { t } from "@loom/language";
 import { CommandError, runGit } from "../git/git-runner.ts";
 
 export const includeBudget = { bytes: 2 * 1024 ** 3, entries: 50_000 };
@@ -35,29 +36,29 @@ export async function copyIncludes(
   repoPath: string,
   worktreePath: string,
   budget = includeBudget,
-): Promise<string[]> {
+): Promise<(() => string)[]> {
   const entries = await readIncludeFile(repoPath);
   if (entries.length === 0) return [];
-  const notes: string[] = [];
+  const notes: (() => string)[] = [];
 
   const candidates: { entry: string; isDir: boolean }[] = [];
   for (const raw of entries) {
     const entry = normalize(raw.replaceAll("\\", "/")).replace(/[\\/]+$/, "");
     if (isAbsolute(entry) || entry === ".." || entry.startsWith(`..${sep}`) || entry === ".") {
-      notes.push(`Skipped ${raw}: .worktreeinclude takes paths inside the repository`);
+      notes.push(() => t("refused.worktrees.includes.outside", { path: raw }));
       continue;
     }
     if (/[*?[\]]/.test(entry)) {
-      notes.push(`Skipped ${raw}: .worktreeinclude takes literal paths, not patterns`);
+      notes.push(() => t("refused.worktrees.includes.pattern", { path: raw }));
       continue;
     }
     const info = await lstat(join(repoPath, entry)).catch(() => null);
     if (!info) {
-      notes.push(`Skipped ${raw}: it isn't in the main checkout`);
+      notes.push(() => t("refused.worktrees.includes.missing", { path: raw }));
       continue;
     }
     if (info.isSymbolicLink()) {
-      notes.push(`Skipped ${raw}: it is a link`);
+      notes.push(() => t("refused.worktrees.includes.link", { path: raw }));
       continue;
     }
     candidates.push({ entry, isDir: info.isDirectory() });
@@ -72,14 +73,12 @@ export async function copyIncludes(
   for (const { entry, isDir } of candidates) {
     const asGitSees = (isDir ? `${entry}/` : entry).replaceAll("\\", "/");
     if (!ignored.has(asGitSees)) {
-      notes.push(`Skipped ${entry}: git doesn't ignore it, so the Worktree already has it`);
+      notes.push(() => t("refused.worktrees.includes.tracked", { path: entry }));
       continue;
     }
     const plan = await planCopy(repoPath, worktreePath, entry, { bytesLeft, entriesLeft });
     if (!plan) {
-      notes.push(
-        `Skipped ${entry}: it is larger than what is left of the 2 GiB, 50,000-file budget`,
-      );
+      notes.push(() => t("refused.worktrees.includes.tooLarge", { path: entry }));
       continue;
     }
     try {
@@ -92,9 +91,15 @@ export async function copyIncludes(
       }
       bytesLeft -= bytes;
       entriesLeft -= count;
-      notes.push(`Copied ${entry}${isDir ? ` (${plan.files.length} files)` : ""}`);
+      notes.push(() =>
+        isDir
+          ? t("refused.worktrees.includes.copiedFolder", { path: entry, count: plan.files.length })
+          : t("refused.worktrees.includes.copied", { path: entry }),
+      );
     } catch (error) {
-      notes.push(`Couldn't copy ${entry}: ${(error as Error).message}`);
+      notes.push(() =>
+        t("refused.worktrees.includes.cant", { path: entry, why: (error as Error).message }),
+      );
     }
   }
   return notes;

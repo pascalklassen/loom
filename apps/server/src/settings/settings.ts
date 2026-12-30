@@ -18,10 +18,13 @@ const keys = Object.keys(fields) as Key[];
 
 export class SettingsStore {
   readonly #db: Database;
+  readonly #onLanguage: (language: Settings["language"]) => void;
   readonly live: LiveStream<Settings, SettingsPatch>;
 
-  constructor(db: Database) {
+  /** `onLanguage` hears of each language the person picks. */
+  constructor(db: Database, onLanguage: (language: Settings["language"]) => void = () => {}) {
     this.#db = db;
+    this.#onLanguage = onLanguage;
     this.live = new LiveStream({ snapshot: () => this.read() });
   }
 
@@ -57,6 +60,7 @@ export class SettingsStore {
       }
     });
     this.live.publish(changed);
+    if (changed.language) this.#onLanguage(changed.language);
     return this.read();
   }
 

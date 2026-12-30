@@ -2,13 +2,15 @@
 // without a working tree and moved onto the base branch by fast-forward or
 // compare-and-swap, or merged through a GitHub pull request with `gh`.
 
+import { t } from "@loom/language";
 import { fetchBranch, originRef } from "../git/branches.ts";
 import { CommandError, runGh, runGitIn, type CallKind } from "../git/git-runner.ts";
+import { saidBy, SpokenError } from "../settings/spoken-error.ts";
 
 /** A landing that can't go ahead, with a message fit to show the person. */
-export class LandingError extends Error {
-  constructor(message: string) {
-    super(message);
+export class LandingError extends SpokenError {
+  constructor(say: () => string) {
+    super(say);
     this.name = "LandingError";
   }
 }
@@ -22,7 +24,7 @@ function said(error: unknown): string {
   if (error instanceof CommandError) {
     return error.stderr.trim().split("\n").at(-1) || error.message;
   }
-  return error instanceof Error ? error.message : String(error);
+  return saidBy(error);
 }
 
 export interface LandSpec {
@@ -55,7 +57,7 @@ export interface Landed {
   /** The workspace branch's tip that landed. */
   tip: string;
   prUrl: string | null;
-  note: string | null;
+  note: (() => string) | null;
 }
 
 /** Commits the Worktree's uncommitted files, if any, on the workspace branch. Returns its tip. */
@@ -66,7 +68,7 @@ export async function commitAll(worktreePath: string, message: string): Promise<
     try {
       await git(worktreePath, ["commit", "--no-verify", "-m", message], "write");
     } catch (error) {
-      throw new LandingError(`Loom couldn't commit the Workspace's files: ${said(error)}`);
+      throw new LandingError(() => t("refused.landing.commit", { why: said(error) }));
     }
   }
   return git(worktreePath, ["rev-parse", "HEAD"]);
@@ -95,7 +97,9 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
       "network",
     );
   } catch (error) {
-    throw new LandingError(`Loom couldn't push ${spec.branch} to origin: ${said(error)}`);
+    throw new LandingError(() =>
+      t("refused.landing.push", { branch: spec.branch, why: said(error) }),
+    );
   }
 
   const gh = async (args: string[], kind: CallKind = "network") => {
@@ -103,11 +107,14 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
       return (await runGh(args, { cwd: spec.repoPath, kind })).stdout.trim();
     } catch (error) {
       if (error instanceof CommandError && error.failure === "spawn") {
-        throw new LandingError(
-          "Loom couldn't run gh. Is the GitHub CLI installed and on the PATH?",
-        );
+        throw new LandingError(() => t("refused.landing.noGh"));
       }
-      throw new LandingError(`gh ${args.slice(0, 2).join(" ")} failed: ${said(error)}`);
+      throw new LandingError(() =>
+        t("refused.landing.ghFailed", {
+          command: `gh ${args.slice(0, 2).join(" ")}`,
+          why: said(error),
+        }),
+      );
     }
   };
 
@@ -164,10 +171,10 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
     mergeCommit: { oid: string } | null;
   };
   const commit = merged.mergeCommit?.oid;
-  if (!commit) throw new LandingError(`GitHub didn't report a merge commit for ${pr.url}`);
+  if (!commit) throw new LandingError(() => t("refused.landing.noMergeCommit", { url: pr.url }));
 
   // Bring the local base branch up to origin's, where that is a fast-forward.
-  let note: string | null = null;
+  let note: (() => string) | null = null;
   try {
     await git(spec.repoPath, ["fetch", "origin", spec.baseBranch], "network");
     const remoteTip = await git(spec.repoPath, [
@@ -179,11 +186,11 @@ export async function landByPullRequest(spec: LandSpec): Promise<Landed> {
       if (await isAncestor(spec.repoPath, localTip, remoteTip)) {
         await moveBranch(spec.repoPath, spec.baseBranch, localTip, remoteTip);
       } else {
-        note = `The local ${spec.baseBranch} has commits origin doesn't, so Loom left it as it was.`;
+        note = () => t("refused.landing.localAhead", { branch: spec.baseBranch });
       }
     }
   } catch (error) {
-    note = `Landed on GitHub, but Loom couldn't update the local ${spec.baseBranch}: ${said(error)}`;
+    note = () => t("refused.landing.localBehind", { branch: spec.baseBranch, why: said(error) });
   }
   return { commit, tip, prUrl: pr.url, note };
 }
@@ -216,7 +223,9 @@ async function refuseUnpushedBase(spec: LandSpec): Promise<void> {
   try {
     await git(spec.repoPath, ["fetch", "origin", spec.baseBranch], "network");
   } catch (error) {
-    throw new LandingError(`Loom couldn't fetch ${spec.baseBranch} from origin: ${said(error)}`);
+    throw new LandingError(() =>
+      t("refused.landing.fetch", { branch: spec.baseBranch, why: said(error) }),
+    );
   }
   const startedFrom = await git(spec.repoPath, [
     "merge-base",
@@ -232,9 +241,8 @@ async function refuseUnpushedBase(spec: LandSpec): Promise<void> {
     ]),
   );
   if (unpushed === 0) return;
-  const commits = unpushed === 1 ? "1 commit" : `${unpushed} commits`;
-  throw new LandingError(
-    `This Workspace started from ${commits} on ${spec.baseBranch} that origin doesn't have, and a pull request would carry ${unpushed === 1 ? "it" : "them"} along. Push ${spec.baseBranch} first (git push origin ${spec.baseBranch}), then land again, or choose Merge here.`,
+  throw new LandingError(() =>
+    t("refused.landing.unpushed", { count: unpushed, branch: spec.baseBranch }),
   );
 }
 
@@ -280,14 +288,16 @@ async function squashOnto(
       // stdout: the tree, the conflicted files, a blank line, then messages.
       const conflicted = error.stdout.split("\n\n")[0]!.split("\n").slice(1).filter(Boolean);
       const shown = conflicted.slice(0, 10).join(", ");
-      throw new LandingError(
-        `The Workspace's change conflicts with ${spec.baseBranch}${shown ? ` in ${shown}` : ""}. Ask the agent to merge ${spec.baseBranch} into its branch and resolve it.`,
+      throw new LandingError(() =>
+        shown
+          ? t("refused.landing.conflictsIn", { branch: spec.baseBranch, files: shown })
+          : t("refused.landing.conflicts", { branch: spec.baseBranch }),
       );
     }
     throw error;
   }
   if (tree === (await git(spec.repoPath, ["rev-parse", `${baseTip}^{tree}`]))) {
-    throw new LandingError(`There's nothing to land: ${spec.baseBranch} already has this change.`);
+    throw new LandingError(() => t("refused.landing.nothing", { branch: spec.baseBranch }));
   }
   const message = [spec.title, closing(spec)].filter(Boolean).join("\n\n");
   return git(spec.repoPath, ["commit-tree", tree, "-p", baseTip, "-m", message], "write");
@@ -312,10 +322,10 @@ async function moveBranch(
       await git(repoPath, ["update-ref", `refs/heads/${branch}`, to, from], "write");
     }
   } catch (error) {
-    throw new LandingError(
+    throw new LandingError(() =>
       checkedOut
-        ? `Loom couldn't move ${branch} in ${checkedOut}: ${said(error)}. Commit or put away the changes there, then land again.`
-        : `${branch} moved while Loom was landing. Land again.`,
+        ? t("refused.landing.cantMove", { branch, path: checkedOut, why: said(error) })
+        : t("refused.landing.moved", { branch }),
     );
   }
 }

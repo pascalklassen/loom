@@ -17,6 +17,7 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { t } from "@loom/language";
 import { app, Notification } from "electron";
 import electronUpdater, { type UpdateInfo } from "electron-updater";
 import { inTrayFlag } from "./start-at-sign-in.ts";
@@ -88,12 +89,12 @@ export function startUpdater(hooks: UpdaterHooks): Updater | null {
     if (!failure && process.platform === "linux") {
       app.relaunch({ args: process.argv.slice(1).filter((arg) => arg !== inTrayFlag) });
     }
-    return failure ? `The update wasn't installed: ${(failure as Error).message}` : null;
+    return failure ? t("desktop.update.notInstalled", { why: (failure as Error).message }) : null;
   };
 
   const pollIdle = async () => {
     if (!ready) return;
-    const reason = await hooks.busy().catch(() => "The server didn't answer.");
+    const reason = await hooks.busy().catch(() => t("desktop.update.silent"));
     if (reason) {
       hooks.onReady(null);
       return;
@@ -108,8 +109,8 @@ export function startUpdater(hooks: UpdaterHooks): Updater | null {
     if (!notified && Notification.isSupported()) {
       notified = true;
       new Notification({
-        title: `Loom ${ready.version} is ready`,
-        body: "Choose Restart to Update in Loom's tray menu or File menu.",
+        title: t("desktop.update.ready", { version: ready.version }),
+        body: t("desktop.update.how"),
       }).show();
     }
   };
@@ -138,11 +139,11 @@ export function startUpdater(hooks: UpdaterHooks): Updater | null {
 
   return {
     restartToUpdate: async () => {
-      if (!ready) return "No update is ready.";
-      const reason = await hooks.busy().catch(() => "The server didn't answer.");
+      if (!ready) return t("desktop.update.none");
+      const reason = await hooks.busy().catch(() => t("desktop.update.silent"));
       if (reason) {
         installWhenIdle = true;
-        return `${reason} Loom restarts to update once that is done.`;
+        return t("desktop.update.later", { busy: reason });
       }
       return install();
     },

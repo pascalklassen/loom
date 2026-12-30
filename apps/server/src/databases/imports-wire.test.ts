@@ -216,7 +216,7 @@ test("all or nothing comes in", async () => {
   const into = { databaseId };
   const wrong: [string, CsvImport][] = [
     [
-      "This isn't a Number.",
+      "This doesn't fit a Property of the type Number.",
       { ...file, rows: [...file.rows, { title: "Ash", values: ["South", "tall", null, null] }] },
     ],
     [

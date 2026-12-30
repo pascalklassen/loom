@@ -3,6 +3,7 @@
 // reads a layout when it opens a checkout, so no stream is needed.
 
 import { workbenchLayout, type CheckoutRef, type WorkbenchLayout } from "@loom/contract";
+import { t } from "@loom/language";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { WorkspaceError } from "../workspaces/workspace-error.ts";
 
@@ -64,12 +65,13 @@ export class Layouts {
     if ("workspaceId" in checkout) {
       const id = checkout.workspaceId;
       if (!this.#hasWorkspace(id)) {
-        throw new WorkspaceError("not-found", `There's no Workspace ${id}`);
+        throw new WorkspaceError("not-found", () => t("refused.workspaces.none", { id }));
       }
       return { table: "workspace_layouts", key: "workspace_id", id } as const;
     }
     const id = checkout.projectId;
-    if (!this.#hasProject(id)) throw new WorkspaceError("not-found", `There's no Project ${id}`);
+    if (!this.#hasProject(id))
+      throw new WorkspaceError("not-found", () => t("refused.projects.none", { id }));
     return { table: "project_layouts", key: "project_id", id } as const;
   }
 }

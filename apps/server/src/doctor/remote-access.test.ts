@@ -26,17 +26,18 @@ const serving = (target: string, hostPort = `${name}:443`) =>
     Web: { [hostPort]: { Handlers: { "/": { Proxy: target } } } },
   });
 
-function check(
+async function check(
   overrides: Partial<RemoteAccessDeps> & { status?: HostResult; serve?: HostResult } = {},
 ) {
   const { status = running, serve = serving("http://127.0.0.1:7430"), ...deps } = overrides;
-  return checkRemoteAccess({
+  const { detail, fix, ...found } = await checkRemoteAccess({
     port: 7430,
     active: [origin],
     stored: [origin],
     tailscale: async (args) => (args[0] === "serve" ? serve : status),
     ...deps,
   });
+  return { ...found, detail: detail(), fix: fix && fix() };
 }
 
 test("passes when Tailscale Serve sends the public origin to this server", async () => {

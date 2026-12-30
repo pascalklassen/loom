@@ -10,12 +10,15 @@ import {
   attachmentServedAs,
   maxAttachmentPartBytes,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import type { Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
 import { wireError } from "../domain-errors.ts";
 import type { GuardEnv } from "../guards.ts";
 import { CutOffError, type Attachments } from "./attachments.ts";
+import type { Reader } from "../databases/database-table.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 
 /**
  * The response's own policy: opened on its own, it runs nothing, asks nobody for
@@ -29,16 +32,24 @@ const part = z.object({
   at: z.coerce.number().int().nonnegative(),
 });
 
-export function attachmentRoutes(app: Hono<GuardEnv>, attachments: Attachments): void {
-  app.get(`${attachmentRoute}/:id/:name`, (c) => serve(c, attachments));
-  app.post(`${attachmentRoute}/:id`, (c) => take(c, attachments));
+export function attachmentRoutes(app: Hono<GuardEnv>, attachments: Attachments, db: Reader): void {
+  app.get(`${attachmentRoute}/:id/:name`, (c) => serve(c, attachments, db));
+  app.post(`${attachmentRoute}/:id`, (c) => take(c, attachments, db));
 }
 
-async function serve(c: Context<GuardEnv>, attachments: Attachments) {
+async function serve(c: Context<GuardEnv>, attachments: Attachments, db: Reader) {
   const { id, name } = c.req.param() as { id: string; name: string };
-  if (!attachmentId.safeParse(id).success) return c.text("There's no such Attachment.", 404);
+  if (!attachmentId.safeParse(id).success)
+    return c.text(
+      forThePerson(db, () => t("server.attachments.none")),
+      404,
+    );
   const found = await attachments.open(id);
-  if (!found) return c.text("Loom doesn't have this Attachment.", 404);
+  if (!found)
+    return c.text(
+      forThePerson(db, () => t("server.attachments.missing")),
+      404,
+    );
   const { type, opens } = attachmentServedAs(name);
   const shows = opens && c.req.query("save") === undefined;
   c.header("Content-Security-Policy", attachmentPolicy);
@@ -63,7 +74,7 @@ export function savedAs(name: string): string {
   return `filename*=UTF-8''${escaped}`;
 }
 
-async function take(c: Context<GuardEnv>, attachments: Attachments) {
+async function take(c: Context<GuardEnv>, attachments: Attachments, db: Reader) {
   const id = c.req.param("id")!;
   const asked = part.safeParse(c.req.query());
   if (!attachmentId.safeParse(id).success || !asked.success) {
@@ -87,7 +98,7 @@ async function take(c: Context<GuardEnv>, attachments: Attachments) {
     if (c.req.raw.signal.aborted) return c.body(null, 400);
     if (error instanceof CutOffError) return c.text(error.message, 408);
     await readToEnd(chunks);
-    const wire = wireError(error);
+    const wire = wireError(error, db);
     if (!wire) throw error;
     return c.text(wire.message, wire.status as ContentfulStatusCode);
   }

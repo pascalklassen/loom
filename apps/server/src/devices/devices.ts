@@ -5,15 +5,17 @@
 
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { deviceExpiryMs, type Device, type PushSubscription } from "@loom/contract";
+import { t } from "@loom/language";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 /** A request the server refuses, with a message fit to show the person. */
-export class DeviceError extends Error {
+export class DeviceError extends SpokenError {
   readonly reason: "not-found";
 
-  constructor(reason: DeviceError["reason"], message: string) {
-    super(message);
+  constructor(reason: DeviceError["reason"], say: () => string) {
+    super(say);
     this.name = "DeviceError";
     this.reason = reason;
   }
@@ -127,7 +129,7 @@ export class Devices {
       tx.run("UPDATE devices SET name = ? WHERE id = ?", name, id);
       return tx.get<DeviceRow>("SELECT * FROM devices WHERE id = ?", id);
     });
-    if (!row) throw new DeviceError("not-found", "That device is no longer signed in.");
+    if (!row) throw new DeviceError("not-found", () => t("refused.others.deviceGone"));
     const device = fromRow(row);
     this.live.upserted(device);
     return device;
@@ -148,7 +150,7 @@ export class Devices {
       );
       return tx.get<DeviceRow>("SELECT * FROM devices WHERE id = ?", id);
     });
-    if (!row) throw new DeviceError("not-found", "That device is no longer signed in.");
+    if (!row) throw new DeviceError("not-found", () => t("refused.others.deviceGone"));
     const device = fromRow(row);
     this.live.upserted(device);
     return device;
@@ -175,7 +177,7 @@ export class Devices {
   /** Signs the Device out: its row goes, and listeners close its sockets. */
   revoke(id: string): void {
     if (!this.#remove(id)) {
-      throw new DeviceError("not-found", "That device is no longer signed in.");
+      throw new DeviceError("not-found", () => t("refused.others.deviceGone"));
     }
   }
 

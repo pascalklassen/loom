@@ -4,6 +4,7 @@
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { text } from "node:stream/consumers";
+import { t } from "@loom/language";
 import { AgentStartError } from "../agent.ts";
 import { cleanEnvironment, type ProcessTree } from "../../processes/process-tree.ts";
 
@@ -65,7 +66,7 @@ export async function checkClaudeVersion(
   const output = text(child.stdout);
   const failed = new Promise<never>((_, reject) => {
     child.once("error", () =>
-      reject(new AgentStartError(`Claude Code could not be started from ${executable}.`)),
+      reject(new AgentStartError(() => t("refused.chats.claudeCantStart", { path: executable }))),
     );
   });
   const timer = setTimeout(() => child.terminate(), 15_000);
@@ -73,12 +74,11 @@ export async function checkClaudeVersion(
     await Promise.race([child.exited, failed]);
     const version = /\d+\.\d+\.\d+/.exec(await output)?.[0];
     if (!version) {
-      throw new AgentStartError(`${executable} --version did not print a Claude Code version.`);
+      throw new AgentStartError(() => t("refused.chats.claudeNoVersion", { path: executable }));
     }
     if (compareVersions(version, minimumClaudeVersion) < 0) {
-      throw new AgentStartError(
-        `Claude Code ${version} is too old: Loom needs ${minimumClaudeVersion} or newer. ` +
-          "Update it with `claude update`.",
+      throw new AgentStartError(() =>
+        t("refused.chats.claudeTooOld", { version, needed: minimumClaudeVersion }),
       );
     }
     return version;

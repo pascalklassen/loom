@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import { utilityProcess, type UtilityProcess } from "electron";
-import { serverToHost, type HostToServer, type ServerToHost } from "@loom/contract";
+import { serverToHost, type HostToServer, type ServerToHost, type Settings } from "@loom/contract";
 
 export interface ServerInfo {
   port: number;
@@ -18,6 +18,8 @@ export interface ServerHostOptions {
   /** 0 picks a free port; restarts reuse the port the first start got. */
   port: number;
   extraArgs: readonly string[];
+  /** The language Loom speaks, before anything else and whenever that changes. */
+  onLanguage: (language: Settings["language"]) => void;
   /** Called after every start, the first included, before anything else talks to it. */
   onReady: (info: ServerInfo) => Promise<void> | void;
 }
@@ -85,6 +87,8 @@ export class ServerHost {
             this.#firstReady = null;
             resolve(info);
           }, reject);
+        } else if (message.data.type === "language") {
+          this.#options.onLanguage(message.data.language);
         } else if (message.data.type === "refused") {
           this.#stopping = true;
           const error = new ServerRefusedError(message.data.reason);

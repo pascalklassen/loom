@@ -3,6 +3,7 @@
 // once in its folder. Windows is the strictest, and a folder written on Linux may be
 // read there, so its rules hold everywhere.
 
+import { t } from "@loom/language";
 /** Of one name, in what JavaScript counts, before an ending and a number. */
 const longestName = 70;
 /** And in bytes, with its ending: Linux takes 255, a number and " (unfinished)" included. */
@@ -20,7 +21,7 @@ const device = /^(con|prn|aux|nul|conin\$|conout\$|clock\$|(?:com|lpt)[0-9¹²³
 /** Marks that turn the direction of writing around, so that a name reads as another. */
 const turning = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu;
 
-/** `text` as a name, "Untitled" when nothing is left of it. `ending` is what follows it. */
+/** `text` as a name, what one without a title is called when nothing is left of it. `ending` is what follows it. */
 export function nameFrom(text: string, ending = ""): string {
   const plain = text
     // A title is short; what lies behind this could never show.
@@ -35,7 +36,7 @@ export function nameFrom(text: string, ending = ""): string {
     .replaceAll(/[?*<>]/g, "")
     .replaceAll(/[:/\\|]/g, "-");
   const name = trimmed(cut(trimmed(plain), longestInBytes - Buffer.byteLength(ending)));
-  return name.replace(device, "$1_") || "Untitled";
+  return name.replace(device, "$1_") || t("common.untitled");
 }
 
 /** A dot at the start hides a file, one at the end is dropped by Windows, and dots alone lead elsewhere. */

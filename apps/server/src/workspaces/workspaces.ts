@@ -38,12 +38,12 @@ import type {
 import {
   openWorkspaceFrom,
   isTemplate,
-  pageTitle,
   workspaceActions,
   workspaceSession,
   workspaceStateFacts,
   workspaceTitle,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { AgentCallError, type AgentAdapter } from "../agents/agent.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { CommandError } from "../git/git-runner.ts";
@@ -88,14 +88,19 @@ import {
   statusPaths,
   unstagePaths,
 } from "./workspace-git.ts";
+import { titleInWords } from "../pages/title-in-words.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
+import { saidBy } from "../settings/spoken-error.ts";
 
-/** What busy states are doing, in words. */
-const doing: Partial<Record<WorkspaceState, string>> = {
-  creating: "Its Worktree is still being made.",
-  "setting-up": "Its setup is still running.",
-  landing: "It is landing.",
-  closing: "It is closing.",
-};
+/** Why a busy Workspace can't do it now. */
+function busyWith(state: WorkspaceState): string {
+  if (state === "creating" || state === "landing" || state === "closing") {
+    return t(`refused.workspaces.busy.${state}`);
+  }
+  return state === "setting-up"
+    ? t("refused.workspaces.busy.settingUp")
+    : t("refused.workspaces.busy.other");
+}
 
 /** Why `action` was refused, in words for the person. */
 function refusalMessage(
@@ -105,42 +110,44 @@ function refusalMessage(
 ): string {
   switch (refusal) {
     case "in-progress":
-      return `The Workspace is busy. ${doing[state] ?? ""} Try again once it's done.`;
+      return busyWith(state);
     case "workspace-ended":
-      return state === "failed" ? "The Workspace couldn't start." : "The Workspace is closed.";
+      return state === "failed"
+        ? t("refused.workspaces.couldntStart")
+        : t("refused.workspaces.closed");
     case "agent-not-started":
-      return "The Workspace's agent hasn't started.";
+      return t("refused.workspaces.agentNotStarted");
     case "agent-working":
-      return "The agent is still working. Wait for its turn to end, or stop it.";
+      return t("refused.workspaces.agentWorks");
     case "check-running":
       return action === "runCheck"
-        ? "The check is already running."
-        : "The check is still running.";
+        ? t("refused.workspaces.checkRunsAlready")
+        : t("refused.workspaces.checkRuns");
     case "no-failed-check":
-      return "There's no failed check to send.";
+      return t("refused.workspaces.noFailedCheck");
     case "not-ready":
       switch (action) {
         case "retrySetup":
-          return "Setup can be retried only after it failed.";
+          return t("refused.workspaces.retryAfterFailure");
         case "startAnyway":
-          return "Only a Workspace whose setup failed can start anyway.";
+          return t("refused.workspaces.startAnyway");
         case "runSetup":
-          return "Setup runs only in an open Workspace.";
+          return t("refused.workspaces.setupWhileOpen");
         case "stopCheck":
-          return "No check is running.";
+          return t("refused.workspaces.noCheckRuns");
         case "land":
-          return "Only an open Workspace can land.";
+          return t("refused.workspaces.landWhileOpen");
         case "stage":
-          return "Only an open Workspace can stage files.";
+          return t("refused.workspaces.stageWhileOpen");
         case "save":
-          return "Files can be saved only while the Workspace is open.";
+          return t("refused.workspaces.saveWhileOpen");
         case "commit":
-          return "Only an open Workspace can commit.";
+          return t("refused.workspaces.commitWhileOpen");
         default:
-          return "The Workspace has no Worktree to work in now.";
+          return t("refused.workspaces.nothingToWorkIn");
       }
     default:
-      return "The Workspace can't do that now.";
+      return t("refused.workspaces.notNow");
   }
 }
 
@@ -317,10 +324,7 @@ export class Workspaces {
         source: source?.kind === "page" ? { title: this.#startsFrom(source) } : source,
       }) || input.attachments?.[0]?.name;
     if (!title) {
-      throw new WorkspaceError(
-        "invalid",
-        "Give the Workspace a name, a Source, a branch or a first message",
-      );
+      throw new WorkspaceError("invalid", () => t("refused.workspaces.needsStart"));
     }
     const id = randomUUID();
     const now = this.#now();
@@ -372,36 +376,33 @@ export class Workspaces {
   #startsFrom({ pageId }: PageSource): string {
     const page = this.#page(pageId);
     if (!page) {
-      throw new WorkspaceError(
-        "not-found",
-        "The Page to start from was deleted. If it's in the Trash, restore it first.",
-      );
+      throw new WorkspaceError("not-found", () => t("refused.workspaces.pageGone"));
     }
     if (page.database) {
-      throw new WorkspaceError(
-        "invalid",
-        `“${pageTitle(page)}” is a Database. A Workspace starts from a Page, such as one of its rows.`,
+      throw new WorkspaceError("invalid", () =>
+        t("refused.workspaces.fromDatabase", { page: titleInWords(page) }),
       );
     }
     if (page.template !== undefined) {
-      throw new WorkspaceError(
-        "invalid",
-        `“${pageTitle(page)}” ${isTemplate(page) ? "is a" : "is in a"} Template. Start the Workspace from a Page made from it.`,
+      throw new WorkspaceError("invalid", () =>
+        isTemplate(page)
+          ? t("refused.workspaces.fromTemplate", { page: titleInWords(page) })
+          : t("refused.workspaces.fromInTemplate", { page: titleInWords(page) }),
       );
     }
-    return pageTitle(page);
+    return forThePerson(this.#db, () => titleInWords(page));
   }
 
   /** Refuses a Page that is the Source of an open Workspace, and says which. */
   #refuseSecond(source: PageSource): void {
     const open = openWorkspaceFrom(this.list(), source.pageId);
     if (!open) return;
-    const words = `“${this.#startsFrom(source)}” already has an open Workspace, “${open.title}”`;
-    throw refused(
-      "page-has-workspace",
-      this.#projects.get(open.projectId)
-        ? `${words}. A Page has one at a time.`
-        : `${words}, whose Project is in the Trash. Restore the Project to go on with it.`,
+    const page = this.#startsFrom(source);
+    const isThere = this.#projects.get(open.projectId) !== undefined;
+    throw refused("page-has-workspace", () =>
+      isThere
+        ? t("refused.workspaces.second", { page, workspace: open.title })
+        : t("refused.workspaces.secondInTrash", { page, workspace: open.title }),
     );
   }
 
@@ -458,10 +459,7 @@ export class Workspaces {
   runSetup(id: string): Workspace {
     const row = this.#allow(id, "runSetup");
     if (!this.#projects.get(row.project_id)?.setupCommand) {
-      throw new WorkspaceError(
-        "conflict",
-        "The Project has no setup command. Set one in Project settings.",
-      );
+      throw new WorkspaceError("conflict", () => t("refused.workspaces.noSetup"));
     }
     this.#inBackground(id, () => this.#setupThenStart(id));
     return this.#require(id);
@@ -493,7 +491,7 @@ export class Workspaces {
         ...(pr ? { baseBranch: pr.base, existingBranch: pr.head } : {}),
       });
     } catch (error) {
-      if (error instanceof WorktreeError) throw new WorkspaceError(error.reason, error.message);
+      if (error instanceof WorktreeError) throw new WorkspaceError(error.reason, error.say);
       throw error;
     }
   }
@@ -538,7 +536,8 @@ export class Workspaces {
     const worktree = this.#liveWorktree(id);
     const base = await forkPoint(worktree.path, worktree.baseRef);
     const file = (await changedFiles(worktree.path, base)).find((entry) => entry.path === path);
-    if (!file) throw new WorkspaceError("not-found", `The Workspace didn't change ${path}`);
+    if (!file)
+      throw new WorkspaceError("not-found", () => t("refused.workspaces.fileUnchanged", { path }));
     return fileDiff(worktree.path, base, file);
   }
 
@@ -565,7 +564,10 @@ export class Workspaces {
     if (paths !== "all") {
       const known = statusPaths(await gitStatus(root));
       const clean = paths.map(checkoutRelative).find((path) => !known.has(path));
-      if (clean) throw new WorkspaceError("not-found", `${clean} has no change to stage.`);
+      if (clean)
+        throw new WorkspaceError("not-found", () =>
+          t("refused.workspaces.nothingToStage", { path: clean }),
+        );
     }
     await stagePaths(root, paths === "all" ? "all" : paths.map(checkoutRelative));
     return this.#runtime(id).gitStatus.now();
@@ -601,19 +603,13 @@ export class Workspaces {
       diffHash,
     );
     if (refusal === "stale") {
-      throw refused(
-        "stale-hunk",
-        `${path} changed since its diff was read, so the hunk no longer applies. Look at the diff again.`,
-      );
+      throw refused("stale-hunk", () => t("refused.workspaces.staleHunk", { path }));
     }
     if (refusal === "conflicted") {
-      throw refused(
-        "unresolved-conflicts",
-        `${path} is in conflict. Resolve it and stage the whole file.`,
-      );
+      throw refused("unresolved-conflicts", () => t("refused.workspaces.conflicted", { path }));
     }
     if (refusal === "unshown") {
-      throw new WorkspaceError("invalid", `${path} can only be staged as a whole file.`);
+      throw new WorkspaceError("invalid", () => t("refused.workspaces.wholeFile", { path }));
     }
     return this.#runtime(id).gitStatus.now();
   }
@@ -630,7 +626,9 @@ export class Workspaces {
       await commitStaged(worktree.path, message);
     } catch (error) {
       if (error instanceof CommandError && error.failure === "exit") {
-        throw new WorkspaceError("conflict", `git couldn't commit: ${commandOutput(error)}`);
+        throw new WorkspaceError("conflict", () =>
+          t("refused.workspaces.cantCommit", { why: commandOutput(error) }),
+        );
       }
       throw error;
     }
@@ -650,9 +648,9 @@ export class Workspaces {
     const row = this.#allow(id, "commit");
     const worktree = this.#liveWorktree(id);
     if (!(await hasStaged(worktree.path))) {
-      throw refused("nothing-staged", "Nothing is staged. Stage the change to draft its message.");
+      throw refused("nothing-staged", () => t("refused.workspaces.stageToDraft"));
     }
-    if (!this.#agent) throw new WorkspaceError("conflict", "No model is set up to draft with.");
+    if (!this.#agent) throw new WorkspaceError("conflict", () => t("refused.workspaces.noModel"));
     const subjects = (await recentCommits(worktree.path, worktree.baseRef, 5))
       .filter((commit) => commit.onBranch)
       .map((commit) => commit.subject);
@@ -665,24 +663,22 @@ export class Workspaces {
         signal: AbortSignal.timeout(draftTimeoutMs),
       });
       const message = messageFrom(reply);
-      if (!message) throw new AgentCallError("The model answered nothing.");
+      if (!message) throw new AgentCallError(() => t("refused.workspaces.modelSilent"));
       return message;
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new WorkspaceError("conflict", `Couldn't draft a message. ${reason}`);
+      throw new WorkspaceError("conflict", () =>
+        t("refused.workspaces.cantDraft", { why: saidBy(error) }),
+      );
     }
   }
 
   /** Refuses a commit with nothing staged, or while a merge left files unresolved. */
   async #requireCommittable(root: string): Promise<void> {
     if (await hasUnresolved(root)) {
-      throw refused(
-        "unresolved-conflicts",
-        "Some files are still in conflict. Resolve them and stage them, then commit.",
-      );
+      throw refused("unresolved-conflicts", () => t("refused.workspaces.filesConflict"));
     }
     if (!(await hasStaged(root))) {
-      throw refused("nothing-staged", "Nothing is staged. Stage what the commit should take.");
+      throw refused("nothing-staged", () => t("refused.workspaces.stageToCommit"));
     }
   }
 
@@ -699,16 +695,13 @@ export class Workspaces {
     const source = sourceOf(row);
     if (source?.kind === "pr" && input.route === "local") {
       // Its change goes in with its PR, which a local landing would leave open.
-      throw new WorkspaceError(
-        "conflict",
-        "A PR's Workspace lands by merging its PR. Land it through the PR.",
-      );
+      throw new WorkspaceError("conflict", () => t("refused.workspaces.landThroughPr"));
     }
     const worktree = this.#liveWorktree(id);
     const project = this.#projects.withRepository(row.project_id);
     // The run's row can lag its process by a moment; the abort handle can't.
     if (this.#runtimes.get(id)?.checkAbort) {
-      throw refused("check-running", refusalMessage("land", "check-running", row.state));
+      throw refused("check-running", () => refusalMessage("land", "check-running", row.state));
     }
 
     this.#set(id, { state: "landing", last_error: null });
@@ -735,11 +728,11 @@ export class Workspaces {
         prUrl: landed.prUrl,
         checkOverride: input.checkOverride ?? null,
         at: this.#now(),
-        note: landed.note,
+        note: landed.note && forThePerson(this.#db, landed.note),
       };
     } catch (error) {
       this.#set(id, { state: "open" });
-      if (error instanceof LandingError) throw new WorkspaceError("conflict", error.message);
+      if (error instanceof LandingError) throw new WorkspaceError("conflict", error.say);
       throw error;
     }
     // Only a Page shows it (docs/adr/0002-new-workspace-from-a-source.md).
@@ -787,7 +780,7 @@ export class Workspaces {
   /** Has the person's words stand for what a landed workspace changed; empty ones for none. */
   setResult(id: string, text: string): Workspace {
     if (!this.#requireRow(id).landing) {
-      throw new WorkspaceError("conflict", "The Workspace hasn't landed, so it has no Result.");
+      throw new WorkspaceError("conflict", () => t("refused.workspaces.noResult"));
     }
     this.#stopWriting(id);
     // Emptied, there is nothing of theirs to keep: another landing may bring a new one.
@@ -823,12 +816,12 @@ export class Workspaces {
 
   /** Refuses unless the latest check passed on exactly the files in the Worktree now. */
   async #requireGreenCheck(worktree: Worktree, checkCommand: string | null): Promise<void> {
-    if (!checkCommand) return refuse("The Project has no check command, so nothing is green.");
+    if (!checkCommand) return refuse(() => t("refused.workspaces.notGreen.noCheckCommand"));
     const check = this.#worktrees.lastRun(worktree.id, "check");
-    if (!check) return refuse("The check hasn't run.");
-    if (check.state !== "passed") return refuse("The last check didn't pass.");
+    if (!check) return refuse(() => t("refused.workspaces.notGreen.notChecked"));
+    if (check.state !== "passed") return refuse(() => t("refused.workspaces.notGreen.checkFailed"));
     if (check.tree !== (await workingTreeHash(worktree.path))) {
-      return refuse("The files changed since the check passed.");
+      return refuse(() => t("refused.workspaces.notGreen.changedSince"));
     }
   }
 
@@ -838,13 +831,11 @@ export class Workspaces {
     const worktree = this.#liveWorktree(id);
     const project = this.#projects.withRepository(row.project_id);
     if (!project.checkCommand) {
-      throw refused(
-        "no-check-command",
-        "The Project has no check command. Set one in Project settings.",
-      );
+      throw refused("no-check-command", () => t("refused.workspaces.noCheckCommand"));
     }
     const runtime = this.#runtime(id);
-    if (runtime.checkAbort) throw refused("check-running", "The check is already running.");
+    if (runtime.checkAbort)
+      throw refused("check-running", () => t("refused.workspaces.checkRunsAlready"));
     const abort = new AbortController();
     runtime.checkAbort = abort;
     this.#resetOutput(runtime, "check");
@@ -875,7 +866,9 @@ export class Workspaces {
     try {
       await started.promise;
     } catch (error) {
-      throw new WorkspaceError("invalid", `Loom couldn't run the check: ${String(error)}`);
+      throw new WorkspaceError("invalid", () =>
+        t("refused.workspaces.cantCheck", { why: String(error) }),
+      );
     }
     return this.#require(id);
   }
@@ -929,7 +922,6 @@ export class Workspaces {
         },
       });
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
       const worktree = this.#worktrees.get(current.worktree_id);
       if (worktree?.state === "ready" && !options.landedTip) {
         // Refused before anything was removed: the workspace is as it was,
@@ -937,10 +929,10 @@ export class Workspaces {
         const reopened = current.session_id ? "open" : "setup-failed";
         this.#set(id, { state: before === "close-failed" ? reopened : before });
       } else {
-        this.#set(id, { state: "close-failed", last_error: message });
+        this.#set(id, { state: "close-failed", last_error: this.#inWords(error) });
       }
       throw error instanceof WorktreeError
-        ? new WorkspaceError(error.reason, message, error.refusal)
+        ? new WorkspaceError(error.reason, error.say, error.refusal)
         : error;
     }
     return this.#set(id, { state: "closed", last_error: null });
@@ -1008,7 +1000,7 @@ export class Workspaces {
     } catch (error) {
       this.#set(id, {
         state: "failed",
-        last_error: error instanceof Error ? error.message : String(error),
+        last_error: this.#inWords(error),
       });
       return;
     }
@@ -1032,7 +1024,9 @@ export class Workspaces {
       } catch (error) {
         this.#set(id, {
           state: "setup-failed",
-          last_error: `Setup couldn't run: ${error instanceof Error ? error.message : String(error)}`,
+          last_error: forThePerson(this.#db, () =>
+            t("refused.workspaces.stopped.setupCant", { why: saidBy(error) }),
+          ),
         });
         return;
       } finally {
@@ -1041,10 +1035,7 @@ export class Workspaces {
       if (run && run.state !== "passed") {
         this.#set(id, {
           state: "setup-failed",
-          last_error:
-            run.state === "stopped"
-              ? "Setup was stopped."
-              : `Setup failed${run.exitCode === null ? "" : ` with exit code ${run.exitCode}`}.`,
+          last_error: forThePerson(this.#db, () => setupEnded(run)),
         });
         return;
       }
@@ -1056,7 +1047,10 @@ export class Workspaces {
     const row = this.#requireRow(id);
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     if (!worktree || worktree.state !== "ready") {
-      this.#set(id, { state: "failed", last_error: "The Workspace's Worktree is gone." });
+      this.#set(id, {
+        state: "failed",
+        last_error: forThePerson(this.#db, () => t("refused.workspaces.stopped.worktreeGone")),
+      });
       return;
     }
     if (!hasFirstMessage(row) || row.session_id) {
@@ -1089,6 +1083,11 @@ export class Workspaces {
     runtime.stream.publish({ type: "output", command, text });
   }
 
+  /** What went wrong, in the person's words, to be kept with the Workspace. */
+  #inWords(error: unknown): string {
+    return forThePerson(this.#db, () => saidBy(error));
+  }
+
   #inBackground(id: string, step: () => Promise<void>): void {
     const runtime = this.#runtime(id);
     const run = step()
@@ -1096,7 +1095,7 @@ export class Workspaces {
         // Loom stopped meanwhile: the next start settles what the step left (`recover`).
         if (!this.#db.isOpen) return;
         console.error(`[workspaces] workspace ${id}:`, error);
-        this.#set(id, { last_error: error instanceof Error ? error.message : String(error) });
+        this.#set(id, { last_error: this.#inWords(error) });
       })
       .finally(() => {
         if (runtime.step === run) runtime.step = null;
@@ -1109,7 +1108,7 @@ export class Workspaces {
     const row = this.#requireRow(id);
     const worktree = row.worktree_id ? this.#worktrees.get(row.worktree_id) : undefined;
     if (!worktree || worktree.state !== "ready") {
-      throw refused("worktree-gone", "The Workspace has no Worktree to review.");
+      throw refused("worktree-gone", () => t("refused.workspaces.noWorktree"));
     }
     return worktree;
   }
@@ -1121,7 +1120,8 @@ export class Workspaces {
     const session = workspaceSession(workspace, this.#sessions.forWorkspace(id));
     const answer = workspaceActions(workspace, session)[action];
     if (!answer.allowed) {
-      throw refused(answer.reason, refusalMessage(action, answer.reason, row.state));
+      const { reason } = answer;
+      throw refused(reason, () => refusalMessage(action, reason, row.state));
     }
     return row;
   }
@@ -1132,7 +1132,7 @@ export class Workspaces {
 
   #requireRow(id: string): WorkspaceRow {
     const row = this.#row(id);
-    if (!row) throw new WorkspaceError("not-found", `There's no Workspace ${id}`);
+    if (!row) throw new WorkspaceError("not-found", () => t("refused.workspaces.none", { id }));
     return row;
   }
 
@@ -1311,15 +1311,12 @@ export class Workspaces {
    * half way: a Workspace is being made, landed or closed, of one Project when
    * it is named. Null when it can.
    */
-  cannotStop(ofProject?: string): string | null {
-    const words: Partial<Record<WorkspaceState, string>> = {
-      creating: "being made",
-      landing: "landing",
-      closing: "closing",
-    };
+  cannotStop(ofProject?: string): (() => string) | null {
     for (const { state, title, projectId } of this.list()) {
       if (ofProject !== undefined && projectId !== ofProject) continue;
-      if (words[state]) return `The Workspace “${title}” is ${words[state]}.`;
+      if (state === "creating" || state === "landing" || state === "closing") {
+        return () => t(`refused.workspaces.now.${state}`, { workspace: title });
+      }
     }
     return null;
   }
@@ -1341,7 +1338,10 @@ export class Workspaces {
    */
   async stopIn(projectId: string): Promise<void> {
     const busy = this.cannotStop(projectId);
-    if (busy) throw new WorkspaceError("conflict", `${busy} Try again once that is done.`);
+    if (busy)
+      throw new WorkspaceError("conflict", () =>
+        t("refused.workspaces.tryAgainAfter", { busy: busy() }),
+      );
     const workspaces = this.list().filter((workspace) => workspace.projectId === projectId);
     await Promise.all(
       workspaces.map(async ({ id }) => {
@@ -1447,18 +1447,17 @@ function afterRestart(
         ? { state: "closed", last_error: null }
         : {
             state: workspaceStateFacts.closing.afterRestart,
-            last_error: "Loom stopped while closing. Close it again.",
+            last_error: t("refused.workspaces.stopped.closing"),
           };
     case "landing":
       return {
         state: workspaceStateFacts.landing.afterRestart,
-        last_error:
-          "Loom stopped while landing. Look at the base branch (or the PR) before landing again: the landing may have finished.",
+        last_error: t("refused.workspaces.stopped.landing"),
       };
     default:
       return ready
-        ? { state: "setup-failed", last_error: "Loom stopped before setup finished." }
-        : { state: "failed", last_error: "Loom stopped while making the Worktree." };
+        ? { state: "setup-failed", last_error: t("refused.workspaces.stopped.settingUp") }
+        : { state: "failed", last_error: t("refused.workspaces.stopped.making") };
   }
 }
 
@@ -1468,8 +1467,16 @@ function sourceOf(row: WorkspaceRow): WorkspaceSource | null {
 }
 
 /** Refuses a landing for want of a green check. */
-function refuse(why: string): never {
-  throw refused("check-not-green", `${why} Land with an override that says why, or check first.`);
+function refuse(say: () => string): never {
+  throw refused("check-not-green", say);
+}
+
+/** How a setup that didn't pass ended. */
+function setupEnded({ state, exitCode }: CommandRun): string {
+  if (state === "stopped") return t("refused.workspaces.stopped.setup");
+  return exitCode === null
+    ? t("refused.workspaces.stopped.setupFailed")
+    : t("refused.workspaces.stopped.setupExited", { code: String(exitCode) });
 }
 
 /** A stored run as the contract shows it. */
@@ -1500,7 +1507,10 @@ export function checkMessage(check: CommandRun): string {
 
 /** What a failed git command said, for the person. */
 function commandOutput(error: CommandError): string {
-  return (error.stderr || error.stdout).trim() || `it exited with ${error.exitCode}`;
+  return (
+    (error.stderr || error.stdout).trim() ||
+    t("refused.workspaces.exitedWith", { code: String(error.exitCode) })
+  );
 }
 
 /** A watch that starts once `previous` has settled; closed before then, it never starts. */

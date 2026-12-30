@@ -14,12 +14,12 @@ import { mkdir, rm, stat } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import {
-  attachmentTooLarge,
   keptWholeSince,
   maxAttachmentBytes,
   type AttachmentArrival,
   type AttachmentState,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { moveFile, syncFile, writeUnfinished } from "../atomic-file.ts";
 import { ReadOnlyDatabaseError, type Database } from "../db/database.ts";
 import {
@@ -32,13 +32,14 @@ import {
   sizeOf,
 } from "./attachment-files.ts";
 import { idsIn, type AttachmentHolder } from "./attachment-holders.ts";
+import { SpokenError } from "../settings/spoken-error.ts";
 
 /** A request about an Attachment the server refuses, with a message fit to show the person. */
-export class AttachmentError extends Error {
+export class AttachmentError extends SpokenError {
   readonly reason = "invalid";
 
-  constructor(message: string) {
-    super(message);
+  constructor(say: () => string) {
+    super(say);
     this.name = "AttachmentError";
   }
 }
@@ -119,13 +120,13 @@ export class Attachments {
       } catch (error) {
         if (!(error instanceof RangeError)) throw error;
         await rm(path, { force: true });
-        throw new AttachmentError("More came than was said. Send it again.");
+        throw new AttachmentError(() => t("refused.files.tooMuch"));
       }
       if (end < size) return { took: true, arrival: { have: end, here: false } };
       if (!(await this.#finish(path, id, size))) {
         // It was all here before, from a crash say: then it starts anew.
         if (at === size && size > 0) return { took: true, arrival: { have: 0, here: false } };
-        throw new AttachmentError("It arrived damaged. Send it again.");
+        throw new AttachmentError(() => t("refused.files.damaged"));
       }
       return { took: true, arrival: { have: size, here: true } };
     });
@@ -155,14 +156,15 @@ export class Attachments {
       return { id, size };
     } catch (error) {
       await rm(path, { force: true });
-      if (error instanceof RangeError) throw new AttachmentError(attachmentTooLarge(name));
+      if (error instanceof RangeError)
+        throw new AttachmentError(() => t("refused.files.tooLarge", { name }));
       throw error;
     }
   }
 
   #refuse(size: number): void {
     if (this.#db.readOnly) throw new ReadOnlyDatabaseError(this.#db.path);
-    if (size > maxAttachmentBytes) throw new AttachmentError(attachmentTooLarge("This file"));
+    if (size > maxAttachmentBytes) throw new AttachmentError(() => t("refused.files.thisTooLarge"));
   }
 
   /**

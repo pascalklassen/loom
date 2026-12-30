@@ -327,7 +327,7 @@ test(".worktreeinclude copies the gitignored files it lists, and only those", as
     "Skipped *.log: .worktreeinclude takes literal paths, not patterns",
     "Skipped ../outside: .worktreeinclude takes paths inside the repository",
     "Copied .env",
-    "Copied secrets (1 files)",
+    "Copied secrets (1 file)",
     "Skipped README.md: git doesn't ignore it, so the Worktree already has it",
   ]);
   // The copies are ignored, so they are no change and don't block removal.

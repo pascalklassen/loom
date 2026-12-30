@@ -203,6 +203,8 @@ written into the web app's code.
   (`apps/web/src/around.tsx`), so that each language puts it where it belongs.
 - What failed is a sentence of its own, `withReason(t("…"), error)`: German has no place for
   an attempt after "Couldn't".
+- The server and the desktop app say theirs from the same files. On the server the person's
+  texts are written within `forThePerson`, and an error they may read is a `SpokenError`.
 - What Claude reads is English: `inEnglish`, or the text as it is.
 - German says "du" and is as short as the English. Loom's own words are in `GLOSSARY.md`, In
   German. Quotes are „…“, and "…" has a space before it.

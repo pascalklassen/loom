@@ -5,6 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { Day, LeftAlone, OpenedVersion, RestoreAsks } from "@loom/contract";
+import { t } from "@loom/language";
 import { emptyPage, readPage, stepsBetween } from "@loom/pages";
 import type { Database } from "../db/database.ts";
 import { restoreSetup, restoreValues } from "../databases/restore-setup.ts";
@@ -57,7 +58,7 @@ export class Restoring {
   ): Restored {
     const version = this.#pages.version(pageId, versionId);
     const page = this.#pages.find(pageId);
-    if (!page) throw new PageError("conflict", "This Page is in the Trash. Restore it first.");
+    if (!page) throw new PageError("conflict", () => t("refused.pages.inTrash"));
     const { at, content } = version;
     const made: ChangedBy = { ...by, turn: randomUUID(), reason: { type: "restored", at } };
     try {

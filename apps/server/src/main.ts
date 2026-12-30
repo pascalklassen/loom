@@ -26,7 +26,7 @@
 
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { hostToServer, publicOriginProblem, type ServerToHost } from "@loom/contract";
+import { hostToServer, type ServerToHost } from "@loom/contract";
 import { agentChoices, type AgentChoice } from "./agents/agent-choice.ts";
 import { webFrom } from "./attachments/web.ts";
 import { UpdateStoppedError } from "./backups/backups.ts";
@@ -38,6 +38,8 @@ import { githubToken } from "./git/github-token.ts";
 import { adoptLoginShellPath } from "./login-shell.ts";
 import { startLoomServer } from "./server.ts";
 import { DataDirInUseError } from "./server-file.ts";
+import { inKeptLanguage, keptLanguage } from "./settings/kept-language.ts";
+import { originProblem } from "./public-origin.ts";
 
 /** Replaced with `false` in production builds; source runs count as dev. */
 declare const LOOM_DEV_BUILD: boolean | undefined;
@@ -92,7 +94,7 @@ const publicOrigins = [
     .filter(Boolean),
 ];
 for (const origin of publicOrigins) {
-  const problem = publicOriginProblem(origin);
+  const problem = originProblem(origin);
   if (problem) fail(`Bad --public-origin ${origin}: ${problem}`);
 }
 
@@ -111,9 +113,12 @@ const send = parentPort
 // Before anything starts a child: on Linux, the PATH the person's shell sets up.
 const pathSource = await adoptLoginShellPath();
 
+const dataDir = values["data-dir"] || process.env.LOOM_DATA_DIR || defaultDataDir();
+send?.({ type: "language", language: keptLanguage(dataDir) });
 const server = await startLoomServer({
+  onLanguage: (language) => send?.({ type: "language", language }),
   port,
-  dataDir: values["data-dir"] || process.env.LOOM_DATA_DIR || defaultDataDir(),
+  dataDir,
   webRoot: values["web-root"] ?? fileURLToPath(new URL("../../web/dist", import.meta.url)),
   extraOrigins: devOrigins,
   agent: agent as AgentChoice,
@@ -135,7 +140,7 @@ const server = await startLoomServer({
   if (!(error instanceof DataDirInUseError || error instanceof UpdateStoppedError)) throw error;
   // Final: the host must not restart a server that can't have its folder, or
   // that can't back it up before changing it.
-  send?.({ type: "refused", reason: error.message });
+  send?.({ type: "refused", reason: inKeptLanguage(dataDir, error.say) });
   console.error(error.message);
   process.exit(3);
 });

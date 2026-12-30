@@ -8,6 +8,7 @@ export {
   languages,
   listed,
   speak,
+  speaking,
   spoken,
   t,
   type Language,

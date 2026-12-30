@@ -1,6 +1,7 @@
 // Which agent the server runs Sessions with: Claude Code, found on PATH, or
 // the fake agent for tests and end-to-end runs (`--agent fake`).
 
+import { t } from "@loom/language";
 import { AgentStartError, type AgentAdapter, type OffLimits } from "./agent.ts";
 import { claudeAdapter, claudeAgentDefinition } from "./claude/claude-adapter.ts";
 import { findClaudeExecutable } from "./claude/claude-cli.ts";
@@ -28,9 +29,7 @@ function claudeFromPath(closed: Parameters<typeof createAgentAdapter>[1]): Agent
   const current = (): AgentAdapter => {
     const executable = findClaudeExecutable();
     if (!executable) {
-      throw new AgentStartError(
-        "Loom couldn't find Claude Code. Install it, or put `claude` on PATH, then try again.",
-      );
+      throw new AgentStartError(() => t("refused.chats.noClaude"));
     }
     if (adapter?.executable !== executable) {
       adapter = {

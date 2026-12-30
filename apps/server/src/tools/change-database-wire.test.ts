@@ -771,6 +771,42 @@ test("Claude marks the Date that says when Tasks are due, reads which it is, and
   expect(window.setup!.dueDate).toBeUndefined();
 });
 
+test("Claude gives the rows' titles another name, reads it, and Undo", async () => {
+  const { chat, database, window, call } = await yard("Name", [{ title: "Raft" }]);
+  const { turn, made } = await turnOf(chat, [
+    ...call({
+      change: [{ property: "Title", name: "Boat" }],
+      views: [{ view: "Table", widths: { Boat: 300 } }],
+    }),
+  ]);
+  expect(made[0]!.change).toMatchObject({
+    did: ["Renamed Title to Boat", "Changed how wide the columns of “Table” are"],
+  });
+  await vi.waitFor(() => expect(window.setup!.titleName).toBe("Boat"));
+  const { text } = await did(chat, "read", { page: database.id });
+  for (const words of ["The rows' titles are called Boat", "widths Boat 300", "| Boat | Wood |"]) {
+    expect(text).toContain(words);
+  }
+
+  expect(
+    await refused(chat, ...call({ change: [{ property: "Boat", type: "number" }] })),
+  ).toContain("can get another `name`, and nothing else");
+  expect(await refused(chat, ...call({ change: [{ property: "Boat", name: "wood" }] }))).toContain(
+    "There is already a Property called “Wood”.",
+  );
+  // The person renames it meanwhile, which Claude hasn't seen.
+  const rename = (name: string) =>
+    loom.client.database.renameTitle({ databaseId: database.id, name });
+  await rename("Vessel");
+  expect(
+    await refused(chat, ...call({ change: [{ property: "Vessel", name: "Ship" }] })),
+  ).toContain("Read the Database again");
+  await rename("Boat");
+  const [undone] = await undo(chat, turn);
+  expect(undone!.left).toEqual([]);
+  await vi.waitFor(() => expect(window.setup!.titleName).toBeUndefined());
+});
+
 test("Claude makes a Database that has a due date", async () => {
   const { chat } = await yard("Yard");
   const properties = [

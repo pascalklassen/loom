@@ -126,11 +126,11 @@ export function useOtherDatabases(databaseId: string): readonly NamedDatabase[] 
     const others = listed.filter(({ id }) => id !== databaseId);
     const ids = new Set(others.map(({ id }) => id));
     const there = new Map(pages.flatMap((page) => (ids.has(page.id) ? [[page.id, page]] : [])));
-    return others.map(({ id, name, properties }) => {
-      const page = there.get(id);
+    return others.map((each) => {
+      const page = there.get(each.id);
       return page
-        ? { id, name: pageTitle(page), template: page.template, properties }
-        : { id, name, properties, deleted: true };
+        ? { ...each, name: pageTitle(page), template: page.template }
+        : { ...each, deleted: true };
     });
   }, [listed, pages, databaseId]);
 }
@@ -203,8 +203,9 @@ export function useDatabase(
   const template = pages?.find(({ id }) => id === databaseId)?.template;
   const reads = useMemo(() => {
     if (!known || !named || !hasFormulas(known)) return [];
-    const { properties } = known.setup;
-    const formulas = formulasAmong([...named, { id: databaseId, name, template, properties }]);
+    const { properties, titleName } = known.setup;
+    const own = { id: databaseId, name, template, properties, titleName };
+    const formulas = formulasAmong([...named, own]);
     return properties.flatMap(({ id, type, deleted }) => {
       const formula = type === "formula" && !deleted && formulas.of(id).formula;
       return formula ? databasesRead(formula) : [];
@@ -227,8 +228,8 @@ export function useDatabase(
       setup: known.setup,
       // The setup that what its rows hold belongs to, where they are read.
       others: (named ?? []).map((each) => {
-        const properties = followed.get(each.id)?.setup.properties;
-        return properties ? { ...each, properties } : each;
+        const setup = followed.get(each.id)?.setup;
+        return setup ? { ...each, properties: setup.properties, titleName: setup.titleName } : each;
       }),
       valuesOf: (rowId, of) => values.get(of)?.get(rowId) ?? {},
       isThere: (id) => values.has(id),

@@ -51,6 +51,7 @@ import {
   setsInWords,
   setsOf,
   startOf,
+  titleNameOf,
   typeNames,
   valueInWords,
   shownType,
@@ -277,9 +278,14 @@ export function propertyGiven(
   const beside = properties.filter(({ deleted }) => !deleted);
   const name = asLine(words);
   if (name === "") throw new ToolRefusal(`${which} needs a name.`);
-  if (nameTrouble(name, beside) !== null) {
+  if (
+    nameTrouble(name, {
+      properties: beside,
+      titleName: home.all.find(({ id }) => id === home.database)!.titleName,
+    }) !== null
+  ) {
     throw new ToolRefusal(
-      `${which} can't be called that. No two share a name, none is called “Title”, and a name can't hold [ ] or ".`,
+      `${which} can't be called that. No two share a name, none is called as the rows' titles are, and a name can't hold [ ] or ".`,
     );
   }
   if (type === "status" && beside.some((each) => each.type === "status")) {
@@ -431,7 +437,9 @@ export function propertiesForAgent(
     if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
     return `${name} (${about.join("; ")})`;
   });
-  return `Properties: ${each.join(", ") || "none yet"}`;
+  const { titleName } = worked.setup;
+  const titles = titleName === undefined ? "" : `\nThe rows' titles are called ${titleName}`;
+  return `Properties: ${each.join(", ") || "none yet"}${titles}`;
 }
 
 /** "sets Status to Done and Watered to the day it is pressed", with what of it is skipped. */
@@ -560,8 +568,8 @@ export function rowsAsTable(
   const properties = propertiesOf(told.setup).filter(holdsValues);
   return {
     head: [
-      line(["Title", ...properties.map(({ name }) => name)]),
-      line(["Title", ...properties].map(() => "---")),
+      line([titleNameOf(told.setup), ...properties.map(({ name }) => name)]),
+      line(["---", ...properties.map(() => "---")]),
     ].join("\n"),
     lines: rows.map((row) =>
       line([

@@ -403,6 +403,9 @@ export function createRouter({
       changeProperty: base.database.changeProperty.handler(({ input, context }) =>
         databases.changeProperty(input, personOf(context)),
       ),
+      renameTitle: base.database.renameTitle.handler(({ input, context }) =>
+        databases.renameTitle(input, personOf(context)),
+      ),
       setDueDate: base.database.setDueDate.handler(({ input, context }) =>
         databases.setDueDate(input, personOf(context)),
       ),

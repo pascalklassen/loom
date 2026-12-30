@@ -202,7 +202,7 @@ export function TemplateLine({ page, readOnly }: { page: Page; readOnly: boolean
         Template for {home}
         {every && ", used for every new row"}.{" "}
         {repeats
-          ? "Rows still to come follow it, where nobody changed them."
+          ? "Pages already made from it stay as they are, and rows still to come follow it."
           : "Pages already made from it stay as they are."}
       </p>
       {database && <TemplateRepeat template={page} database={database} readOnly={readOnly} />}

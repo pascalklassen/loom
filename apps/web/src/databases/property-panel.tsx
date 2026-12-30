@@ -6,6 +6,8 @@
 
 import {
   propertyTypes,
+  titleColumn,
+  type DatabaseSetup,
   type Property,
   type PropertyFit,
   type PropertyType,
@@ -16,6 +18,7 @@ import {
   nameTrouble,
   propertiesOf,
   shownType,
+  titleNameOf,
   typeNames,
   typeTrouble,
 } from "@loom/databases";
@@ -46,6 +49,7 @@ import {
   changeProperty,
   lostLine,
   removeProperty,
+  renameTitle,
 } from "./property-changes.ts";
 import { PropertyList } from "./property-list.tsx";
 import { NumberSetup } from "./number-setup.tsx";
@@ -57,10 +61,11 @@ import type { ViewHandle } from "./view-changes.ts";
 /** Marks the button with a Property's name, where a panel for it opens. */
 export const nameOf = (propertyId: string) => ({ "data-property-name": propertyId });
 
-/** What the panel shows: all Properties of the View, a new one, or one that is there. */
+/** What the panel shows: all Properties of the View, a new one, the rows' titles, or one that is there. */
 type Step =
   | { is: "list"; /** The one the person comes back from. */ from?: string }
   | { is: "new"; /** It is a Formula, whose line is written first. */ formula?: boolean }
+  | { is: "title" }
   | { is: "setup"; property: string; /** It was just made. */ isNew?: boolean };
 
 interface Opened {
@@ -84,6 +89,9 @@ export interface PropertyPanels {
    * fit when a broken one is taken back, which it asks first.
    */
   open: (property: Property | null, at: HTMLElement, of?: Pick<Opened, "row" | "asks">) => void;
+  /** For the name of the rows' titles. */
+  openTitle: (at: HTMLElement) => void;
+  isTitleOpen: boolean;
   /** Opens the list of all of them, for a View. */
   openList: (at: HTMLElement) => void;
   /** Whether it is open for this Property, or with null for a new one. */
@@ -137,6 +145,7 @@ export function usePropertyPanel({
   const step = opened?.step;
   const property =
     step?.is === "setup" ? properties.find(({ id }) => id === step.property) : undefined;
+  const from = step?.is === "title" ? titleColumn : property?.id;
   /** What is typed and not kept yet may keep the panel where it is. */
   const guard = useRef<Guard | null>(null);
   const unlessHeld = (go: () => void) => (by: "esc" | "leaving") => {
@@ -146,7 +155,7 @@ export function usePropertyPanel({
   const back = opened?.fromList
     ? {
         label: "Properties",
-        go: unlessHeld(() => go(property ? { is: "list", from: property.id } : { is: "list" })),
+        go: unlessHeld(() => go(from ? { is: "list", from } : { is: "list" })),
       }
     : undefined;
   const madeOne = (added: Property) => {
@@ -174,13 +183,29 @@ export function usePropertyPanel({
           inside: view && change && (
             <PropertyList
               properties={properties}
+              titleName={titleNameOf(database.setup)}
               view={view}
               change={change}
               from={step.from}
               broken={broken}
-              open={(id) => go(id === null ? { is: "new" } : { is: "setup", property: id })}
+              open={(id) =>
+                go(
+                  id === null
+                    ? { is: "new" }
+                    : id === titleColumn
+                      ? { is: "title" }
+                      : { is: "setup", property: id },
+                )
+              }
             />
           ),
+        };
+      case "title":
+        return {
+          title: "Property",
+          key: titleColumn,
+          back,
+          inside: <TitleSetup databaseId={databaseId} setup={database.setup} close={close} />,
         };
       case "new":
         return {
@@ -248,6 +273,8 @@ export function usePropertyPanel({
         step: which ? { is: "setup", property: which.id } : { is: "new" },
         at,
       }),
+    openTitle: (at) => setOpened({ step: { is: "title" }, at }),
+    isTitleOpen: step?.is === "title",
     openList: (at) => setOpened({ step: { is: "list" }, at, fromList: true }),
     isOpen: (which) =>
       which === null ? step?.is === "new" : step?.is === "setup" && step.property === which.id,
@@ -259,7 +286,7 @@ export function usePropertyPanel({
         anchor={opened.at}
         title={content.title}
         kind={content.kind ?? "setup"}
-        side={step?.is === "setup" && !opened.fromList ? side : "bottom"}
+        side={(step?.is === "setup" || step?.is === "title") && !opened.fromList ? side : "bottom"}
         back={content.back}
         onClose={unlessHeld(close)}
       >
@@ -308,7 +335,7 @@ function NewProperty({
   /** A Formula's line, which stays while the person looks at the types again. */
   const [line, setLine] = useState<string | null>(null);
   const types = useRef<HTMLDivElement>(null);
-  const trouble = nameTrouble(name, properties);
+  const trouble = nameTrouble(name, database.setup);
   const make = async (type: PropertyType, formula?: Formula, by?: "save" | "leaving") => {
     if (trouble || making) return;
     setMaking(true);
@@ -395,6 +422,31 @@ function NewProperty({
   );
 }
 
+/** The rows' titles: one that is always there, of which only the name can be another. */
+function TitleSetup({
+  databaseId,
+  setup,
+  close,
+}: {
+  databaseId: string;
+  setup: DatabaseSetup;
+  close: () => void;
+}) {
+  const queryClient = useQueryClient();
+  return (
+    <>
+      <OtherName
+        name={titleNameOf(setup)}
+        autoFocus={!touchSized()}
+        troubleWith={(name) => nameTrouble(name, setup, titleColumn)}
+        keep={(name) => void renameTitle(queryClient, databaseId, setup, name)}
+        close={close}
+      />
+      <p className="text-xs text-muted-foreground">The title of each row. It is always there.</p>
+    </>
+  );
+}
+
 function PropertySetup({
   databaseId,
   database,
@@ -429,7 +481,7 @@ function PropertySetup({
         name={property.name}
         // What was just made goes on to its setup, and under a thumb no keyboard covers that.
         autoFocus={!isNew && !isFormula && !touchSized()}
-        troubleWith={(name) => nameTrouble(name, properties, property.id)}
+        troubleWith={(name) => nameTrouble(name, database.setup, property.id)}
         keep={(name) => void changeProperty(queryClient, databaseId, property, { name })}
         close={close}
       />

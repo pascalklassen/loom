@@ -396,6 +396,40 @@ export const RenamingAProperty = meta.story({
   },
 });
 
+/** The rows' titles have a name too, which is changed in the same way; more of them there isn't to set up. */
+export const RenamingTheTitle = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "Title");
+    const field = panel.getByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await expect(panel.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    await userEvent.clear(field);
+    await userEvent.type(field, "Job{Enter}");
+    await expect(await nameIn(canvas, "Job")).toBeVisible();
+    await waitFor(() => expect(known(loaded).setup.titleName).toBe("Job"));
+    await expect(within(await table(canvas)).getByText("Job")).toBeInTheDocument();
+    // What is typed for a new row goes by it as well.
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await expect(await canvas.findByRole("textbox", { name: "Job" })).toHaveFocus();
+  },
+});
+
+/** A name that a Property has can't be theirs. */
+export const ATitleNameThatIsTaken = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "Title");
+    const field = panel.getByRole("textbox", { name: "Name" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "who");
+    await expect(panel.getByRole("alert")).toHaveTextContent(
+      "There is already a Property called “Who”.",
+    );
+    await expect(known(loaded).setup.titleName).toBeUndefined();
+  },
+});
+
 /** A text is typed where it stands. */
 export const ChangingAText = meta.story({
   ...gardenJobs(),

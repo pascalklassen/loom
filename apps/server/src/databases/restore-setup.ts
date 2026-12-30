@@ -5,6 +5,7 @@
 
 import {
   isTemplate,
+  titleColumn,
   type DatabaseSetup,
   type Day,
   type LeftAlone,
@@ -29,6 +30,7 @@ import {
   repeatOf,
   setTrouble,
   setupChanges,
+  titleNameOf,
   viewTrouble,
 } from "@loom/databases";
 import { isTakenDay } from "../daily-notes/daily-table.ts";
@@ -41,6 +43,7 @@ import {
   changeViewOf,
   removePropertyOf,
   removeViewOf,
+  renameTitleOf,
   setDueDateOf,
   setRepeatOf,
 } from "./databases.ts";
@@ -105,13 +108,16 @@ export function restoreSetup(
   );
   if (asks.length > 0) return { asks, left };
   const nowOf = (id: string) => byId(propertiesOf(pages.setup(databaseId)), id);
+  // The titles' column can have swapped its name with a Property.
   bringNames(
-    kept.filter(({ id }) => nowOf(id)),
+    [{ id: titleColumn, name: titleNameOf(then) }, ...kept.filter(({ id }) => nowOf(id))],
     {
-      nowOf: (id) => nowOf(id)!.name,
-      free: (name) => freeName(name, pages.setup(databaseId).properties),
-      give: (id, to) =>
-        pages.setUp(databaseId, { type: "setup", of: "property", id, field: "name", to }),
+      nowOf: (id) => (id === titleColumn ? titleNameOf(pages.setup(databaseId)) : nowOf(id)!.name),
+      free: (name) => freeName(name, pages.setup(databaseId)),
+      give: (id, to) => {
+        if (id === titleColumn) renameTitleOf(pages, databaseId, to);
+        else pages.setUp(databaseId, { type: "setup", of: "property", id, field: "name", to });
+      },
     },
   );
   left.push(...restoreViews(db, pages, databaseId, then.views));

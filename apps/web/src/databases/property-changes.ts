@@ -3,8 +3,10 @@
 // where this window can tell what it does, and is kept at once.
 
 import {
+  plainTitleName,
   rowsIn,
   type ButtonSet,
+  type DatabaseSetup,
   type DatabaseSnapshot,
   type NumberLook,
   type Option,
@@ -21,6 +23,7 @@ import {
   placed,
   positionAtEnd,
   settled,
+  titleNameOf,
   typeNames,
 } from "@loom/databases";
 import type { Formula } from "@loom/formula";
@@ -103,6 +106,34 @@ export async function addProperty(
   });
   if (type === "status" && rows.length > 0) did(queryClient, tasksNow(rows.length), changes);
   return { property, changes };
+}
+
+/** Has the column of the rows' titles go by another name. */
+export async function renameTitle(
+  queryClient: QueryClient,
+  databaseId: string,
+  setup: DatabaseSetup,
+  name: string,
+): Promise<void> {
+  const renaming = new MutationObserver(
+    queryClient,
+    orpc.database.renameTitle.mutationOptions(atOnce),
+  );
+  await aheadOf(
+    queryClient,
+    {
+      databaseId,
+      apply: (known) => {
+        const { titleName: _was, ...others } = known.setup;
+        return {
+          ...known,
+          setup: name === plainTitleName ? others : { ...others, titleName: name },
+        };
+      },
+    },
+    () => renaming.mutate({ databaseId, name }),
+    `rename ${titleNameOf(setup)}`,
+  );
 }
 
 const tasksNow = (rows: number) =>

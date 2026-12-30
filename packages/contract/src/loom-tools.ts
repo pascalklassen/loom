@@ -465,7 +465,9 @@ export const loomToolInputs = {
     change: z
       .array(
         z.object({
-          property: propertyName.describe("The Property to change, by its name now."),
+          property: propertyName.describe(
+            "The Property to change, by its name now. The rows' titles, “Title” unless they were renamed, can only get another `name`.",
+          ),
           name: propertyName.optional().describe("Its new name."),
           type: propertyType
             .optional()

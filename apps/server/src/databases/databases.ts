@@ -5,23 +5,24 @@
 
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import type {
-  databaseContract,
-  DatabaseDelta,
-  DatabaseListed,
-  DatabaseSetup,
-  DatabaseSnapshot,
-  Day,
-  LeftAlone,
-  Option,
-  Property,
-  PropertyType,
-  Repeat,
-  RowValues,
-  SetupEdit,
-  StatusPart,
-  StoredValue,
-  View,
+import {
+  plainTitleName,
+  type databaseContract,
+  type DatabaseDelta,
+  type DatabaseListed,
+  type DatabaseSetup,
+  type DatabaseSnapshot,
+  type Day,
+  type LeftAlone,
+  type Option,
+  type Property,
+  type PropertyType,
+  type Repeat,
+  type RowValues,
+  type SetupEdit,
+  type StatusPart,
+  type StoredValue,
+  type View,
 } from "@loom/contract";
 import {
   asLine,
@@ -147,7 +148,12 @@ export class Databases {
   }
 
   #listed(): DatabaseListed[] {
-    return everyDatabase(this.#db).map(({ id, name, properties }) => ({ id, name, properties }));
+    return everyDatabase(this.#db).map(({ id, name, properties, titleName }) => ({
+      id,
+      name,
+      properties,
+      titleName,
+    }));
   }
 
   /** What a Database is called, or its Properties. Whether it is in the Trash says the list of Pages. */
@@ -245,10 +251,10 @@ export class Databases {
   ): Did & { property: Property } {
     return this.#pages.together(by, (pages) => {
       const setup = pages.setup(databaseId);
-      const trouble = nameTrouble(name, setup.properties);
+      const trouble = nameTrouble(name, setup);
       if (trouble !== null) throw new PageError("conflict", trouble);
       const property = addTo(pages, databaseId, {
-        name: name.trim() || freeName(typeNames[type], setup.properties),
+        name: name.trim() || freeName(typeNames[type], setup),
         type,
         ...(formula === undefined ? {} : { formula }),
         ...(sets === undefined ? {} : { sets }),
@@ -324,6 +330,14 @@ export class Databases {
   setDueDate({ databaseId, propertyId: to }: Asked<"setDueDate">, by: ChangedBy): Did {
     return this.#pages.together(by, (pages) => {
       setDueDateOf(pages, databaseId, to);
+      return { changes: pages.changes() };
+    });
+  }
+
+  /** Has the column of the rows' titles go by another name. An empty one leaves what it has. */
+  renameTitle({ databaseId, name }: Asked<"renameTitle">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      if (name.trim() !== "") renameTitleOf(pages, databaseId, name.trim());
       return { changes: pages.changes() };
     });
   }
@@ -608,6 +622,14 @@ export function showIn(
 export function setDueDateOf(pages: TogetherPages, databaseId: string, to: string | null): void {
   if ((pages.setup(databaseId).dueDate ?? null) === to) return;
   pages.setUp(databaseId, { type: "setup", of: "database", id: databaseId, field: "dueDate", to });
+}
+
+/** Has the column of the rows' titles go by this name, where it doesn't already. */
+export function renameTitleOf(pages: TogetherPages, databaseId: string, name: string): void {
+  const to = name === plainTitleName ? null : name;
+  if ((pages.setup(databaseId).titleName ?? null) === to) return;
+  const setting = { type: "setup", of: "database", id: databaseId } as const;
+  pages.setUp(databaseId, { ...setting, field: "titleName", to });
 }
 
 /** Has a Template of the Database's make rows by itself, or with null no more. */

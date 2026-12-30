@@ -22,6 +22,7 @@ import {
   type ViewInText,
 } from "@loom/contract";
 import {
+  titleNameOf,
   asksForValue,
   columnsFrom,
   daysFrom,
@@ -184,7 +185,7 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
       : [];
   const totals = totalsShown(setup, view);
   const widths = Object.entries(view.widths).flatMap(([id, width]) => {
-    const column = id === titleColumn ? "Title" : nameOf(id);
+    const column = id === titleColumn ? titleNameOf(setup) : nameOf(id);
     return column === undefined ? [] : [[column, width]];
   });
   const said: ViewInText = {
@@ -196,7 +197,7 @@ function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
     ...(totals.length > 0
       ? {
           totals: totals.map(({ property, total }) => ({
-            property: property?.name ?? "Title",
+            property: property?.name ?? titleNameOf(setup),
             total,
           })),
         }

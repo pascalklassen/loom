@@ -73,7 +73,7 @@ export async function repeatRow(
     addMade(queryClient, pagesQuery, template);
     const undo = act?.undo ?? (() => void goes.then((way) => way?.()));
     const line = toast(`“${title}” repeats ${repeatInWords(repeat)}`, {
-      description: "It is a Template now, and this row its first.",
+      description: "Made a Template from it. This row is the first.",
       action: { label: "Undo", onClick: undo },
     });
     act?.saidBy(line);

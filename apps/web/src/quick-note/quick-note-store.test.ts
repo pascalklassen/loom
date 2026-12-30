@@ -19,7 +19,7 @@ vi.stubGlobal("localStorage", {
 vi.stubGlobal("addEventListener", () => {});
 // It reads what is kept as it loads.
 const { isDraftKept, takeKept } = await import("./quick-note-store.ts");
-const { sendAttachment, stopSending, useSending } = await import("../attachments/sending.ts");
+const { isKept, sendAttachment, stopSending, useSending } = await import("../attachments/sending.ts");
 
 const draft = () =>
   JSON.parse(kept.get("loom.quick-note") ?? "null") as { words: string; files: { name: string }[] };
@@ -78,6 +78,14 @@ test("without room for it that is said at once, and it is in the draft when Loom
 
   arrives();
   await vi.waitFor(() => expect(namesInDraft()).toEqual(["gate.jpg"]));
+  expect(useSending.getState().notKept).toEqual({});
+});
+
+test("one that is taken out before there is known to be no room for it is nothing to wait for", async () => {
+  device.isFull = true;
+  addPhoto();
+  useComposerStore.getState().removeChip(quickNoteKey, photo);
+  expect(await isKept(photo.id)).toBe(true);
   expect(useSending.getState().notKept).toEqual({});
 });
 

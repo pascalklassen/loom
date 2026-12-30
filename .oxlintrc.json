@@ -12,7 +12,7 @@
     "import/no-unassigned-import": [
       "error",
       {
-        "allow": ["**/*.css", "**/zod-config.ts"]
+        "allow": ["**/*.css", "**/zod-config.ts", "**/language.ts"]
       }
     ],
     "no-restricted-imports": [

@@ -11,11 +11,12 @@ import {
   type Restored,
   type TrashEntry,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useIsMutating, type QueryClient } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { isBack, remember, rememberChanges, saidGone, type Way } from "../databases/ways-back.ts";
-import { sayFailed } from "../failure.ts";
+import { sayWithReason } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
@@ -39,9 +40,9 @@ export async function deletePage(queryClient: QueryClient, page: Page): Promise<
   if (!entry) return;
   const inside = pagesInIt(entry);
   const undo = act?.undo ?? (() => void restoreAndSay(queryClient, page.id));
-  const line = toast(`Deleted “${pageTitle(page)}”`, {
-    description: `It's in the Trash${inside && `, with ${inside}`}.`,
-    action: { label: "Undo", onClick: undo },
+  const line = toast(t("trash.pageDeleted", { title: pageTitle(page) }), {
+    description: inside ? t("trash.itsInTheTrashWith", { inside }) : t("trash.itsInTheTrash"),
+    action: { label: t("trash.undo"), onClick: undo },
   });
   act?.saidBy(line);
   saidGone(page.id, line);
@@ -72,7 +73,7 @@ async function intoTheTrash(queryClient: QueryClient, page: Page): Promise<Trash
     await deleting.mutate({ pageId: id });
   } catch (error) {
     outOfTrash(queryClient, entry);
-    sayFailed(`delete “${pageTitle(page)}”`, error);
+    sayWithReason(t("trash.deleteFailed", { title: pageTitle(page) }), error);
     return null;
   }
   return entry;
@@ -85,15 +86,15 @@ export async function removeProject(queryClient: QueryClient, project: Project):
   try {
     await removing.mutate({ id });
   } catch (error) {
-    sayFailed(`remove ${name}`, error);
+    sayWithReason(t("trash.removeFailed", { project: name }), error);
     return;
   }
   const pages = knownNow(queryClient).pages.filter((page) => page.projectId === id);
   const by = { kind: "person" } as const;
   intoTrash(queryClient, { kind: "project", id, at: Date.now(), by, project, pages });
-  const line = toast(`Removed ${name}`, {
-    description: `It's in the Trash.${hasRepository(project) ? " Its files are untouched." : ""}`,
-    action: { label: "Undo", onClick: () => void restoreAndSay(queryClient, id) },
+  const line = toast(t("trash.projectRemoved", { project: name }), {
+    description: hasRepository(project) ? t("trash.filesUntouched") : t("trash.itsInTheTrash"),
+    action: { label: t("trash.undo"), onClick: () => void restoreAndSay(queryClient, id) },
   });
   saidGone(id, line);
 }
@@ -122,8 +123,10 @@ export async function restore(
   try {
     back = await call;
   } catch (error) {
-    const title = entry ? `“${entryTitle(entry)}”` : "it";
-    sayFailed(`restore ${title}`, error);
+    sayWithReason(
+      entry ? t("trash.restoreFailed", { title: entryTitle(entry) }) : t("trash.restoreItFailed"),
+      error,
+    );
     return null;
   }
   const { page, project, property, rows } = back;

@@ -320,3 +320,38 @@ export const AskedOnAPhone = meta.story({
     await askAbout(canvas, "Kitchen", userEvent.click);
   },
 });
+
+const german = { language: "de-DE" };
+
+/** The same in German: each sentence in its own order. Days follow with the formats. */
+export const InGerman = meta.story({
+  globals: german,
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByRole("heading", { name: "Papierkorb" })).toBeVisible();
+    const list = within(await canvas.findByRole("list", { name: "Gelöscht" }));
+    const texts = rows(list).map((row: HTMLElement) => row.textContent);
+    await expect(texts[0]).toMatch(/^🫘Beans.+, von dirWiederherstellen$/);
+    await expect(texts[1]).toMatch(/^🏡GreenhouseGarden, mit 5 Seiten.+, von Claude in „.+“/);
+    await userEvent.click(list.getByRole("button", { name: "Mehr für Greenhouse" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Endgültig löschen" }));
+    await expect(
+      await body().findByRole("dialog", { name: "„Greenhouse“ endgültig löschen?" }),
+    ).toHaveAccessibleDescription(
+      "Auch die 5 Seiten darin und der ganze Verlauf werden gelöscht. In Backups bleibt es bis zu 12 Monate erhalten.",
+    );
+  },
+});
+
+/** Its longer words on the phone. */
+export const InGermanOnAPhone = meta.story({
+  globals: { ...phone, ...german },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const list = within(await canvas.findByRole("list", { name: "Gelöscht" }));
+    await userEvent.click(list.getByRole("button", { name: "Beans wiederherstellen" }));
+    await expect(
+      await canvas.findByText("„Beans“ ist wieder in Garden › Beds › Along the fence."),
+    ).toBeVisible();
+    const page = canvasElement.ownerDocument.documentElement;
+    await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
+  },
+});

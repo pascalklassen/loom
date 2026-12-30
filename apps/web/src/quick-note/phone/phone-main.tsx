@@ -4,6 +4,7 @@
 
 // First: configures zod before any imported module builds a schema.
 import "../../zod-config.ts";
+import "../../language.ts";
 import "@loom/ui/styles.css";
 import { Toaster } from "@loom/ui/components/sonner";
 import { QueryClientProvider } from "@tanstack/react-query";

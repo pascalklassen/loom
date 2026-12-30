@@ -468,3 +468,17 @@ test("whose names a line says, and those of the Formulas it reads", () => {
   expect(of("b")[0]).toEqual(["specs", "tasks"]);
   expect(of("c")).toEqual([["tasks"], ["specs", "tasks"]]);
 });
+
+test("A Button holds no value, so no line reads one, and none is suggested", () => {
+  const setup = databases.map((each) =>
+    each.id === "tasks"
+      ? {
+          ...each,
+          properties: [...each.properties, { id: "do", name: "Do", type: "button" as const }],
+        }
+      : each,
+  );
+  expect(said("[Do]", "tasks", setup)).toBe("«[Do]» Do is a Button, which holds no value.");
+  const { items } = formulasOf(setup).suggest("[", 1, { database: "tasks" });
+  expect(items.map(({ name }) => name)).not.toContain("Do");
+});

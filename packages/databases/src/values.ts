@@ -60,6 +60,7 @@ const readers: Record<
   // No two Pages need to have different titles: whoever asks finds out which is meant.
   pages: () => undefined,
   formula: () => undefined,
+  button: () => undefined,
 };
 
 const trouble: Record<PropertyType, string> = {
@@ -73,6 +74,7 @@ const trouble: Record<PropertyType, string> = {
   status: "There is no such status.",
   pages: "This isn't a Page.",
   formula: "Loom works this out itself.",
+  button: "A Button holds no value.",
 };
 
 /** The address as it is kept, or undefined for one that nothing may open. */
@@ -137,6 +139,7 @@ export function fittingValue(
       return !ids || (property.single && ids.length > 1 && !isLess) ? undefined : listOrNull(ids);
     }
     case "formula":
+    case "button":
       return undefined;
   }
 }

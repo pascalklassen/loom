@@ -11,7 +11,14 @@ import {
   type PropertyType,
   type StoredValue,
 } from "@loom/contract";
-import { anotherType, converted, fitOf, formulasPutRight, nameOfOld } from "@loom/databases";
+import {
+  anotherType,
+  buttonsPutRight,
+  converted,
+  fitOf,
+  formulasPutRight,
+  nameOfOld,
+} from "@loom/databases";
 import type { TogetherPages } from "../pages/pages.ts";
 import {
   everyDatabase,
@@ -106,6 +113,11 @@ export function giveKind(
   for (const { formula, ...of } of formulasPutRight(databaseId, was, everyDatabase(db))) {
     const setting = { type: "setup", of: "property", field: "formula" } as const;
     pages.setUp(of.databaseId, { ...setting, id: of.propertyId, to: formula });
+  }
+  const asIs = pages.setup(databaseId).properties;
+  for (const button of buttonsPutRight(asIs, id, { from: property, to: kind }, today)) {
+    const setting = { type: "setup", of: "property", field: "sets" } as const;
+    pages.setUp(databaseId, { ...setting, id: button.id, to: button.sets });
   }
   return { asks: null, kept };
 }

@@ -44,6 +44,7 @@ import {
   propertiesForAgent,
   propertyGiven,
   propertyNamed,
+  setsGiven,
   templatesForAgent,
 } from "./row-values.ts";
 import { answered, inOneGo, named, part, titlesFor, type SessionTools } from "./session-tools.ts";
@@ -57,7 +58,7 @@ type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, and says which of its Templates every new row starts from. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, and says which of its Templates every new row starts from. All of a call is done or none. Read the Database before you change it. It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
     readOnly: false,
     run: ({ database: address, add = [], change = [], dueDate, views = [], newRowsFrom }) => {
       const page = part("The Database", () => sight.pageToChange(address));
@@ -89,7 +90,10 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
           }
           for (const [index, given] of add.entries()) {
             const home = { database: page.id, all: databases.everyOne(sight.seeing(), page.id) };
-            const property = propertyGiven(given, `New Property ${index + 1}`, home, sight);
+            const property = propertyGiven(given, `New Property ${index + 1}`, home, {
+              sight,
+              today: tools.today(),
+            });
             told.run(() => {
               const added = addTo(told.pages, page.id, property);
               // With several Views, those stay as they are.
@@ -179,9 +183,10 @@ function changeProperty(
     linksTo,
     choices = [],
     formula: line,
+    sets: asked,
     ...settings
   }: AskedOfProperty,
-  { sight, databases }: SessionTools,
+  { sight, databases, today }: SessionTools,
 ): void {
   const setting = { type: "setup", of: "property", id } as const;
   const { pages, databaseId } = told;
@@ -210,8 +215,13 @@ function changeProperty(
           { database: databaseId, all: databases.everyOne(sight.seeing(), databaseId) },
           id,
         ).formula;
+  if (asked && told.property(id).type !== "button") {
+    throw new ToolRefusal("`sets` is for a Button.");
+  }
+  const beside = propertiesOf(pages.setup(databaseId));
+  const sets = asked && setsGiven(asked, beside, { sight, today: today() });
   told.run(() => {
-    changeSettings(pages, databaseId, id, { linksTo: to, ...settings, formula });
+    changeSettings(pages, databaseId, id, { linksTo: to, ...settings, formula, sets });
     const now = databases.gives(databaseId, pages.setup(databaseId)).properties;
     const gives = shownType(now.find((each) => each.id === id)!);
     // Another kind of value would never show it.
@@ -219,7 +229,7 @@ function changeProperty(
       throw new ToolRefusal("`look` and `decimals` are for a Number, or a Formula that gives one.");
     }
   });
-  for (const asked of choices) changeOption(told, id, asked);
+  for (const each of choices) changeOption(told, id, each);
 }
 
 /** What another type would lose, for the agent to decide whether that is right. */

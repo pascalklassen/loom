@@ -296,6 +296,8 @@ test("a Database is a table of its rows and a CSV, and a row's Properties are at
     Pages: "number",
     Read: "checkbox",
     Due: "date",
+    // It holds no value, so it is in none of them.
+    Lend: "button",
     Hidden: "text",
   });
   await newRow(books, "Empty | one");

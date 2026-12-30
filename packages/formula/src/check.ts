@@ -475,6 +475,9 @@ function wayOf(
       token,
     );
   }
+  if (property.type === "button") {
+    throw new Wrong(`${property.name} is a Button, which holds no value.`, token);
+  }
   reads.property(property.id);
   if (property.type === "formula") return throughFormula(property, token, around);
   if (property.type === "pages") reads.link(property.id, "out");

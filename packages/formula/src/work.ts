@@ -98,7 +98,7 @@ export class Work {
 }
 
 /** The kind a type of Property gives; a Formula's is known from its line. */
-export const kindOfType: Record<Exclude<PropertySetup["type"], "formula">, KindName> = {
+export const kindOfType: Record<Exclude<PropertySetup["type"], "formula" | "button">, KindName> = {
   text: "text",
   web: "text",
   choice: "text",

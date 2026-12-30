@@ -84,6 +84,7 @@ function Options({
   keep,
   close,
   toSetup,
+  inSetup,
 }: ValueProps & { close: () => void; toSetup: (() => void) | undefined }) {
   const queryClient = useQueryClient();
   const isTags = property.type === "tags";
@@ -96,7 +97,12 @@ function Options({
     close();
   };
   const make = async (name: string) => {
-    const which = { databaseId: row.parentId!, property };
+    const which = { databaseId: inSetup ? row.id : row.parentId!, property };
+    if (!isTags && inSetup) {
+      const made = await addOption(queryClient, which, { name });
+      if (made) keep(made.id);
+      return close();
+    }
     if (!isTags) {
       void addOption(queryClient, which, { name, row: row.id });
       return close();
@@ -104,7 +110,8 @@ function Options({
     const made = await addOption(queryClient, which, { name });
     // Others may have been picked meanwhile.
     if (made) {
-      keepTags([...new Set([...listIn(valueNow(queryClient, row, property)), made.id])]);
+      const now = inSetup ? inSetup.now() : valueNow(queryClient, row, property);
+      keepTags([...new Set([...listIn(now), made.id])]);
     }
   };
   const linesFor = (words: string): PickLine[] => {

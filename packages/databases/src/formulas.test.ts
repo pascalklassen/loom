@@ -497,7 +497,7 @@ test("Its line is in the Database's history, by the names of then", () => {
   );
   expect(setupChanges(was, { ...was, properties: renamed })).toHaveLength(1);
   const formulas = formulasAmong([{ id: home, name: "Boats", properties: renamed }]);
-  expect(heldInWords(renamed.at(-1)!, String, formulas)).toBe("[Cost]*2");
+  expect(heldInWords(renamed.at(-1)!, String, formulas, renamed)).toBe("[Cost]*2");
   const now = {
     ...was,
     properties: was.properties.map((each) =>

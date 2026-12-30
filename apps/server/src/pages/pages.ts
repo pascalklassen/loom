@@ -720,6 +720,9 @@ export class Pages {
         "Loom works out what a Formula gives. Change its line instead.",
       );
     }
+    if (property.type === "button") {
+      return new PageError("invalid", "A Button holds no value. Press it, or set what it sets.");
+    }
     if (property.type === "pages" && Array.isArray(value)) {
       return new PageError("invalid", "This Property links to one Page at most.");
     }

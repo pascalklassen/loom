@@ -92,7 +92,9 @@ export function completions(
         : around.names.in(database).names;
     const usable = all.filter(
       ({ property, meaning }) =>
-        meaning.is !== "property" || property?.type !== "formula" || around.works(property.id),
+        meaning.is !== "property" ||
+        (property?.type !== "button" &&
+          (property?.type !== "formula" || around.works(property.id))),
     );
     const title = usable.filter(({ meaning }) => meaning.is === "title");
     const rest = usable.filter(({ meaning }) => meaning.is !== "title");

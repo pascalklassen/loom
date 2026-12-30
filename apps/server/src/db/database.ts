@@ -88,6 +88,11 @@ export class Database {
     return this.mode === "newer-read-only" || this.mode === "as-of-then";
   }
 
+  /** False once it was closed: nothing can be read or written any more. */
+  get isOpen(): boolean {
+    return this.#db.isOpen;
+  }
+
   /** How often this process wrote, so a copy can tell whether it is still current. */
   get writes(): number {
     return this.#writes;
@@ -185,7 +190,7 @@ export class Database {
   }
 
   close(): void {
-    if (this.#db.isOpen) this.#db.close();
+    if (this.isOpen) this.#db.close();
   }
 }
 

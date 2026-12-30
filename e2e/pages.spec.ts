@@ -117,6 +117,14 @@ test("what is typed and added without a connection outlives its tab, and gets in
     await textOf(window).focus();
     await window.keyboard.press("End");
     await window.keyboard.type("\nPeas");
+    // Loom has these before the others, which another device shows: signed in as this one, and
+    // without what the tabs keep.
+    const cookies = await context.cookies();
+    const elsewhere = await browser.newContext({ storageState: { cookies, origins: [] } });
+    const online = await elsewhere.newPage();
+    await online.goto(address);
+    await expect(textOf(online).getByRole("paragraph")).toHaveText(["Beans", "Peas"]);
+    await elsewhere.close();
 
     // One tab is closed before Loom can be reached: another sends what it had.
     await first.close();

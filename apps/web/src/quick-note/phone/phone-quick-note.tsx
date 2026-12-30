@@ -152,7 +152,8 @@ function Notice({
 
 /**
  * Where a Task can go: as Loom says it, or as it last did. Signed out, nothing here knows it,
- * nor on a phone that Loom never told: then there is no place, and all is a note.
+ * nor on a phone that Loom never told: then all is a note, but for a Task that has its
+ * Database already.
  */
 function usePlaces(loom: LoomIs | null) {
   const queryClient = useQueryClient();
@@ -167,7 +168,7 @@ function usePlaces(loom: LoomIs | null) {
   }, [data, loom, queryClient]);
   return places ?? (loom === "signed-out" || loom === "asleep" ? nowhere : undefined);
 }
-const nowhere: TaskPlaces = { databases: [], last: null };
+const nowhere: TaskPlaces = { databases: [], last: null, areUnknown: true };
 
 const dayOf = (now: Date): Day =>
   [now.getFullYear(), now.getMonth() + 1, now.getDate()]

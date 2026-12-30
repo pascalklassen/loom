@@ -3,6 +3,7 @@
 
 import {
   counted,
+  pagesAbove,
   pagesByHolder,
   pagesFromTheTop,
   pagesUnder,
@@ -16,7 +17,7 @@ import {
 } from "@loom/contract";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { Search } from "../search/search.ts";
-import { asContent, linkToPage } from "./content.ts";
+import { asContent, linkToPage, titleIn } from "./content.ts";
 import type { Places } from "./place.ts";
 import {
   asTemplate,
@@ -42,7 +43,7 @@ export function findTool({
 }: Pick<SessionTools, "sight" | "search" | "places" | "known" | "databases" | "today">): AgentTool {
   return loomTool("find", {
     description:
-      "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged. With `in` it looks only inside that one Page; in a Database that is its rows, and `where` picks those whose values fit. A Template, which new Pages can be made from with create, is marked as one. Read a Page for all of its text.",
+      "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged, of a Database's rows only how many there are. With `in` it looks only inside that one Page; in a Database that is its rows, and `where` picks those whose values fit. A Template, which new Pages can be made from with create, is marked as one. Read a Page for all of its text.",
     readOnly: true,
     run: ({ words = "", in: inside, where, after = 0 }) => {
       const seen = sight.pages();
@@ -151,7 +152,8 @@ function matched(
 
 /**
  * The Pages as the tree has them: by what holds them, each with those inside it
- * under it. The rows of a Database are only counted, unless they are asked for.
+ * under it. The rows of a Database are only counted, unless they are asked for; but
+ * a Database that is somewhere in a row is listed under the one it is in.
  */
 function listed(
   { pages, parent, after, about, asFarAsSeen }: LookedThrough,
@@ -159,17 +161,26 @@ function listed(
 ): Looked {
   const held = pagesByHolder(pages);
   const depths = new Map<Page, number>();
-  let databaseAt = Infinity;
+  /** Where in the Database it is listed under a Page is, for those in a row. */
+  const inRow = new Map<Page, string>();
+  let database: { page: Page; depth: number } | null = null;
   for (const { page, depth } of pagesFromTheTop(pages)) {
-    if (depth > databaseAt) continue;
-    databaseAt = page.database ? depth : Infinity;
-    depths.set(page, depth);
+    if (database && depth > database.depth) {
+      if (!page.database || page.template !== undefined) continue;
+      const above = pagesAbove(pages, page);
+      const way = above.slice(above.indexOf(database.page) + 1).map(titleIn);
+      inRow.set(page, way.length === 0 ? ", one of its rows" : `, in its row ${way.join(" › ")}`);
+      depths.set(page, database.depth + 1);
+    } else {
+      database = page.database ? { page, depth } : null;
+      depths.set(page, depth);
+    }
   }
   const inIt = (page: Page) => {
     if (!page.database) return "";
     const templates = templatesOf(held.get(page.id) ?? [], { databaseId: page.id }).length;
     const rows = counted((held.get(page.id)?.length ?? 0) - templates, "row");
-    return `: a Database, ${rows}${asFarAsSeen(page)}${templates > 0 ? `, ${counted(templates, "Template")}` : ""}`;
+    return `: a Database, ${rows}${asFarAsSeen(page)}${templates > 0 ? `, ${counted(templates, "Template")}` : ""}${inRow.get(page) ?? ""}`;
   };
   const lines: { page: Page; line: string }[] = [];
   for (const together of places.byHolder([...depths.keys()])) {

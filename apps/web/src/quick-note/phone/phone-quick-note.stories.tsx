@@ -401,23 +401,69 @@ export const SignedOut = meta.story({
   },
 });
 
-/** What was begun as a Task becomes a note there, as no Database is known to put it in. */
+/**
+ * What was begun as a Task stays one, for the Database it would have gone to, though the
+ * phone may not name that any more. Signed in again, it goes there.
+ */
 export const SignedOutWithATask = meta.story({
+  beforeEach: (story) => {
+    loomOf(story).is = "signed-out";
+    keepPlaces({ databases: [garden, moving], last: moving.id });
+    useComposerStore.getState().setWords(quickNoteKey, "Hand over the keys");
+    useQuickNote.setState({ isTask: true, due: "2026-12-16" });
+  },
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    await expect(await canvas.findByText("This phone is signed out")).toBeVisible();
+    await expect(await canvas.findByText(/^It stays a Task\./)).toBeVisible();
+    const field = canvas.getByRole("textbox", { name: "Task" });
+    await expect(canvas.getByRole("button", { name: "Task" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(canvas.getByRole("button", { name: "Due date: Tomorrow" })).toBeVisible();
+    await expect(canvas.queryByText(/Moving/)).toBeNull();
+    await expect(JSON.stringify({ ...localStorage })).not.toContain("Moving");
+
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(field).toHaveValue(""));
+    const waiting = await canvas.findByRole("region", { name: "Waiting on this phone: 1" });
+    await expect(waiting).toHaveTextContent("a Task");
+    const task = { databaseId: moving.id, due: "2026-12-16" };
+    await expect((await waitingNotes())[0]!.note.task).toEqual(task);
+
+    loomOf(story).is = "awake";
+    window.dispatchEvent(new Event("online"));
+    await waitFor(() => expect(loomOf(story).written).toMatchObject([{ task }]));
+    await expect(await canvas.findByText("Saved to its Database")).toBeVisible();
+  },
+});
+
+/** Before Save, as it stays a Task: the way it looks. */
+export const SignedOutWritingATask = meta.story({
+  beforeEach: SignedOutWithATask.input.beforeEach,
+  play: async ({ canvas, userEvent }) => {
+    await expect(await canvas.findByText(/^It stays a Task\./)).toBeVisible();
+    // It can still become a note, and a Task again.
+    await userEvent.click(canvas.getByRole("button", { name: "Note" }));
+    await expect(canvas.queryByText(/^It stays a Task\./)).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Task" }));
+    await expect(canvas.getByText(/^It stays a Task\./)).toBeVisible();
+  },
+});
+
+/** A phone that never heard where a Task can go says that this becomes a note. */
+export const SignedOutWithoutAPlace = meta.story({
   beforeEach: (story) => {
     loomOf(story).is = "signed-out";
     useComposerStore.getState().setWords(quickNoteKey, "Hand over the keys");
     useQuickNote.setState({ isTask: true });
   },
   play: async (story) => {
-    const { canvas, userEvent } = story;
-    await expect(await canvas.findByText("This phone is signed out")).toBeVisible();
-    const field = canvas.getByRole("textbox", { name: "Note" });
-    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(field).toHaveValue(""));
-    await expect(
-      await canvas.findByRole("region", { name: "Waiting on this phone: 1" }),
-    ).toBeVisible();
-    await expect((await waitingNotes())[0]!.note.task).toBeNull();
+    const { canvas } = story;
+    await expect(await canvas.findByText(/^This phone doesn't know now/)).toBeVisible();
+    await expect(canvas.getByRole("textbox", { name: "Note" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: "Task" })).toBeNull();
   },
 });
 /** Each opening of an empty box begins with a note. */
@@ -519,5 +565,23 @@ export const BackInTheBox = meta.story({
     const field = canvas.getByRole("textbox", { name: "Note" });
     await waitFor(() => expect(field).toHaveValue(cellar.note.text));
     await waitFor(() => expect(canvas.queryByRole("region")).toBeNull());
+  },
+});
+/** A Task comes back as one on a phone that was signed out meanwhile, too. */
+export const ATaskBackInTheBox = meta.story({
+  beforeEach: [kept(keys), ...NotTaken.input.beforeEach.slice(1)],
+  play: async (story) => {
+    const { canvas, userEvent } = story;
+    const back = await canvas.findByRole("button", { name: /back in the box$/ });
+    loomOf(story).is = "signed-out";
+    window.dispatchEvent(new Event("online"));
+    await expect(await canvas.findByText("This phone is signed out")).toBeVisible();
+    await userEvent.click(back);
+    const field = await canvas.findByRole("textbox", { name: "Task" });
+    await waitFor(() => expect(field).toHaveValue(keys.note.text));
+    await expect(canvas.getByRole("button", { name: "Due date: Tomorrow" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    // It is the same note still.
+    await waitFor(async () => expect((await waitingNotes())[0]?.note).toEqual(keys.note));
   },
 });

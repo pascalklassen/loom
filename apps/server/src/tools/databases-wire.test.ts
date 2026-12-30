@@ -129,6 +129,27 @@ test("Claude makes a Database and its rows, and the chat is told what they hold"
   expect(filled.pages![3]!.change).not.toHaveProperty("values");
 });
 
+test("Find lists every Database, those inside a row too", async () => {
+  const { projectId, chat, database, rows } = await library("Attic");
+  const at = { projectId, workspaceId: null };
+  const notes = await loom.client.page.create({ ...at, parentId: rows[1]!.id, title: "Notes" });
+  const inside = { ...at, database: true } as const;
+  const tasks = await loom.client.page.create({ ...inside, parentId: notes.id, title: "Tasks" });
+  const step = await loom.client.page.create({ ...at, parentId: tasks.id, title: "Step" });
+  const steps = await loom.client.page.create({ ...inside, parentId: step.id, title: "Steps" });
+
+  const listed = await did(chat, "find");
+  expect(listed.text).toContain(
+    [
+      `- [Books](/pages/${database.id}): a Database, 4 rows`,
+      `  - [Tasks](/pages/${tasks.id}): a Database, 1 row, in its row The Dispossessed › Notes`,
+      `  - [Steps](/pages/${steps.id}): a Database, 0 rows, in its row The Dispossessed › Notes › Tasks › Step`,
+    ].join("\n"),
+  );
+  // Of the rest inside a row it says nothing, as of the rows.
+  expect(listed.pages!.map(({ title }) => title)).toEqual(["Books", "Tasks", "Steps"]);
+});
+
 test("Read gives a Database as a table, and a row with all its Properties", async () => {
   const { chat, database, rows, person } = await library("Desk");
   await person(rows[3]!, { Author: `A | B ${"x".repeat(300)}` });

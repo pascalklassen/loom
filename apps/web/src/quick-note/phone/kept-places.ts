@@ -5,7 +5,7 @@
 import { pageId, type TaskDatabases } from "@loom/contract";
 import { z } from "zod";
 import { create } from "zustand";
-import type { TaskPlaces } from "../quick-note-store.ts";
+import { taskGoesTo, useQuickNote, type TaskPlaces } from "../quick-note-store.ts";
 
 const storageName = "loom.quick-note.places";
 
@@ -57,8 +57,17 @@ export function keepLast(databaseId: string): void {
   if (places) keep({ ...places, last: databaseId });
 }
 
-/** This phone isn't signed in any more. */
+/**
+ * This phone isn't signed in any more. A Task that is being written keeps the Database it
+ * would have gone to, by its id, which says nothing of what is in Loom.
+ */
 export function forgetPlaces(): void {
+  const { places } = useKeptPlaces.getState();
+  const { isTask, databaseId, due } = useQuickNote.getState();
+  const database = places && isTask ? taskGoesTo(places, databaseId) : undefined;
+  if (database) {
+    useQuickNote.setState({ databaseId: database.id, due: database.hasDueDate ? due : null });
+  }
   localStorage.removeItem(storageName);
   useKeptPlaces.setState({ places: undefined });
 }

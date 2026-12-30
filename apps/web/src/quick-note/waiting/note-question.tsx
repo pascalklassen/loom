@@ -8,7 +8,7 @@ import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { FirstSettle } from "../first-settle.tsx";
-import { placeName } from "../quick-note-box.tsx";
+import { placeName, quoted } from "../quick-note-box.tsx";
 import { taskDatabasesQuery } from "../task-databases-query.ts";
 import type { WaitingNote } from "./kept-notes.ts";
 import { placeNote, releaseNotes, useWaiting } from "./send-waiting.ts";
@@ -86,7 +86,7 @@ function TaskQuestion({
   const [isPlacing, setIsPlacing] = useState(false);
   const [isLost, setIsLost] = useState(false);
   const headingId = useId();
-  const name = `“${waiting.database ?? "Its Database"}”`;
+  const name = quoted(waiting.database);
   // The one that asked takes none, whatever this window heard last.
   const others = known?.filter(({ id }) => id !== task?.databaseId) ?? [];
   const place = async (database: Pick<TaskDatabase, "id" | "title" | "hasDueDate"> | null) => {

@@ -60,7 +60,11 @@ export function storybookProject(theme: "light" | "dark"): UserWorkspaceConfig {
       browser: {
         enabled: true,
         headless: true,
-        provider: playwright({}),
+        // Chromium draws a part of the page that changed over what is there, and an edge
+        // drawn twice is a shade darker: whether it was depends on when the frames fell.
+        provider: playwright(
+          screenshots ? { launchOptions: { args: ["--disable-partial-raster"] } } : {},
+        ),
         instances: [{ browser: "chromium" }],
         commands: { setTouch },
         expect: {

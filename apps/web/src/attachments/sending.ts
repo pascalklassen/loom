@@ -179,7 +179,8 @@ function keep(id: string, name: string, pageId: string): void {
       isSettled(id);
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a channel has none
       windows.postMessage(id);
-    } else if (useSending.getState().files[id]) {
+    } else if (useSending.getState().files[id] && shownIn.get(id)?.has(pageId)) {
+      // Taken out of there meanwhile, it is nothing to keep, though the file stays at hand.
       useSending.setState(({ notKept }) => ({ notKept: { ...notKept, [id]: name } }));
     }
   });

@@ -15,7 +15,10 @@ export default class FlakyAnnotations {
     const where = `file=${testCase.module.moduleId}${line ? `,line=${line}` : ""}`;
     const retries = `${diagnostic.retryCount} ${diagnostic.retryCount === 1 ? "retry" : "retries"}`;
     const name = escape(`${testCase.project.name}: ${testCase.fullName}`);
-    process.stdout.write(`::warning ${where},title=Flaky test::${name} passed after ${retries}\n`);
+    // Nothing else in the log says what went wrong the first time.
+    const why = escape(testCase.result().errors?.[0]?.message ?? "no error was noted");
+    const said = `${name} passed after ${retries}. Before that: ${why}`;
+    process.stdout.write(`::warning ${where},title=Flaky test::${said}\n`);
   }
 }
 

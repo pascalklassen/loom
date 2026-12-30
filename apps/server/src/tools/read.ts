@@ -4,20 +4,22 @@ import {
   counted,
   isTemplate,
   linkAddressOf,
+  outsideTemplates,
   pageAddressOf,
   pageTitle,
   rowsIn,
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { propertiesOf } from "@loom/databases";
+import { propertiesOf, statusOf, valueInWords } from "@loom/databases";
 import { fileLinksIn, linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
-import { asContent, titleIn } from "./content.ts";
+import { asContent, linkToPage, titleIn } from "./content.ts";
+import type { Places } from "./place.ts";
 import { readAttachment } from "./read-attachment.ts";
 import {
   knownValues,
@@ -52,7 +54,7 @@ export function readTool(
   const { sight, pages, databases, places, known } = tools;
   return loomTool("read", {
     description:
-      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
+      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. The Tasks that link to a Page come after its text. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
     run: async ({ page: address, attachment, part = 1 }) => {
       if (address === undefined) {
@@ -151,16 +153,48 @@ export function readTool(
         workspaces.length > 0
           ? `\nWorkspaces it links to, and how they are now:\n${asContent(workspaces.join("\n"))}`
           : "";
+      const split = part === 1 ? tasksFrom(page, seen, { databases, places: places() }) : "";
       const more =
         part < parts.length
           ? `\n${setup ? "The table" : "The text"} goes on: call read again with part: ${part + 1}.`
           : "";
       return {
-        text: `${head.join(" ")}\n${asContent(`${title}\n\n${text || "(It has no text yet.)"}`)}${behind}${more}`,
+        text: `${head.join(" ")}\n${asContent(`${title}\n\n${text || "(It has no text yet.)"}`)}${split}${behind}${more}`,
         pages: [{ id: page.id, title: pageTitle(page), ...rowOf(seen, page) }],
       };
     },
   });
+}
+
+/** How many Tasks are named that link to a Page. */
+const tasksNamed = 100;
+
+/** A line for each Task that links to the Page: what it was split into, and how that is doing. */
+function tasksFrom(
+  { id }: Page,
+  seen: readonly Page[],
+  { databases, places }: Pick<SessionTools, "databases"> & { places: Places },
+): string {
+  const linking = outsideTemplates(seen).filter(({ linksTo }) => linksTo.includes(id));
+  const statuses = new Map(
+    [...new Set(linking.map(({ parentId }) => parentId))].map((parentId) => {
+      const setup = setupAround(databases, { parentId });
+      return [parentId, setup && statusOf(setup)];
+    }),
+  );
+  const lines = linking
+    .toSorted((a, b) => a.position - b.position)
+    .flatMap((task) => {
+      const status = statuses.get(task.parentId);
+      if (!status) return [];
+      const held = databases.values(task.id)[status.id];
+      const words = held === undefined ? "no status" : valueInWords(status, held);
+      return [`- ${linkToPage(task)}: ${words}, in ${places.of(task, seen)}`];
+    });
+  if (lines.length === 0) return "";
+  const more = lines.length - tasksNamed;
+  if (more > 0) lines.splice(tasksNamed, more, `and ${more} more`);
+  return `\nTasks that link to it, and how they are now:\n${asContent(lines.join("\n"))}`;
 }
 
 /** A line for each Workspace started from the Page, as the person sees them under its title. */

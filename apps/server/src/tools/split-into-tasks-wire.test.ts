@@ -7,11 +7,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Page } from "@loom/contract";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { turnOf } from "../testing/claude-calls.ts";
+import { did, turnOf } from "../testing/claude-calls.ts";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { makeRepo } from "../testing/git-repo.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
-import { writtenPage } from "../testing/written-page.ts";
+import { lineOf, linkTo, writtenPage } from "../testing/written-page.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 30_000 });
@@ -64,6 +64,8 @@ test.each([
     const told = await toldTo(await chatsOf[kind]());
     const words = told.split("\n").find((line) => line.includes("into Tasks"));
     expect(words).toContain(`the Database that ${whose} keeps its Tasks in`);
+    expect(words).toContain("read it first: it names the Tasks that link to it already");
+    expect(words).toContain("Add only what is missing");
     expect(words).toContain("without asking anything first");
     expect(words).toContain("Give each the first todo status");
     expect(words).toContain("[its title](/pages/<id>)");
@@ -222,6 +224,35 @@ test.each([
     );
   },
 );
+
+test("the spec names the Tasks that link to it, so that asked again Claude adds only the others", async () => {
+  const spec = await specIn(shop);
+  const first = await AgentChat.start(loom, shop);
+  const { made } = await turnOf(
+    first,
+    makesTasks("project"),
+    addsTasks(spec, "/pages/made", { titles: steps.slice(0, 2) }),
+  );
+  const [tasks, count, print] = made;
+  await writtenPage(loom, { projectId: shop }, "Plan", [lineOf(linkTo(spec.id))]);
+  await did(first, "edit", { edits: [{ page: count!.id, values: { Status: "Done" } }] });
+
+  // Another chat, which knows nothing of the first.
+  const chat = await AgentChat.start(loom, shop);
+  const { text } = await did(chat, "read", { page: spec.id });
+  const named = text.slice(text.indexOf("Tasks that link to it"));
+  expect(named).toContain(
+    [
+      `- [${steps[0]}](/pages/${count!.id}): Done, in Shop › Tasks`,
+      `- [${steps[1]}](/pages/${print!.id}): To do, in Shop › Tasks`,
+    ].join("\n"),
+  );
+  // Only Tasks, of all that links to it.
+  expect(named).not.toContain("Plan");
+
+  await loom.client.page.remove({ pageId: tasks!.id });
+  expect((await did(chat, "read", { page: spec.id })).text).not.toContain("Tasks that link to it");
+});
 
 test("more Tasks than one call takes are still one turn, with one Undo", async () => {
   const spec = await specIn(garden);

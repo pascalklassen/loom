@@ -3,18 +3,25 @@
 // `pnpm screenshots` (LOOM_SCREENSHOTS=1, see vitest.config.ts), which runs in
 // the Linux container the references were taken in.
 
-import { afterEach, expect } from "vitest";
+import { afterEach, beforeEach, expect } from "vitest";
 import { page } from "vitest/browser";
 import { settled } from "./settled.ts";
 
 /** Set by the Vitest project: the theme this run renders stories in. */
 declare const LOOM_STORY_THEME: "light" | "dark";
 
+/** How often this story had failed before this try: a retry's task still has those errors. */
+let failedBefore = 0;
+
+beforeEach(({ task }) => {
+  failedBefore = task.result?.errors?.length ?? 0;
+});
+
 afterEach(async (context) => {
   const { task } = context;
   const { storyId } = task.meta as { storyId?: string };
   // A story that already failed has nothing worth comparing.
-  if (storyId === undefined || (task.result?.errors?.length ?? 0) > 0) return;
+  if (storyId === undefined || (task.result?.errors?.length ?? 0) > failedBefore) return;
   // Design variants are throwaway (the design-variants skill): no references.
   const { story } = context as { story?: { tags?: string[] } };
   if (story?.tags?.includes("prototype")) return;

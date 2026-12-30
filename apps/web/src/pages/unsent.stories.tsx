@@ -275,6 +275,7 @@ export const NotSentYetWhileFindingOnAPhone = NotSentYetWhileFinding.extend({
 const noRoom = {
   ...written,
   beforeEach: [
+    othersAreSent,
     ...written.beforeEach,
     () => {
       const { setItem } = Storage.prototype;
@@ -326,6 +327,23 @@ export const NoRoomUntilItIsSent = NoRoomToKeepIt.extend({
   },
 });
 
+/** Loom's frame comes back, as after a restored backup, while there still is no room. */
+export const NoRoomAsLoomOpens = meta.story({
+  ...written,
+  beforeEach: [
+    othersAreSent,
+    ...written.beforeEach,
+    () => {
+      useUnsent.setState({ trouble: { why: "full", words: () => "Beans after them." } });
+      return () => useUnsent.setState({ trouble: null });
+    },
+  ],
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("alert")).toBeVisible();
+    await expect(await textOf(canvas)).toBeVisible();
+  },
+});
+
 /** A Page longer than the phone with its keyboard up shows. */
 const longer = docOf(
   ...Array.from({ length: 12 }, (_, index) => line(`Row ${index + 1} is sown once it is warm.`)),
@@ -370,7 +388,7 @@ async function noteWhileTyping(
 /** On a phone too the note stays in sight, and what the person sees around the caret where it was. */
 export const NoRoomToKeepItOnAPhone = meta.story({
   ...noRoom,
-  beforeEach: [othersAreSent, ...noRoom.beforeEach, onALongerPage],
+  beforeEach: [...noRoom.beforeEach, onALongerPage],
   parameters: { ...written.parameters, viewport: keyboardUp },
   globals: phone,
   play: async ({ canvas, loaded }) => {

@@ -15,8 +15,9 @@ import { followLive, type LiveEvent, type PageChange, type PageSnapshot } from "
 import type { Node } from "@tiptap/pm/model";
 import { EditorState, type Plugin, type Transaction } from "@tiptap/pm/state";
 import { Step } from "@tiptap/pm/transform";
-import { collab, getVersion, receiveTransaction, sendableSteps } from "prosemirror-collab";
+import { collab, getVersion, sendableSteps } from "prosemirror-collab";
 import { pageFormat, pageSchema, readPage, type PageDoc } from "./format.ts";
+import { receive } from "./receive.ts";
 import {
   leftToSend,
   lostIn,
@@ -607,7 +608,7 @@ export class PageSync {
       }
     }
     if (steps.length === 0) return true;
-    const tr = receiveTransaction(state, steps, clients, { mapSelectionBackward: true });
+    const tr = receive(state, steps, clients, { mapSelectionBackward: true });
     // Its own come first, if at all: it sends none before it has all the others.
     const ours = clients.findIndex((client) => client !== this.client);
     // What was typed long ago may be in a passage that someone deleted since.

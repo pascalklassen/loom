@@ -36,7 +36,13 @@ import { detectPlatform } from "../keyboard/platform.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { asSentence } from "../words.ts";
 import { ownDropAttribute } from "../workbench/drops.ts";
-import { hasSomething, useQuickNote, type Outcome, type TaskPlaces } from "./quick-note-store.ts";
+import {
+  hasSomething,
+  taskGoesTo,
+  useQuickNote,
+  type Outcome,
+  type TaskPlaces,
+} from "./quick-note-store.ts";
 import { saveQuickNote, type WriteQuickNote } from "./save-quick-note.ts";
 import { FirstSettle } from "./first-settle.tsx";
 
@@ -79,9 +85,16 @@ export function QuickNoteBox({
   const isWritten = hasSomething({ text, files });
   const databases = places?.databases ?? [];
   // One that was written as a Task stays one until it is known where that can go.
-  const isTask = wantsTask && (places === undefined || databases.length > 0);
-  const at = (id: string | null) => databases.find((each) => each.id === id);
-  const database = at(databaseId) ?? at(places?.last ?? null) ?? databases[0];
+  // One that this device can't name: Loom says later whether it still takes Tasks.
+  const unnamed = places?.areUnknown && databaseId !== null ? databaseId : null;
+  const canBeTask = databases.length > 0 || unnamed !== null;
+  const isTask = wantsTask && (places === undefined || canBeTask);
+  const database = places && taskGoesTo(places, databaseId);
+  // That it has a due date is known from the day that was picked, also once that is cleared.
+  const [hadDay, setHadDay] = useState<string | null>(null);
+  if (unnamed !== null && due !== null && hadDay !== unnamed) setHadDay(unnamed);
+  const goesTo =
+    unnamed === null ? database : { id: unnamed, title: null, hasDueDate: hadDay === unnamed };
   // What a note waits for; a Task doesn't.
   const unsettled =
     !isTask &&
@@ -89,13 +102,13 @@ export function QuickNoteBox({
     (outcome.asks === "project" || outcome.asks === "daily-notes")
       ? outcome.asks
       : null;
-  const canSave = isWritten && !isAdding && !saving && (!isTask || database !== undefined);
+  const canSave = isWritten && !isAdding && !saving && (!isTask || goesTo !== undefined);
   const notKept = useSending(
     useShallow((state) => files.flatMap(({ id }) => state.notKept[id] ?? [])),
   );
   const spinner = useAfter(saving, spinnerAfterMs);
 
-  const save = () => void saveQuickNote(server, write, isTask && database ? database : null);
+  const save = () => void saveQuickNote(server, write, (isTask && goesTo) || null);
 
   const focusField = () => {
     const { value } = field.current!;
@@ -170,7 +183,7 @@ export function QuickNoteBox({
           />
           <MessageBoxBar>
             <AttachFiles composerKey={quickNoteKey} opensFiles={false} />
-            {(isTask || databases.length > 0) && (
+            {(isTask || canBeTask) && (
               <div role="group" aria-label="Save it as" className="flex gap-0.5">
                 {[false, true].map((asTask) => (
                   <Button
@@ -207,22 +220,29 @@ export function QuickNoteBox({
               </Kbd>
             </Button>
           </MessageBoxBar>
-          {isTask && database && (
+          {isTask && goesTo && (database || goesTo.hasDueDate) && (
             <MessageBoxBar>
-              <Picker
-                label="Database"
-                now={database.id}
-                disabled={saving}
-                choices={databases.map((each) => ({ id: each.id, name: placeName(each) }))}
-                onPick={(id) => useQuickNote.setState({ databaseId: id })}
-              />
-              {database.hasDueDate && today && (
-                <DueDate due={due} today={today} disabled={saving} />
+              {database && (
+                <Picker
+                  label="Database"
+                  now={database.id}
+                  disabled={saving}
+                  choices={databases.map((each) => ({ id: each.id, name: placeName(each) }))}
+                  onPick={(id) => useQuickNote.setState({ databaseId: id })}
+                />
               )}
+              {goesTo.hasDueDate && today && <DueDate due={due} today={today} disabled={saving} />}
             </MessageBoxBar>
           )}
         </MessageBox>
       </form>
+      {isWritten && wantsTask && places?.areUnknown && (
+        <p role="status" className="px-1 text-row text-muted-foreground">
+          {isTask
+            ? "It stays a Task. Its Database shows here again once this phone is signed in."
+            : "This phone doesn't know now where a Task can go. Saved now, this becomes a note."}
+        </p>
+      )}
       {notKept.length > 0 && !saving && (
         <Trouble>
           {`This device has no room to keep ${notKept.join(", ")}. Leave Quick note open until Loom has ${notKept.length === 1 ? "it" : "them"}.`}
@@ -234,12 +254,12 @@ export function QuickNoteBox({
       {outcome?.kind === "failed" && <Trouble>Couldn't save it: {asSentence(outcome.why)}</Trouble>}
       {outcome?.kind === "asks" && outcome.asks === "database" && (
         <Trouble>
-          {`“${outcome.database}” takes no Tasks any more. ${isTask ? "Pick where it goes, and save it again." : "Without another Database for Tasks it can only be a note."}`}
+          {`${quoted(outcome.database)} takes no Tasks any more. ${isTask ? "Pick where it goes, and save it again." : "Without another Database for Tasks it can only be a note."}`}
         </Trouble>
       )}
       {outcome?.kind === "asks" && outcome.asks === "due-date" && (
         <Trouble>
-          {`“${outcome.database}” has no due date any more. Save it again to leave the date out.`}
+          {`${quoted(outcome.database)} has no due date any more. Save it again to leave the date out.`}
         </Trouble>
       )}
       {unsettled && <FirstSettle asks={unsettled} onSettled={save} heading={heading} />}
@@ -249,6 +269,10 @@ export function QuickNoteBox({
 
 export const placeName = ({ projectName, title }: Pick<TaskDatabase, "projectName" | "title">) =>
   `${projectName} › ${title}`;
+
+/** A Database in a sentence that starts with it; null where this device can't name it. */
+export const quoted = (database: string | null) =>
+  database === null ? "Its Database" : `“${database}”`;
 
 const dueDate = newProperty({ name: "Due date", type: "date" }, 0, () => "due");
 
@@ -298,7 +322,7 @@ export function Saved({
   return (
     <div role="status" className="flex min-w-0 items-center gap-1 px-1 text-row">
       <span className="min-w-0 truncate text-muted-foreground">
-        Saved to {day === null ? database : dayWords(day, today)}
+        Saved to {day === null ? (database ?? "its Database") : dayWords(day, today)}
       </span>
       {page && onOpen && (
         <Button type="button" variant="link" className="-ml-1.5" onClick={() => onOpen(page)}>

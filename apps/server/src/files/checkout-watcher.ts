@@ -45,11 +45,14 @@ export interface WatchCheckoutOptions {
 /**
  * Starts watching `root`; `onChanges` gets each settled batch, and
  * `onGitChange` is called a short while after the checkout's git folder changes.
+ * `onLost` is called when the platform ends the watch by itself, as it does when
+ * too much changes at once: nothing more is told then. It still has to be closed.
  */
 export type WatchCheckout = (
   root: string,
   onChanges: (changes: FileChange[]) => void,
   onGitChange?: () => void,
+  onLost?: () => void,
 ) => CheckoutWatch;
 
 /** On Windows the binding may take its process down as a watch ends (watcher-host.ts). */
@@ -71,6 +74,7 @@ export function watchCheckout(
   root: string,
   onChanges: (changes: FileChange[]) => void,
   onGitChange?: () => void,
+  onLost?: () => void,
   options: WatchCheckoutOptions = {},
 ): CheckoutWatch {
   const debounceMs = options.debounceMs ?? 100;
@@ -96,6 +100,7 @@ export function watchCheckout(
   const callback: WatcherCallback = (error, events) => {
     if (error) {
       console.error(`[files] watching ${root}:`, error);
+      if (!closed) onLost?.();
       return;
     }
     if (closed) return;
@@ -119,7 +124,9 @@ export function watchCheckout(
   })();
   started.catch((error: unknown) => console.error(`[files] can't watch ${root}:`, error));
 
-  const gitWatch = onGitChange ? watchGitFolder(root, binding, debounceMs, onGitChange) : null;
+  const gitWatch = onGitChange
+    ? watchGitFolder(root, binding, debounceMs, onGitChange, onLost)
+    : null;
 
   return {
     ready: Promise.all([settled(started), gitWatch?.ready]).then(() => {}),
@@ -148,12 +155,14 @@ function watchGitFolder(
   binding: WatcherBinding,
   debounceMs: number,
   onChange: () => void,
+  onLost: (() => void) | undefined,
 ): CheckoutWatch {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
   const callback: WatcherCallback = (error) => {
     if (error) {
       console.error(`[files] watching git in ${root}:`, error);
+      if (!closed) onLost?.();
       return;
     }
     if (closed) return;
@@ -230,7 +239,13 @@ async function settle(root: string, batch: [string, Seen][]): Promise<FileChange
       "--",
       ...newFolders,
     ]);
-    for (const path of stdout.split("\0")) if (path && !files.has(path)) files.set(path, "created");
+    // One written before the platform watched its folder is told as updated only.
+    const made = batch.flatMap(([path, { first }]) => (first === "create" ? [`${path}/`] : []));
+    for (const path of stdout.split("\0")) {
+      if (path && (!files.has(path) || made.some((folder) => path.startsWith(folder)))) {
+        files.set(path, "created");
+      }
+    }
   }
   const ignored = await ignoredOf(root, [...files.keys()]);
   return [...files].filter(([path]) => !ignored.has(path)).map(([path, kind]) => ({ kind, path }));

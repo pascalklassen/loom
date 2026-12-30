@@ -6,7 +6,7 @@ import type { PageChange } from "@loom/contract";
 import type { Node } from "@tiptap/pm/model";
 import { EditorState, type Transaction } from "@tiptap/pm/state";
 import { Mapping, Step } from "@tiptap/pm/transform";
-import { collab, receiveTransaction, sendableSteps } from "prosemirror-collab";
+import { collab, sendableSteps } from "prosemirror-collab";
 import {
   migratePage,
   pageFormat,
@@ -20,6 +20,7 @@ import {
 import { attachmentOf, type FileAttrs, type PictureAttrs } from "./attachment-blocks.ts";
 import { markedChanges } from "./marked-changes.ts";
 import { linkedBy, type NameOf } from "./links.ts";
+import { receive } from "./receive.ts";
 import { stepsBetween } from "./steps-between.ts";
 import { viewIn } from "./view-block.ts";
 
@@ -95,9 +96,9 @@ export function stepsOnto(
   let state = EditorState.create({ doc: was, plugins: [collab({ version: 0, clientID: "ours" })] });
   state = state.apply(withSteps(state.tr, ours));
   const theirNames = theirs.map(() => "theirs");
-  const received = receiveTransaction(state, theirs, theirNames);
-  const lost = lostIn(state, received);
-  state = state.apply(received);
+  const taken = receive(state, theirs, theirNames);
+  const lost = lostIn(state, taken);
+  state = state.apply(taken);
   state = state.apply(putBack(state.tr, lost));
   return [...(sendableSteps(state)?.steps ?? [])];
 }

@@ -487,6 +487,9 @@ day's note, or become a Task.
   so with "Send it without". One the device has no room to keep is said under the box at once.
 - Trouble that isn't about one note stands over the box, on `muted`, before anything is
   written: the phone is signed out, or can keep nothing.
+- A phone that is signed out names no Database. What was begun as a Task stays one, with its
+  due date, and a quiet line under the box says so; it goes to the Database it had. Where
+  the phone never knew one, the line says that this becomes a note.
 - After an update the page gives way to the new one by itself, but not while the person has it
   in use, or while something on it is kept nowhere else. Then a notice at its end, where it
   moves nothing, says "A new version of Quick note is here", with "Open it now" once nothing

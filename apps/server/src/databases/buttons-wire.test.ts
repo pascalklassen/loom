@@ -82,7 +82,7 @@ test("a press sets all of it in one act by Loom's own clock, and Undo takes all 
 test("a row that holds all of it stays as it is, also on another day", async () => {
   const { ids, press, fill } = await plants();
   await press();
-  server.setClock(new Date((clock += 24 * 60 * 60_000)));
+  await server.setClock(new Date((clock += 24 * 60 * 60_000)));
   expect(await press()).toEqual({ changes: [], values: {} });
   // Something else is missing, so it counts as pressed anew.
   await fill({ [ids.last]: null });
@@ -153,7 +153,7 @@ test("the history says that it sets something else, and an old Version brings ba
   const before = sets()!;
   const versions = () => client.page.versions({ pageId: databaseId });
   const old = (await versions())[0]!;
-  server.setClock(new Date((clock += 60 * 60_000)));
+  await server.setClock(new Date((clock += 60 * 60_000)));
   await set([{ property: ids.last, to: null }]);
   expect((await versions())[0]!.did).toEqual(["Changed what Watered sets"]);
   await client.page.restore({ pageId: databaseId, versionId: old.id, emptying: {} });

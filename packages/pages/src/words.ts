@@ -7,6 +7,8 @@ export function isAlike(one: Node, other: Node): boolean {
   if (!one.sameMarkup(other) || one.isLeaf || one.inlineContent !== other.inlineContent) {
     return false;
   }
+  // A section has one title: another one is that title, changed.
+  if (one.type.name === "foldTitle") return true;
   const both = [one, other].map((node): string[] => textOf(node).match(aWord) ?? []);
   const [few = [], many = []] = both.toSorted((a, b) => a.length - b.length);
   if (few.length === 0) return true;

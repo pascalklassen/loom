@@ -115,3 +115,26 @@ test("a title is compared by its words", () => {
     { text: "June", kind: "added" },
   ]);
 });
+
+const section = (title: string, ...lines: string[]) =>
+  nodes["doc"]!.create(
+    null,
+    nodes["fold"]!.create(null, [
+      nodes["foldTitle"]!.create(null, text(title)),
+      ...page(...lines).children,
+    ]),
+  );
+
+test("a section's new title is that title, changed, and what is in it is compared line by line", () => {
+  const [before, after] = [
+    section("Costs", "Rent is paid", "Water"),
+    section("Bills", "Rent is due", "Water"),
+  ];
+  expect(shown(markedChanges(before, after))).toEqual([
+    "[-Costs-][+Bills+]",
+    "Rent is [-paid-][+due+]",
+    "Water",
+  ]);
+  const steps = stepsBetween(before, after);
+  expect(steps.length).toBe(2);
+});

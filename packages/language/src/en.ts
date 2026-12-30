@@ -1169,7 +1169,16 @@ export const en = {
       andMore: "and {{many}} more",
     },
     /** What was done to a Database, in its history. */
+    today: {
+      eachRow: "in each new row",
+      changes: "when {{names}} changes",
+      onlyDates: "Loom puts today only in a Date.",
+      byItself: "{{date}} can't go by itself.",
+      notFilled: "{{date}} can't go by {{property}}, which nobody fills in.",
+    },
     did: {
+      noToday: "Loom no longer puts today in {{property}}",
+      today: "Changed when Loom puts today in {{property}}",
       startsEmpty: "Every new row starts empty again",
       startsFrom: "Every new row starts from the Template “{{template}}”",
       noDueDate: "{{property}} is no longer the due date",
@@ -1237,6 +1246,8 @@ export const en = {
     },
     /** What a Property holds and a View is, as an older Version of a Database says it. */
     holds: {
+      today: "Is set to today {{when}}",
+      todayReminds: "{{today}}, reminds {{when}}",
       noValues: "No values yet",
       onePage: "Only one Page",
       anyPage: "Any Page",

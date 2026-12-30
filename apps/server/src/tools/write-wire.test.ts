@@ -242,6 +242,39 @@ test("Edit is refused when the passage was changed since the Session read it, an
   await says(window, "Blue box: atlases\nRed box: lamps\nGreen box: hats\nSort them");
 });
 
+test("Claude writes sections and columns, and changes words in them while the person writes beside", async () => {
+  const projectId = await project("Kitchen");
+  const page = await writtenPage(loom, { projectId }, "Money", ["Top"]);
+  const chat = await AgentChat.start(loom, projectId);
+  await did(chat, "read", { page: page.id });
+  const text = [
+    "<details>\n<summary>What is left</summary>",
+    "Rent is paid.",
+    "</details>",
+    "<columns>\n<column>",
+    "Income",
+    "</column>\n<column>",
+    "Costs",
+    "</column>\n</columns>",
+  ].join("\n\n");
+  await did(chat, "edit", { edits: [{ page: page.id, passages: [{ new: text }] }] });
+  const window = await open(page.id);
+  await says(window, "Top\nWhat is left\nRent is paid.\nIncome\nCosts");
+  expect((await did(chat, "read", { page: page.id })).text).toContain(text);
+
+  window.putCaret(1);
+  window.type("At the ");
+  await did(chat, "edit", {
+    edits: [{ page: page.id, passages: [{ old: "Costs", new: "Costs\n\n- Rent" }] }],
+  });
+  await says(window, "At the Top\nWhat is left\nRent is paid.\nIncome\nCosts\nRent");
+  // A title alone is changed as that title.
+  await did(chat, "edit", {
+    edits: [{ page: page.id, passages: [{ old: "What is left", new: "Bills" }] }],
+  });
+  await says(window, "At the Top\nBills\nRent is paid.\nIncome\nCosts\nRent");
+});
+
 test("Edit changes a title and an icon, but not a title that was changed since", async () => {
   const projectId = await project("Shed");
   const page = await writtenPage(loom, { projectId }, "Tools", ["A rake"]);
@@ -646,6 +679,35 @@ sorts: [{"property":"State","down":true}]
 shown: ["State"]
 widths: {"Title":300}
 \`\`\`
+
+<details>
+<summary>**Folded** words</summary>
+
+Inside words
+
+&nbsp;
+
+- Item words
+
+</details>
+
+<columns>
+<column>
+
+Left words
+
+</column>
+<column>
+
+> 🌱 Central words
+
+</column>
+<column>
+
+&nbsp;
+
+</column>
+</columns>
 
 The address https://example.com/a\\_b alone`;
 

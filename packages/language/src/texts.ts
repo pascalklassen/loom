@@ -65,3 +65,11 @@ const lists: Record<Language, Intl.ListFormat> = {
 
 /** "Beds, Paths and Tools", "Beete, Wege und Geräte" */
 export const listed = (words: readonly string[]): string => lists[spoken()].format(words);
+
+const choices: Record<Language, Intl.ListFormat> = {
+  "en-US": new Intl.ListFormat("en-GB", { type: "disjunction" }),
+  "de-DE": new Intl.ListFormat("de-DE", { type: "disjunction" }),
+};
+
+/** "Beds, Paths or Tools", "Beete, Wege oder Geräte" */
+export const either = (words: readonly string[]): string => choices[spoken()].format(words);

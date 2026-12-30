@@ -24,6 +24,7 @@ import { isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts
 import { remindersInWords } from "./reminders.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
+import { todayWhenInWords } from "./today-when.ts";
 import { totalKindName, totalsIn, type CountingTotal } from "./totals.ts";
 import { lookName, valueInWords } from "./values.ts";
 import { conditionInWords, conditionsOf, sortsOf, sortWays, viewsOf } from "./views.ts";
@@ -145,6 +146,10 @@ export function setupInWords(
           return edit.to.length > 0
             ? t("databases.did.reminds", { property, when: remindersInWords(edit.to) })
             : t("databases.did.remindsNoMore", { property });
+        case "todayWhen":
+          return t(edit.to === null ? "databases.did.noToday" : "databases.did.today", {
+            property,
+          });
         case "hidden":
           return t(edit.to ? "databases.did.hidden" : "databases.did.shownAgain", { property });
         case "linksTo":
@@ -278,7 +283,8 @@ const idsOf = (all: readonly { id: string }[]) => all.map(({ id }) => id).join()
 
 /**
  * What a Property holds, as far as it was set up: its values, a limit, a look, a Formula's
- * line by the names of `formulas`, what a Button sets of these `properties`. "" for any other.
+ * line by the names of `formulas`, what a Button sets of these `properties`, or which of them
+ * a Date follows. "" for any other.
  */
 export function heldInWords(
   property: Property,
@@ -316,9 +322,13 @@ export function heldInWords(
       : t("databases.holds.setsNothing");
   }
   if (type === "date") {
-    return property.remind?.length
-      ? t("databases.holds.reminds", { when: remindersInWords(property.remind) })
-      : "";
+    const when = todayWhenInWords(property, properties);
+    const today = when && t("databases.holds.today", { when });
+    if (!property.remind?.length) return today;
+    const reminds = remindersInWords(property.remind);
+    return today
+      ? t("databases.holds.todayReminds", { today, when: reminds })
+      : t("databases.holds.reminds", { when: reminds });
   }
   const digits =
     decimals === 0

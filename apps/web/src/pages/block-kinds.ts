@@ -3,9 +3,11 @@
 // them. A new kind (its node is in `pageBlocks` in @loom/pages) is one more entry.
 
 import { fold } from "@loom/contract";
-import type { Node, NodeType, Schema } from "@tiptap/pm/model";
+import { Fragment, type Node, type NodeType, type Schema } from "@tiptap/pm/model";
 import {
   Code,
+  Columns2,
+  Columns3,
   Heading1,
   Heading2,
   Heading3,
@@ -13,6 +15,7 @@ import {
   Lightbulb,
   List,
   ListChecks,
+  ListCollapse,
   ListOrdered,
   Minus,
   Paperclip,
@@ -23,7 +26,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { EditorState } from "@tiptap/pm/state";
-import { hasLines, kindsIn, type Held, type Line, type Make } from "./blocks.ts";
+import { hasLines, kindsIn, type Gather, type Held, type Line, type Make } from "./blocks.ts";
 
 interface Named {
   id: string;
@@ -38,6 +41,8 @@ export interface LineKind extends Named {
   /** Whether a block is one; `list` is what it is an item of. */
   is: (block: Node, list: Node | null) => boolean;
   make: Make;
+  /** Holds whole blocks, not their lines. */
+  gather?: Gather;
 }
 
 /** Something of its own that is put in. */
@@ -111,6 +116,30 @@ const coded = gathered((lines, nodes, schema) => {
   return nodes["codeBlock"]!.create(null, text ? schema.text(text) : null);
 });
 
+/** The first words are its title, and all that comes after them is in it. */
+const folded: Gather = ([first, ...others], { nodes }) => {
+  let title = first!.content;
+  let inside: Node[];
+  if (first!.isTextblock && !first!.type.spec.code) inside = [];
+  else if (first!.type.isInGroup("list")) {
+    const [item, ...items] = first!.children;
+    title = item!.firstChild!.content;
+    inside = [
+      ...item!.children.slice(1),
+      ...(items.length > 0 ? [first!.copy(Fragment.from(items))] : []),
+    ];
+  } else if (hasLines(first!) && !first!.isTextblock) {
+    // A quote, a callout, or a section.
+    title = first!.firstChild!.content;
+    inside = first!.children.slice(1);
+  } else [title, inside] = [Fragment.empty, [first!]];
+  const blocks = [...inside, ...others];
+  return nodes["fold"]!.create(null, [
+    nodes["foldTitle"]!.create(null, title),
+    ...(blocks.length > 0 ? blocks : [nodes["paragraph"]!.create()]),
+  ]);
+};
+
 const lineKinds: readonly LineKind[] = [
   {
     id: "text",
@@ -168,6 +197,15 @@ const lineKinds: readonly LineKind[] = [
     is: ({ type }) => type.name === "codeBlock",
     make: coded,
   },
+  {
+    id: "fold",
+    name: "Folding section",
+    sign: ListCollapse,
+    words: "toggle details",
+    is: ({ type }) => type.name === "fold",
+    make: textMade("paragraph"),
+    gather: folded,
+  },
 ];
 
 /** Two columns under a row of headings, and room for two lines. */
@@ -177,7 +215,29 @@ function newTable({ nodes }: Schema): Node {
   return nodes["table"]!.create(null, [row("tableHeader"), row("tableCell"), row("tableCell")]);
 }
 
+const newColumns =
+  (count: number) =>
+  ({ nodes }: Schema): Node =>
+    nodes["columns"]!.create(
+      null,
+      Array.from({ length: count }, () => nodes["column"]!.createAndFill()!),
+    );
+
 const ownKinds: readonly OwnKind[] = [
+  {
+    id: "columns-2",
+    name: "2 columns",
+    sign: Columns2,
+    words: "side by side",
+    put: newColumns(2),
+  },
+  {
+    id: "columns-3",
+    name: "3 columns",
+    sign: Columns3,
+    words: "side by side",
+    put: newColumns(3),
+  },
   { id: "table", name: "Table", sign: Table, words: "rows columns", put: newTable },
   {
     id: "divider",

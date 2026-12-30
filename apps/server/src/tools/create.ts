@@ -6,12 +6,13 @@ import {
   pagesAtOnce,
   pageIdFrom,
   pageTitle,
+  type DatabaseSetup,
   type Page,
   type ToolPageChange,
 } from "@loom/contract";
 import { linkTargetOf, pageFormat, type PageDoc } from "@loom/pages";
 import { docOf, readMarkdown } from "@loom/pages/markdown";
-import { fromLooms, loomTemplateNamed, loomTemplates } from "@loom/databases";
+import { fromLooms, loomTemplateNamed, loomTemplates, propertiesOf } from "@loom/databases";
 import type { Node } from "@tiptap/pm/model";
 import { randomUUID } from "node:crypto";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
@@ -25,6 +26,7 @@ import {
   propertiesForAgent,
   setupAround,
   setupGiven,
+  todayTold,
   valuesForChat,
   valuesGiven,
 } from "./row-values.ts";
@@ -42,10 +44,13 @@ import type { Sight } from "./sight.ts";
 import { howTitles, titleTold } from "./template-titles.ts";
 import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
+const aboutSections =
+  "A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>. What stands side by side is in <columns>: two or three times <column>, its text between empty lines, </column>, and then </columns>. On a phone columns stand one under the other.";
+
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutSections} ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(
@@ -118,7 +123,10 @@ export function createTool(tools: SessionTools): AgentTool {
                     setup: databases.setup(page.id) ?? undefined,
                   };
               const says = madeFrom ? tools.pages.read(page.id) : doc;
-              return { page, doc: says, setup, given, knows, from: madeFrom, own };
+              // What a Template said of a Date is no news of Loom's.
+              const days =
+                around && !madeFrom ? daysPut(around, page.id, Object.keys(held), databases) : "";
+              return { page, doc: says, setup, given, knows, from: madeFrom, own, days };
             }),
           )
           .toReversed();
@@ -126,7 +134,7 @@ export function createTool(tools: SessionTools): AgentTool {
         const now = places();
         return {
           all: seen,
-          done: made.map(({ page, doc, setup, given, knows, from, own }): Created => {
+          done: made.map(({ page, doc, setup, given, knows, from, own, days }): Created => {
             const values = databases.forThePerson(() => valuesForChat(given, titlesFor(tools)));
             const change: ToolPageChange = {
               type: "created",
@@ -148,7 +156,8 @@ export function createTool(tools: SessionTools): AgentTool {
                 ? `, from the Template ${linkToPage(from)}`
                 : "";
             const titled = titleTold(tools, page);
-            return { page, change, knows, about: titled ? `${about}. ${titled}` : about };
+            const more = [titled, days].filter(Boolean).map((each) => `. ${each}`);
+            return { page, change, knows, about: `${about}${more.join("")}` };
           }),
         };
       });
@@ -165,6 +174,20 @@ export function createTool(tools: SessionTools): AgentTool {
       );
     },
   });
+}
+
+/** What Loom put into the Dates of a new row that the agent gave no day. */
+function daysPut(
+  around: DatabaseSetup,
+  rowId: string,
+  given: readonly string[],
+  databases: Pick<SessionTools["databases"], "values">,
+): string {
+  const held = databases.values(rowId);
+  const own = propertiesOf(around).filter(
+    ({ id, todayWhen }) => todayWhen && !given.includes(id) && held[id] !== undefined,
+  );
+  return todayTold(around, Object.fromEntries(own.map(({ id }) => [id, held[id]!])));
 }
 
 type Created = Done & { knows: KnownPage };

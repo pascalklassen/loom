@@ -122,6 +122,17 @@ export const reminder = z.strictObject({
 export type Reminder = z.infer<typeof reminder>;
 export const reminders = z.array(reminder).max(maxReminders);
 
+/** How many Properties one Date can follow. */
+export const maxFollowed = 50;
+/** When Loom puts today into a Date by itself (`todayIn` of `@loom/databases`). */
+export const todayWhen = z.strictObject({
+  /** As a row is made that is given no other day. */
+  made: z.boolean(),
+  /** As one of these is given another value in the row. With all of them empty the Date is too. */
+  changed: z.array(propertyId).max(maxFollowed),
+});
+export type TodayWhen = z.infer<typeof todayWhen>;
+
 export const property = z.object({
   id: propertyId,
   /** A lower one comes first, on a row's page and in lists of Properties. */
@@ -156,6 +167,11 @@ export const property = z.object({
   /** Of a Date, or a Formula that gives one: when Loom says that a row's day is near, each once. */
   remind: reminders.optional(),
   /**
+   * Of a Date that Loom fills in. It may name Properties that are gone by now, which count
+   * for nothing.
+   */
+  todayWhen: todayWhen.optional(),
+  /**
    * The person rarely needs to see it: a row's own page has it folded away, and a new View
    * doesn't show it. The Views there are go by their own choice.
    */
@@ -175,6 +191,7 @@ export const propertyKind = property.pick({
   formula: true,
   sets: true,
   remind: true,
+  todayWhen: true,
 });
 export type PropertyKind = z.infer<typeof propertyKind>;
 
@@ -488,6 +505,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "single", z.boolean()),
     setting("property", "sets", buttonSets),
     setting("property", "remind", reminders),
+    setting("property", "todayWhen", todayWhen.nullable()),
     setting("property", "hidden", z.boolean()),
   ]),
   z.discriminatedUnion("field", [

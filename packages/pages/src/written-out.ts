@@ -103,11 +103,29 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
       own.attrs = { ...own.attrs, level: (node.attrs["level"] as number) + 1 };
     }
     if (node.isLeaf) return [own];
+    // Markdown has none, so they stand one under the other.
+    if (node.type.name === "columns") {
+      return node.children.flatMap((column) =>
+        column.children.flatMap((block) => written(block, false)),
+      );
+    }
+    if (node.type.name === "foldTitle") return [titleWritten(node, how)];
     const within = Boolean(node.type.spec.code);
     return [{ ...own, content: node.children.flatMap((inside) => written(inside, within)) }];
   };
   return doc.children.flatMap((block) => written(block, false));
 }
+
+/** A section's title is HTML for readers of Markdown, where a sign for bold would show: so it is words alone. */
+const titleWritten = (title: Node, how: WrittenOut): Block => ({
+  type: title.type.name,
+  attrs: { plain: true },
+  content: title.children.map((node): Block => {
+    const to = linkTargetOf(node);
+    const said = (node.attrs["words"] as LinesSaid | null | undefined) ?? null;
+    return { type: "text", text: to ? how.link(to, said).text : (node.text ?? "") };
+  }),
+});
 
 const marksOf = (node: Node): Marks => node.marks.map((mark) => mark.toJSON() as Marks[number]);
 

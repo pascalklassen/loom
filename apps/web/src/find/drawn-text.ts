@@ -95,6 +95,8 @@ const margin = { top: 72, bottom: 32 };
 export function bringIntoSight(range: Range, scroller: HTMLElement): boolean {
   // What scrolls by itself on the way, such as a long line of code or a plan.
   let element = range.startContainer.parentElement;
+  // As the browser's own search says it: whatever is folded shut around it opens (fold-view.ts).
+  element?.dispatchEvent(new Event("beforematch", { bubbles: true }));
   let moved = false;
   for (; element && element !== scroller; element = element.parentElement) {
     const [inside, box] = [range.getBoundingClientRect(), element.getBoundingClientRect()];

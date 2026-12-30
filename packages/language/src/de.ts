@@ -1183,7 +1183,16 @@ export const de = {
       forDay: "{{many}} für {{day}}",
       andMore: "und {{many}} weitere",
     },
+    today: {
+      eachRow: "in jeder neuen Zeile",
+      changes: "wenn sich {{names}} ändert",
+      onlyDates: "Loom setzt nur ein Datum auf heute.",
+      byItself: "{{date}} kann sich nicht nach sich selbst richten.",
+      notFilled: "{{date}} kann sich nicht nach {{property}} richten, weil das niemand ausfüllt.",
+    },
     did: {
+      noToday: "Loom setzt {{property}} nicht mehr auf heute",
+      today: "Geändert, wann Loom {{property}} auf heute setzt",
       startsEmpty: "Jede neue Zeile beginnt wieder leer",
       startsFrom: "Jede neue Zeile beginnt mit der Vorlage „{{template}}“",
       noDueDate: "{{property}} ist nicht mehr die Fälligkeit",
@@ -1250,6 +1259,8 @@ export const de = {
       optionsMoved: "Werte von {{property}} umsortiert",
     },
     holds: {
+      today: "Wird auf heute gesetzt, {{when}}",
+      todayReminds: "{{today}}, und erinnert {{when}}",
       noValues: "Noch keine Werte",
       onePage: "Nur eine Seite",
       anyPage: "Jede Seite",

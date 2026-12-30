@@ -576,6 +576,46 @@ describe("a Session whose tools are limited, whatever the person's setup says", 
   });
 });
 
+test("a resumed conversation is told of Loom's tools as they are now", async () => {
+  const config = mkdtempSync(join(tmpdir(), "loom-tools-now-"));
+  const adapter = claudeAdapter({
+    executable: fakeClaude,
+    tree: systemProcessTree(),
+    graceMs: 500,
+    env: { CLAUDE_CONFIG_DIR: config },
+  });
+  /** What the agent is told of the tool `find`, which is described as this. */
+  const toldOf = async (description: string, resume?: ProviderHandle) => {
+    const { instructions, tools } = sampleTools("Loom");
+    const log = new EventLog();
+    const session = await adapter.start(
+      {
+        cwd: config,
+        permissionMode: "ask",
+        toolSet: "everything",
+        tools: { instructions, tools: tools.map((each) => ({ ...each, description })) },
+        ...(resume ? { resume } : {}),
+      },
+      log.emit,
+    );
+    await session.send("told find");
+    const { text } = await log.until("text");
+    await log.until("turn-ended");
+    await session.close();
+    return { text, handle: session.handle };
+  };
+  try {
+    const { text, handle } = await toldOf("Finds Pages.");
+    expect(text).toBe("Finds Pages.");
+    // Loom was updated since.
+    expect((await toldOf("Finds Pages by their words.", handle)).text).toBe(
+      "Finds Pages by their words.",
+    );
+  } finally {
+    rmSync(config, { recursive: true, force: true });
+  }
+});
+
 describe("a website in a Session with its Pages and the web", () => {
   let root: string;
   let cwd: string;

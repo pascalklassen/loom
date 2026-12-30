@@ -9,6 +9,8 @@
 //   --permission-mode        default, acceptEdits, bypassPermissions, …
 //   --settings               a JSON object, for its permission rules and folders;
 //                            an apply_flag_settings request replaces those it names
+//   --system-prompt-snapshot `off` tells the model of the tools as they are now, in a
+//                            resumed conversation too; without it, as `toldOfTools` says
 //   --effort                 how much it reasons, which that request sets too
 //   --tools                  the names of the only built-in tools there are
 //                            (all, with FAKE_CLAUDE_ALL_TOOLS, as if it knew no such flag)
@@ -35,7 +37,7 @@
 
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve as resolvePath, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -103,7 +105,10 @@ interface PermissionSettings {
 interface HostServers {
   sdkMcpServerManifests?: Record<
     string,
-    { initializeResult: { instructions?: string }; toolsListResult: { tools: { name: string }[] } }
+    {
+      initializeResult: { instructions?: string };
+      toolsListResult: { tools: { name: string; description?: string }[] };
+    }
   >;
   hooks?: { PreToolUse?: { matcher?: string; hookCallbackIds: string[] }[] };
 }
@@ -182,12 +187,35 @@ const conversation: string[] = [];
  */
 async function keepConversation(message: string): Promise<void> {
   if (!configFolder) return;
-  conversation.push(JSON.stringify({ message }));
   const name = process.cwd().replace(/[^a-zA-Z0-9]/g, "-");
   const short = name.length <= 200 ? name : `${name.slice(0, 200)}-1f0c3x`;
-  const folder = join(configFolder, "projects", short);
-  mkdirSync(folder, { recursive: true });
-  await writeFileAtomic(join(folder, `${sessionId}.jsonl`), `${conversation.join("\n")}\n`);
+  const file = join(configFolder, "projects", short, `${sessionId}.jsonl`);
+  if (conversation.length === 0) conversation.push(toldOfTools(file));
+  conversation.push(JSON.stringify({ message }));
+  mkdirSync(dirname(file), { recursive: true });
+  await writeFileAtomic(file, `${conversation.join("\n")}\n`);
+}
+
+/** What the model is told of each of the host's tools. */
+let descriptions: Record<string, string> = {};
+
+/**
+ * The CLI writes down with the first message what it tells of the tools, and tells the
+ * same whenever the conversation is resumed, whatever the tools say by then. As recorded
+ * from CLI 2.1.358 against a fake model API. Gives the line that is kept of it.
+ */
+function toldOfTools(file: string): string {
+  const { tools = [] } = hostServers.sdkMcpServerManifests?.loom?.toolsListResult ?? {};
+  descriptions = Object.fromEntries(
+    tools.map(({ name, description = "" }) => [name, asTold(description)]),
+  );
+  const first = existsSync(file) ? readFileSync(file, "utf8").split("\n", 1)[0]! : undefined;
+  const now = JSON.stringify({ type: "prompt_snapshot", descriptions });
+  if (first === undefined) return now;
+  if (flag("--system-prompt-snapshot") !== "off") {
+    ({ descriptions } = JSON.parse(first) as { descriptions: Record<string, string> });
+  }
+  return first;
 }
 
 /** The tools a deny rule names whole, the person's rules and the host's. */
@@ -430,7 +458,10 @@ async function play(
     }
     case "say-told": {
       const loom = hostServers.sdkMcpServerManifests?.loom?.initializeResult;
-      said.lastText = asTold(loom?.instructions ?? "");
+      said.lastText =
+        step.tool === undefined
+          ? asTold(loom?.instructions ?? "")
+          : (descriptions[step.tool] ?? "");
       await say(said.lastText, signal);
       return null;
     }

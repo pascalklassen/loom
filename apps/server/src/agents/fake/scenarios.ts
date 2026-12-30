@@ -56,8 +56,8 @@ export type FakeStep =
   | { kind: "question"; question: string; header: string; options: string[] }
   /** Says "You chose <answer>." for the last question's answer. */
   | { kind: "say-answer" }
-  /** Says the instructions that came with Loom's tools. */
-  | { kind: "say-told" }
+  /** Says the instructions that came with Loom's tools, or what it is told of that one. */
+  | { kind: "say-told"; tool?: string }
   /** Says how much it was told to reason, by `reasonsAt`. */
   | { kind: "say-reasoning" }
   /** Streams "1 2 3 …" until the turn is stopped. */
@@ -203,8 +203,10 @@ export function fakeTurn(message: string): FakeStep[] {
         }),
         { kind: "say", text: "Looked." },
       ];
-    case "told":
-      return [{ kind: "say-told" }];
+    case "told": {
+      const tool = message.trim().slice(word.length).trim();
+      return [{ kind: "say-told", ...(tool ? { tool } : {}) }];
+    }
     case "reasoning":
       return [{ kind: "say-reasoning" }];
     case "ask":

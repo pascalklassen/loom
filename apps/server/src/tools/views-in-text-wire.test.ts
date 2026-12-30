@@ -386,7 +386,13 @@ describe("a View of a Database in another Project", () => {
     ]);
   });
 
-  test("can't be placed by its id, its address or its title, in the words for one that never was", async () => {
+  test.for<[string, (id: string, title: string) => string]>([
+    ["id", (id) => id],
+    ["address", (id) => `/pages/${id}`],
+    ["whole address", (id) => `${server.origin}/pages/${id}`],
+    ["link", (id, title) => `[${title}](/pages/${id})`],
+    ["title", (_id, title) => title],
+  ])("can't be placed by its %s, in the words for one that never was", async ([, called]) => {
     const page = await writtenPage(loom, { projectId }, "Notes", ["Before"]);
     await reads(page);
     const before = await allPages();
@@ -402,20 +408,12 @@ describe("a View of a Database in another Project", () => {
         ["edit", { edits: [{ page: page.id, passages: [{ old: "Before", new: text }] }] }],
       ]);
     const { id, title } = hidden.database;
-    for (const [named, never] of [
-      [id, nowhere],
-      [`/pages/${id}`, `/pages/${nowhere}`],
-      [`${server.origin}/pages/${id}`, `${server.origin}/pages/${nowhere}`],
-      [`[${title}](/pages/${id})`, `[${title}](/pages/${nowhere})`],
-      [title, "Nameless book"],
-    ] as const) {
-      const missing = ways(never);
-      for (const [index, [tool, input]] of ways(named).entries()) {
-        const refusal = await refused(chat, tool, input);
-        const same = await refused(chat, ...missing[index]!);
-        expect(refusal.replaceAll(id, nowhere).replaceAll(title, "Nameless book")).toBe(same);
-        expect(refusal.replaceAll(title, "")).not.toMatch(/berth|quay|hull/i);
-      }
+    const missing = ways(called(nowhere, "Nameless book"));
+    for (const [index, [tool, input]] of ways(called(id, title)).entries()) {
+      const refusal = await refused(chat, tool, input);
+      const same = await refused(chat, ...missing[index]!);
+      expect(refusal.replaceAll(id, nowhere).replaceAll(title, "Nameless book")).toBe(same);
+      expect(refusal.replaceAll(title, "")).not.toMatch(/berth|quay|hull/i);
     }
     expect(await viewsOn(page)).toEqual([]);
     expect(await allPages()).toEqual(before);

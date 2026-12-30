@@ -27,7 +27,16 @@ export interface TaskPlaces {
   databases: readonly Omit<TaskDatabase, "projectId">[];
   /** The one that got the last. */
   last: string | null;
+  /**
+   * This device can't tell now which there are: a phone that is signed out, or never heard
+   * of any. One that was picked is known by its id alone.
+   */
+  areUnknown?: true;
 }
+
+/** The Database a Task goes to: the one picked, or else the one that got the last. */
+export const taskGoesTo = ({ databases, last }: TaskPlaces, picked: string | null) =>
+  [picked, last].flatMap((id) => databases.find((each) => each.id === id) ?? [])[0] ?? databases[0];
 
 /** What came of the last Save. */
 export type Outcome =

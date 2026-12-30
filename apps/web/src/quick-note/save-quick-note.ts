@@ -37,7 +37,8 @@ function inTime<Answer>(answer: Promise<Answer>): Promise<Answer> {
 export async function saveQuickNote(
   server: AttachmentServer,
   write: WriteQuickNote,
-  database: Pick<TaskDatabase, "id" | "title" | "hasDueDate"> | null,
+  /** Its title is null where this device may not name it. */
+  database: (Pick<TaskDatabase, "id" | "hasDueDate"> & { title: string | null }) | null,
 ): Promise<void> {
   const { saving, databaseId, due } = useQuickNote.getState();
   const written = writtenNow();
@@ -53,7 +54,8 @@ export async function saveQuickNote(
   useQuickNote.setState({ tried: note, saving: true, outcome: null });
   try {
     const answer = await inTime(write(note));
-    const title = database && pageTitle(database);
+    const known = database?.title ?? null;
+    const title = known === null ? null : pageTitle({ title: known });
     if (answer.outcome === "asks") {
       const { asks } = answer;
       useQuickNote.setState({ outcome: { kind: "asks", asks, database: title } });

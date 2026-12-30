@@ -285,3 +285,21 @@ test("a test push goes out whatever the presence, and says whether it arrived", 
   ]);
   expect(await w.notifier.test("nobody")).toBe(false);
 });
+
+test("a reminder reaches every Device, also while the person is here, and the log has none of it", async () => {
+  await w.setPresent(true);
+  const [phone, tablet] = [w.device("phone"), w.device("tablet")];
+  service.answer(tablet!.name, 500);
+  const message = {
+    title: "Tomorrow: Return the books",
+    body: "Loans",
+    tag: "remind:due:2027-01-11",
+    path: "/pages/books",
+  };
+  w.notifier.remind(message, 3600);
+  await w.notifier.settled();
+  expect(phone.pushes()).toEqual([{ ...message, open: [] }]);
+  expect(tablet.pushes()).toHaveLength(1);
+  expect(w.log).toEqual([expect.stringContaining("refused (500)")]);
+  expect(w.log.join()).not.toMatch(/books|loans/i);
+});

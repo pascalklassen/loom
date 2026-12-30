@@ -100,6 +100,9 @@ Loom then notifies the phone when an agent waits on you and you are away: no
 Loom window on a screen with input in the last three minutes, or the computer
 locked. A click opens that Chat or workspace.
 
+What a Date in a Database reminds you of ("Remind me" in its settings) comes whether you
+are at Loom or not. It holds titles and the day, and nothing else.
+
 ## Turning it off
 
 ```

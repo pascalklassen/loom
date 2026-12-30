@@ -102,6 +102,7 @@ function propertyChanges(was: Property, now: Property): SetupEdit[] {
           ...change("single", now.single ?? false, was.single ?? false),
           ...(now.type === "formula" ? change("formula", now.formula, was.formula) : []),
           ...change("sets", now.sets ?? [], was.sets ?? []),
+          ...change("remind", now.remind ?? [], was.remind ?? []),
           ...(hasOptions(now.type) ? optionChanges(was, now) : []),
         ]
       : change("type", kindOf(now), kindOf(was))),

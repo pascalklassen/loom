@@ -17,6 +17,7 @@ import {
   mostDecimals,
   numberLook,
   propertyType,
+  reminders,
   groupStep,
   repeat,
   statusPart,
@@ -91,6 +92,9 @@ const sets = z
   .describe(
     `For a Button: all that one press sets in its row, by Property. ${howValues} “today” for a Date is the day it is pressed.`,
   );
+const remind = reminders.describe(
+  "For a Date: when Loom reminds the person of a row's day, as all its reminders: so many days `before` it, 0 for on it, and `at` which time, such as 18:00. In a Database with a Status a row that is done isn't reminded of. Only set one the person asked for.",
+);
 const newProperty = z.object({
   name: propertyName,
   type: propertyType.describe(
@@ -118,6 +122,7 @@ const newProperty = z.object({
   sets: sets
     .optional()
     .describe(`${sets.description} The Properties it sets have to come before it.`),
+  remind: remind.optional(),
 });
 const viewName = z.string().max(maxViewName);
 /** What a filter and a rule for a colour ask of a row. */
@@ -494,6 +499,9 @@ export const loomToolInputs = {
           sets: sets
             .optional()
             .describe("For a Button: what it sets, in place of all that it sets now."),
+          remind: remind
+            .optional()
+            .describe("For a Date: its reminders, in place of all it has now; [] for none."),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),
           choices: z

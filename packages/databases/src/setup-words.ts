@@ -20,6 +20,7 @@ import { lineOf } from "./formulas.ts";
 import { groupsFrom, stepNames } from "./groups.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn } from "./properties.ts";
+import { remindersInWords } from "./reminders.ts";
 import { repeatInWords } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
 import { totalNames, totalsIn, type CountingTotal } from "./totals.ts";
@@ -124,6 +125,10 @@ export function setupInWords(
           return `Changed the Formula of ${property}`;
         case "sets":
           return `Changed what ${property} sets`;
+        case "remind":
+          return edit.to.length > 0
+            ? `${property} reminds ${remindersInWords(edit.to)}`
+            : `${property} reminds of nothing any more`;
         case "linksTo":
           return `${property} links ${edit.to === null ? "to any Page" : `only to ${titleOf(edit.to)}`}`;
         case "single":
@@ -271,6 +276,9 @@ export function heldInWords(
       return of ? setInWords(of, to, { titleOf }) : [];
     });
     return sets.length > 0 ? `Sets ${setsInWords(sets)}` : "Sets nothing yet";
+  }
+  if (type === "date") {
+    return property.remind?.length ? `Reminds ${remindersInWords(property.remind)}` : "";
   }
   const digits =
     decimals === 0 ? "no decimals" : decimals === 1 ? "1 decimal" : `${decimals} decimals`;

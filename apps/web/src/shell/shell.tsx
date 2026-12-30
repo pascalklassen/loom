@@ -14,6 +14,7 @@ import { SomethingMissing } from "../doctor/something-missing.tsx";
 import { ExportDialog } from "../export/export-dialog.tsx";
 import { useExport } from "../export/export-store.ts";
 import { KeepingTrouble } from "../pages/keeping-trouble.tsx";
+import { RemindersInLoom } from "../reminders/reminders-in-loom.tsx";
 import { RepeatPanel } from "../repeats/repeat-panel.tsx";
 import { MovePageDialog } from "../pages/move-page-dialog.tsx";
 import { useMovePage } from "../pages/move-page-store.ts";
@@ -95,6 +96,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <ExportDialog />
       <QuickNoteDialog />
       <WaitingInLoom />
+      <RemindersInLoom />
       <Toaster />
       <NewWorkspaceReady />
       <WaitingMessages />

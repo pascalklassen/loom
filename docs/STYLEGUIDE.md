@@ -880,6 +880,12 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
   "Day of the press". A new line starts with what is likely: Done, the day, a tick.
+- What a Date reminds of is under "Remind me" in its `Panel`: a line for each reminder with
+  its day, picked or typed as a number of days, and its time (`ReminderSetup`). While no
+  Device has notifications on it says so there, with the way to Settings. In an open Loom a
+  reminder is a toast that stays, with "Open" and a quiet "Dismiss" (`RemindersInLoom`):
+  "Tomorrow: Return the books" over the Database's name, or "3 for tomorrow" over the
+  titles. Seen in one window, it goes from all.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

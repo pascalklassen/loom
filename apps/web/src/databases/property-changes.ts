@@ -13,6 +13,7 @@ import {
   type Property,
   type PropertyFit,
   type PropertyType,
+  type Reminder,
   type StatusPart,
   type View,
 } from "@loom/contract";
@@ -143,7 +144,7 @@ const noTasks = (rows: number) =>
 
 /**
  * Another name, what a Pages Property may link to, how a number looks, a Formula's line by
- * ids, or all that a Button sets. Null when that failed, which it says.
+ * ids, all that a Button sets, or all the reminders of a Date. Null when that failed, which it says.
  */
 export async function changeProperty(
   queryClient: QueryClient,
@@ -157,6 +158,7 @@ export async function changeProperty(
     decimals?: number | null;
     formula?: string;
     sets?: ButtonSet[];
+    remind?: Reminder[];
   },
   /** What the person loses when it fails. */
   lost = "",
@@ -182,9 +184,11 @@ export async function changeProperty(
         ? `change the Formula of ${property.name}`
         : to.sets !== undefined
           ? `change what ${property.name} sets`
-          : property.type === "pages"
-            ? `change what ${property.name} links to`
-            : `change how ${property.name} looks`,
+          : to.remind !== undefined
+            ? `change when ${property.name} reminds`
+            : property.type === "pages"
+              ? `change what ${property.name} links to`
+              : `change how ${property.name} looks`,
     lost,
   );
 }

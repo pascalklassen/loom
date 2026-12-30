@@ -51,6 +51,7 @@ import { sessionsQuery } from "../src/chats/sessions-query.ts";
 import { databaseQuery } from "../src/databases/database-query.ts";
 import { databasesQuery } from "../src/databases/database-query.ts";
 import { seedNewDatabase, seedToday } from "../src/databases/database-samples.ts";
+import { remindersQuery } from "../src/reminders/reminders-query.ts";
 import { dailyNotesQuery } from "../src/daily-notes/daily-notes-query.ts";
 import { keepDailyNotesIn, openTodaysNote } from "../src/daily-notes/daily-notes-samples.ts";
 import { seedCheckoutFiles } from "../src/files/file-samples.ts";
@@ -202,6 +203,15 @@ const answers = new Map<string, Answer>(
       [orpc.page.saveAsTemplate.mutationKey(), saveAsTemplate],
       [orpc.page.startFrom.mutationKey(), startFrom],
       [orpc.database.setEveryTemplate.mutationKey(), () => ({ changes: [12] })],
+      [
+        orpc.reminder.seen.mutationKey(),
+        (client, input) => {
+          client.setQueryData(remindersQuery.queryKey, (open = []) =>
+            open.filter(({ id }) => id !== (input as { id: string }).id),
+          );
+          return input;
+        },
+      ],
       [orpc.database.setRepeat.mutationKey(), () => ({ changes: [31] })],
       [orpc.database.repeatRow.mutationKey(), repeatRow],
       [orpc.dailyNotes.keepIn.mutationKey(), keepDailyNotesIn],

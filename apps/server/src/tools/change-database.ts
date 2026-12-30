@@ -56,6 +56,7 @@ import {
   setsGiven,
   templatesForAgent,
 } from "./row-values.ts";
+import { changedForAgent } from "./setup-effects.ts";
 import { answered, inOneGo, named, part, titlesFor, type SessionTools } from "./session-tools.ts";
 import { Told } from "./told.ts";
 import { viewsForAgent } from "./view-words.ts";
@@ -82,6 +83,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
     }) => {
       const page = part("The Database", () => sight.pageToChange(address));
       const before = databases.valuesOfRows(page.id);
+      const was = databases.workedOut(page.id, { sees: sight.seeing() })!;
       const did = part(named(page), () => {
         if (!page.database) throw new ToolRefusal("This Page is no Database.");
         const lists = add.length + change.length + views.length + repeats.length;
@@ -102,9 +104,9 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
               continue;
             }
             const property = propertyNamed(propertiesOf(pages.setup(page.id)), asked.property);
-            const was = knows.properties.find(({ id }) => id === property.id);
+            const asRead = knows.properties.find(({ id }) => id === property.id);
             // What this call did to it before is no news.
-            if (!told.changed.has(property.id) && !isDeepStrictEqual(was, property)) {
+            if (!told.changed.has(property.id) && !isDeepStrictEqual(asRead, property)) {
               throw new ToolRefusal(
                 "One of these Properties was changed since you read it. Read the Database again.",
               );
@@ -146,16 +148,15 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
       const setup = databases.setup(page.id)!;
       rowsFollow(tools, page, setup, before);
       wroteOn([page.id]);
-      const seen = sight.pages();
-      const worked = databases.workedOut(page.id, { sees: sight.seeing() })!;
+      const now = databases.workedOut(page.id, { sees: sight.seeing() })!;
       const answer = answered(
-        did.length === 0 ? "It was so already." : "Changed.",
+        did.length === 0 ? "It was so already." : "Changed. All else is set up as you know it.",
         [{ page, change: { type: "setup", did } }],
-        seen,
+        sight.pages(),
       );
       return {
         ...answer,
-        text: `${answer.text}\n${setupForAgent(worked, page, seen)}`,
+        text: `${answer.text}${changedForAgent(tools, page, { did, views, was, now })}`,
       };
     },
   });

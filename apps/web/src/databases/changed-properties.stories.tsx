@@ -206,6 +206,34 @@ export const DeletedProperty = meta.story({
   },
 });
 
+/** A View went by it, and would show other rows without a word: the line says so. */
+export const DeletedPropertyThatAViewGoesBy = meta.story({
+  ...gardenJobs({
+    rows: tenThatTake,
+    properties: [jobs.who, takes],
+    views: [
+      { name: "Table" },
+      {
+        name: "Known",
+        filters: [{ property: takes.id, test: "filled" }],
+        sorts: [{ property: takes.id, down: false }],
+      },
+    ],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await nameIn(canvas, "Takes"));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
+    await body().findByText("Takes is in the Trash.");
+    await waitFor(() =>
+      expect(
+        body().getByText(
+          "“Known” is no longer filtered by “Takes is not empty”, and is no longer sorted by Takes.",
+        ),
+      ).toBeVisible(),
+    );
+  },
+});
+
 /** The Undo in its line. */
 export const DeletedPropertyBack = meta.story({
   ...written(),

@@ -540,7 +540,7 @@ export const loomToolInputs = {
             .literal(true)
             .optional()
             .describe(
-              "Puts the Property into the Trash with its values, from where the person can restore it.",
+              "Puts the Property into the Trash with its values, from where the person can restore it. What goes by it, such as a View's filter, is skipped from then on, and you are told what that is.",
             ),
           look: look.nullable().optional().describe(`${look.description} Null for a plain number.`),
           decimals: decimals

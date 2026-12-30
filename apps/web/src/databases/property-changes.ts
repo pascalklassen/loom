@@ -3,6 +3,7 @@
 // where this window can tell what it does, and is kept at once.
 
 import {
+  counted,
   plainTitleName,
   rowsIn,
   type ButtonSet,
@@ -26,6 +27,7 @@ import {
   settled,
   titleNameOf,
   typeNames,
+  viewsThatLost,
 } from "@loom/databases";
 import type { Formula } from "@loom/formula";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
@@ -36,6 +38,7 @@ import {
   aheadOf,
   atOnce,
   change,
+  databaseNow,
   did,
   withDelta,
   withProperty,
@@ -269,19 +272,35 @@ export async function removeProperty(
     queryClient,
     orpc.database.removeProperty.mutationOptions(atOnce),
   );
+  const isGone = (known: DatabaseSnapshot) =>
+    withProperty(known, id, (each) => ({ ...each, deleted: true }));
+  const before = databaseNow(queryClient, databaseId);
+  const lost = before ? lostInWords(before.setup, isGone(before).setup) : [];
   const answer = await aheadOf(
     queryClient,
-    {
-      databaseId,
-      apply: (known) => withProperty(known, id, (each) => ({ ...each, deleted: true })),
-    },
+    { databaseId, apply: isGone },
     () => removing.mutate({ databaseId, propertyId: id }),
     `delete ${name}`,
   );
   if (!answer) return;
   const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
-  const description = type === "status" && rows.length > 0 ? noTasks(rows.length) : undefined;
-  did(queryClient, `${name} is in the Trash.`, answer.changes, { description, inTrash: id });
+  const about = [...(type === "status" && rows.length > 0 ? [noTasks(rows.length)] : []), ...lost];
+  did(queryClient, `${name} is in the Trash.`, answer.changes, {
+    description: about.join(" ") || undefined,
+    inTrash: id,
+  });
+}
+
+/** Which Views show something else now, since what they went by is gone: the first two in full. */
+function lostInWords(before: DatabaseSetup, after: DatabaseSetup): string[] {
+  const views = viewsThatLost(before, after);
+  const more = views.length - 2;
+  return [
+    ...views.slice(0, 2).map(({ name, lost }) => `“${name}” ${lost.join(", and ")}.`),
+    ...(more > 0
+      ? [`${counted(more, "more View")} ${more === 1 ? "goes" : "go"} without it too.`]
+      : []),
+  ];
 }
 
 // -- the values of a Choice, Tags or a Status

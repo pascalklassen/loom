@@ -1,6 +1,8 @@
 // First: configures zod before any imported module builds a schema.
 import "./zod-config.ts";
 import "@loom/ui/styles.css";
+import { followKeyboard } from "@loom/ui/lib/keyboard-focus";
+import { styleScrollbars } from "@loom/ui/lib/scrollbars";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
@@ -23,6 +25,8 @@ const queryClient = createQueryClient();
 registerSettingsMutation(queryClient);
 // Before the first render, so nothing renders in a look the settings have left.
 followLook(queryClient);
+followKeyboard();
+styleScrollbars();
 const router = createAppRouter({ queryClient });
 installKeyboardRouter(
   { router },

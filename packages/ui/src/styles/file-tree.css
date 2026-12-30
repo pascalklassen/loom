@@ -12,7 +12,7 @@ file-tree-container {
   --trees-bg-muted-override: var(--accent);
   --trees-border-color-override: var(--border);
   --trees-indent-guide-bg-override: var(--border);
-  --trees-scrollbar-thumb-override: var(--border);
+  --trees-scrollbar-thumb-override: var(--scrollbar-thumb);
 
   /* The row in use, and the keyboard's focus: the chosen fill and the ring. */
   --trees-selected-bg-override: var(--chosen);

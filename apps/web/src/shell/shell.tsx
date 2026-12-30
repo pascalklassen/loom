@@ -73,7 +73,11 @@ export function Shell({ children }: { children: ReactNode }) {
         <KeepingTrouble main={main} />
         <TopBarEndContext value={ends}>
           <FootContext value={foot}>
-            <main ref={main} className="min-h-0 flex-1 overflow-auto">
+            {/* What is as high as the frame scrolls in itself, and has no use for the room. */}
+            <main
+              ref={main}
+              className="min-h-0 flex-1 scroll-room-0 overflow-auto has-[>.h-full]:[scrollbar-gutter:auto]"
+            >
               {children}
             </main>
           </FootContext>

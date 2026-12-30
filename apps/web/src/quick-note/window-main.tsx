@@ -5,6 +5,8 @@
 import "../zod-config.ts";
 import "@loom/ui/styles.css";
 import { Toaster } from "@loom/ui/components/sonner";
+import { followKeyboard } from "@loom/ui/lib/keyboard-focus";
+import { styleScrollbars } from "@loom/ui/lib/scrollbars";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -17,6 +19,8 @@ import { QuickNoteWindow } from "./quick-note-window.tsx";
 
 const queryClient = createQueryClient();
 followLook(queryClient);
+followKeyboard();
+styleScrollbars();
 sendKeptFiles(loomAttachments);
 
 createRoot(document.getElementById("root")!).render(

@@ -69,7 +69,10 @@ function Versions({
   }, [chosen, newest]);
 
   return (
-    <div ref={list} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 pb-4">
+    <div
+      ref={list}
+      className="flex min-h-0 flex-1 scroll-room-2 flex-col gap-4 overflow-y-auto pb-4 pl-2"
+    >
       {byDay(versions, now).map(({ title, versions: inIt, older }) => (
         <Day key={title} title={title}>
           {inIt.map((version) => (
@@ -132,7 +135,7 @@ function VersionRow({
   return (
     <li
       className={cn(
-        "relative flex min-h-list-row flex-col justify-center rounded-lg text-row has-[button:focus-visible]:ring-2 has-[button:focus-visible]:ring-ring",
+        "relative flex min-h-list-row flex-col justify-center rounded-lg text-row keys:has-[button:focus-visible]:ring-2 keys:has-[button:focus-visible]:ring-ring",
         isChosen ? "chosen-row" : "hover:bg-accent",
       )}
     >

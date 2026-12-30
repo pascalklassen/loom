@@ -11,7 +11,7 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { movePageTo } from "../pages/pages-query.ts";
 import type { MenuOfChoices } from "../shell/tree-menu.tsx";
-import { inView } from "./at-view.ts";
+import { inView, partWithFocus } from "./at-view.ts";
 import { setValue } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import type { ShownColumn } from "./use-board-columns.ts";
@@ -73,12 +73,10 @@ export function useCardMoves({
   const takesCards = (column: string) => by?.type !== "status" || column !== noValueColumn;
 
   const goes = (id: string, column: string) => {
-    const wasMenu = document.activeElement?.matches("[data-row-more], [role^=menuitem]") ?? false;
+    const had = partWithFocus();
     focusAfter(() => {
       const card = inView(`[data-row="${id}"]`);
-      if (card) {
-        return card.querySelector<HTMLElement>(wasMenu ? "[data-row-more]" : "[data-row-title]");
-      }
+      if (card) return card.querySelector<HTMLElement>(had);
       return inView(`[data-board-column="${column}"]`);
     });
   };

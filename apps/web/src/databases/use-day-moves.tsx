@@ -12,7 +12,7 @@ import { pageTitle } from "@loom/contract";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
-import { inView } from "./at-view.ts";
+import { inView, partWithFocus } from "./at-view.ts";
 import { setValue } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import { useFocusAfter, type DragOrder } from "./use-drag-order.tsx";
@@ -24,6 +24,9 @@ const platform = detectPlatform();
 /** Marks what stands for a day, or with null for the rows without one: it can be given the focus. */
 export const dayMark = (day: Day | null) => ({ "data-calendar-day": day ?? "none" });
 export const markOf = (day: Day | null) => inView(`[data-calendar-day="${day ?? "none"}"]`);
+
+/** Its "…". */
+const rowMenu = "[data-row-more]";
 
 /** What each key does, in the order a row's "…" has them. */
 const steps = [
@@ -82,18 +85,14 @@ export function useDayMoves({
     if (!(await setValue(queryClient, place.row, on, day))) letGo(id);
   };
   /** It is shown where it goes, and has the focus there. */
-  const goes = (id: string, day: Day | null, by: "title" | "more") => {
-    focusAfter(
-      () =>
-        inView(`[data-row="${id}"]`)?.querySelector<HTMLElement>(`[data-row-${by}]`) ?? markOf(day),
-    );
+  const goes = (id: string, day: Day | null, had = partWithFocus()) => {
+    focusAfter(() => inView(`[data-row="${id}"]`)?.querySelector<HTMLElement>(had) ?? markOf(day));
     if (day) follow(day);
   };
   /** By a key or its menu. */
-  const go = (id: string, day: Day | null) => {
+  const go = (id: string, day: Day | null, had?: string) => {
     if (places.get(id)?.day === day) return;
-    const wasMenu = document.activeElement?.closest("[data-row-title]") === null;
-    goes(id, day, wasMenu ? "more" : "title");
+    goes(id, day, had);
     void put(id, day);
   };
   const drag = useRowDrag<{ day: Day | null }>((id, { day }) => void put(id, day));
@@ -120,7 +119,7 @@ export function useDayMoves({
     onPressed: (id) => (values) => {
       if (!(on.id in values)) return;
       const day = values[on.id] ?? null;
-      if (day !== places.get(id)?.day) goes(id, day === null ? null : String(day), "title");
+      if (day !== places.get(id)?.day) goes(id, day === null ? null : String(day));
     },
     items: (row) => {
       const day = places.get(row.id)?.day;
@@ -131,7 +130,7 @@ export function useDayMoves({
         run: () =>
           setPicking({
             row,
-            at: inView(`[data-row="${row.id}"]`)!.querySelector("[data-row-more]")!,
+            at: inView(`[data-row="${row.id}"]`)!.querySelector(rowMenu)!,
           }),
       };
       if (!isSettable) return [change];
@@ -141,7 +140,7 @@ export function useDayMoves({
           label,
           keys: formatChord(`Alt+${key}`, platform),
           withheld: day ? null : "It has no day yet.",
-          run: () => day && go(row.id, addDays(day, by)),
+          run: () => day && go(row.id, addDays(day, by), rowMenu),
         })),
       ];
     },
@@ -152,7 +151,7 @@ export function useDayMoves({
         today={today}
         label={`${on.name} of ${pageTitle(picking.row)}`}
         at={picking.at}
-        keep={(value) => go(picking.row.id, value === null ? null : String(value))}
+        keep={(value) => go(picking.row.id, value === null ? null : String(value), rowMenu)}
         close={() => flushSync(() => setPicking(null))}
       />
     ),

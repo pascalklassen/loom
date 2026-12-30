@@ -11,20 +11,10 @@ import { pageTitle } from "@loom/contract";
 import { pressButton, usePress } from "../pressing.ts";
 import type { ValueProps } from "./row-value.tsx";
 
-export function ButtonValue({ row, property, spot, empty }: ValueProps) {
-  const isUnset = usePress(row, property)?.is === "empty";
+export function ButtonValue({ row, property, spot }: ValueProps) {
   return (
-    <span
-      data-value={spot}
-      className="flex min-h-7.5 min-w-0 flex-wrap items-center gap-x-2 px-1 touch:min-h-11"
-    >
+    <span data-value={spot} className="flex min-h-7.5 min-w-0 items-center px-1 touch:min-h-11">
       <PressedButton row={row} button={property} />
-      {/* In a table the button says it on pointing: there is no room for it on each row. */}
-      {isUnset && empty !== undefined && (
-        <span aria-hidden className="text-xs text-muted-foreground">
-          {emptyButton(property)}
-        </span>
-      )}
     </span>
   );
 }
@@ -47,8 +37,9 @@ export function PressedButton({
   if (press?.is === "empty") {
     const why = emptyButton(button);
     return (
-      // What is disabled hears no pointer, so what is around it says why.
-      <span title={why} className="flex max-w-full min-w-0">
+      // What is disabled hears no pointer, so what is around it says why. Words of its own say
+      // it where nothing points, and on the row's page, where there is room.
+      <span title={why} className="flex max-w-full min-w-0 flex-wrap items-center gap-x-2">
         <Button
           variant="outline"
           size="sm"
@@ -58,6 +49,12 @@ export function PressedButton({
         >
           {name}
         </Button>
+        <span
+          aria-hidden
+          className="hidden text-xs text-muted-foreground in-[dd]:inline touch:inline"
+        >
+          {why}
+        </span>
       </span>
     );
   }
@@ -70,10 +67,18 @@ export function PressedButton({
       aria-disabled={isDone || undefined}
       title={isDone ? "The row holds all that it sets" : undefined}
       className="max-w-56 min-w-0 shrink"
+      data-press={button.id}
       onClick={() => void pressButton(queryClient, row, button, onPressed)}
     >
-      {isDone && <Check />}
-      {name}
+      {isDone ? (
+        <>
+          <Check />
+          {name}
+        </>
+      ) : (
+        // As wide as it is with the check, half of that room on each side: a press moves nothing.
+        <span className="truncate px-2.25 touch:px-2.5">{button.name}</span>
+      )}
     </Button>
   );
 }

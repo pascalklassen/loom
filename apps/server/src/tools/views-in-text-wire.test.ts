@@ -190,8 +190,9 @@ describe("a View Claude sees the Database of", () => {
       ],
     });
     const after = await did(chat, "read", { page: plan.id });
-    expect(after.text).toContain("Splice ropes");
-    expect(after.text).not.toContain("Tar the hull");
+    expect(after.text).toContain("| [Splice ropes](");
+    // Of the View's rows it is none; as a Task that links to the Page it is named still.
+    expect(after.text).not.toContain("| [Tar the hull](");
   });
 
   test("goes by what a Formula gives, and shows it", async () => {

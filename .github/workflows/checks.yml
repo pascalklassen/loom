@@ -44,7 +44,8 @@ jobs:
       # this commit's files: the old reference pictures are most of the history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ inputs.changed && 0 || 1 }}
+          # (`changed && 0 || 1` would always be 1: 0 counts as false.)
+          fetch-depth: ${{ !inputs.changed && 1 || 0 }}
           filter: ${{ inputs.changed && 'blob:none' || '' }}
 
       # pnpm first, so setup-node can cache its store. Installs the version
@@ -60,9 +61,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The stories use headless Chromium. Only Linux needs system libraries.
+      # The stories use headless Chromium. Not --with-deps: GitHub's Linux image
+      # has the libraries, and apt, for a few fonts, now and then hangs for minutes.
       - if: startsWith(matrix.part, 'stories')
-        run: pnpm exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} --only-shell chromium
+        run: pnpm exec playwright install --only-shell chromium
 
       - run: >-
           pnpm check:changed --part ${{ matrix.part }}

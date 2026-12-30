@@ -55,6 +55,11 @@ export const page = pageSpot.extend({
   /** Whether it is a Database: the Pages directly in it are its rows (`rowsIn`). */
   database: z.boolean(),
   /**
+   * Whether it takes all the width there is, not a column's. It is how the Page is
+   * shown, no part of what it says, so no Version has it.
+   */
+  wide: z.boolean(),
+  /**
    * The Template it is, by its own id, or the one it is in: the nearest, where one is in
    * another. Absent for any other Page, and only those stand in lists (`outsideTemplates`).
    */
@@ -370,6 +375,10 @@ export const pageContract = defineContract({
         nth: nthChange,
       }),
     )
+    .output(page),
+  /** Shows it in all the width there is, or in a column again, on every device. */
+  setWide: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, wide: z.boolean() }))
     .output(page),
   /**
    * Ends an open copy whose window can't go on with it: nothing more is taken from

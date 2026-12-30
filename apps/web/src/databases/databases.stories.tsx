@@ -155,6 +155,18 @@ export const WideTableScrolled = meta.story({
   },
 });
 
+/** With "Full width" the same nine have all the room beside the sidebar. */
+export const FullWidth = meta.story({
+  ...gardenJobs({ properties: nine, at: { ...databasePage, wide: true } }),
+  globals: { viewport: { value: "wide" } },
+  play: async ({ canvas }) => {
+    const sideways = await canvas.findByRole("region", { name: "Table" });
+    const main = canvas.getByRole("main");
+    await expect(sideways.clientWidth).toBeGreaterThan(72 * 16);
+    await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
 /** Many columns and no row yet: "+" keeps its place after the last one. */
 export const WideTableWithoutRows = meta.story({
   ...gardenJobs({ rows: [], properties: nine }),

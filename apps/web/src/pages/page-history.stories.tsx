@@ -375,6 +375,21 @@ export const ARowMoreAndOtherBlocks = meta.story({
   },
 });
 
+/** An old Version of a Page with "Full width" has all the room beside the list too. */
+export const OfAWidePage = meta.story({
+  ...withHistory(blocks, "?history=2", (queryClient) => {
+    queryClient.setQueryData(pagesQuery.queryKey, (pages) =>
+      pages?.map((page) => (page.id === garden.id ? { ...page, wide: true } : page)),
+    );
+  }),
+  globals: { viewport: { value: "wide" } },
+  play: async ({ canvas }) => {
+    const version = await oldVersion(canvas);
+    const text = within(version).getByRole("document", { name: "Text" });
+    await expect(text.getBoundingClientRect().width).toBeGreaterThan(43 * 16);
+  },
+});
+
 /** A new column keeps its fill and its edge within its own cells. */
 export const AColumnMore = meta.story({
   ...withHistory(blocks, "?history=3"),

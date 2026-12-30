@@ -134,6 +134,13 @@ export function showIcon(queryClient: QueryClient, pageId: string, icon: string 
   );
 }
 
+/** Has a Page take all the width there is, or a column again, before the server has answered. */
+export async function setWide(queryClient: QueryClient, page: Page, wide: boolean): Promise<void> {
+  const setting = new MutationObserver(queryClient, orpc.page.setWide.mutationOptions());
+  const call = () => setting.mutate({ pageId: page.id, wide });
+  await aheadOf(queryClient, [{ ...page, wide }], call, "change the width");
+}
+
 const pagesNow = (queryClient: QueryClient): Page[] =>
   queryClient.getQueryData(pagesQuery.queryKey) ?? [];
 

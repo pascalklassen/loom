@@ -67,8 +67,8 @@ const openColours = async (
   userEvent: { click: (at: Element) => Promise<unknown> },
 ) => {
   await userEvent.click(await canvas.findByRole("button", { name: "More for the View Jobs" }));
-  await userEvent.click(await item("Colours"));
-  return within(await body().findByRole("dialog", { name: "Colours" }));
+  await userEvent.click(await item("Colors"));
+  return within(await body().findByRole("dialog", { name: "Colors" }));
 };
 const item = (name: string | RegExp) => body().findByRole("menuitem", { name });
 
@@ -138,7 +138,7 @@ export const TheirPanel = meta.story({
     await userEvent.click(await item("State"));
     await waitFor(() => expect(coloursNow(loaded)).toHaveLength(4));
     await expect(
-      panel.getByRole("button", { name: "Colour where this is true of State: Faint" }),
+      panel.getByRole("button", { name: "Color where this is true of State: Faint" }),
     ).toBeVisible();
     await userEvent.click(panel.getByRole("button", { name: /^Which State/ }));
     await userEvent.click(await item("any under Done"));
@@ -168,7 +168,7 @@ export const RulesInOrder = meta.story({
       expect(coloursNow(loaded)).toEqual([every[0], every[2], every[1], every[3]]),
     );
     await userEvent.click(
-      panel.getByRole("button", { name: "Colour where this is true of Due: Red" }),
+      panel.getByRole("button", { name: "Color where this is true of Due: Red" }),
     );
     await waitFor(async () => expect(await item("Faint")).toBeVisible());
   },
@@ -179,7 +179,7 @@ export const PanelWithoutRules = meta.story({
   ...jobsIn({ colours: [] }),
   play: async ({ canvas, userEvent, loaded }) => {
     const panel = await openColours(canvas, userEvent);
-    await expect(panel.getByText("A rule colours the rows for which it is true.")).toBeVisible();
+    await expect(panel.getByText("A rule colors the rows for which it is true.")).toBeVisible();
     await userEvent.click(panel.getByRole("button", { name: "Add a rule" }));
     await userEvent.click(await item("Due"));
     await waitFor(() => expect(coloursNow(loaded)).toHaveLength(1));
@@ -219,7 +219,7 @@ export const RuleThatIsSkipped = meta.story({
     await expect(panel.getByText("was deleted, so this is skipped")).toBeVisible();
     await expect(panel.getByRole("button", { name: "Restore Due" })).toBeVisible();
     await expect(
-      panel.getByRole("button", { name: "Colour where this is true of Due: Red" }),
+      panel.getByRole("button", { name: "Color where this is true of Due: Red" }),
     ).toBeVisible();
     panel.getByRole("button", { name: "More for the rule on Due" }).focus();
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");

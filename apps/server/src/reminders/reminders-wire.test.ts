@@ -257,7 +257,7 @@ test("only a Date reminds, at most five times, and its history says so", async (
   const newest = async () => (await client.page.versions({ pageId: databaseId }))[0]!.did;
   expect(changes).toEqual([]);
   const gone = await set([]);
-  expect(await newest()).toEqual(["Due reminds of nothing any more"]);
+  expect(await newest()).toEqual(["Due reminds of nothing anymore"]);
   await client.database.takeBack({ changes: gone.changes });
   await server.setClock(at("2027-01-18T08:00"));
   await set([theDay]);

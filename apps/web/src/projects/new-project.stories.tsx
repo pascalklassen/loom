@@ -322,7 +322,7 @@ export const ItsCode = meta.story({
   play: async ({ canvas }) => {
     const main = await mainOf(canvas);
     await expect(await main.findByRole("heading", { name: "Nothing here" })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Favourite" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Favorite" })).toBeNull();
   },
 });
 

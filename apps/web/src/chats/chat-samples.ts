@@ -1247,7 +1247,7 @@ export const allProjectsChats = {
           in: "loom-docs › Visiting the quay",
           format: pageFormat,
           cut: false,
-          text: [paragraph("Behind the net loft. The east side has no room any more.")],
+          text: [paragraph("Behind the net loft. The east side has no room anymore.")],
         }),
       ]),
       ...usedLoom("a-4", "delete", { pages: [oldMap.id] }, [

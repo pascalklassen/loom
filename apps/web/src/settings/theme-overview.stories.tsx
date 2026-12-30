@@ -92,7 +92,7 @@ function Overview() {
               </DropdownMenuTrigger>
               <DropdownMenuContent aria-label="More" align="end">
                 <DropdownMenuItem>Rename</DropdownMenuItem>
-                <DropdownMenuItem>Add to Favourites</DropdownMenuItem>
+                <DropdownMenuItem>Add to Favorites</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>Remove from Loom</DropdownMenuItem>
               </DropdownMenuContent>

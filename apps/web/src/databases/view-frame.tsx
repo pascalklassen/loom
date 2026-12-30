@@ -460,7 +460,7 @@ export function ViewFrame({
                   },
                 ]
               : // Its rules are for rows, and it shows none.
-                [{ label: "Colours", run: () => setColoursAt(more.current) }]),
+                [{ label: "Colors", run: () => setColoursAt(more.current) }]),
             ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
             // A quick note for a day goes into that day's note.
             ...(keepsDailyNotes

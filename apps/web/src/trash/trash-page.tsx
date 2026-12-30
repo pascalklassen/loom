@@ -92,7 +92,7 @@ export function TrashPage({ find }: { find?: string | undefined }) {
       {listed.length === 0 ? (
         <p className="text-row text-muted-foreground">
           {trash.length > 0
-            ? `Nothing in the Trash has “${find}” in it any more.`
+            ? `Nothing in the Trash has “${find}” in it anymore.`
             : "Nothing in the Trash. What you delete stays here until you delete it for good."}
         </p>
       ) : (

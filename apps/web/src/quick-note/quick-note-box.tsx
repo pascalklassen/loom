@@ -330,18 +330,18 @@ export function QuickNoteBox({
       {outcome?.kind === "asks" && outcome.asks === "database" && (
         <Trouble>
           {as === "row"
-            ? `${quoted(outcome.database)} isn't there any more. ${is === "row" ? "Pick where it goes, and save it again." : "Without another Database it can only be a note."}`
-            : `${quoted(outcome.database)} takes no Tasks any more. ${is === "task" ? "Pick where it goes, and save it again." : "Without another Database for Tasks it can only be a note."}`}
+            ? `${quoted(outcome.database)} isn't there anymore. ${is === "row" ? "Pick where it goes, and save it again." : "Without another Database it can only be a note."}`
+            : `${quoted(outcome.database)} takes no Tasks anymore. ${is === "task" ? "Pick where it goes, and save it again." : "Without another Database for Tasks it can only be a note."}`}
         </Trouble>
       )}
       {outcome?.kind === "asks" && outcome.asks === "due-date" && (
         <Trouble>
-          {`${quoted(outcome.database)} has no due date any more. Save it again to leave the date out.`}
+          {`${quoted(outcome.database)} has no due date anymore. Save it again to leave the date out.`}
         </Trouble>
       )}
       {outcome?.kind === "asks" && outcome.asks === "values" && (
         <Trouble>
-          {`${quoted(outcome.database)} was changed meanwhile, and ${(outcome.misfits ?? []).map(misfitInWords).join(", ")} doesn't fit any more. It stands in the text now. Save it again.`}
+          {`${quoted(outcome.database)} was changed meanwhile, and ${(outcome.misfits ?? []).map(misfitInWords).join(", ")} doesn't fit anymore. It stands in the text now. Save it again.`}
         </Trouble>
       )}
       {unsettled && <FirstSettle asks={unsettled} onSettled={save} heading={heading} />}

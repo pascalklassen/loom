@@ -201,7 +201,7 @@ describe("groups", () => {
     expect(why("size")).toBeNull();
     expect(skippedGroups(setup, { groups: null })).toBeNull();
     expect(why("gone")).toEqual({ name: "Gone", why: "was deleted, so rows stand in no groups" });
-    expect(why("needs")?.why).toMatch(/can't group rows any more/);
+    expect(why("needs")?.why).toMatch(/can't group rows anymore/);
   });
 });
 

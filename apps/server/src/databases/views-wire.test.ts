@@ -143,7 +143,7 @@ test("a filter or a sorting that can't be is refused, whoever asks for it", asyn
     "That can't be asked of Due.",
   );
   await expect(filter({ property: crypto.randomUUID(), test: "empty" })).rejects.toThrow(
-    "There's no such Property in this Database any more.",
+    "There's no such Property in this Database anymore.",
   );
   await expect(change(view, { sorts: [{ property: ids["Plans"]!, down: false }] })).rejects.toThrow(
     "Rows can't be sorted by Plans",

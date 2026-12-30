@@ -23,8 +23,7 @@ import {
 const mod = process.platform === "darwin" ? "Meta" : "Control";
 const settingsHeading = (page: Page) =>
   page.getByRole("main").getByRole("heading", { level: 1, name: "Settings", exact: true });
-const favourites = (nav: Locator) =>
-  nav.getByRole("list", { name: "Favourites" }).getByRole("link");
+const favourites = (nav: Locator) => nav.getByRole("list", { name: "Favorites" }).getByRole("link");
 const html = (page: Page) => page.locator("html");
 /** The Projects in the sidebar, in its order. */
 const treeProjects = async (page: Page) =>
@@ -67,9 +66,9 @@ test("favourites added in two windows at once are both kept", async ({ app, wind
     const tabsTree = await sidebar(tab);
     await expect(treeRow(tabsTree, "newer")).toBeVisible();
     isLate = true;
-    await pickInRow(window, "older", "Add to favourites");
+    await pickInRow(window, "older", "Add to favorites");
     await expect(favourites(await sidebar(window))).toHaveText([/^older/]);
-    await pickInRow(tab, "newer", "Add to favourites");
+    await pickInRow(tab, "newer", "Add to favorites");
     await expect(favourites(tabsTree)).toHaveText([/^newer/]);
     isLate = false;
     for (const send of late) send();

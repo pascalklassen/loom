@@ -146,7 +146,7 @@ const parts = [
   ["Rows", "rows"],
   ["Order", "order"],
   ["Shows", "shown"],
-  ["Colours", "colours"],
+  ["Colors", "colours"],
 ] as const;
 
 function ViewsThen({ setup, before }: { setup: DatabaseSetup; before: DatabaseSetup }) {

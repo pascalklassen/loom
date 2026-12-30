@@ -39,7 +39,7 @@ export const APage = meta.story({
     await expect(canvas.getByRole("button", { name: "Restore" })).toBeVisible();
     await expect(way(canvas)).toHaveTextContent("Trash/🏡 Greenhouse");
     await expect(within(way(canvas)).getByRole("link", { name: "Trash" })).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Favourite" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Favorite" })).toBeNull();
   },
 });
 
@@ -66,7 +66,7 @@ export const RestoredWithAnother = meta.story({
 export const APageOfADeletedProject = meta.story({
   ...appAt(`/pages/${coloursGone.id}`),
   play: async ({ canvas }) => {
-    await heading(canvas, "Colours for the walls");
+    await heading(canvas, "Colors for the walls");
     await expect(canvas.getByText(/Its Project “Kitchen” comes back with it\.$/)).toBeVisible();
   },
 });
@@ -78,7 +78,7 @@ export const RestoredWithItsProject = meta.story({
     await userEvent.click(await canvas.findByRole("button", { name: "Restore" }));
     await expect(await canvas.findByRole("textbox", { name: "Page title" })).toBeVisible();
     const line = await within(document.body).findByText(
-      "“Colours for the walls” is back in Kitchen, and so is the Project “Kitchen”.",
+      "“Colors for the walls” is back in Kitchen, and so is the Project “Kitchen”.",
     );
     await waitFor(() => expect(line).toBeVisible());
   },

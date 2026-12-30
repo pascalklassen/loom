@@ -479,7 +479,7 @@ test("what doesn't fit a row's Database any more is said, and nothing is written
     asks: "values",
     misfits: [
       { ...tall, why: "This isn't a number." },
-      { ...dug, why: "It isn't in this Database any more." },
+      { ...dug, why: "It isn't in this Database anymore." },
       { ...there, why: "There is no such value." },
     ],
   });

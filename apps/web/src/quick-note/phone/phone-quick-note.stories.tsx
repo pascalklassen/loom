@@ -290,7 +290,7 @@ export const NeedsAPlace = meta.story({
     const question = within(
       await canvas.findByRole("region", { name: "Where does “Hand over the keys” go?" }),
     );
-    await expect(question.getByText("“Tasks” takes no Tasks any more.")).toBeVisible();
+    await expect(question.getByText("“Tasks” takes no Tasks anymore.")).toBeVisible();
     // It was for a day, which this one has no place for.
     await expect(question.getByRole("button", { name: /Jobs before winter/ })).toHaveTextContent(
       "without its due date",
@@ -340,7 +340,7 @@ export const ItsDueDateIsGone = meta.story({
   play: async ({ canvas }) => {
     await expect(
       await canvas.findByText(
-        "“Tasks” has no due date any more, and this was due Wednesday, 16 December 2026.",
+        "“Tasks” has no due date anymore, and this was due Wednesday, 16 December 2026.",
       ),
     ).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Put it elsewhere" })).toBeVisible();
@@ -384,7 +384,7 @@ export const ARowWhileAsleep = meta.story({
 });
 
 const changed: Asks["misfits"] = [
-  { ...fern.note.row!.values[0]!, why: "It isn't in this Database any more." },
+  { ...fern.note.row!.values[0]!, why: "It isn't in this Database anymore." },
   { ...fern.note.row!.values[1]!, why: "There is no such value." },
 ];
 /** Its Database was changed while it waited: nothing that was typed goes without a word. */
@@ -428,7 +428,7 @@ export const ARowNeedsAPlace = meta.story({
   play: async ({ canvas }) => {
     const question = await canvas.findByRole("region", { name: "Where does “Fern” go?" });
     await expect(question).toHaveTextContent(
-      "“Plants” isn't there any more. What you filled in goes along in the text.",
+      "“Plants” isn't there anymore. What you filled in goes along in the text.",
     );
     await expect(within(question).queryByRole("button", { name: /Plants/ })).toBeNull();
   },

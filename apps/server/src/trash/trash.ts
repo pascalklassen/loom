@@ -197,7 +197,7 @@ export class Trash {
   restore(id: string, by: ChangedBy): Restored {
     const entries = this.list();
     const entry = entries.find((each) => each.id === id);
-    if (!entry) throw new TrashError("That isn't in the Trash any more.");
+    if (!entry) throw new TrashError("That isn't in the Trash anymore.");
     if (entry.kind === "property") return this.#restoreProperty(entry, by);
     if (entry.kind === "project") {
       return { page: null, project: this.#restoreProject(id), property: null, rows: null };

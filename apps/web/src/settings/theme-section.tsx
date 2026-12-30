@@ -39,7 +39,7 @@ export function ThemeSection() {
     <Section
       id="theme"
       title="Theme"
-      note="Colours, corners and fonts, the code editor's too. Each has a light and a dark side."
+      note="Colors, corners and fonts, the code editor's too. Each has a light and a dark side."
       action={<NewThemeButton />}
     >
       <div role="group" aria-labelledby="theme-label" className="flex flex-wrap gap-1">

@@ -227,7 +227,7 @@ export const DropRefused = meta.story({
   play: async ({ canvas, loaded }) => {
     const queryClient = loaded.queryClient as QueryClient;
     queryClient.setMutationDefaults(orpc.database.setValues.mutationKey(), {
-      mutationFn: async () => Promise.reject(new Error("There's no such row any more.")),
+      mutationFn: async () => Promise.reject(new Error("There's no such row anymore.")),
     });
     const notStarted = await column(canvas, "Not started");
     const before = cardsIn(canvas, "Not started");

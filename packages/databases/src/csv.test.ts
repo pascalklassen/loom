@@ -21,9 +21,9 @@ describe("the text of", () => {
     ["UTF-8", utf8(words)],
     ["UTF-8 with a mark", utf8(`\uFEFF${words}`)],
     ["UTF-16 with a mark", utf16(`\uFEFF${words}`)],
-    ["UTF-16 the other way round", utf16(`\uFEFF${words}`, true)],
+    ["UTF-16 the other way around", utf16(`\uFEFF${words}`, true)],
     ["UTF-16 without a mark", utf16(words)],
-    ["UTF-16 without one, the other way round", utf16(words, true)],
+    ["UTF-16 without one, the other way around", utf16(words, true)],
     ["Windows-1252", bytes(...[...words].map((letter) => letter.charCodeAt(0)))],
   ])("%s", (_, file) => expect(csvText(file)).toEqual({ text: words }));
 

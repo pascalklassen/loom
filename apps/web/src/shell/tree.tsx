@@ -72,7 +72,7 @@ export function Tree({
   trail,
 }: {
   /** What it is called; the store keeps each tree's Tab stop by it. */
-  label: "Projects" | "Favourites";
+  label: "Projects" | "Favorites";
   nodes: TreeNode[];
   /** The way to the place that shows, as far as this tree marks a row for it. */
   trail: readonly string[];
@@ -235,7 +235,7 @@ function Row({ node, ...tree }: RowProps) {
     ...(favourite
       ? [
           {
-            label: favourite.is ? "Remove from favourites" : "Add to favourites",
+            label: favourite.is ? "Remove from favorites" : "Add to favorites",
             run: favourite.toggle,
             separated: true,
           },

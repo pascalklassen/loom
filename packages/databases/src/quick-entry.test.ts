@@ -108,7 +108,7 @@ test.each<[string, Property, { words: string; option?: string }, object]>([
     "a type that isn't asked for",
     site,
     { words: "a.example" },
-    { trouble: "Quick note can't fill this in any more." },
+    { trouble: "Quick note can't fill this in anymore." },
   ],
 ])("reads %s", (_, of, given, read) => {
   expect(readQuickValue(of, given, today)).toEqual(read);

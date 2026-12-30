@@ -83,7 +83,7 @@ export function wayTo(wanted: readonly PartKind["of"][], part: Part): string {
     if (Number.isFinite(Number(node.token.text))) return " A number stands without quotes.";
   }
   if (kind.of === "checkbox" && kind.many !== undefined && wanted.includes("number")) {
-    return " COUNTIF(values,TRUE) counts those that are ticked.";
+    return " COUNTIF(values,TRUE) counts those that are checked.";
   }
   return "";
 }

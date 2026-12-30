@@ -215,7 +215,7 @@ function useFileActions(view: EditorView, at: number, block: Node | null): Block
       ? { ...download, link: { href: server.url(id, name, { save: true }), download: name } }
       : {
           ...download,
-          withheld: `Loom doesn't have ${name} yet, or any more.`,
+          withheld: `Loom doesn't have ${name} yet, or no longer has it.`,
           run: () => {},
         },
   ];

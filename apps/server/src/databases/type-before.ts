@@ -85,7 +85,7 @@ export function giveTypeBack(
   if (property.type === type) return { asks: null, kept: null };
   const before = typeChanges(db, [databaseId], [id]).find(({ kind }) => kind.type === type);
   if (!before) {
-    throw new PageError("conflict", `Loom doesn't know any more how ${property.name} was set up.`);
+    throw new PageError("conflict", `Loom doesn't know anymore how ${property.name} was set up.`);
   }
   if (kindTrouble(property, type, properties) !== null) throw new PageError("conflict", oneStatus);
   const given = giveKind(db, pages, {

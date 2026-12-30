@@ -98,7 +98,7 @@ test.each<[string, Partial<Unsent>, ReturnType<typeof changesToName>]>([
     { text: done(docOf("Beds", "Beans"), (tr) => tr.delete(6, 13)) },
     [{ is: "deletion" }],
   ],
-  ["no title any more", { title: " " }, [{ is: "deletion" }]],
+  ["no title anymore", { title: " " }, [{ is: "deletion" }]],
   [
     "another look",
     { text: done(docOf("Beds"), (tr) => tr.setBlockType(1, 1, pageSchema.nodes["heading"]!)) },

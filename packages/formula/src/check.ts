@@ -526,7 +526,7 @@ function wayOf(
   }
   if (home !== database) {
     throw new Wrong(
-      `${property.name} is a Property of ${found.database.name}, and ${link?.name ?? "this"} doesn't lead there any more.`,
+      `${property.name} is a Property of ${found.database.name}, and ${link?.name ?? "this"} doesn't lead there anymore.`,
       token,
     );
   }

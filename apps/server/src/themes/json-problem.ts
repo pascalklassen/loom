@@ -83,7 +83,7 @@ function notAToken(rest: string): string {
   if (/^\/[/*]/.test(rest)) return "A theme's file takes no comments.";
   if (rest.startsWith('"')) return "This text lacks its closing quote, or holds a `\\` it can't.";
   const word = /^[^\s,:{}[\]"]+/.exec(rest)?.[0] ?? rest.slice(0, 1);
-  return `\`${shown(word)}\` isn't JSON. Names, words and colours go in double quotes.`;
+  return `\`${shown(word)}\` isn't JSON. Names, words and colors go in double quotes.`;
 }
 
 /** Short enough for a message, and without the backticks that set it in mono. */

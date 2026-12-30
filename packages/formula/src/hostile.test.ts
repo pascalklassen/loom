@@ -37,9 +37,11 @@ describe("a line as long as one can be", () => {
     const given = giving("tasks");
     expect(given(nested("(", "7", ")", 64))).toBe(7);
     expect(given(nested("ABS(1+", "7", ")", 64))).toBe(71);
-    expect(said(nested("(", "7", ")", 65))).toBe("Brackets can go 64 deep, and these go deeper.");
+    expect(said(nested("(", "7", ")", 65))).toBe(
+      "Parentheses can go 64 deep, and these go deeper.",
+    );
     expect(said(nested("IF(TRUE,", "7", ")", 900))).toBe(
-      "Brackets can go 64 deep, and these go deeper.",
+      "Parentheses can go 64 deep, and these go deeper.",
     );
   });
 

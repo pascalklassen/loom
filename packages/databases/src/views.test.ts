@@ -342,7 +342,7 @@ describe("where a View asks for something else than a Template holds, the View w
 describe("the row the person is at stays where it was", () => {
   const among = ["a", "b", "c", "d"];
   test.each<[string, string[], string]>([
-    ["when it doesn't fit any more", ["a", "c", "d"], "abcd"],
+    ["when it doesn't fit anymore", ["a", "c", "d"], "abcd"],
     ["when it would move", ["a", "c", "d", "b"], "abcd"],
     ["as what was over it goes", ["c", "d"], "bcd"],
     ["as others come", ["new", "a", "x", "c"], "newabxc"],
@@ -408,10 +408,10 @@ test("a View isn't set to what can't be, but keeps what became so", () => {
     "That can't be asked of Due.",
   );
   expect(trouble([{ property: "size", test: "is", value: "Huge" }])).toBe(
-    "Size has no such value any more.",
+    "Size has no such value anymore.",
   );
   expect(trouble([{ property: "size", test: "is", value: "done" }])).toBe(
-    "Size has no such value any more.",
+    "Size has no such value anymore.",
   );
   expect(trouble([{ property: "other", test: "empty" }])).toMatch("no such Property");
   const odd: ViewCondition = { property: "hours", test: "today" };

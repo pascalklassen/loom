@@ -100,7 +100,7 @@ export const coloursGone: TrashEntry = {
   id: id(13),
   at: on(10, 11, 0),
   by: person,
-  pages: [samplePage(id(13), "Colours for the walls", 90, { ...inKitchen, icon: "🎨" })],
+  pages: [samplePage(id(13), "Colors for the walls", 90, { ...inKitchen, icon: "🎨" })],
 };
 export const kitchenChat = {
   ...sampleSessions[1]!,

@@ -245,7 +245,7 @@ export class QuickNotes {
   }
 }
 
-const goneProperty = { trouble: "It isn't in this Database any more." };
+const goneProperty = { trouble: "It isn't in this Database anymore." };
 
 /** "14:05", in the computer's own time zone, as its days are. */
 function timeAt(moment: number): string {

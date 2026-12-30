@@ -74,8 +74,8 @@ export const testWords: Record<ConditionTest, string> = {
   "before-today": "is before today",
   "next-7-days": "is in the next 7 days",
   "last-30-days": "is in the last 30 days",
-  ticked: "is ticked",
-  unticked: "is not ticked",
+  ticked: "is checked",
+  unticked: "is not checked",
   empty: "is empty",
   filled: "is not empty",
   "this-page": "is this Page",
@@ -166,7 +166,7 @@ function faultInWords(fault: ViewFault): string {
   const name = fault.property?.name ?? "";
   switch (fault.is) {
     case "gone":
-      return "There's no such Property in this Database any more.";
+      return "There's no such Property in this Database anymore.";
     case "this-page":
       return "Only a View in a Page's text can ask for this Page.";
     case "twice":
@@ -178,7 +178,7 @@ function faultInWords(fault: ViewFault): string {
     case "test":
       return `That can't be asked of ${name}.`;
     case "value":
-      return `${name} has no such value any more.`;
+      return `${name} has no such value anymore.`;
     case "pages":
       return `Rows can't be sorted by ${name}, which holds Pages.`;
     case "button":
@@ -330,13 +330,13 @@ export function sortWays(property: Pick<Property, "type"> & Gives): readonly [st
     case "choice":
     case "tags":
     case "status":
-      return ["In its own order", "The other way round"];
+      return ["In its own order", "The other way around"];
     case "date":
       return ["Earliest first", "Latest first"];
     case "number":
       return ["Smallest first", "Largest first"];
     case "checkbox":
-      return ["Ticked first", "Ticked last"];
+      return ["Checked first", "Checked last"];
     default:
       return ["A to Z", "Z to A"];
   }

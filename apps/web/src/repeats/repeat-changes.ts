@@ -40,7 +40,7 @@ export async function setRepeat(
   if (to) did(queryClient, `“${title}” repeats ${repeatInWords(to)}`, answer.changes);
   else {
     const description = "Rows still to come that nobody changed are in the Trash.";
-    did(queryClient, `“${title}” doesn't repeat any more`, answer.changes, { description });
+    did(queryClient, `“${title}” doesn't repeat anymore`, answer.changes, { description });
   }
 }
 

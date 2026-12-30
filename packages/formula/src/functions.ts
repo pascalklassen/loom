@@ -975,7 +975,7 @@ export function given(call: Call): Given {
   const most = called.arguments.at(-1)?.repeats ? Infinity : called.arguments.length;
   const count = call.args.length;
   if (count < least || count > most) {
-    const needs = most === 0 ? `${call.name} needs nothing in its brackets` : "This is written";
+    const needs = most === 0 ? `${call.name} needs nothing in its parentheses` : "This is written";
     throw new Wrong(`${needs}: ${shapeOf(called)}.`, call.node);
   }
   return called.give(call);

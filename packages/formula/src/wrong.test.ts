@@ -169,7 +169,7 @@ test.each([
   ["SUM([Paid])", "SUM(«[Paid]») SUM needs a number, and Paid is yes or no."],
   [
     "SUM([Waits for].[Paid])",
-    "SUM(«[Waits for].[Paid]») SUM needs a number, and Paid holds several answers of yes or no. COUNTIF(values,TRUE) counts those that are ticked.",
+    "SUM(«[Waits for].[Paid]») SUM needs a number, and Paid holds several answers of yes or no. COUNTIF(values,TRUE) counts those that are checked.",
   ],
   [
     "COUNT([Waits for])",
@@ -188,7 +188,7 @@ test.each([
     'IF(«[Tags]="home"»,1,2) IF decides once, and this has an answer for each of several Pages or values. AND or OR makes them one.',
   ],
   ["ROUND([Price])", "«ROUND([Price])» This is written: ROUND(number, digits)."],
-  ["TODAY(1)", "«TODAY(1)» TODAY needs nothing in its brackets: TODAY()."],
+  ["TODAY(1)", "«TODAY(1)» TODAY needs nothing in its parentheses: TODAY()."],
   ["SUM()", "«SUM()» This is written: SUM(numbers,…)."],
   [
     'SWITCH([Status],"Dome",1)',
@@ -366,7 +366,7 @@ describe("a Formula that worked", () => {
     });
     expect(later("[Spec].[Area]", "spec", { linksTo: "odd" })).toMatchObject({
       at: "[Area]",
-      message: "Area is a Property of Specs, and Spec doesn't lead there any more.",
+      message: "Area is a Property of Specs, and Spec doesn't lead there anymore.",
     });
     expect(later("COUNTA([Tasks])", "spec", { linksTo: "odd" }, "specs")).toMatchObject({
       line: "COUNTA([Tasks])",

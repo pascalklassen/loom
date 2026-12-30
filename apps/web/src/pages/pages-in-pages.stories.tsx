@@ -35,7 +35,7 @@ const peas = samplePage(id(4), "Peas", 29, { projectId: "garden", parentId: fenc
 const path = samplePage(id(5), "By the path", 31, { projectId: "garden", parentId: beds.id });
 const tools = samplePage(id(6), "Tools to buy", 40, { projectId: "garden", icon: "🧰" });
 const plants = samplePage(id(7), "Plants from last year", 50, { projectId: "garden" });
-const palette = samplePage(id(8), "Colours that were tried", 60, {
+const palette = samplePage(id(8), "Colors that were tried", 60, {
   workspaceId: ids.closed,
   icon: "🎨",
 });
@@ -455,7 +455,7 @@ export const OutOfAClosedWorkspace = meta.story({
     await waitFor(() => expect(canvas.queryByText(/a Workspace that is closed/)).toBeNull());
     const nav = await tree(canvas);
     await expect(rowOf(nav, palette.title)).toHaveAttribute("aria-current", "page");
-    await expect(way(canvas)).toHaveTextContent("loom-reimagined/🎨 Colours that were tried");
+    await expect(way(canvas)).toHaveTextContent("loom-reimagined/🎨 Colors that were tried");
   },
 });
 
@@ -474,8 +474,8 @@ export const InAClosedWorkspaceOnAPhone = meta.story({
 export const AFavourite = meta.story({
   ...at(beans),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("button", { name: "Favourite" }));
-    const list = within(await canvas.findByRole("list", { name: "Favourites" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Favorite" }));
+    const list = within(await canvas.findByRole("list", { name: "Favorites" }));
     await expect(list.getByRole("link", { name: "Beans" })).toHaveTextContent("🫘Beans");
     fireEvent.contextMenu(list.getByRole("link", { name: "Beans" }));
     await expect(await body().findByRole("menuitem", { name: "Move to…" })).toBeVisible();

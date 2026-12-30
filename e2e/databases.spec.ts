@@ -250,8 +250,8 @@ test("a Database is seen in several Views, which the person and Claude make", as
   const filter = window.getByRole("dialog", { name: "Filter" });
   await filter.getByRole("button", { name: "Add a condition" }).click();
   await window.getByRole("menuitem", { name: "Done" }).click();
-  await filter.getByRole("button", { name: "What Done must be: is ticked" }).click();
-  await window.getByRole("menuitem", { name: "is not ticked" }).click();
+  await filter.getByRole("button", { name: "What Done must be: is checked" }).click();
+  await window.getByRole("menuitem", { name: "is not checked" }).click();
   await window.keyboard.press("Escape");
   await expect(titles).toHaveCount(3);
   // What is done stays until the person goes on to another row.

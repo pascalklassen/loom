@@ -224,7 +224,7 @@ test("all or nothing comes in", async () => {
       { ...file, columns: [{ property: bed.id }, { property: bed.id }, ...file.columns.slice(2)] },
     ],
     [
-      "There's no such Property in this Database any more.",
+      "There's no such Property in this Database anymore.",
       { ...file, columns: [{ property: crypto.randomUUID() }, ...file.columns.slice(1)] },
     ],
   ];

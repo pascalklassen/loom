@@ -58,11 +58,11 @@ test.each([
   ["roundness", { roundness: 40 }, "Use a number of pixels from 0 to 24."],
   ["fonts.size", { fonts: { size: "14px" } }, "Use a number of pixels from 12 to 18."],
   ["lines", { lines: 3 }, "Use a number from 0 to 2."],
-  ["light.page", { light: { page: "red" } }, "Loom can't read this colour. Write it as #1f66b8."],
+  ["light.page", { light: { page: "red" } }, "Loom can't read this color. Write it as #1f66b8."],
   [
     "light.hover",
     { light: { hover: "red" } },
-    "Loom can't read this colour. Write it as #1f66b8, or #1f66b830 to let some through.",
+    "Loom can't read this color. Write it as #1f66b8, or #1f66b830 to let some through.",
   ],
 ])("a wrong %s is told in a sentence", (at, file, message) => {
   expect(readTheme(file).problems).toEqual([{ at, message }]);
@@ -77,17 +77,17 @@ test("what isn't an object holds nothing", () => {
 });
 
 test.each([
-  ["a colour", "#1f66b8", true],
+  ["a color", "#1f66b8", true],
   ["a short one", "#fff", true],
   ["one in rgb", "rgb(55 53 47)", true],
   ["one in oklch", "oklch(0.87 0.06 266)", true],
   ["one in capitals", "#1F66B8", true],
   ["a function in capitals", "RGB(55 53 47)", false],
-  ["a colour by name", "red", false],
+  ["a color by name", "red", false],
   ["a translucent page", "#1f66b880", false],
   ["a translucent page in rgb", "rgb(55 53 47 / 6%)", false],
   ["something to load", "url(https://example.com/a.png)", false],
-  ["CSS after a colour", "#fff; --background: red", false],
+  ["CSS after a color", "#fff; --background: red", false],
   ["a variable", "var(--link)", false],
 ])("the page takes no more than an opaque colour: %s", (_what, page, taken) => {
   expect(readTheme({ light: { page } }).problems).toHaveLength(taken ? 0 : 1);

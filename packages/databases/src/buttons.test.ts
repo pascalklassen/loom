@@ -198,7 +198,7 @@ test.each<[Property | string, ButtonSet["to"], string | null]>([
   [status, null, "Status always has a value."],
   [total, 3, "A Button can't set Total, which holds no value of its own."],
   [waters, true, "A Button can't set Press, which holds no value of its own."],
-  ["none", 3, "There's no such Property in this Database any more."],
+  ["none", 3, "There's no such Property in this Database anymore."],
 ])("what it can be set up to set", (of, to, trouble) => {
   const id = typeof of === "string" ? of : of.id;
   expect(setTrouble({ properties: [...all, waters] }, { property: id, to })).toBe(trouble);

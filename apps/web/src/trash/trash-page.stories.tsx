@@ -48,11 +48,11 @@ export const Everything = meta.story({
     await expect(texts[2]).toMatch(
       /^KitchenProject, with 2 Pages and 1 chat.*12.*, by youRestore$/,
     );
-    await expect(texts[3]).toMatch(/^🎨Colours for the wallsKitchen.*10.*, by youRestore$/);
+    await expect(texts[3]).toMatch(/^🎨Colors for the wallsKitchen.*10.*, by youRestore$/);
     const nav = within(canvas.getByRole("navigation", { name: "Sidebar" }));
     await expect(nav.getByRole("link", { name: "Trash" })).toHaveAttribute("aria-current", "page");
     await expect(nav.queryByRole("link", { name: "Kitchen" })).toBeNull();
-    await expect(canvas.queryByRole("button", { name: "Favourite" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Favorite" })).toBeNull();
   },
 });
 
@@ -77,7 +77,7 @@ export const FoundNoMore = meta.story({
   ...appAt("/trash?find=pergola"),
   play: async ({ canvas }) => {
     await expect(
-      await canvas.findByText("Nothing in the Trash has “pergola” in it any more."),
+      await canvas.findByText("Nothing in the Trash has “pergola” in it anymore."),
     ).toBeVisible();
   },
 });
@@ -220,11 +220,11 @@ export const Restored = meta.story({
 export const RestoredWithItsProject = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      (await deleted(canvas)).getByRole("button", { name: "Restore Colours for the walls" }),
+      (await deleted(canvas)).getByRole("button", { name: "Restore Colors for the walls" }),
     );
     await expect(
       await canvas.findByText(
-        "“Colours for the walls” is back in Kitchen, and so is the Project “Kitchen”.",
+        "“Colors for the walls” is back in Kitchen, and so is the Project “Kitchen”.",
       ),
     ).toBeVisible();
     await expect(rows(await deleted(canvas))).toHaveLength(2);
@@ -307,7 +307,7 @@ export const RestoredOnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      (await deleted(canvas)).getByRole("button", { name: "Restore Colours for the walls" }),
+      (await deleted(canvas)).getByRole("button", { name: "Restore Colors for the walls" }),
     );
     await expect(await canvas.findByText(/and so is the Project “Kitchen”\.$/)).toBeVisible();
     await expect(await canvas.findByText(/^Nothing in the Trash\./)).toBeVisible();

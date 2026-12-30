@@ -388,7 +388,7 @@ export const AWorkspacesMenu = meta.story({
       "New chat",
       `Move up${formatChord("Alt+ArrowUp", detectPlatform())}`,
       `Move down${formatChord("Alt+ArrowDown", detectPlatform())}`,
-      "Add to favourites",
+      "Add to favorites",
       "Copy link",
       "Copy branch name",
       "Copy Worktree path",
@@ -429,7 +429,7 @@ export const AProjectsMenus = meta.story({
       "New Workspace",
       `Move upIt's at the top.${formatChord("Alt+ArrowUp", detectPlatform())}`,
       `Move down${formatChord("Alt+ArrowDown", detectPlatform())}`,
-      "Add to favourites",
+      "Add to favorites",
       "Copy link",
       "New Template",
       "Project settings",
@@ -536,7 +536,7 @@ export const TheNewMenu = meta.story({
   },
 });
 
-const favourite = (canvas: Canvas) => canvas.getByRole("button", { name: "Favourite" });
+const favourite = (canvas: Canvas) => canvas.getByRole("button", { name: "Favorite" });
 const sent = fn();
 const keep = (queryClient: QueryClient, favourites: string[]) =>
   queryClient.setQueryData<Settings>(settingsQuery.queryKey, (settings) => ({
@@ -562,7 +562,7 @@ export const Favourites = meta.story({
   ),
   play: async ({ canvas, userEvent }) => {
     const nav = await sidebar(canvas);
-    const list = within(nav.getByRole("list", { name: "Favourites" }));
+    const list = within(nav.getByRole("list", { name: "Favorites" }));
     await expect(names(list)).toEqual([
       chats[4]!.title,
       "Rewrite the README",
@@ -607,9 +607,9 @@ export const AddingAFavourite = meta.story({
   ...appAt(at(ids.idle)),
   play: async ({ canvas, userEvent }) => {
     const nav = await sidebar(canvas);
-    const group = () => nav.queryByRole("list", { name: "Favourites" });
+    const group = () => nav.queryByRole("list", { name: "Favorites" });
     // Nothing is one yet, so there is no group.
-    await expect(nav.queryByText("Favourites")).toBeNull();
+    await expect(nav.queryByText("Favorites")).toBeNull();
     await expect(favourite(canvas)).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(favourite(canvas));
     await waitFor(() => expect(names(within(group()!))).toEqual(["Rename the Chat page"]));
@@ -620,19 +620,19 @@ export const AddingAFavourite = meta.story({
       await userEvent.click(await within(document.body).findByRole("menuitem", { name: item }));
     };
     const project = under(nav, "loom-reimagined");
-    await pick(project.getByRole("link", { name: chats[0]!.title }), "Add to favourites");
+    await pick(project.getByRole("link", { name: chats[0]!.title }), "Add to favorites");
     await waitFor(() =>
       // A new one goes below, so none moves under the pointer.
       expect(names(within(group()!))).toEqual(["Rename the Chat page", chats[0]!.title]),
     );
     await pick(
       within(group()!).getByRole("link", { name: "Rename the Chat page" }),
-      "Remove from favourites",
+      "Remove from favorites",
     );
     await waitFor(() => expect(names(within(group()!))).toEqual([chats[0]!.title]));
     await expect(favourite(canvas)).toHaveAttribute("aria-pressed", "false");
-    await pick(project.getByRole("link", { name: chats[0]!.title }), "Remove from favourites");
-    await waitFor(() => expect(nav.queryByText("Favourites")).toBeNull());
+    await pick(project.getByRole("link", { name: chats[0]!.title }), "Remove from favorites");
+    await waitFor(() => expect(nav.queryByText("Favorites")).toBeNull());
   },
 });
 
@@ -652,11 +652,11 @@ export const AFavouriteRefused = meta.story({
     const nav = await sidebar(canvas);
     sent.mockClear();
     await userEvent.click(favourite(canvas));
-    const toast = await screen.findByText("Couldn't change the favourites");
+    const toast = await screen.findByText("Couldn't change the favorites");
     await waitFor(() => expect(toast).toBeVisible());
     await expect(screen.getByText("The database is locked.")).toBeVisible();
     await expect(sent.mock.calls).toEqual([[{ key: step.project("loom"), is: true }]]);
-    await expect(names(within(nav.getByRole("list", { name: "Favourites" })))).toEqual([
+    await expect(names(within(nav.getByRole("list", { name: "Favorites" })))).toEqual([
       "loom-docs",
     ]);
     await expect(favourite(canvas)).toHaveAttribute("aria-pressed", "false");

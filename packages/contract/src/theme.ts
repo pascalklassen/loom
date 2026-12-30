@@ -17,7 +17,7 @@ const channels = String.raw`(?:rgb|oklch)\(${number} ${number} ${number}`;
 
 /** A colour as Loom reads it: `#1f66b8`, `rgb(31 102 184)` or `oklch(0.5 0.13 255)`. */
 const colour = z.string().regex(new RegExp(String.raw`^(?:#${hex(3)}|#${hex(6)}|${channels}\))$`), {
-  error: "Loom can't read this colour. Write it as #1f66b8.",
+  error: "Loom can't read this color. Write it as #1f66b8.",
 });
 
 /** A colour that may be translucent, for what is laid over others. */
@@ -28,7 +28,7 @@ const tint = z
       String.raw`^(?:#${hex(3)}|#${hex(6)}(?:${hex(2)})?|${channels}(?: / ${number}%?)?\))$`,
     ),
     {
-      error: "Loom can't read this colour. Write it as #1f66b8, or #1f66b830 to let some through.",
+      error: "Loom can't read this color. Write it as #1f66b8, or #1f66b830 to let some through.",
     },
   );
 

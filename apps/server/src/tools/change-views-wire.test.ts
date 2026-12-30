@@ -108,7 +108,7 @@ test("Claude makes a View with a filter, a sorting and columns, and reads it bac
   // One act for each call, so one delta.
   expect(window.deltas).toHaveLength(1);
   const line =
-    "- By due date: a table; rows where all of these are true: State is not any under Done, Wood is Oak, Due is in the next 7 days; sorted by Due (Earliest first), then Wood (The other way round); shows Due, State; widths Title 300, Due 120";
+    "- By due date: a table; rows where all of these are true: State is not any under Done, Wood is Oak, Due is in the next 7 days; sorted by Due (Earliest first), then Wood (The other way around); shows Due, State; widths Title 300, Due 120";
   expect(answer.text).toContain(line);
   const read = await did(chat, "read", { page: databaseId });
   expect(read.text).toContain(line);
@@ -145,7 +145,7 @@ test("Claude changes, renames and deletes Views, and is told what can't be", asy
   expect(await no([{ match: "any" }])).toContain("A new View needs a `name`");
   const filter = (condition: NonNullable<NonNullable<Views>[number]["filters"]>[number]) =>
     no([{ view: "Ash", filters: [condition] }]);
-  expect(await filter({ property: "Colour", test: "empty" })).toContain("- Wood (Choice)");
+  expect(await filter({ property: "Color", test: "empty" })).toContain("- Wood (Choice)");
   expect(await filter({ property: "Wood", test: "is", value: "Teak" })).toContain("Wood: Oak, Ash");
   expect(await filter({ property: "Wood", test: "is" })).toContain("need the name of a `value`");
   expect(await filter({ property: "Due", test: "ticked" })).toContain(
@@ -416,7 +416,7 @@ test("Claude colours rows by rules, reads them, and it is undone", async () => {
       },
     ]),
   ]);
-  expect(made[0]!.change).toEqual({ type: "setup", did: ["Changed the colours of “Table”"] });
+  expect(made[0]!.change).toEqual({ type: "setup", did: ["Changed the colors of “Table”"] });
   await vi.waitFor(() =>
     expect(view("Table")!.colours).toEqual([
       { property: idOf("Due"), test: "before-today", colour: "red" },

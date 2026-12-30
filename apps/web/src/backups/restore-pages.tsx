@@ -96,7 +96,7 @@ export function RestoredPage({ restored }: { restored: RestoredBackup }) {
       {worktrees.length > 0 && (
         <PageSection title="Worktrees the backup doesn't know">
           <p className="text-row text-muted-foreground">
-            They are still there with everything in them, but no Workspace works in them any more.
+            They are still there with everything in them, but no Workspace works in them anymore.
             Loom lists them only this once.
           </p>
           <ul aria-label="Worktrees the backup doesn't know" className="flex flex-col">
@@ -165,7 +165,7 @@ export function TroublePage({
             Loom can't read {path}. {why}
           </p>
         ) : (
-          <p>There is no {path} any more, although Loom has made backups.</p>
+          <p>There is no {path} anymore, although Loom has made backups.</p>
         )}
         <p className="text-muted-foreground">
           {kind === "damaged"

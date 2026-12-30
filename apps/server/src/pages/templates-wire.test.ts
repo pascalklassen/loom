@@ -403,10 +403,10 @@ test("a row saved as a Template leaves its Status and its days, and a Database i
     values: { [status.id]: done, [size.id]: small, [due.id]: "2027-01-05" },
   });
   await write(row, "Buy paint.");
-  const colours = await create({ ...within(row), title: "Colours", database: true });
+  const colours = await create({ ...within(row), title: "Colors", database: true });
   await add(colours, "Code", "text");
   await create({ ...within(colours), title: "Red" });
-  await newTemplate(colours, "Colour");
+  await newTemplate(colours, "Color");
   await create({ ...within(row), title: "Tools" });
 
   const template = await loom.client.page.saveAsTemplate({ pageId: row.id });
@@ -415,8 +415,8 @@ test("a row saved as a Template leaves its Status and its days, and a Database i
   expect(await saysOf(template)).toBe("Buy paint.");
   expect(await holds(template)).toEqual({ Size: small });
   expect((await inside(template)).map(({ title }) => title).toSorted()).toEqual([
-    "Colour",
-    "Colours",
+    "Color",
+    "Colors",
     "Tools",
   ]);
   // The row stays as it was.
@@ -500,7 +500,7 @@ describe("the Template for every new row", () => {
     await client.page.move({ pageId: bug.id, to: { in: within(others) } });
     expect(await saysOf(await create(within(tasks)))).toBe("");
 
-    const refused = "There's no such Template in this Database any more.";
+    const refused = "There's no such Template in this Database anymore.";
     const every = (template: string) =>
       client.database.setEveryTemplate({ databaseId: tasks.id, template });
     await client.database.setEveryTemplate({ databaseId: tasks.id, template: null });
@@ -613,7 +613,7 @@ test("an empty Page is filled from a Template, and keeps its title and what it h
   expect(await holds(row)).toMatchObject({ Size: small, Due: "2027-01-05" });
   expect((await inside(row)).map(({ title }) => title)).toEqual(["Steps"]);
   await expect(client.page.startFrom({ pageId: row.id, template: bug.id })).rejects.toThrow(
-    "This Page isn't empty any more.",
+    "This Page isn't empty anymore.",
   );
   await client.database.takeBack({ changes });
   expect(await saysOf(row)).toBe("");

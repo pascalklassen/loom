@@ -593,8 +593,8 @@ test("a backup that doesn't fit is refused with why, and nothing changes", async
   const damaged = folder("damaged");
   writeFileSync(join(damaged, name), "not a database at all, whatever its name says");
   await refused({ name, folder: damaged }, /^This backup is damaged/);
-  await refused({ name: "../loom.db" }, /isn't there any more/);
-  await refused({ name: "loom-2020-01-01T00-00-00Z.db" }, /isn't there any more/);
+  await refused({ name: "../loom.db" }, /isn't there anymore/);
+  await refused({ name: "loom-2020-01-01T00-00-00Z.db" }, /isn't there anymore/);
   await refused({ name, folder: join(root, "nowhere") }, /^There's no folder at /);
 
   // No backup of the present, no restore: here because its notes can't be written.

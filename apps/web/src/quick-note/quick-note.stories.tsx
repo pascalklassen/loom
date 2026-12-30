@@ -475,7 +475,7 @@ export const ItsDatabaseIsGone = meta.story({
     write.mockResolvedValueOnce({ outcome: "asks", asks: "database" });
     await userEvent.click(await at.findByRole("button", { name: "Save" }));
     await expect(await at.findByRole("alert")).toHaveTextContent(
-      "“Tasks” takes no Tasks any more. Pick where it goes, and save it again.",
+      "“Tasks” takes no Tasks anymore. Pick where it goes, and save it again.",
     );
     await expect(at.getByRole("textbox")).toHaveValue("Hand over the keys");
     await expect(
@@ -496,7 +496,7 @@ export const ItsDueDateIsGone = meta.story({
     const save = await at.findByRole("button", { name: "Save" });
     await userEvent.click(save);
     await expect(await at.findByRole("alert")).toHaveTextContent(
-      "“Tasks” has no due date any more. Save it again to leave the date out.",
+      "“Tasks” has no due date anymore. Save it again to leave the date out.",
     );
     await expect(at.queryByRole("button", { name: /^Due date/ })).toBeNull();
     await userEvent.click(save);
@@ -650,7 +650,7 @@ export const ItsPropertyIsGone = meta.story({
     const save = await at.findByRole("button", { name: "Save" });
     await userEvent.click(save);
     await expect(await at.findByRole("alert")).toHaveTextContent(
-      "“Plants” was changed meanwhile, and Height “12,50” doesn't fit any more. It stands in the text now. Save it again.",
+      "“Plants” was changed meanwhile, and Height “12,50” doesn't fit anymore. It stands in the text now. Save it again.",
     );
     await expect(at.getByRole("textbox", { name: "Row" })).toHaveValue("Fern\nHeight: 12,50");
     await userEvent.click(save);
@@ -669,7 +669,7 @@ export const ARowsDatabaseIsGone = meta.story({
     write.mockResolvedValueOnce({ outcome: "asks", asks: "database" });
     await userEvent.click(await at.findByRole("button", { name: "Save" }));
     await expect(await at.findByRole("alert")).toHaveTextContent(
-      "“Plants” isn't there any more. Pick where it goes, and save it again.",
+      "“Plants” isn't there anymore. Pick where it goes, and save it again.",
     );
     await expect(
       at.getByRole("button", { name: "Database: Garden › Seeds to order" }),

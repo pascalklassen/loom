@@ -199,7 +199,7 @@ export function repeatTrouble(
   }
   if (date === undefined) return null;
   const property = properties.find(({ id, deleted }) => id === date && !deleted);
-  if (!property) return "There's no such Property in this Database any more.";
+  if (!property) return "There's no such Property in this Database anymore.";
   return property.type === "date" ? null : "Only a Date can say which day a row is for.";
 }
 

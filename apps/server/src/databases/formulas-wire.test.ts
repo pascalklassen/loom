@@ -131,7 +131,7 @@ test("Only a line that works is taken, with what is wrong with any other", async
 test("A Formula stays one, and nothing else becomes one", async () => {
   const { formula, type } = await parts(["Price", "number"]);
   await formula("Total", "[Price]*2");
-  const why = "A Formula can't become another type, nor the other way round.";
+  const why = "A Formula can't become another type, nor the other way around.";
   await expect(type("Total", "number")).rejects.toThrow(why);
   await expect(type("Price", "formula")).rejects.toThrow(why);
 });
@@ -537,7 +537,7 @@ describe("another type of what it reads", () => {
     await it.remove("Price");
     expect(await it.before()).toBeNull();
     await expect(it.giveBack("checkbox")).rejects.toThrow(/no such Property/i);
-    await expect(it.giveBack("text", 0, "Amount")).rejects.toThrow(/doesn't know any more/);
+    await expect(it.giveBack("text", 0, "Amount")).rejects.toThrow(/doesn't know anymore/);
   });
 });
 

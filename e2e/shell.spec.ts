@@ -200,16 +200,16 @@ test("a chat's URL survives a reload, an old link opens it, and an unknown one s
   repo,
 }) => {
   await addProject(window, await repo("loom-reimagined"));
-  await startChat(window, "loom-reimagined", "Pick a colour theme");
-  await expect(heading(window, "Pick a colour theme")).toBeVisible();
+  await startChat(window, "loom-reimagined", "Pick a color theme");
+  await expect(heading(window, "Pick a color theme")).toBeVisible();
   await window.reload();
-  await expect(heading(window, "Pick a colour theme")).toBeVisible();
+  await expect(heading(window, "Pick a color theme")).toBeVisible();
 
   // An older Loom's link, such as a push notification's, lands on the chat's page.
   const { pathname } = new URL(window.url());
   const [project, chat] = pathname.split("/chats/") as [string, string];
   await window.goto(at(window, `${project}?thread=${chat}`));
-  await expect(heading(window, "Pick a colour theme")).toBeVisible();
+  await expect(heading(window, "Pick a color theme")).toBeVisible();
   await expect(window).toHaveURL((url) => url.pathname + url.search === pathname);
 
   await window.goto(at(window, `${project}/chats/00000000-0000-4000-8000-000000000000`));

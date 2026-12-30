@@ -63,6 +63,8 @@ export interface CountingTotal {
   /** Null for the rows themselves. */
   property: Property | null;
   total: TotalKind;
+  /** What the person calls it. */
+  label?: string | undefined;
 }
 
 /** Those that count, in the View's order; what names something deleted, or of another type now, is skipped. */
@@ -70,11 +72,13 @@ export function totalsIn(
   { properties }: Properties,
   { totals }: Pick<View, "totals">,
 ): CountingTotal[] {
-  return totals.flatMap(({ property: id, total }): CountingTotal[] => {
-    if (id === titleColumn) return totalsOfRows.includes(total) ? [{ property: null, total }] : [];
+  return totals.flatMap(({ property: id, ...asked }): CountingTotal[] => {
+    if (id === titleColumn) {
+      return totalsOfRows.includes(asked.total) ? [{ property: null, ...asked }] : [];
+    }
     const property = properties.find((each) => each.id === id);
-    return property && !property.deleted && totalsOfColumn(property).includes(total)
-      ? [{ property, total }]
+    return property && !property.deleted && totalsOfColumn(property).includes(asked.total)
+      ? [{ property, ...asked }]
       : [];
   });
 }
@@ -90,19 +94,20 @@ export interface OverRows {
 
 export function workTotal(
   rows: readonly { id: string }[],
-  { property, total }: CountingTotal,
+  counting: CountingTotal,
   { valuesOf, failureOf }: OverRows,
 ): Total {
-  if (!property) return { property, total, value: rows.length };
+  const { property, total } = counting;
+  if (!property) return { ...counting, value: rows.length };
   const values = [];
   for (const { id } of rows) {
     const failure = property.type === "formula" ? failureOf(id, property.id) : undefined;
     // What waits does so for every row.
-    if (failure) return { property, total, failure, row: failure.waits ? null : id };
+    if (failure) return { ...counting, failure, row: failure.waits ? null : id };
     const held = heldValue(property, valuesOf(id)[property.id] ?? null);
     if (held !== null) values.push(held);
   }
-  return { property, total, value: worked[total](values, rows.length) };
+  return { ...counting, value: worked[total](values, rows.length) };
 }
 
 /**
@@ -187,8 +192,9 @@ export function totalInWords(came: Total, today?: Day): string {
   return valueInWords(property, Math.round(value * shift) / shift, { today });
 }
 
-/** What a total is called where no column stands over it: "Hours", "Average Hours", "Count". */
-export function totalName({ property, total }: CountingTotal): string {
+/** What a total is called where no column stands over it: as the person has it, else "Hours", "Average Hours", "Count". */
+export function totalName({ property, total, label }: CountingTotal): string {
+  if (label !== undefined) return label;
   if (!property) return totalNames[total];
   if (total === "sum" || total === "ticked") return property.name;
   return total === "filled" || total === "empty"
@@ -198,16 +204,24 @@ export function totalName({ property, total }: CountingTotal): string {
 
 /** The same where it stands by itself, as a figure: the count of the rows is so many "Rows". */
 export const figureName = (total: CountingTotal): string =>
-  total.property ? totalName(total) : "Rows";
+  total.property ? totalName(total) : (total.label ?? "Rows");
 
-/** A View's totals with that of one column changed; null takes it away. */
+/**
+ * A View's totals with that of one column changed; null takes it away. What it is called
+ * stays when it is worked out in another way, and null for that gives it Loom's name.
+ */
 export function withTotal(
   totals: readonly ViewTotal[],
   column: string,
-  total: TotalKind | null,
+  to: { total?: TotalKind | null | undefined; label?: string | null | undefined },
 ): ViewTotal[] {
   const at = totals.findIndex(({ property }) => property === column);
+  const was = totals[at];
+  const total = to.total === undefined ? was?.total : to.total;
   if (total === null) return totals.filter((_, index) => index !== at);
-  const changed = { property: column, total };
-  return at === -1 ? [...totals, changed] : totals.with(at, changed);
+  // Another device may have taken away the one that is to be called something.
+  if (total === undefined) return [...totals];
+  const label = to.label === undefined ? was?.label : (to.label ?? undefined);
+  const changed = { property: column, total, ...(label === undefined ? {} : { label }) };
+  return was ? totals.with(at, changed) : [...totals, changed];
 }

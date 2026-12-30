@@ -809,7 +809,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   the value in ink. The line is there once there is one, and stays at the bottom of the
   window while the table goes on under it. A press on a place in it picks a total, as a
   column's menu does under "Total"; "Totals" in the View's "…" has all of them as a `Panel`
-  of `lines`, which is also the way to them from a list. It counts every row that fits, also
+  of `lines`, which is also the way to them from a list, and there each has a field for a
+  label of the person's own, which stands wherever Loom's name for it would. It counts every row that fits, also
   those under "Show 50 more", and says "…" as long as a Formula does. One that can't be
   worked out has Excel's code, and names the row and why on top of its menu. Without rows
   there is no line. Under a list each total is a line of its own, "Hours: 12".

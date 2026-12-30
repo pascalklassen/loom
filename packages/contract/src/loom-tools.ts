@@ -24,6 +24,7 @@ import {
   repeat,
   statusPart,
   totalKind,
+  totalLabel,
   rowColour,
   viewColour,
   viewCondition,
@@ -218,6 +219,11 @@ const changedView = z.strictObject({
       z.strictObject({
         property: propertyName.describe("Or “Title”, for the rows."),
         total: totalKind,
+        label: totalLabel
+          .optional()
+          .describe(
+            "What the person reads at it, such as “Left this month”. Left out, Loom names it by its Property: “Hours”, “Average Hours”.",
+          ),
       }),
     )
     .max(100)
@@ -230,7 +236,7 @@ const changedView = z.strictObject({
     .max(100)
     .optional()
     .describe(
-      "Which rows stand out, in place of all the rules it has: each is a condition as `filters` has them, and the `colour` of the rows for which it is true, “red”, “amber”, “green” or “faint” for grey text. The first that is true for a row counts. [] for none.",
+      "Which rows stand out, in place of all the rules it has: each is a condition as `filters` has them, and the `colour` of the rows for which it is true, “red”, “amber”, “green” or “faint” for grey text. The first that is true for a row counts. In figures a rule is for the total of its own Property, by what comes out, so “less-than” 0 with “red” makes a sum below zero red. [] for none.",
     ),
   before: viewName
     .nullable()

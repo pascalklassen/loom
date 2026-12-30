@@ -2,7 +2,7 @@
 // stays at the bottom of the page while the table goes on under it.
 
 import { titleColumn, type Property } from "@loom/contract";
-import { shownType, totalNames } from "@loom/databases";
+import { shownType } from "@loom/databases";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
 import { use, type ReactNode } from "react";
@@ -35,7 +35,7 @@ export function TotalCell({
     property ? "px-2" : "px-1.5",
     atEnd && "justify-end",
   );
-  const says = total && <Says total={total} label={totalNames[total.total]} />;
+  const says = total && <Says total={total} label={total.caption} />;
   if (onlyToRead) return <div className={look}>{says}</div>;
   return (
     <DropdownMenu modal={false}>

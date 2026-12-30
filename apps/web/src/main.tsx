@@ -6,10 +6,12 @@ import "@loom/ui/styles.css";
 import { followKeyboard } from "@loom/ui/lib/keyboard-focus";
 import { styleScrollbars } from "@loom/ui/lib/scrollbars";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider } from "@tanstack/react-router";
+import { CatchBoundary, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RestoreGate } from "./backups/restore-gate.tsx";
+import { CrashedLoom } from "./crash/crashed.tsx";
+import { rememberComponents } from "./crash/crash-report.ts";
 import { host } from "./host.ts";
 import { registerServiceWorker } from "./install/service-worker.ts";
 import { startPresenceReporter } from "./presence/presence-reporter.ts";
@@ -39,6 +41,8 @@ installKeyboardRouter(
 );
 
 const noOverrides = {};
+/** What crashed out here comes back only with a reload. */
+const noReset = () => null;
 markCopies();
 registerServiceWorker(
   (path) => void router.navigate({ href: path }),
@@ -57,11 +61,17 @@ void import("./pages/start-sending-kept.ts").then(({ sendWhatIsKept }) => sendWh
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <RestoreGate>
-        <InChosenFormats>
-          <RouterProvider router={router} />
-        </InChosenFormats>
-      </RestoreGate>
+      <CatchBoundary
+        getResetKey={noReset}
+        errorComponent={CrashedLoom}
+        onCatch={rememberComponents}
+      >
+        <RestoreGate>
+          <InChosenFormats>
+            <RouterProvider router={router} />
+          </InChosenFormats>
+        </RestoreGate>
+      </CatchBoundary>
     </QueryClientProvider>
   </StrictMode>,
 );

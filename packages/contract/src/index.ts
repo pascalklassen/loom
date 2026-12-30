@@ -1,5 +1,6 @@
 import { attachmentContract } from "./attachment.ts";
 import { backupContract } from "./backup.ts";
+import { crashContract } from "./crash.ts";
 import { dailyNotesContract } from "./daily-notes.ts";
 import { databaseContract } from "./database.ts";
 import { deviceContract } from "./device.ts";
@@ -29,6 +30,7 @@ export const contract = defineContract({
   system,
   attachment: attachmentContract,
   backup: backupContract,
+  crash: crashContract,
   dailyNotes: dailyNotesContract,
   database: databaseContract,
   doctor: doctorContract,
@@ -55,6 +57,7 @@ export * from "./agent.ts";
 export * from "./attachment.ts";
 export * from "./backup.ts";
 export * from "./branch-name.ts";
+export * from "./crash.ts";
 export * from "./daily-notes.ts";
 export * from "./database.ts";
 export * from "./database-setup.ts";

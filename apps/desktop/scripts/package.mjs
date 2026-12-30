@@ -90,6 +90,10 @@ writeFileSync(
   )}\n`,
 );
 
+// By this the server knows which Loom it is (apps/server/src/crashes/build.ts).
+const releaseFile = join(stage, "release.json");
+writeFileSync(releaseFile, `${JSON.stringify({ version, builtAt: new Date().toISOString() })}\n`);
+
 // The app's icons for Linux, named as electron-builder wants them
 // (<size>x<size>.png), from the installable web app's.
 const icons = join(stage, "icons");
@@ -121,6 +125,7 @@ await build({
     nodeGypRebuild: false,
     extraResources: [
       { from: serverDist, to: "server", filter: ["**/*", "!**/*.map"] },
+      { from: releaseFile, to: join("server", "release.json") },
       { from: webDist, to: "web" },
       {
         from: join(desktop, "resources", "tray"),

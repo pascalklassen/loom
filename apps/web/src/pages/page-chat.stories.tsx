@@ -332,6 +332,118 @@ export const GoingOnBesideAPage = meta.story({
   },
 });
 
+/** Opens the list of chats under the name of the one that shows. */
+async function openChats(canvas: Canvas, userEvent: { click: (on: Element) => Promise<void> }) {
+  const chat = await chatBeside(canvas);
+  await userEvent.click(within(chat).getByRole("button", { name: idle.title }));
+  return screen.findByRole("listbox", { name: "Chats" });
+}
+const chatsIn = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole("option")
+    .map((option) => option.querySelector("span[title]")?.getAttribute("title") ?? "New chat");
+
+/** The chat's name opens the Project's others, the one last at work first, with a new one on top. */
+export const OtherChats = meta.story({
+  ...asking(page, text),
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const list = await openChats(canvas, userEvent);
+    await expect(chatsIn(list)).toEqual(["New chat", ...chats.map(({ title }) => title)]);
+    // Enter alone would change nothing.
+    await expect(within(list).getByRole("option", { selected: true })).toHaveTextContent(
+      idle.title,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Find a chat" })).toHaveFocus(),
+    );
+  },
+});
+
+export const OtherChatsInGerman = OtherChats.extend({
+  globals: { language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const chat = await chatBeside(canvas);
+    await userEvent.click(within(chat).getByRole("button", { name: idle.title }));
+    await expect(await screen.findByRole("combobox", { name: "Chat finden" })).toBeVisible();
+    await expect(screen.getByRole("option", { name: "Neuer Chat" })).toBeVisible();
+  },
+});
+
+/** On a phone too, where the list waits for a thumb and no keyboard comes up over it. */
+export const OtherChatsOnAPhone = meta.story({
+  ...asking(page, text),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const list = await openChats(canvas, userEvent);
+    const box = list.getBoundingClientRect();
+    await expect(box.left).toBeGreaterThanOrEqual(0);
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    await expect(screen.getByRole("combobox", { name: "Find a chat" })).not.toHaveFocus();
+  },
+});
+
+/** What is typed narrows them, and Enter takes the first. */
+export const FindingAChat = meta.story({
+  ...asking(page, text),
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const list = await openChats(canvas, userEvent);
+    const field = screen.getByRole("combobox", { name: "Find a chat" });
+    await userEvent.type(field, "flaky");
+    await expect(chatsIn(list)).toEqual(["Run the flaky test"]);
+    await userEvent.keyboard("{Enter}");
+    const chat = await chatBeside(canvas);
+    await within(chat).findByRole("heading", { name: "Run the flaky test", level: 2 });
+    await waitFor(async () => expect(await messageOf(chat)).toHaveFocus());
+    await expect(attached(chat)).toEqual(["🌱Beds for next year"]);
+  },
+});
+
+export const NoChatOfThatName = meta.story({
+  ...asking(page, text),
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const list = await openChats(canvas, userEvent);
+    await userEvent.type(screen.getByRole("combobox", { name: "Find a chat" }), "slugs");
+    await expect(within(list).getByRole("option")).toHaveTextContent("No chat has that name");
+  },
+});
+
+/** Esc puts the list away, and the chat stays. */
+export const ClosingTheListOfChats = meta.story({
+  ...asking(page, text),
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    await openChats(canvas, userEvent);
+    await pressEsc();
+    await waitFor(() => expect(screen.queryByRole("listbox", { name: "Chats" })).toBeNull());
+    await expect(await chatBeside(canvas)).toBeVisible();
+  },
+});
+
+/** The Project's only chat has nothing to turn to but a new one, whose button is there. */
+export const TheOnlyChat = meta.story({
+  ...asking(page, text),
+  play: async ({ canvas, loaded, userEvent }) => {
+    (loaded.queryClient as QueryClient).setQueryData<Session[]>(sessionsQuery.queryKey, [idle]);
+    await textOf(canvas);
+    await userEvent.click(await inTopBar(canvas));
+    const chat = await chatBeside(canvas);
+    await expect(within(chat).getByRole("heading", { level: 2 })).toHaveTextContent(idle.title);
+    await expect(within(chat).queryByRole("button", { name: idle.title })).toBeNull();
+    await expect(within(chat).getByRole("button", { name: "New chat" })).toBeVisible();
+  },
+});
+
 /** Selected words go along, from the bar over them. */
 export const WithSelectedWords = meta.story({
   ...asking(page, text),
@@ -374,6 +486,39 @@ export const AskingAgain = WithSelectedWords.extend({
     const chat = await chatBeside(canvas);
     await waitFor(async () => expect(await messageOf(chat)).toHaveFocus());
     await expect(attached(chat)).toEqual(["🌱Beds for next year", "“Water them in June”"]);
+  },
+});
+
+/** Turned to another chat, or a new one, the selected words go along, and none stay behind. */
+export const TurningToAnotherChat = WithSelectedWords.extend({
+  play: async ({ canvas, userEvent, step }) => {
+    await WithSelectedWords.input.play!({ canvas, userEvent } as never);
+    const both = ["🌱Beds for next year", "“where the peas were”"];
+    const chat = await chatBeside(canvas);
+    const turnedTo = (name: string) => within(chat).findByRole("heading", { name, level: 2 });
+    await step("To an older one", async () => {
+      const list = await openChats(canvas, userEvent);
+      await userEvent.click(within(list).getByRole("option", { name: /^Run the flaky test/ }));
+      await turnedTo("Run the flaky test");
+      await waitFor(async () => expect(await messageOf(chat)).toHaveFocus());
+      await expect(attached(chat)).toEqual(both);
+      await expect(useComposerStore.getState().chips[idle.id]).toEqual([]);
+    });
+    await step("To a new one", async () => {
+      await userEvent.click(within(chat).getByRole("button", { name: "Run the flaky test" }));
+      await userEvent.click(await screen.findByRole("option", { name: "New chat" }));
+      await turnedTo("New chat");
+      await waitFor(async () => expect(await messageOf(chat)).toHaveFocus());
+      await expect(attached(chat)).toEqual(both);
+    });
+    await step("Asked again later, the last one that was there opens", async () => {
+      await userEvent.click(within(chat).getByRole("button", { name: "Close the chat" }));
+      await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
+      await userEvent.click(await inTopBar(canvas));
+      await expect(
+        within(await chatBeside(canvas)).getByRole("heading", { level: 2 }),
+      ).toHaveTextContent("Run the flaky test");
+    });
   },
 });
 

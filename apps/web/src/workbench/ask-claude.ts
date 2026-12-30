@@ -49,13 +49,15 @@ export async function leaveChat(router: AnyRouter): Promise<void> {
 /** Opens the checkout's chat beside the code, about what the person looks at there. */
 export function askClaude(router: AnyRouter): void {
   const checkout = checkoutHere(router);
-  if (checkout) askIn(router, checkout, checkoutsChat(router, checkout) ?? newChat);
+  if (!checkout) return;
+  // Asked again, it goes on in the one that shows, whichever the person turned to.
+  askIn(router, checkout, chatBeside(router) ?? checkoutsChat(router, checkout) ?? newChat);
 }
 
-/** Turns the chat beside the code to a new one, about the same. */
-export function askInNewChat(router: AnyRouter): void {
+/** Turns the chat beside the code to another one, or to a `newChat`, about the same. */
+export function turnToChat(router: AnyRouter, chat: string): void {
   const checkout = checkoutHere(router);
-  if (checkout) askIn(router, checkout, newChat);
+  if (checkout) askIn(router, checkout, chat);
 }
 
 function askIn(router: AnyRouter, checkout: Checkout, chat: string): void {

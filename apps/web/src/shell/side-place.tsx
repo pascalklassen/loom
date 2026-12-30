@@ -17,6 +17,7 @@ import { WidthEdge } from "./width-edge.tsx";
 export function SidePlace({
   of,
   title,
+  picker,
   actions,
   floats = false,
   close,
@@ -26,6 +27,8 @@ export function SidePlace({
   of: "chat" | "history";
   /** The name of what it shows. */
   title: string;
+  /** The name as a button that changes what shows, where there is more than one. */
+  picker?: ReactNode;
   /** Buttons about what it shows, before Close. */
   actions?: ReactNode;
   /** It lies over the page's right part instead of taking its room. */
@@ -69,8 +72,11 @@ export function SidePlace({
         className="absolute inset-y-4 left-0 max-md:hidden"
       />
       <header className="flex min-h-11 shrink-0 items-center gap-0.5 pr-2 pl-4">
-        <h2 title={title} className="min-w-0 flex-1 truncate text-row font-medium text-strong">
-          {title}
+        <h2
+          title={picker ? undefined : title}
+          className="flex min-w-0 flex-1 text-row font-medium text-strong"
+        >
+          {picker ?? <span className="truncate">{title}</span>}
         </h2>
         {actions}
         <Button

@@ -370,6 +370,11 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - The chat Ask Claude opens on a Page floats over it (`floats`), so nothing on the Page is
   laid out anew. What it covers of the Page's column can be scrolled to sideways, and the
   caret and the focus keep clear of it. Where the margin has the room, nothing is covered.
+- The name of a chat beside a page opens the others of the Project or the Workspace
+  (`ChatSwitcher`), where there are any: "New chat", then the one last at work first, each with
+  its `StatusMark` and its age, narrowed by what is typed. What the chat was asked about, the
+  Page and the words of it or the file, goes along to the one picked. Without another chat the
+  name is only a name.
 
 ## A chat
 

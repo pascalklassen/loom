@@ -494,6 +494,34 @@ export const ANewChat = meta.story({
   },
 });
 
+/** The Workspace's older chat, from the name of the one that shows: the file goes along, and what is asked next too. */
+export const TurningToAnOlderChat = meta.story({
+  ...at(`?tab=file:${longFile.path}`),
+  beforeEach: withChats(workingChat, olderChat),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await askClaude(canvas));
+    const chat = await chatBeside(canvas);
+    await userEvent.click(within(chat).getByRole("button", { name: workingChat.title }));
+    // The Workspace's own, and none of its Project's.
+    const list = await screen.findByRole("listbox", { name: "Chats" });
+    await expect(within(list).getAllByRole("option")).toHaveLength(3);
+    await userEvent.click(within(list).getByRole("option", { name: new RegExp(olderChat.title) }));
+    const turned = () => within(chat).findByRole("heading", { name: olderChat.title, level: 2 });
+    await turned();
+    await expect(await attached(chat)).toEqual(["count-lines.ts"]);
+
+    await canvas.findByTestId("editor-status");
+    await select(longFile.path, 4, 9);
+    await userEvent.keyboard("{Control>}k{/Control}");
+    await userEvent.type(await screen.findByRole("combobox"), "ask claude");
+    await userEvent.click(
+      await screen.findByRole("option", { name: /^Ask Claude about the code/ }),
+    );
+    await waitFor(async () => expect(await attached(chat)).toEqual(["count-lines.ts:4–9"]));
+    await turned();
+  },
+});
+
 /** The chat as a page of its own, with the file still on its message box; Back returns to both. */
 export const OpenedAsAPage = meta.story({
   ...at("?tab=file:src/app.ts"),

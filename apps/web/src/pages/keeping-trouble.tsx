@@ -53,8 +53,10 @@ function Trouble({
   // It comes while the person types, and their line stays where it is: the note goes
   // under the page, or over it when it would be on that line.
   useLayoutEffect(() => {
-    const line = caretLine(main.current!);
-    if (line && line.bottom + clear > main.current!.getBoundingClientRect().bottom) setOver(true);
+    const page = main.current;
+    // Opened with the frame it comes before the page, where nobody types yet.
+    const line = page && caretLine(page);
+    if (line && line.bottom + clear > page.getBoundingClientRect().bottom) setOver(true);
   }, [main]);
   useLayoutEffect(() => {
     if (!over) return;

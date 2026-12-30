@@ -235,6 +235,18 @@ test("create makes a Database from one of Loom's own Templates, by its name, and
   });
 });
 
+test("create says of another Database for daily notes that Today doesn't use it", async () => {
+  const { client } = loom;
+  const kept = await client.dailyNotes.keepIn({ projectId });
+  const diary = { title: "Second diary", in: "project", from: "Daily notes" };
+  const second = await did(chat, "create", { pages: [diary] });
+  expect(second.text).toContain("“Today” doesn't put its notes in this one.");
+  // One that does keep them needs no word of it.
+  await client.page.remove({ pageId: kept.id });
+  const third = await did(chat, "create", { pages: [diary] });
+  expect(third.text).not.toContain("“Today”");
+});
+
 const notMade = (page: Record<string, unknown>) =>
   refused(chat, "create", { pages: [{ title: "No", in: "project", ...page }] });
 

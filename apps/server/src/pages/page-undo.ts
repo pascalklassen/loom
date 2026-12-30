@@ -51,6 +51,8 @@ export interface AboutPage {
   views: () => readonly View[];
   /** The Properties it has as a Database, those in the Trash too. */
   properties: () => readonly Property[];
+  /** Whether it has Templates as a Database. */
+  hasTemplates: () => boolean;
   /** Whether anyone else gave a row its value for this Property, or this one of its options. */
   othersFilledIn: (propertyId: string, optionId?: string) => boolean;
 }
@@ -257,12 +259,31 @@ function pageTakenBack(
   const plainAgain = did.edits.find(
     (edit) => edit.type === "setup" && edit.of === "database" && takesAway(edit),
   );
-  if (plainAgain && about.properties().some(({ id }) => !goes.has(id))) {
-    did.edits = did.edits.filter((edit) => edit !== plainAgain);
-    did.left.push({ what: "database" });
+  const stay = about.properties().filter(({ id }) => !goes.has(id));
+  if (plainAgain && stay.length > 0) {
+    // It came with these, so it goes with them, unless anyone else has a use for it by now.
+    const cameAlong = new Set(changes.flatMap(({ edit, ours }) => (ours ? broughtBy(edit) : [])));
+    const isTheirs =
+      about.hasTemplates() ||
+      values.some(([, all]) => all[0]!.back.type === "setup" && othersChanged(all)) ||
+      stay.some(({ id }) => !cameAlong.has(id) || about.othersFilledIn(id)) ||
+      elsewhere.some(({ property }) => cameAlong.has(property));
+    if (isTheirs) {
+      did.edits = did.edits.filter((edit) => edit !== plainAgain);
+      did.left.push({ what: "database" });
+    } else {
+      const property = { type: "setup", of: "property", field: "there", to: null } as const;
+      did.edits.push(...stay.map(({ id }) => ({ ...property, id })));
+    }
   }
   return did;
 }
+
+/** The Properties a Database was made with. */
+const broughtBy = (edit: PageEdit): string[] =>
+  edit.type === "setup" && edit.of === "database" && edit.field === "there" && edit.to !== null
+    ? edit.to.properties.map(({ id }) => id)
+    : [];
 
 /** A Property that a View or a Formula needs, or one of its options. */
 type Asked = ViewCondition | Pick<ViewSort, "property"> | { property: string; value: string };

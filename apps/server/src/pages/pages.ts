@@ -275,7 +275,10 @@ export type NewPage = PagePlace & {
    * Database starts from, null none.
    */
   from?: string | null | undefined;
-  /** Whether what `doc` says goes after the text of that Template, not in its place. */
+  /**
+   * Whether it is written on, now or later: what `doc` says goes after the text of that
+   * Template, not in its place, and one for every new row that is a Database is passed over.
+   */
   addsToTemplate?: boolean | undefined;
   /** Of a copy: its id, what the Page held that it is one of, and where it stands, unless on top. */
   id?: string | undefined;
@@ -465,10 +468,12 @@ export class Pages {
   #start(make: Making, page: NewPage, template: Page | undefined, by: ChangedBy): Page {
     if (!template) return make(page, by).page;
     const says = page.doc && !isEmpty(page.doc) ? page.doc : undefined;
-    const [top, ...inside] = withIdsOfTheirOwn(this.#toCopy(template));
+    const held = this.#toCopy(template);
+    const [top, ...inside] = withIdsOfTheirOwn(held);
     const made = make(
       {
         ...page,
+        values: page.values && this.#asInCopy(page.values, held[0]!.values, top!.copied),
         id: top!.id,
         icon: page.icon ?? template.icon,
         doc: !says
@@ -481,15 +486,37 @@ export class Pages {
       },
       by,
     ).page;
-    for (const each of inside) {
-      const { doc, ...rest } = insideCopy(each, made);
-      make({ ...rest, doc: readPage(doc) }, by);
-    }
+    for (const each of inside) make(insideCopy(each, made), by);
     return made;
   }
 
+  /**
+   * What a new row is given, with the links that its Template `held` too as they are in
+   * the copy: a View has them beside its own. One that the row can't have is left out, as
+   * it is where nothing is given.
+   */
+  #asInCopy(
+    given: NonNullable<NewPage["values"]>,
+    held: RowValues,
+    copied: RowValues,
+  ): NewPage["values"] {
+    return Object.fromEntries(
+      Object.entries(given).map(([id, value]) => {
+        const property = propertyOf(this.#db, id)?.property;
+        if (property?.type !== "pages" || !Array.isArray(value)) return [id, value];
+        const [before, after] = [listIn(held[id]), listIn(copied[id])];
+        const can = new Set(linksWithin(this.#db, property, after));
+        const links = value.map((link) =>
+          before.includes(link) ? after[before.indexOf(link)]! : link,
+        );
+        return [id, links.filter((link) => !after.includes(link) || can.has(link))];
+      }),
+    );
+  }
+
   /** The Template a new Page starts from, if it does from any. */
-  #templateFor({ from, parentId, template, setup, doc }: NewPage): Page | undefined {
+  #templateFor(page: NewPage): Page | undefined {
+    const { from, parentId, template, setup, doc, addsToTemplate = false } = page;
     if (from === null) return undefined;
     if (from !== undefined) {
       if (setup) throw new PageError("invalid", "What a Template is, is its own to say.");
@@ -498,8 +525,9 @@ export class Pages {
     const around = parentId === null || template || setup ? null : setupOf(this.#db, parentId);
     if (around?.everyTemplate === undefined) return undefined;
     const every = everyTemplateOf(this.#there(around.everyTemplate), parentId!, around);
-    // A Database has no text, so such a one is no start for a row that brings some.
-    return every?.database && doc && !isEmpty(doc) ? undefined : every;
+    // A Database has no text, so such a one is no start for a row that has some.
+    const isWritten = addsToTemplate || (doc !== undefined && !isEmpty(doc));
+    return every?.database && isWritten ? undefined : every;
   }
 
   #template(pageId: string): Page {
@@ -559,10 +587,7 @@ export class Pages {
         },
         by,
       ).page;
-      for (const each of inside) {
-        const { doc, ...rest } = insideCopy(each, made);
-        make({ ...rest, doc: readPage(doc) }, by);
-      }
+      for (const each of inside) make(insideCopy(each, made), by);
       return made;
     });
   }
@@ -571,6 +596,8 @@ export class Pages {
   startFrom(pageId: string, templateId: string, by: ChangedBy): { changes: number[] } {
     return this.#change((change, _tx, make, made) => {
       const row = this.#row(pageId);
+      this.#refuseInTrash(row);
+      const page = fromRow(row);
       const text = this.#docOf(row);
       if (row.database || !isEmpty(text)) {
         throw new PageError("conflict", "This Page isn't empty any more.");
@@ -593,15 +620,11 @@ export class Pages {
         for (const property of around ? propertiesOf(around) : []) {
           const value = this.#along(property, property, copied[property.id] ?? null);
           if (value === null || held[property.id] !== undefined) continue;
-          if (isTakenDay(this.#db, row.parent_id, property.id, value, pageId)) continue;
+          if (isTakenDay(this.#db, page, property.id, value)) continue;
           change(pageId, { type: "value", property: property.id, value }, by);
         }
       }
-      const place = fromRow(row);
-      for (const each of inside) {
-        const { doc: says, ...rest } = insideCopy(each, place);
-        make({ ...rest, doc: readPage(says) }, by);
-      }
+      for (const each of inside) make(insideCopy(each, page), by);
       return { changes: idsOfChanges(made) };
     });
   }
@@ -675,7 +698,7 @@ export class Pages {
     if (fitting === undefined) throw this.#misfit(found.property, value);
     if (found.property.type === "pages") {
       const links = listIn(fitting).filter((id) => !listIn(before).includes(id));
-      const trouble = linkTrouble(this.#db, found.property, links);
+      const trouble = linkTrouble(this.#db, found.property, links, page);
       if (trouble) throw trouble;
     }
     return settledIn(page, found.property, fitting);
@@ -717,7 +740,7 @@ export class Pages {
       const held = kept.get(property.id) ?? null;
       const now = refittedIn(page, property, held, today);
       // A day whose daily note was made meanwhile keeps that one.
-      const value = isTakenDay(this.#db, databaseId, property.id, now, pageId) ? null : now;
+      const value = isTakenDay(this.#db, page, property.id, now) ? null : now;
       if (!sameValue(held, value)) change(pageId, settling(property, value));
     }
   }
@@ -836,12 +859,14 @@ export class Pages {
    * the names of the Properties whose values have no place where it is now.
    */
   #moveRow(pageId: string, to: PageTarget, change: Settling): string[] {
-    const { parent_id: from } = this.#row(pageId);
+    const row = this.#row(pageId);
+    const { parent_id: from } = row;
     const place = this.#placeOf(to);
     const left: string[] = [];
     const setup = from !== null && from !== place.parentId ? setupOf(this.#db, from) : null;
     if (setup) {
       const there = place.parentId === null ? null : setupOf(this.#db, place.parentId);
+      const moved = { ...fromRow(row), ...place };
       const kept = valuesKept(this.#db, pageId);
       for (const property of propertiesOf(setup)) {
         const same =
@@ -852,7 +877,7 @@ export class Pages {
           );
         const held = kept.get(property.id) ?? null;
         const along = same ? this.#along(property, same, held) : null;
-        const taken = same && isTakenDay(this.#db, place.parentId, same.id, along, pageId);
+        const taken = same && isTakenDay(this.#db, moved, same.id, along);
         const value = taken ? null : along;
         const all = Array.isArray(held) ? listIn(value).length === held.length : value !== null;
         if (held !== null && !all) left.push(property.name);
@@ -940,6 +965,7 @@ export class Pages {
         viewNameOf: (id) => this.#nameOf({ of: "view", id }),
         views: () => setupOf(this.#db, pageId)?.views ?? [],
         properties: () => setupOf(this.#db, pageId)?.properties ?? [],
+        hasTemplates: () => this.#rows("parent_id = ? AND template = id", pageId).length > 0,
         othersFilledIn: (id, optionId) => this.#othersFilledIn(id, first, ours, optionId),
       } satisfies AboutPage;
       const since = this.#history.since(this.#readableRow(pageId), first, isOurs);
@@ -1208,12 +1234,12 @@ export class Pages {
     const around = place.parentId === null ? null : setupOf(this.#db, place.parentId);
     for (const property of around ? propertiesOf(around) : []) {
       const value = this.#along(property, property, copied[property.id] ?? null);
-      const taken = isTakenDay(this.#db, place.parentId, property.id, value);
+      const taken = isTakenDay(this.#db, page, property.id, value);
       if (value !== null && !taken) held[property.id] = value;
     }
     for (const [property, given] of Object.entries(values ?? {})) {
-      const value = this.#valueFor(page, property, given);
-      refuseTakenDay(this.#db, place.parentId, property, value);
+      const value = this.#valueFor(page, property, given, held[property]);
+      refuseTakenDay(this.#db, page, property, value);
       if (value === null) delete held[property];
       else held[property] = value;
     }
@@ -1261,6 +1287,11 @@ export class Pages {
     if (template !== undefined || workspaceId !== null) return false;
     const kept = dailyDatabase(this.#db);
     return kept === undefined || this.find(kept.databaseId) === undefined;
+  }
+
+  /** Whether "Today" makes its notes in this Database. */
+  keepsDailyNotes(pageId: string): boolean {
+    return dailyDatabase(this.#db)?.databaseId === pageId;
   }
 
   /** A Page's text and title, then every change to it. */
@@ -1726,7 +1757,7 @@ export class Pages {
         break;
       case "value": {
         const { property, value } = edit;
-        refuseTakenDay(tx, page.parentId, property, value, pageId);
+        refuseTakenDay(tx, page, property, value);
         kept = { ...edit, before: valueOf(tx, pageId, property) };
         putValue(tx, pageId, property, value);
         break;

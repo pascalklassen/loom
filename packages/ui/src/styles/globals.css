@@ -220,8 +220,11 @@
  * while the person is at it.
  */
 @utility scroll-room-* {
-  scrollbar-gutter: stable;
   padding-right: max(0px, calc(--spacing(--value(integer)) - var(--scrollbar)));
+  /* Where scrollbars are hidden, as in the stories' tests, it would keep the room all the same. */
+  :where(:root[data-scrollbars]) & {
+    scrollbar-gutter: stable;
+  }
 }
 
 /*

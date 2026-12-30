@@ -1,4 +1,4 @@
-// Keeps the names over a table where its columns are: as wide, and as far to the side.
+// Keeps the names over a table, and the totals under it, where its columns are: as wide, and as far to the side.
 //
 // The browser scrolls the table without waiting for the page's scripts, so names that a
 // script moves come a frame after the rows under them, and the two shake against each
@@ -10,13 +10,14 @@ import { useLayoutEffect } from "react";
 
 export function useNamesOverTable(
   table: { current: HTMLElement | null },
-  /** Holds one element with a name for each column: the titles' first, "+" last. */
+  /** Holds one element for each column, its name or its total: the titles' first, "+" last. Null while there are none. */
   names: { current: HTMLElement | null },
-  /** Which columns there are. */
+  /** Which columns there are, and whether what they are for is there. */
   columns: string,
 ): void {
   useLayoutEffect(() => {
-    const [scroller, head] = [table.current!, names.current!];
+    const [scroller, head] = [table.current!, names.current];
+    if (!head) return;
     const cells = [...scroller.querySelectorAll<HTMLElement>("thead > tr > *")];
     const grid = head.firstElementChild as HTMLElement;
     const [titles, add] = [grid.firstElementChild, grid.lastElementChild] as HTMLElement[];

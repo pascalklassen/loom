@@ -7,15 +7,34 @@ import { Link } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
-import { NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
+import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
+import { isNewIn, NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
+import { ShowMoreRows } from "./show-more-rows.tsx";
+import { cardsOf } from "./use-board-columns.ts";
+import type { CardMoves } from "./use-card-moves.ts";
 import { DropLine, type Edge } from "./use-drag-order.tsx";
+import { groupRowsAtOnce, type RowGroups } from "./use-row-groups.ts";
 import { rowMark } from "./use-staying-row.ts";
+import type { Totals } from "./use-totals.ts";
+import type { ViewHandle } from "./view-changes.ts";
 import type { ShownRows } from "./view-frame.tsx";
 
 const factsShown = 3;
+
+/** What a View with groups or totals has besides its rows. */
+export interface InGroups {
+  view: ViewHandle["view"];
+  change: ViewHandle["change"];
+  /** Null where the rows stand in no groups. */
+  groups: RowGroups | null;
+  moves: CardMoves;
+  /** Starts a new row in this group; null where the Database takes none, or there is no telling what puts it there. */
+  startIn: GroupActs["startIn"];
+  totals: Totals;
+}
 
 export function ViewList({
   label,
@@ -26,9 +45,93 @@ export function ViewList({
   today,
   naming,
   order,
-}: ShownRows) {
+  view,
+  change,
+  groups,
+  moves,
+  startIn,
+  totals,
+}: ShownRows & InGroups) {
   const factsOf = useRowFacts({ properties, valuesOf, waits, today });
   if (rows.length === 0 && !naming) return null;
+  if (groups) {
+    return (
+      <div role="group" aria-label={label} className="flex flex-col gap-2">
+        {groups.all.map((group) => {
+          const newRow = isNewIn(naming, group);
+          const says = totals.of(group.fitting).filter(({ property, words }) => property && words);
+          return (
+            <section
+              key={group.id}
+              aria-label={group.name}
+              {...moves.target(group)}
+              className={cn(group.isFolded && "border-b")}
+            >
+              <div className="group/head flex items-center gap-1">
+                <span className="-ml-1 flex min-w-0 flex-1">
+                  <GroupName
+                    group={group}
+                    isOver={moves.isOver(group.id)}
+                    view={view}
+                    change={change}
+                  />
+                </span>
+                {startIn && canStartIn(groups, group) && (
+                  <NewInGroup group={group} startIn={startIn} />
+                )}
+              </div>
+              {says.length > 0 && (
+                <p className="pb-1.5 text-xs wrap-anywhere text-muted-foreground">
+                  {says.map(({ name, words }) => `${name}\u00a0${words}`).join(", ")}
+                </p>
+              )}
+              {/* Why one can't be worked out: there is no pointer to rest on it. */}
+              {says.map(
+                ({ column, why }) =>
+                  why && (
+                    <p key={column} className="pb-1.5 text-xs text-muted-foreground">
+                      {why}
+                    </p>
+                  ),
+              )}
+              {!group.isFolded && (
+                <>
+                  <ul aria-label={group.name} className="flex flex-col border-t">
+                    {newRow && <NewListRow naming={newRow} />}
+                    {group.shown.map((row) => (
+                      <ListRow
+                        key={row.id}
+                        row={row}
+                        facts={factsOf(row.id).slice(0, factsShown)}
+                        isDragged={moves.isDragged(row.id)}
+                        line={moves.lineAt(row.id)}
+                        {...moves.source(row.id)}
+                        onKeyDown={moves.onKeyDown(row.id)}
+                      >
+                        <RowButtons
+                          row={row}
+                          properties={properties}
+                          className="max-w-1/2 justify-end"
+                        />
+                        <RowMenu row={row} order={moves} into={moves.into(row.id)} />
+                      </ListRow>
+                    ))}
+                  </ul>
+                  <ShowMoreRows
+                    of={cardsOf(view.id, group.id)}
+                    hidden={group.hidden}
+                    atOnce={groupRowsAtOnce}
+                    label={`in ${group.name}`}
+                    inLine
+                  />
+                </>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    );
+  }
   return (
     <ul aria-label={label} className="flex flex-col border-t">
       {naming && <NewListRow naming={naming} />}

@@ -11,9 +11,10 @@ import {
   type LoomTemplate,
   type Page,
   type PagePlace,
+  type Repeat,
   type RowValues,
 } from "@loom/contract";
-import { fromLooms, loomTemplates } from "@loom/databases";
+import { fromLooms, loomTemplates, withRepeat } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { dailyNotesQuery } from "../src/daily-notes/daily-notes-query.ts";
 import { change, databaseQuery, withRow } from "../src/databases/database-query.ts";
@@ -98,6 +99,17 @@ export function saveAsTemplate(client: QueryClient, input: unknown): Page {
     change(client, home.id, (known) => withRow(known, id, Object.fromEntries(kept)));
   }
   return template;
+}
+
+/** The Template from a row, which repeats: what it makes comes by itself, and not here. */
+export function repeatRow(client: QueryClient, input: unknown) {
+  const { pageId, repeat } = input as { pageId: string; repeat: Repeat };
+  const template = saveAsTemplate(client, { pageId });
+  change(client, template.parentId!, (known) => ({
+    ...known,
+    setup: withRepeat(known.setup, template.id, repeat),
+  }));
+  return { template, changes: [32] };
 }
 
 export function startFrom(client: QueryClient, input: unknown): { changes: number[] } {

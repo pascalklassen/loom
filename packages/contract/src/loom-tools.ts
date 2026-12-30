@@ -8,6 +8,7 @@ import { csvDays, csvDelimiter, csvNumbers, csvPicks, maxCsvColumns } from "./cs
 import {
   columnWidth,
   conditionTest,
+  day,
   maxOptionName,
   maxOptions,
   maxPropertyName,
@@ -17,7 +18,10 @@ import {
   mostDecimals,
   numberLook,
   propertyType,
+  groupStep,
+  repeat,
   statusPart,
+  totalKind,
   viewCondition,
   viewLayout,
 } from "./database-setup.ts";
@@ -145,7 +149,28 @@ const changedView = z.object({
     .max(maxOptions + 1)
     .optional()
     .describe(
-      "Of a board: which columns are folded down to their name and count, by the names of the values, null for the rows without one. In place of all that are folded now; [] for none.",
+      "Of a board, or a table with `groups`: which columns or groups are folded down to their name, count and totals, by the names of the values, null for the rows without one. Of groups by a Date, a day in each; of a Checkbox “true” or “false”; of Pages their addresses. In place of all that are folded now; [] for none.",
+    ),
+  groups: z
+    .object({
+      property: propertyName,
+      step: groupStep
+        .optional()
+        .describe("Of a Date: which days go together. Left out, those of a month."),
+    })
+    .nullable()
+    .optional()
+    .describe(
+      "Of a table: puts the rows together by a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick. Each group has its count and its own `totals`. Null for none.",
+    ),
+  totals: z
+    .array(
+      z.object({ property: propertyName.describe("Or “Title”, for the rows."), total: totalKind }),
+    )
+    .max(100)
+    .optional()
+    .describe(
+      "Of a table: what is worked out over the rows it shows, one for each Property, in place of all it has: “count” for “Title”; “sum”, “average”, “smallest” or “largest” of a Number; “earliest” or “latest” of a Date; “ticked” of a Checkbox; “filled” or “empty” of any but a Checkbox and a Status. read gives what comes out.",
     ),
   before: viewName
     .nullable()
@@ -166,12 +191,16 @@ const changedView = z.object({
         test: conditionTest
           .exclude(["this-page"])
           .describe(
-            "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status. A Formula is asked what the type it gives is asked.",
+            "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, and “less-than”, “more-than” and “exactly” for a Number, with `number`. A Formula is asked what the type it gives is asked.",
           ),
         value: optionName.optional().describe("The name of one of the Property's values."),
         part: statusPart
           .optional()
           .describe("Of a Status, in place of `value`: every status that counts as this."),
+        number: z
+          .number()
+          .optional()
+          .describe("What a Number is compared with, as it is kept: 15% is 0.15."),
       }),
     )
     .max(100)
@@ -225,6 +254,8 @@ export const viewInText = changedView
     shown: true,
     widths: true,
     on: true,
+    groups: true,
+    totals: true,
   })
   .extend({
     filters: z
@@ -242,6 +273,50 @@ export type ViewInText = z.infer<typeof viewInText>;
 
 /** What an agent says of a Property it makes. */
 export type GivenProperty = z.infer<typeof newProperty>;
+
+const weekday = z.enum([
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+]);
+/** When a Template makes rows by itself. */
+const repeats = z.object({
+  template: pageAddress("The Template, which its rows are copies of, title included"),
+  stop: z
+    .literal(true)
+    .optional()
+    .describe("It makes no more rows by itself. Leave out everything else."),
+  every: repeat.shape.every.optional().describe("Every so many of `unit`; 1 without it."),
+  unit: repeat.shape.unit.optional().describe("Without it, months."),
+  weekdays: z
+    .array(weekday)
+    .min(1)
+    .max(7)
+    .optional()
+    .describe("Of weeks: on which weekdays. Without it, that of `from`."),
+  monthday: repeat.shape.monthday.describe(
+    "Of months: on which day; 31 is the last day of a shorter month too. Without it, that of `from`.",
+  ),
+  from: day
+    .optional()
+    .describe("The first day it may be, and of years which day it is; today without it."),
+  until: day.optional().describe("The last day it may be; for good without it."),
+  date: propertyName
+    .nullable()
+    .optional()
+    .describe(
+      "The Date that gets the day in each row. Without it, the due date or else the first Date; null for none.",
+    ),
+  ahead: repeat.shape.ahead
+    .optional()
+    .describe(
+      "How many days before its own a row is made: 365 has a year of them there at once. 0, on its day, without it. Rows to come follow their Template, where nobody changed them.",
+    ),
+});
 
 export const loomToolInputs = {
   find: z.object({
@@ -465,6 +540,13 @@ export const loomToolInputs = {
       .optional()
       .describe(
         "The Template every new row starts from, by its address; null for none. Rows that are there stay as they are.",
+      ),
+    repeats: z
+      .array(repeats)
+      .max(50)
+      .optional()
+      .describe(
+        "Templates of the Database's that make rows by themselves, again and again, or that stop doing so.",
       ),
   }),
   import_csv: z.object({

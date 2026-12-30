@@ -233,6 +233,36 @@ export const AFilterThatWaits = meta.story({
   },
 });
 
+/** Nor is there a total that would be wrong, or a group a row may not stand in. */
+export const TotalsThatWait = meta.story({
+  ...specs({
+    known: false,
+    views: [{ name: "Table", totals: [{ property: hours.id, total: "sum" }] }],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const total = await canvas.findByRole("button", { name: /^Total of Hours:/ });
+    await expect(total).toHaveTextContent("Sum…");
+    await userEvent.click(total);
+    await waitFor(async () =>
+      expect(await body().findByText("The Pages it reads are still on their way.")).toBeVisible(),
+    );
+  },
+});
+
+/** It is worked out as they come. */
+export const TotalsThatWaited = meta.story({
+  ...specs({
+    known: false,
+    views: [{ name: "Table", totals: [{ property: hours.id, total: "sum" }] }],
+  }),
+  play: async ({ canvas, loaded }) => {
+    const total = await canvas.findByRole("button", { name: /^Total of Hours:/ });
+    await expect(total).toHaveTextContent("Sum…");
+    seedTasks(loaded.queryClient as QueryClient, sevenTasks);
+    await waitFor(() => expect(total).toHaveTextContent("Sum26"));
+  },
+});
+
 const stage = property(44, "Stage", "choice", options(44, ["Drawn", "Built"]));
 /** Nor does a board count what it doesn't know. */
 export const ABoardThatWaits = meta.story({

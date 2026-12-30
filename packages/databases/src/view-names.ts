@@ -1,0 +1,41 @@
+// Which Properties a View names, in all of its settings. A new setting that names one
+// has its line here, and whoever drops a Property, copies a Database or takes a change
+// back asks these.
+
+import type { ViewCondition, ViewSettings } from "@loom/contract";
+import { titleColumn } from "@loom/contract";
+
+/** The View without what names a Property that isn't `there`. */
+export function withoutGone<Of extends ViewSettings>(
+  view: Of,
+  there: Pick<ReadonlySet<string>, "has">,
+): Of {
+  const isThere = ({ property }: { property: string }) =>
+    property === titleColumn || there.has(property);
+  return {
+    ...view,
+    shown: view.shown.filter((id) => there.has(id)),
+    filters: view.filters.filter(isThere),
+    sorts: view.sorts.filter(isThere),
+    by: view.by !== null && there.has(view.by) ? view.by : null,
+    on: view.on !== null && there.has(view.on) ? view.on : null,
+    groups: view.groups && isThere(view.groups) ? view.groups : null,
+    totals: view.totals.filter(isThere),
+  };
+}
+
+/**
+ * What a View needs to show the rows it shows, the way it does: a Property that merely
+ * shows in it isn't among them, nor what only counts in another layout.
+ */
+export function neededBy(view: ViewSettings): Pick<ViewCondition, "property" | "value">[] {
+  const { layout, by, on, groups } = view;
+  return [
+    ...view.filters,
+    ...view.sorts,
+    ...(layout === "board" && by !== null ? [{ property: by }] : []),
+    ...(layout === "calendar" && on !== null ? [{ property: on }] : []),
+    ...(layout === "table" && groups ? [{ property: groups.property }] : []),
+    ...(layout === "table" ? view.totals.filter(({ property }) => property !== titleColumn) : []),
+  ];
+}

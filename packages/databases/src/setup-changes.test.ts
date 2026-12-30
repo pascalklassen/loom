@@ -176,11 +176,7 @@ const cases: [what: string, now: DatabaseSetup, words: string[]][] = [
     viewed({ layout: "board", by: state.id }),
     ["Made “Table” a board", "“Table” takes its columns from State"],
   ],
-  [
-    "only what is folded",
-    viewed({ folded: ["done"] }),
-    ["Changed which columns of “Table” are folded"],
-  ],
+  ["only what is folded", viewed({ folded: ["done"] }), ["Changed what is folded in “Table”"]],
   [
     "a folded column beside something else, which isn't worth a line",
     viewed({ folded: ["done"], name: "Everything" }),

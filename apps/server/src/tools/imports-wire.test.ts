@@ -341,14 +341,14 @@ test("a file of its Worktree comes in by its path, and none from outside", async
   }
 });
 
+const undo = async (turn: string, more: { again?: boolean; pageIds?: string[] } = {}) =>
+  loom.client.session.undoTurn({ sessionId: chat.id, turn, again: false, ...more });
+
 describe("the turn's Undo", () => {
   const columns = [
     { column: "Plant", to: "Title" },
     { column: "Bed", to: "Bed", type: "choice" },
   ];
-  const undo = async (turn: string, more: { again?: boolean; pageIds?: string[] } = {}) =>
-    loom.client.session.undoTurn({ sessionId: chat.id, turn, again: false, ...more });
-
   test("takes back the rows and the Properties, and does them again", async () => {
     const [made] = (
       await chat.calls("create", { pages: [{ title: "Beds", database: { properties: [] } }] })

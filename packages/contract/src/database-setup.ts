@@ -172,6 +172,9 @@ export const conditionTests = [
   "empty",
   "filled",
   "this-page",
+  "less-than",
+  "more-than",
+  "exactly",
 ] as const;
 export const conditionTest = z.enum(conditionTests);
 export type ConditionTest = z.infer<typeof conditionTest>;
@@ -180,8 +183,11 @@ export type ConditionTest = z.infer<typeof conditionTest>;
 export const viewCondition = z.object({
   property: propertyId,
   test: conditionTest,
-  /** For "is" and "not": one of the Property's options, or a whole part of a Status. */
-  value: z.union([option.shape.id, statusPart]).optional(),
+  /**
+   * For "is" and "not": one of the Property's options, or a whole part of a Status. For
+   * "less-than", "more-than" and "exactly": a number, as a row holds it.
+   */
+  value: z.union([option.shape.id, statusPart, z.number()]).optional(),
 });
 export type ViewCondition = z.infer<typeof viewCondition>;
 
@@ -210,14 +216,56 @@ export type ViewLayout = z.infer<typeof viewLayout>;
 /** Names a board's column of the rows without a value, which is no option's. */
 export const noValueColumn = "none";
 
+/** How the days of a Date go together where rows are put in groups by it. */
+export const groupSteps = ["day", "week", "month", "quarter", "year"] as const;
+export const groupStep = z.enum(groupSteps);
+export type GroupStep = z.infer<typeof groupStep>;
+
+/** What puts a View's rows together in groups. */
+export const viewGroups = z.object({
+  property: propertyId,
+  /** Of a Date, and only that has one; without it the days of a month go together. */
+  step: groupStep.optional(),
+});
+export type ViewGroups = z.infer<typeof viewGroups>;
+
+/**
+ * One group: the id of an option or of a Page, "true" or "false", the first day of the
+ * days that go together, or `noValueColumn`. A board's columns are groups by their option.
+ */
+export const groupKey = z.string().min(1).max(40);
+
+/** What can be worked out over the rows of a View; which of them a type has says `totalsFor` (`@loom/databases`). */
+export const totalKinds = [
+  "count",
+  "filled",
+  "empty",
+  "sum",
+  "average",
+  "smallest",
+  "largest",
+  "earliest",
+  "latest",
+  "ticked",
+] as const;
+export const totalKind = z.enum(totalKinds);
+export type TotalKind = z.infer<typeof totalKind>;
+
+/** One total: of a Property's values, or of the rows themselves by `titleColumn`. */
+export const viewTotal = z.object({
+  property: z.union([propertyId, z.literal(titleColumn)]),
+  total: totalKind,
+});
+export type ViewTotal = z.infer<typeof viewTotal>;
+
 /** What of a View its own page and one in a Page's text set up alike. */
 export const viewSettings = z.object({
   layout: viewLayout.default("table"),
   /** Of a board: the Status or the Choice whose values are its columns. */
   by: propertyId.nullable().default(null),
-  /** Of a board: the columns folded down to their name, by the option's id or `noValueColumn`. */
+  /** The columns of a board, or the groups of a table, that are folded down to their name. */
   folded: z
-    .array(z.union([option.shape.id, z.literal(noValueColumn)]))
+    .array(groupKey)
     .max(maxOptions + 1)
     .default([]),
   /** Whether a row has to fit all of the conditions, or any of them. */
@@ -231,6 +279,10 @@ export const viewSettings = z.object({
   widths: z.record(z.union([propertyId, z.literal(titleColumn)]), columnWidth).default({}),
   /** Of a calendar: the Date whose days its rows stand on, or a Formula that gives one. */
   on: propertyId.nullable().default(null),
+  /** What puts the rows of a table together, each group with totals of its own. */
+  groups: viewGroups.nullable().default(null),
+  /** What is worked out over the rows, in order, once for each Property. */
+  totals: z.array(viewTotal).max(100).default([]),
 });
 export type ViewSettings = z.infer<typeof viewSettings>;
 
@@ -241,6 +293,28 @@ export const view = viewSettings.extend({
   name: z.string(),
 });
 export type View = z.infer<typeof view>;
+
+/** The most days that a row is made before its own. */
+export const longestAhead = 365;
+/** When a Template makes a row by itself. Which days those are says `plannedDays` (`@loom/databases`). */
+export const repeat = z.object({
+  /** Every so many of these. */
+  every: z.int().min(1).max(999),
+  unit: z.enum(["day", "week", "month", "year"]),
+  /** Of weeks: on which weekdays, Monday as 1. */
+  weekdays: z.array(z.int().min(1).max(7)).min(1).max(7).optional(),
+  /** Of months: on which day; a month without it takes its last one. */
+  monthday: z.int().min(1).max(31).optional(),
+  /** Not before this day, which is also the one of the year. */
+  from: day,
+  /** The last day it may be; without one it goes on for good. */
+  until: day.optional(),
+  /** The Date that says in a row which day it is for. It may be in the Trash by now, and is left out then. */
+  date: propertyId.optional(),
+  /** How many days before its own a row is made. */
+  ahead: z.int().min(0).max(longestAhead),
+});
+export type Repeat = z.infer<typeof repeat>;
 
 /** How a Database is set up: all of its Properties and Views, each in order. */
 export const databaseSetup = z.object({
@@ -258,6 +332,11 @@ export const databaseSetup = z.object({
    * whether it counts.
    */
   dueDate: propertyId.optional(),
+  /**
+   * The Templates that make rows by themselves (docs/adr/0011), by their Pages' ids. One may
+   * be in the Trash or elsewhere by now, and makes none then.
+   */
+  repeats: z.array(repeat.extend({ template: z.uuid() })).optional(),
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 
@@ -276,7 +355,7 @@ const setting = <Of extends string, Field extends string, Value extends z.ZodTyp
   z.object({
     type: z.literal("setup"),
     of: z.literal(of),
-    /** Of what it is a setting: the Page of the Database, the Property, the option, the View. */
+    /** Of what it is a setting: the Page of the Database, the Property, the option, the View, the Template. */
     id: z.uuid(),
     field: z.literal(field),
     to: value,
@@ -337,6 +416,10 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("by"),
     viewSetting("folded"),
     viewSetting("on"),
+    viewSetting("groups"),
+    viewSetting("totals"),
   ]),
+  /** What it is told by is the Database's, as every row it makes is. */
+  z.discriminatedUnion("field", [setting("template", "repeat", repeat.nullable())]),
 ]);
 export type SetupEdit = z.infer<typeof setupEdit>;

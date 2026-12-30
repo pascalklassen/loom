@@ -1,10 +1,18 @@
 // "Filter" and "Sort" over a View: a button that says how many count, and the panel
-// it opens. Each change counts at once, and there is no Save. A line whose Property or
+// it opens. Its "…" opens the same kind of panel for its totals. Each change counts at once, and there is no Save. A line whose Property or
 // value is gone says so and is skipped; a Property comes back from there.
 
-import type { ConditionTest, Property, ViewCondition, ViewSort } from "@loom/contract";
-import { statusParts } from "@loom/contract";
 import {
+  statusParts,
+  titleColumn,
+  type ConditionTest,
+  type Property,
+  type TotalKind,
+  type ViewCondition,
+  type ViewSort,
+} from "@loom/contract";
+import {
+  asksForNumber,
   asksForValue,
   conditionValueInWords,
   isAskable,
@@ -19,6 +27,8 @@ import {
   testsFor,
   testsInPage,
   testWords,
+  totalNames,
+  totalsOfColumn,
 } from "@loom/databases";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
@@ -26,6 +36,7 @@ import { ArrowUpDown, ListFilter } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { OpenDatabase } from "./database-query.ts";
 import { inTrash, Line, signed, Skipped } from "./panel-lines.tsx";
+import { NumberAsked } from "./number-asked.tsx";
 import { AddFrom, Picker } from "./picker.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 
@@ -90,6 +101,90 @@ function PanelButton({
   );
 }
 
+/** What a View's "…" opens at itself: the totals of its rows, in the same lines. */
+export function TotalsPanel({
+  at,
+  close,
+  ...of
+}: Of & {
+  /** Null while it is shut. */
+  at: HTMLElement | null;
+  close: () => void;
+}) {
+  return (
+    <Panel open={at !== null} anchor={at} title="Totals" kind="lines" onClose={close}>
+      <TotalLines {...of} />
+    </Panel>
+  );
+}
+
+/** What the count of the rows is called among the Properties. */
+const theRows = "Rows";
+
+function TotalLines({ setup, view, change }: Of) {
+  const { totals } = view;
+  const properties = propertiesOf(setup);
+  const has = (column: string) => totals.some((total) => total.property === column);
+  const set = (id: string, total: TotalKind | null) => change({ column: { id, total } });
+  const left = properties.filter(
+    (property) => totalsOfColumn(property).length > 0 && !has(property.id),
+  );
+  return (
+    <>
+      {totals.length > 0 && (
+        <ul aria-label="Totals" className="flex flex-col gap-2">
+          {totals.map(({ property: id, total }) => {
+            const drop = () => set(id, null);
+            const property = properties.find((each) => each.id === id);
+            const kinds = totalsOfColumn(property);
+            if (id !== titleColumn && (!property || !kinds.includes(total))) {
+              const gone = setup.properties.find((each) => each.id === id);
+              const skipped = {
+                name: gone?.name ?? "A Property",
+                why: property
+                  ? "can't be totalled like this now, so this is skipped"
+                  : "was deleted, so this is skipped",
+              };
+              return (
+                <Skipped
+                  key={id}
+                  skipped={skipped}
+                  drop={drop}
+                  inTrash={inTrash(setup, { property: id })}
+                />
+              );
+            }
+            const name = property?.name ?? theRows;
+            return (
+              <Line key={id} name={name} drop={drop} dropLabel="Remove the total of">
+                <Picker
+                  label={`Total of ${name}`}
+                  now={total}
+                  choices={kinds.map((kind) => ({ id: kind, name: totalNames[kind] }))}
+                  onPick={(kind) => set(id, kind)}
+                />
+              </Line>
+            );
+          })}
+        </ul>
+      )}
+      {(left.length > 0 || !has(titleColumn)) && (
+        <AddFrom
+          label="Add a total"
+          choices={[
+            ...(has(titleColumn) ? [] : [{ id: titleColumn, name: theRows }]),
+            ...left.map(signed),
+          ]}
+          onAdd={(id) => {
+            const [usual] = totalsOfColumn(properties.find((each) => each.id === id));
+            if (usual) set(id, usual);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 function Filters({ setup, view, change, inPage }: Asked) {
   const { filters, match } = view;
   const properties = propertiesOf(setup);
@@ -135,9 +230,16 @@ function Filters({ setup, view, change, inPage }: Asked) {
                 {asksForValue(condition.test) && (
                   <Picker
                     label={`Which ${property.name}`}
-                    now={condition.value!}
+                    now={String(condition.value)}
                     choices={valuesOf(property)}
                     onPick={(value) => set(filters.with(index, { ...condition, value }))}
+                  />
+                )}
+                {asksForNumber(condition.test) && (
+                  <NumberAsked
+                    property={property}
+                    value={Number(condition.value)}
+                    keep={(value) => set(filters.with(index, { ...condition, value }))}
                   />
                 )}
               </Line>
@@ -176,6 +278,7 @@ const testsOf = (property: Property, inPage: boolean): ConditionTest[] => {
 
 /** The same condition with another question, and the value it had if that takes one. */
 function retested(property: Property, was: ViewCondition, test: ConditionTest): ViewCondition {
+  if (asksForNumber(test)) return { property: was.property, test, value: Number(was.value ?? 0) };
   const value = was.value ?? optionsOf(property)[0]?.id;
   return { property: was.property, test, ...(asksForValue(test) && value ? { value } : {}) };
 }

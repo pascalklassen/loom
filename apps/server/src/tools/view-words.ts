@@ -8,17 +8,24 @@ import {
   conditionInWords,
   daysFrom,
   foldedOf,
+  groupsInWords,
   shownIn,
   skippedBecause,
+  skippedGroups,
   sortWays,
+  totalInFull,
+  totalsShown,
   viewsOf,
 } from "@loom/databases";
 
-/** A line for each, the one that opens first on top. */
-export function viewsForAgent(setup: DatabaseSetup): string {
+/** A line for each, the one that opens first on top. `under` are the lines that belong to one. */
+export function viewsForAgent(
+  setup: DatabaseSetup,
+  under: (view: View) => readonly string[] = () => [],
+): string {
   return [
     "Views, the first one opens first:",
-    ...viewsOf(setup).map((view) => lineOf(setup, view)),
+    ...viewsOf(setup).map((view) => [lineOf(setup, view), ...under(view)].join("\n  - ")),
   ].join("\n- ");
 }
 
@@ -35,6 +42,17 @@ function boardInWords(setup: DatabaseSetup, view: View): string {
   return `a board with columns from ${by.name}${folded.length > 0 ? `, folded: ${folded.join(", ")}` : ""}`;
 }
 
+/** "a table with rows in groups by the month of Due, totals: Sum of Hours" */
+function tableInWords(setup: DatabaseSetup, view: View): string {
+  const groups = groupsInWords(setup, view);
+  const skipped = skippedGroups(setup, view);
+  const totals = totalsShown(setup, view).map(totalInFull);
+  return [
+    `a table${groups ? ` with rows in groups by ${groups}` : ""}${skipped ? ` without groups [skipped: ${skipped.name} was deleted, or can't make groups now]` : ""}`,
+    ...(totals.length > 0 ? [`totals: ${totals.join(", ")}`] : []),
+  ].join(", ");
+}
+
 /** "a calendar with its rows on the days of Due" */
 function calendarInWords(setup: DatabaseSetup, view: View): string {
   const from = daysFrom(setup, view);
@@ -45,7 +63,7 @@ function calendarInWords(setup: DatabaseSetup, view: View): string {
 }
 
 const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => string> = {
-  table: () => "a table",
+  table: tableInWords,
   board: boardInWords,
   calendar: calendarInWords,
 };

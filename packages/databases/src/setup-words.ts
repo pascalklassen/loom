@@ -15,9 +15,12 @@ import { columnName, columnsFrom, foldedOf } from "./boards.ts";
 import { setInWords, setsInWords } from "./buttons.ts";
 import { daysFrom } from "./calendars.ts";
 import { lineOf } from "./formulas.ts";
+import { groupsFrom, stepNames } from "./groups.ts";
 import { hasOptions, optionsOf, partNames } from "./options.ts";
 import { nameOfOld, propertiesOf, shownIn } from "./properties.ts";
+import { repeatInWords } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
+import { totalNames, totalsIn, type CountingTotal } from "./totals.ts";
 import { lookNames } from "./values.ts";
 import { conditionInWords, conditionsOf, sortsOf, sortWays, viewsOf } from "./views.ts";
 
@@ -35,6 +38,8 @@ export interface SetupNames {
   view?: string | undefined;
   /** What that value is called. */
   option?: string | undefined;
+  /** What the Template is called whose repeat it is about. */
+  template?: string | undefined;
   /** What a Page is called, by its id. */
   titleOf: (pageId: string) => string;
 }
@@ -42,7 +47,7 @@ export interface SetupNames {
 /** "Renamed Price to Cost" */
 export function setupInWords(
   edit: SetupTold,
-  { property = "", option = "", view = "", titleOf }: SetupNames,
+  { property = "", option = "", view = "", template = "", titleOf }: SetupNames,
 ): string {
   switch (edit.of) {
     case "database":
@@ -56,6 +61,10 @@ export function setupInWords(
           : `Made ${property} the due date`;
       }
       return edit.to ? "Made it a Database" : "Made it a plain Page again";
+    case "template":
+      return edit.to === null
+        ? `“${template}” makes no rows by itself any more`
+        : `“${template}” makes a row by itself ${repeatInWords(edit.to)}`;
     case "view":
       switch (edit.field) {
         case "there":
@@ -80,9 +89,13 @@ export function setupInWords(
         case "by":
           return `“${view}” takes its columns from ${edit.to === null ? "nothing" : property}`;
         case "folded":
-          return `Changed which columns of “${view}” are folded`;
+          return `Changed what is folded in “${view}”`;
         case "on":
           return `“${view}” takes its days from ${edit.to === null ? "nothing" : property}`;
+        case "groups":
+          return edit.to ? `Grouped “${view}” by ${property}` : `Took the groups out of “${view}”`;
+        case "totals":
+          return `Changed the totals of “${view}”`;
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":
@@ -145,7 +158,11 @@ export function setupChangesInWords(
   }
   const lines = setupChanges(from, to).flatMap((edit): [SetupEdit, string][] => {
     if (!isWorthALine(edit, from, to)) return [];
-    const names = { ...namesIn(edit, from, to), titleOf };
+    const names = {
+      ...namesIn(edit, from, to),
+      ...(edit.of === "template" ? { template: titleOf(edit.id) } : {}),
+      titleOf,
+    };
     return [[edit, setupInWords(edit, names)]];
   });
   const others = lines.filter(([{ field }]) => field !== "widths" && field !== "folded");
@@ -158,12 +175,17 @@ const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each
 /** What the things are called that a change is about, by their names after it. */
 function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
   if (edit.of === "view") {
-    const goesBy =
-      edit.field === "by" || edit.field === "on"
-        ? named(String(edit.to), to.properties, from.properties)
-        : null;
+    const { field, to: next } = edit;
+    const id =
+      field === "by" || field === "on"
+        ? (next as string | null)
+        : field === "groups"
+          ? (next as ViewSettings["groups"])?.property
+          : null;
+    const goesBy = id ? named(id, to.properties, from.properties) : null;
     return { view: named(edit.id, to.views, from.views)?.name, property: goesBy?.name };
   }
+  if (edit.of === "template") return {};
   if (edit.of === "database") {
     return edit.field === "dueDate"
       ? { property: named((edit.to ?? edit.before)!, to.properties, from.properties)?.name }
@@ -273,11 +295,15 @@ export function viewInWords(
     return `by ${property.name}, ${/^[A-Z] to/.test(way) ? way : way.toLowerCase()}`;
   });
   const shown = shownIn(setup, view).map(({ name }) => name);
+  const totals = totalsShown(setup, view).map(totalInFull);
   return {
     layout: `${kindOfView(setup, view)}${folded.length > 0 ? `, folded: ${folded.join(", ")}` : ""}`,
     rows: asked === null ? "Every row" : `Where ${asked}`,
     order: sorted.length === 0 ? "In the order by hand" : sorted.join(", then ").replace(/^b/, "B"),
-    shown: shown.join(", ") || "Only the title",
+    shown: [
+      shown.join(", ") || "Only the title",
+      ...(totals.length > 0 ? [`totals: ${totals.join(", ")}`] : []),
+    ].join("; "),
   };
 }
 
@@ -300,13 +326,31 @@ export function viewInALine(setup: DatabaseSetup, view: ViewSettings): string {
 const columnsBy = (setup: DatabaseSetup, view: ViewSettings) =>
   view.layout === "board" ? columnsFrom(setup, view).by : null;
 
-/** "Table", "Board by State", "Calendar by Due" */
+/** "Table", "Table grouped by State", "Board by State", "Calendar by Due" */
 function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
   const by = view.layout === "calendar" ? daysFrom(setup, view).on : columnsBy(setup, view);
-  return `${layoutNames[view.layout]}${by ? ` by ${by.name}` : ""}`;
+  if (by) return `${layoutNames[view.layout]} by ${by.name}`;
+  const groups = groupsInWords(setup, view);
+  return `${layoutNames[view.layout]}${groups ? ` grouped by ${groups}` : ""}`;
 }
 
-/** The names of a board's folded columns, as they stand. */
+/** What a table is grouped by: "State", "the month of Due"; null for a View without groups. */
+export function groupsInWords(setup: DatabaseSetup, view: ViewSettings): string | null {
+  if (view.layout !== "table") return null;
+  const from = groupsFrom(setup, view);
+  if (!from.by) return null;
+  return from.step ? `the ${stepNames[from.step].toLowerCase()} of ${from.by.name}` : from.by.name;
+}
+
+/** The totals a View shows: a board shows none. */
+export const totalsShown = (setup: DatabaseSetup, view: ViewSettings): CountingTotal[] =>
+  view.layout === "table" ? totalsIn(setup, view) : [];
+
+/** "Sum of Hours", "Count" */
+export const totalInFull = ({ property, total }: CountingTotal): string =>
+  property ? `${totalNames[total]} of ${property.name}` : totalNames[total];
+
+/** The names of a board's folded columns, as they stand. A group may be of any day, so a table's aren't said. */
 function foldedIn(setup: DatabaseSetup, view: ViewSettings): string[] {
   const by = columnsBy(setup, view);
   return by ? foldedOf(by, view).map((column) => columnName(by, column)) : [];

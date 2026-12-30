@@ -27,6 +27,7 @@ import type { KnownValues } from "./known-pages.ts";
 import { knownValues, rowsAsTable, type LinkOf } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 import { goesByUnseen } from "./sight.ts";
+import { totalsForAgent } from "./view-totals.ts";
 import { databasesSeen } from "./views-in-text.ts";
 
 /** A row that a part of an answer tells of, with what it says the row holds. */
@@ -143,10 +144,12 @@ export function rowsOfViews(
         `(${which}, of ${linkToPage(database.page)}, goes by a Formula that reads Pages this chat doesn't see, so which rows it shows can't be said.)`,
       );
     }
-    const fitting = rowsOf(all, { setup, view, valuesOf, today: tools.today(), page });
+    const today = tools.today();
+    const fitting = rowsOf(all, { setup, view, valuesOf, today, page });
     const rows = rowsAsDrawn(fitting, { setup, view, valuesOf });
+    const totals = totalsForAgent(view, { worked, today, seen, database: database.page, page });
     return {
-      about: `(${which}, of ${linkToPage(database.page)}, shows ${rows.length === 0 ? "no rows" : counted(rows.length, "row")}${tools.sight.asFarAsSeen(database.page)} now. Rows are no part of the text: change one by its own address.)`,
+      about: `(${which}, of ${linkToPage(database.page)}, shows ${rows.length === 0 ? "no rows" : counted(rows.length, "row")}${tools.sight.asFarAsSeen(database.page)} now. Rows are no part of the text: change one by its own address.)${totals.map((line) => `\n- ${line}`).join("")}`,
       worked: { ...worked, setup: asShown(setup, view) },
       rows,
       held,

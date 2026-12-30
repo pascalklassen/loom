@@ -1,0 +1,73 @@
+// What a Page says about repeating: a Template when it makes a row by itself, with the way
+// to change that, and such a row which Template it is from.
+
+import { databaseOf, isTemplate, pageTitle, type Page } from "@loom/contract";
+import { dayInWords, repeatInWords, repeatOf } from "@loom/databases";
+import { Button } from "@loom/ui/components/button";
+import { useQuery } from "@tanstack/react-query";
+import { Repeat } from "lucide-react";
+import { useDailyNotes } from "../daily-notes/daily-notes-query.ts";
+import { useDatabaseNow, useToday } from "../databases/database-query.ts";
+import { LoomLink } from "../pages/page-link.tsx";
+import { usePages } from "../pages/pages-query.ts";
+import { orpc } from "../rpc/client.ts";
+import { askRepeat } from "./repeat-store.ts";
+
+/** In the line on a Database's Template. Nothing where it can't repeat. */
+export function TemplateRepeat({
+  template,
+  database,
+  readOnly,
+}: {
+  template: Page;
+  database: Page;
+  readOnly: boolean;
+}) {
+  const known = useDatabaseNow(database.id);
+  const today = useToday();
+  const daily = useDailyNotes();
+  if (!known || !today || database.template !== undefined) return null;
+  if (!daily || daily.databaseId === database.id) return null;
+  const repeat = repeatOf(known.setup, template.id);
+  if (!repeat && readOnly) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {repeat && (
+        <p className="flex min-w-0 flex-1 basis-56 items-start gap-1.5 text-strong">
+          <Repeat aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <span>Repeats {repeatInWords(repeat, today)}.</span>
+        </p>
+      )}
+      {!readOnly && (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-haspopup="dialog"
+          onClick={() => askRepeat(template.id)}
+        >
+          {!repeat && <Repeat />}
+          {repeat ? "Change…" : "Repeat…"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+const madeByQuery = (pageId: string) =>
+  orpc.database.madeBy.queryOptions({ input: { pageId }, staleTime: Infinity });
+
+/** Over a row that its Template made by itself, as long as that is there. */
+export function MadeByItself({ page }: { page: Page }) {
+  const pages = usePages() ?? [];
+  const isRow = databaseOf(pages, page) !== undefined && !isTemplate(page);
+  const { data } = useQuery({ ...madeByQuery(page.id), enabled: isRow });
+  const today = useToday();
+  const template = pages.find(({ id }) => id === data?.template);
+  if (!data || !template || !today) return null;
+  return (
+    <p className="text-xs text-muted-foreground wrap-anywhere">
+      Made by itself for {dayInWords(data.day, today)}, from the Template{" "}
+      <LoomLink to={{ kind: "page", id: template.id }}>{pageTitle(template)}</LoomLink>.
+    </p>
+  );
+}

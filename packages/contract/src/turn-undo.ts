@@ -54,6 +54,8 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("database") }),
   /** Which Template every new row of a Database starts from. */
   z.object({ what: z.literal("every-template") }),
+  /** When a Template of a Database's makes rows by itself. */
+  z.object({ what: z.literal("repeat") }),
   /** The Page itself, which would have gone into the Trash: someone wrote in it. */
   z.object({ what: z.literal("page") }),
   /** The same for one that nobody wrote in, but that holds a Page which stays. */

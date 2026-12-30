@@ -11,7 +11,7 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { propertiesOf, statusOf, valueInWords } from "@loom/databases";
+import { propertiesOf, repeatInWords, repeatOf, statusOf, valueInWords } from "@loom/databases";
 import { fileLinksIn, linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
@@ -33,6 +33,7 @@ import {
 import type { SessionTools } from "./session-tools.ts";
 import { rowsOfViews, textInParts, tableInParts } from "./rows-in-parts.ts";
 import { howItIsDoing, type Sight } from "./sight.ts";
+import { totalsForAgent } from "./view-totals.ts";
 import { viewsForAgent } from "./view-words.ts";
 import { viewWords } from "./views-in-text.ts";
 
@@ -84,7 +85,7 @@ export function readTool(
       const worked = setup && databases.workedOut(page.id, { sees, held });
       const { parts, shown } = worked
         ? tableInParts({
-            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup)}${templatesForAgent(worked.setup, page, seen)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
+            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup, (view) => totalsForAgent(view, { worked, today: tools.today(), seen, database: page }))}${templatesForAgent(worked.setup, page, seen)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
             worked,
             rows,
             held,
@@ -128,6 +129,11 @@ export function readTool(
         ...(isTemplate(page)
           ? [
               "It is a Template: new Pages are made from it with create, and those that were stay as they are.",
+              ...(around && repeatOf(around, page.id)
+                ? [
+                    `It makes rows by itself, ${repeatInWords(repeatOf(around, page.id)!)}: those still to come follow it, where nobody changed them.`,
+                  ]
+                : []),
             ]
           : page.template === undefined
             ? []

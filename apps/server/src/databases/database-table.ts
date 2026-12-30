@@ -34,14 +34,17 @@ import {
   nameTrouble,
   optionTrouble,
   plainView,
+  repeatOf,
   setTrouble,
   staysAsItIs,
   typeTrouble,
   viewNameTrouble,
   viewTrouble,
+  withoutGone,
   valueInWords,
   valueToEdit,
   withGives,
+  withRepeat,
   type NamedDatabase,
 } from "@loom/databases";
 import { refuseNotesDay } from "../daily-notes/daily-table.ts";
@@ -127,14 +130,7 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
     .all<ViewRow>("SELECT * FROM views WHERE database_id = ? ORDER BY position, id", databaseId)
     .map(viewFrom)
     // One that was taken back keeps its place for the Redo.
-    .map((view) => ({
-      ...view,
-      shown: view.shown.filter((id) => there.has(id)),
-      filters: view.filters.filter(({ property }) => there.has(property)),
-      sorts: view.sorts.filter(({ property }) => there.has(property)),
-      by: view.by !== null && there.has(view.by) ? view.by : null,
-      on: view.on !== null && there.has(view.on) ? view.on : null,
-    }));
+    .map((view) => withoutGone(view, there));
   return {
     ...others,
     ...(dueDate !== undefined && there.has(dueDate) ? { dueDate } : {}),
@@ -479,6 +475,13 @@ export function changeSetup(
     const { properties: _p, views: _v, dueDate = null, ...own } = setup;
     writeOwnSetup(tx, pageId, { ...own, dueDate: change.to ?? undefined });
     return { ...change, before: dueDate };
+  }
+  if (change.of === "template") {
+    if (!setup) throw notADatabase();
+    const before = repeatOf(setup, change.id);
+    const { properties: _p, views: _v, ...own } = withRepeat(setup, change.id, change.to);
+    writeOwnSetup(tx, pageId, own);
+    return { ...change, before };
   }
   if (change.of === "database") {
     if (change.to === null) {

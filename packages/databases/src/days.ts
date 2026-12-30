@@ -8,7 +8,7 @@ const months =
   "January February March April May June July August September October November December"
     .split(" ")
     .map((name) => ({ name, short: name.slice(0, 3), start: name.slice(0, 3).toLowerCase() }));
-const weekdays = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(" ");
+export const weekdayNames = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split(" ");
 
 /** The day so many days later, or earlier. */
 export function addDays(day: Day, days: number): Day {
@@ -42,8 +42,11 @@ export function longDay(day: Day): string {
   return `${weekdayAt(at)}, ${ofMonth} ${months[month - 1]!.name} ${year}`;
 }
 
+/** "January" for 1. */
+export const monthOf = (month: number): string => months[month - 1]!.name;
+
 /** The first of January 1970 was a Thursday. */
-const weekdayAt = (at: number): string => weekdays[(((at + 3) % 7) + 7) % 7]!;
+const weekdayAt = (at: number): string => weekdayNames[(((at + 3) % 7) + 7) % 7]!;
 
 const written = [
   /** 2027-01-05 */

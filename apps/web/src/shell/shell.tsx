@@ -16,6 +16,7 @@ import { useExport } from "../export/export-store.ts";
 import { ImportDialog } from "../import/import-dialog.tsx";
 import { useImport } from "../import/import-store.ts";
 import { KeepingTrouble } from "../pages/keeping-trouble.tsx";
+import { RepeatPanel } from "../repeats/repeat-panel.tsx";
 import { MovePageDialog } from "../pages/move-page-dialog.tsx";
 import { useMovePage } from "../pages/move-page-store.ts";
 import { RemoveProjectDialog } from "../projects/remove-project-dialog.tsx";
@@ -91,6 +92,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <CommandPalette />
       <NewDialogs />
       <MovePageDialog />
+      <RepeatPanel />
       <RemoveProjectDialog />
       <ExportDialog />
       <ImportDialog />

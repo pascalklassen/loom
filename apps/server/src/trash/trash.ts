@@ -229,6 +229,17 @@ export class Trash {
     });
   }
 
+  /** Puts Pages back that are entries of their own, all or none. */
+  restorePages(pageIds: readonly string[], by: ChangedBy): void {
+    const { db, pages } = this.#options;
+    db.write(() => {
+      for (const id of pageIds) pages.restoreFromTrash(id, by);
+    });
+    db.afterWrite(() => {
+      for (const id of pageIds) this.live.removed(id);
+    });
+  }
+
   #restoreProperty(
     { id, databaseId }: Extract<TrashEntry, { kind: "property" }>,
     by: ChangedBy,

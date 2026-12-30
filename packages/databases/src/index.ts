@@ -70,7 +70,40 @@ export {
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { misfitsCounted, rowsCounted, whatComes, withCommas } from "./import-words.ts";
 export { oneCalled, sameName, typeNames } from "@loom/formula";
-export { addDays, dayInWords, longDay, readDay } from "./days.ts";
+export { addDays, dayInWords, longDay, readDay, weekdayNames } from "./days.ts";
+export {
+  groupNamed,
+  groupOf,
+  groupProperties,
+  groupsFrom,
+  groupsOf,
+  groupsToPutInto,
+  makesGroups,
+  newGroups,
+  nextStep,
+  skippedGroups,
+  stepInWords,
+  stepNames,
+  stepStart,
+  valueOfNew,
+  type Group,
+  type GroupedBy,
+  type NamedGroup,
+} from "./groups.ts";
+export {
+  looksLikeValues,
+  totalInWords,
+  totalName,
+  totalNames,
+  totalsFor,
+  totalsIn,
+  totalsOfColumn,
+  withTotal,
+  workTotal,
+  type CountingTotal,
+  type OverRows,
+  type Total,
+} from "./totals.ts";
 export {
   databasesRead,
   formulasAmong,
@@ -121,12 +154,31 @@ export {
   startOf,
   statusOf,
 } from "./options.ts";
+export {
+  aheads,
+  broughtInLine,
+  newRepeat,
+  nextDays,
+  ordinal,
+  plannedDays,
+  repeatDateOf,
+  repeatInWords,
+  repeatOf,
+  repeatTrouble,
+  tidyRepeat,
+  withRepeat,
+  type BroughtInLine,
+  type RepeatedRow,
+} from "./repeats.ts";
 export { setupChanges, withSetupEdit } from "./setup-changes.ts";
 export {
+  groupsInWords,
   heldInWords,
   layoutNames,
   setupChangesInWords,
   setupInWords,
+  totalInFull,
+  totalsShown,
   viewInALine,
   viewInWords,
   type SetupNames,
@@ -153,6 +205,7 @@ export {
   type ReadValue,
 } from "./values.ts";
 export {
+  asksForNumber,
   asksForValue,
   conditionsOf,
   conditionInWords,
@@ -187,3 +240,4 @@ export {
   type ThisPage,
   type ViewFault,
 } from "./views.ts";
+export { neededBy, withoutGone } from "./view-names.ts";

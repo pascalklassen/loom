@@ -96,14 +96,26 @@ _Avoid_: rollup, calculated field
 A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one.
 
 **View**:
-A way of looking at one Database, as a table, a board or a calendar, with its own filter, sorting and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
+A way of looking at one Database, as a table, a board or a calendar, with its own filter, sorting, Groups, Totals and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **View's layout**:
 Whether a View shows its rows as a table, as a board or as a calendar. In the View's own settings, where nothing else could be meant, it is just "Layout".
 _Avoid_: layout (for it, away from a View: that is a workbench's)
 
+**Group**:
+The rows of a table that hold the same value of one Property, or a day in the same week, month, quarter or year, under one line with that value's name. A View has Groups by one Property at most, and a row stands in one of them.
+_Avoid_: section, category, bucket
+
+**Total**:
+One number or day that a View works out over a Property of all its rows, such as their sum, the latest or how many are filled in, or the count of the rows. It is worked out again for each Group, and never kept.
+_Avoid_: aggregate, summary, rollup
+
 **Template**:
-What a new Page is copied from, with everything inside it. Its title is only its own name. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it; a Database can mark one that every new row starts from.
+What a new Page is copied from, with everything inside it. Its title is only its own name. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it, but for the rows its Repeat made; a Database can mark one that every new row starts from.
+
+**Repeat**:
+That a Database's Template makes a row by itself, again and again: every so many days, weeks, months or years, each row for one day. Rows still to come follow the Template as long as nobody changed them; from its day on a row is on its own.
+_Avoid_: recurring, series, schedule
 
 **Task**:
 A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A Database has at most one Status, and a Task always has a value for it. A checkbox in a Page's body is not a Task.

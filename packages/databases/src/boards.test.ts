@@ -138,5 +138,5 @@ test("what was done to a board, in words", () => {
   expect(words("layout", "table")).toBe("Made “Jobs” a table");
   expect(words("by", "size", "Size")).toBe("“Jobs” takes its columns from Size");
   expect(words("by", null)).toBe("“Jobs” takes its columns from nothing");
-  expect(words("folded", [])).toBe("Changed which columns of “Jobs” are folded");
+  expect(words("folded", [])).toBe("Changed what is folded in “Jobs”");
 });

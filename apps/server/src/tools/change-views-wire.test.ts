@@ -177,7 +177,7 @@ test("Claude makes boards, folds their columns and reads them back, and it is un
       "Put the Views in order",
       "Made “Table” a board",
       "“Table” takes its columns from Wood",
-      "Changed which columns of “Table” are folded",
+      "Changed what is folded in “Table”",
     ],
   });
   await vi.waitFor(() => expect(names()).toEqual(["By state", "Table"]));
@@ -198,11 +198,93 @@ test("Claude makes boards, folds their columns and reads them back, and it is un
   const no = async (views: Views) => refused(chat, ...call(views));
   expect(await no([{ view: "Table", columnsFrom: "Due" }])).toContain("from a Status or a Choice");
   expect(await no([{ view: "Table", folded: ["Teak"] }])).toContain("Wood: Oak, Ash");
-  expect(await no([{ name: "List", folded: [] }])).toContain("`layout` is “board”");
+  expect(await no([{ name: "List", folded: ["Oak"] }])).toContain("folds only its `groups`");
 
   await undo(turn);
   await vi.waitFor(() => expect(names()).toEqual(["Table"]));
   expect(view("Table")).toEqual(table);
+});
+
+test("Claude groups rows, sets totals and filters by a number, and reads what they come to", async () => {
+  const { chat, databaseId, idOf, optionOf, view, call, undo } = await yard("Thole");
+  await did(chat, "change_database", {
+    database: databaseId,
+    add: [
+      { name: "Hours", type: "number", decimals: 1 },
+      { name: "Afloat", type: "number", look: "percent" },
+    ],
+  });
+  await did(chat, "create", {
+    pages: [
+      { title: "Tar", in: databaseId, values: { Wood: "Oak", Hours: 2.5, Due: "2026-01-05" } },
+      { title: "Oars", in: databaseId, values: { Wood: "Oak", Hours: 4, Due: "2026-01-30" } },
+      { title: "Mast", in: databaseId, values: { Hours: 1, Afloat: 0.2, Due: "2026-03-01" } },
+    ],
+  });
+  const table = view("Table")!;
+  const { turn, made } = await turnOf(chat, [
+    ...call([
+      {
+        view: "Table",
+        groups: { property: "wood" },
+        totals: [
+          { property: "Title", total: "count" },
+          { property: "Hours", total: "sum" },
+        ],
+        folded: ["Oak", null],
+      },
+      {
+        name: "By month",
+        groups: { property: "Due", step: "month" },
+        totals: [{ property: "Due", total: "latest" }],
+        filters: [{ property: "Hours", test: "more-than", number: 1 }],
+        folded: ["2026-01-01"],
+      },
+      { name: "Afloat", filters: [{ property: "Afloat", test: "less-than", number: 0.15 }] },
+    ]),
+  ]);
+  expect(made[0]!.change).toEqual({
+    type: "setup",
+    did: [
+      "Grouped “Table” by Wood",
+      "Changed the totals of “Table”",
+      "Changed what is folded in “Table”",
+      "Added the View “By month”",
+      "Added the View “Afloat”",
+    ],
+  });
+  await vi.waitFor(() => expect(view("Afloat")).toBeDefined());
+  expect(view("Table")).toMatchObject({
+    groups: { property: idOf("Wood") },
+    totals: [
+      { property: "title", total: "count" },
+      { property: idOf("Hours"), total: "sum" },
+    ],
+    folded: [optionOf("Wood", "Oak"), "none"],
+  });
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain("Totals: Count 3, Sum of Hours 7.5");
+  expect(text).toContain("Oak: 2 rows, Count 2, Sum of Hours 6.5");
+  expect(text).toContain("No Wood: 1 row, Count 1, Sum of Hours 1.0");
+  expect(text).toContain("January 2026: 2 rows, Latest of Due 30 Jan 2026");
+  expect(text).toContain("Hours is more than 1");
+  expect(text).toContain("Afloat is less than 15%");
+
+  const no = async (views: Views) => refused(chat, ...call(views));
+  expect(await no([{ view: "Table", groups: { property: "Plans" } }])).toContain("Plans");
+  expect(await no([{ view: "Table", groups: { property: "Wood", step: "month" } }])).toContain(
+    "step",
+  );
+  expect(await no([{ view: "Table", totals: [{ property: "Wood", total: "sum" }] }])).toContain(
+    "filled, empty",
+  );
+  expect(await no([{ view: "Table", folded: ["Teak"] }])).toContain("Oak");
+  expect(
+    await no([{ view: "Table", filters: [{ property: "Hours", test: "exactly" }] }]),
+  ).toContain("`number`");
+
+  await undo(turn);
+  await vi.waitFor(() => expect(view("Table")).toEqual({ ...table, shown: expect.anything() }));
 });
 
 test("Claude can't make a board without a Status or a Choice, but adds one in the same call", async () => {

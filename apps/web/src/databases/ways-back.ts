@@ -88,7 +88,7 @@ export function rememberChanges(
       (answer) => {
         const { changes = [] } = (answer ?? {}) as { changes?: number[] };
         remembered.set(changes, act);
-        return changes.length > 0 ? backFrom(queryClient, changes) : null;
+        return changes.length > 0 ? wayBackFrom(queryClient, changes) : null;
       },
       () => null,
     ),
@@ -101,7 +101,7 @@ interface PagesOfIt {
   restore?: readonly string[];
 }
 
-const backFrom =
+export const wayBackFrom =
   (queryClient: QueryClient, changes: readonly number[], pages: PagesOfIt = {}): Way =>
   async () => {
     const taken = await takenBack(queryClient, changes, pages);
@@ -116,10 +116,10 @@ const backFrom =
       toast("Not all of it is undone", { description: "Some of it was changed again since." });
     }
     if (pages.withPages && taken.trashed.length > 0) {
-      return backFrom(queryClient, taken.changes, { restore: taken.trashed });
+      return wayBackFrom(queryClient, taken.changes, { restore: taken.trashed });
     }
     if (taken.changes.length === 0) return null;
-    return backFrom(queryClient, taken.changes, pages.restore ? { withPages: true } : {});
+    return wayBackFrom(queryClient, taken.changes, pages.restore ? { withPages: true } : {});
   };
 
 /** Whether there is something to take back in a Database, or to do again. */
@@ -177,7 +177,7 @@ export function did(
   { description, inTrash }: { description?: string | undefined; inTrash?: string | null } = {},
 ): void {
   const act = remembered.get(changes);
-  const undo = act?.undo ?? (() => void backFrom(queryClient, changes)().catch(() => {}));
+  const undo = act?.undo ?? (() => void wayBackFrom(queryClient, changes)().catch(() => {}));
   const line = toast(words, { description, action: { label: "Undo", onClick: undo } });
   act?.saidBy(line);
   if (inTrash) saidGone(inTrash, line);
@@ -189,7 +189,7 @@ export function didWithPages(
   databaseId: string,
   { words, description, changes }: { words: string; description: string; changes: number[] },
 ): void {
-  const way = backFrom(queryClient, changes, { withPages: true });
+  const way = wayBackFrom(queryClient, changes, { withPages: true });
   const act = remember(queryClient, databaseId, Promise.resolve(way));
   act.saidBy(toast(words, { description, action: { label: "Undo", onClick: act.undo } }));
 }

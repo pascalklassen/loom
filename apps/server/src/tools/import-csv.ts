@@ -280,7 +280,7 @@ function lookedAt(
     ...waysIn(picks),
   };
   const columns = table.names.map((name, index) => {
-    const cells = [...new Set(table.rows.flatMap(({ cells }) => cells[index] || []))];
+    const cells = [...new Set(table.rows.flatMap((row) => row.cells[index] || []))];
     const examples = cells.slice(0, examplesShown).map(quoted).join(", ") || "empty in every line";
     const looksLike = plan.targets[index] === null ? newForColumn(table, index, into.setup) : null;
     return `- ${oneLine(name)}: ${examples}${looksLike && cells.length > 0 ? ` (goes nowhere yet; a new Property for it would be: ${typeNames[looksLike.type]})` : ""}`;

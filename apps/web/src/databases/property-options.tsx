@@ -160,7 +160,7 @@ export function PropertyOptions({
                     setDragged(null);
                     setSpot(null);
                   }}
-                  className="flex h-8 w-5 shrink-0 cursor-grab items-center justify-center text-muted-foreground touch:hidden"
+                  className="flex h-control w-5 shrink-0 cursor-grab items-center justify-center text-muted-foreground touch:hidden"
                 >
                   <GripVertical className="size-3.5" />
                 </span>
@@ -194,7 +194,7 @@ export function PropertyOptions({
             {spot && spot.part === part && spot.before === null && <DropLine />}
             <span
               aria-hidden
-              className="flex h-8 w-5 shrink-0 items-center justify-center text-muted-foreground touch:hidden"
+              className="flex h-control w-5 shrink-0 items-center justify-center text-muted-foreground touch:hidden"
             >
               <Plus className="size-3.5" />
             </span>

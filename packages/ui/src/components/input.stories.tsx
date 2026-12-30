@@ -1,5 +1,6 @@
 import { expect, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
+import { Button } from "./button.tsx";
 import { Input } from "./input.tsx";
 
 const meta = preview.meta({
@@ -59,6 +60,24 @@ export const Path = meta.story({
 
 /** The first Project's name, the one thing an empty Loom asks. */
 export const Large = meta.story({ args: { variant: "large" } });
+
+/** As tall as the small buttons beside it, as in a View's filter. */
+export const Small = meta.story({
+  args: { variant: "small", "aria-label": "Hours", defaultValue: "3.5" },
+  render: (args) => (
+    <div className="flex gap-1.5">
+      <Button variant="outline" size="sm">
+        is over
+      </Button>
+      <Input {...args} />
+    </div>
+  ),
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("textbox", { name: "Hours" }).offsetHeight).toBe(
+      canvas.getByRole("button", { name: "is over" }).offsetHeight,
+    );
+  },
+});
 
 /** New Workspace's branch field: a branch typed is set in mono. */
 export const Branch = meta.story({

@@ -56,35 +56,35 @@ const buttonVariants = cva(
         // under it (apps/web/src/pages/workspace-result.tsx).
         fold: "font-normal text-muted-foreground tabular-nums hover:bg-accent hover:text-accent-foreground aria-expanded:text-foreground",
       },
-      // Dense under a mouse. On a touch screen each is a thumb's 44 px, with the
+      // Dense under a mouse, by the theme's density. On a touch screen each is a thumb's 44 px, with the
       // room, the icon and (but for `xs`) the type that fit it.
       size: {
         default:
-          "h-8 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
+          "h-control gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
         xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 touch:px-2.5 [&_svg:not([class*='size-'])]:size-3 touch:[&_svg:not([class*='size-'])]:size-4",
-        sm: "h-7 gap-1 px-2.5 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 touch:px-3.5 touch:text-row [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
+        sm: "h-control-sm gap-1 px-2.5 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 touch:px-3.5 touch:text-row [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
         // The quick days over a calendar (apps/web/src/databases/values/date-value.tsx):
         // four stand in one line of a narrow panel, in equal parts for a thumb.
-        share: "h-7 px-2 text-xs touch:flex-1 touch:px-0 touch:text-row",
+        share: "h-control-sm px-2 text-xs touch:flex-1 touch:px-0 touch:text-row",
         // What a quick note becomes (apps/web/src/quick-note/quick-note-box.tsx): three stand
         // between the clip and Save on a phone.
-        kind: "h-7 px-2.5 text-xs touch:text-row",
-        lg: "h-9 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
-        pill: "h-7.5 gap-1.5 px-3 text-xs touch:px-4 touch:text-row",
+        kind: "h-control-sm px-2.5 text-xs touch:text-row",
+        lg: "h-control-lg gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
+        pill: "h-control-pill gap-1.5 px-3 text-xs touch:px-4 touch:text-row",
         // The message box's Send and Stop (apps/web/src/chats/composer.tsx): round.
-        send: "size-8 rounded-full touch:size-11",
-        icon: "size-8 touch:min-w-11",
+        send: "size-control rounded-full touch:size-11",
+        icon: "size-control touch:min-w-11",
         "icon-xs":
           "size-6 touch:min-w-11 [&_svg:not([class*='size-'])]:size-3 touch:[&_svg:not([class*='size-'])]:size-4",
-        "icon-sm": "size-7 touch:min-w-11",
-        "icon-lg": "size-9 touch:min-w-11",
+        "icon-sm": "size-control-sm touch:min-w-11",
+        "icon-lg": "size-control-lg touch:min-w-11",
         // New over a Database's rows and the arrow beside it (apps/web/src/databases/
         // new-row-button.tsx): the two halves of one button. Neither has the clear border there
         // that would part them; a short line in the arrow's half says there are two. A press moves neither.
         "sm-split":
-          "relative h-7 rounded-r-none border-r-0 px-2.5 text-xs focus-visible:z-10 active:not-aria-[haspopup]:translate-y-0 touch:px-3.5 touch:text-row",
+          "relative h-control-sm rounded-r-none border-r-0 px-2.5 text-xs focus-visible:z-10 active:not-aria-[haspopup]:translate-y-0 touch:px-3.5 touch:text-row",
         "icon-split":
-          "relative h-7 w-6 rounded-l-none border-l-0 before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-current before:opacity-30 before:content-[''] focus-visible:z-10 touch:min-w-11 [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
+          "relative h-control-sm w-6 rounded-l-none border-l-0 before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-current before:opacity-30 before:content-[''] focus-visible:z-10 touch:min-w-11 [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
         // An emoji to pick (apps/web/src/pages/emoji-panel.tsx): it fills its place in the grid.
         emoji: "h-9 w-full text-section",
         // A row of what opens in place of a phone's keyboard (apps/web/src/pages/phone-bar.tsx).

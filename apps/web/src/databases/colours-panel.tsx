@@ -135,7 +135,7 @@ function Colours({ setup, view, change, inPage }: Of) {
                       aria-hidden
                       {...order.source(id)}
                       draggable={!touchSized()}
-                      className="-ml-1 flex h-7 w-4 shrink-0 cursor-grab items-center justify-center text-muted-foreground touch:hidden"
+                      className="-ml-1 flex h-control-sm w-4 shrink-0 cursor-grab items-center justify-center text-muted-foreground touch:hidden"
                     >
                       <GripVertical className="size-3.5" />
                     </span>

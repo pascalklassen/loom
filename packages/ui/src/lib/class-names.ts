@@ -17,7 +17,7 @@ export const textSteps = [
 
 // Unregistered, tailwind-merge doesn't know `text-row` is a font size, so
 // `cn("text-xs", "text-row")` keeps both and CSS order picks the winner. The
-// same goes for Loom's shadows, row heights and the Pages' font.
+// same goes for Loom's shadows, its heights of rows and controls and the Pages' font.
 // `scroll-room-1` is a padding at the right too.
 const twMerge = extendTailwindMerge<"scroll-room">({
   extend: {
@@ -32,7 +32,7 @@ const twMerge = extendTailwindMerge<"scroll-room">({
       text: [...textSteps],
       font: ["page"],
       shadow: ["card", "float", "mark-below", "mark-above"],
-      spacing: ["row", "list-row"],
+      spacing: ["row", "list-row", "control", "control-sm", "control-lg", "control-pill"],
     },
   },
 });

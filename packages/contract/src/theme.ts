@@ -130,7 +130,7 @@ export const themeFile = z
     }),
     /** The corner of a button, in pixels; those of cards and the message box are in proportion. */
     roundness: numberBetween(0, 24, "a number of pixels"),
-    /** How tall rows are. Under touch none is lower than a thumb's 44 px. */
+    /** How tall rows, buttons and fields are. Under touch none is lower than a thumb's 44 px. */
     density: z.enum(["compact", "normal", "roomy"], { error: "Use compact, normal or roomy." }),
     fonts: z
       .object({

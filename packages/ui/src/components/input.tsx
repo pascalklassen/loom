@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@loom/ui/lib/class-names";
 
 const inputVariants = cva(
-  "h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-row file:font-medium file:text-foreground placeholder:text-muted-foreground focus:border-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 computer:text-row touch:min-h-11",
+  "h-control w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-row file:font-medium file:text-foreground placeholder:text-muted-foreground focus:border-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 computer:text-row touch:min-h-11",
   {
     variants: {
       variant: {
@@ -17,6 +17,10 @@ const inputVariants = cva(
         // The first Project's name (apps/web/src/projects/new-project-form.tsx),
         // the one thing an empty Loom asks.
         large: "h-11 px-3.5 computer:text-base",
+        // As tall as the small buttons beside it: a quick note's answers
+        // (apps/web/src/quick-note/row-fields.tsx), and a number that a View's filter or a
+        // rule compares with (apps/web/src/databases/number-asked.tsx).
+        small: "h-control-sm",
         // One of a list of names, changed where it stands: the values of a Choice or a
         // Status in its panel (apps/web/src/databases/property-options.tsx). Its edge
         // shows once a pointer or the caret is on it.

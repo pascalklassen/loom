@@ -153,6 +153,7 @@ export {
 } from "./options.ts";
 export {
   beforeInWords,
+  comingReminders,
   dueReminders,
   isDone,
   mayBeDue,

@@ -20,6 +20,7 @@ import type { Databases } from "../databases/databases.ts";
 import type { Imports } from "../databases/imports.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, Pages, TogetherPages } from "../pages/pages.ts";
+import type { Reminders } from "../reminders/reminders.ts";
 import type { Search } from "../search/search.ts";
 import type { Trash } from "../trash/trash.ts";
 import { asContent, linkToPage } from "./content.ts";
@@ -47,6 +48,8 @@ export interface SessionTools {
   files: SessionFiles;
   /** What came with the person's messages. */
   message: MessageFiles;
+  /** What Loom will remind the person of, and how many Devices of theirs it reaches. */
+  reminders: Pick<Reminders, "coming"> & { devices: () => number };
   /** The day it is where Loom runs. */
   today: () => Day;
   /** The Session's agent, in the turn it is in. */

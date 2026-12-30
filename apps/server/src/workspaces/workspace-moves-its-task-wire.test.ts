@@ -600,6 +600,7 @@ test("only the person starts a Workspace, and its agent is told to leave the Tas
     "import_csv",
     "move",
     "read",
+    "try_out",
   ]);
 
   const { task } = await taskIn("To do");

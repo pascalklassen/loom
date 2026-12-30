@@ -111,6 +111,50 @@ export function dueReminders(
   });
 }
 
+/** What becomes due in one minute. */
+export interface ComingReminders {
+  moment: Moment;
+  due: DueReminder[];
+}
+
+/** What becomes due after a moment and through a day while the rows stay as they are, by the same rule. */
+export function comingReminders(
+  table: Parameters<typeof dueReminders>[0],
+  after: Moment,
+  until: Day,
+): ComingReminders[] {
+  const dates = propertiesOf(table.setup).filter(({ remind = [] }) => remind.length > 0);
+  const reminders = dates.flatMap(({ remind = [] }) => remind);
+  const times = [...new Set(reminders.map(({ at }) => at))].toSorted();
+  if (times.length === 0) return [];
+  // Most rows have nothing to say at any one minute, and there are many of both.
+  const rowsBy = new Map<string, Set<ValuesOfRow>>();
+  for (const row of table.rows) {
+    for (const { id } of dates) {
+      const day = row.values[id];
+      if (typeof day !== "string") continue;
+      const those = rowsBy.get(day) ?? new Set();
+      rowsBy.set(day, those.add(row));
+    }
+  }
+  const coming: ComingReminders[] = [];
+  let from = after;
+  for (let day = dayAt(after); day <= until; day = addDays(day, 1)) {
+    for (const at of times) {
+      const moment = `${day}T${at}`;
+      if (moment <= after) continue;
+      const days = new Set(
+        reminders.filter((each) => each.at === at).map(({ before }) => addDays(day, before)),
+      );
+      const rows = new Set([...days].flatMap((each) => [...(rowsBy.get(each) ?? [])]));
+      const due = dueReminders({ ...table, rows: [...rows] }, from, moment);
+      if (due.length > 0) coming.push({ moment, due });
+      from = moment;
+    }
+  }
+  return coming;
+}
+
 const namedAtMost = 5;
 
 /** "Tomorrow: Return the books", or "3 for tomorrow" over the titles. */

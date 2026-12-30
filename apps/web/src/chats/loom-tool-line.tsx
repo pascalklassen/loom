@@ -19,6 +19,7 @@ import {
   FileInput,
   FilePen,
   FilePlus2,
+  FlaskConical,
   FolderInput,
   Image,
   Search,
@@ -122,6 +123,15 @@ const importing: ToolWords = {
   cutOff: "Was importing",
 };
 
+const trying: ToolWords = {
+  icon: FlaskConical,
+  asking: "Wants to try out",
+  running: "Trying out",
+  done: "Tried out",
+  failed: "Couldn't try out",
+  cutOff: "Was trying out",
+};
+
 const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
   find: ({ words }) => (words === null ? listing : searching),
   read: ({ file }) => (file && imageTypeOf(file) ? looking : reading),
@@ -132,6 +142,7 @@ const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
   change_database: () => settingUp,
   // Without its columns it only looks at the file.
   import_csv: ({ looks }) => (looks ? reading : importing),
+  try_out: () => trying,
 };
 
 /** The Pages a call that changes some names. An agent may send anything, so what doesn't fit is left out. */
@@ -201,6 +212,10 @@ function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
       pages: inside === null ? [] : [{ id: inside }],
       part: 1,
     };
+  }
+  if (tool === "try_out") {
+    const data = loomToolAsked("try_out", input);
+    return { words: null, pages: [{ id: pageIdFrom(data?.database ?? "") }], part: 1 };
   }
   const pages = askedToChange[tool]?.(input) ?? [{ id: null }];
   if (tool === "import_csv") {

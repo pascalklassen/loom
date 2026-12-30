@@ -406,6 +406,10 @@ async function startLoom(
         uploads,
         hasSaid: (id, words) => sessions.hasSaid(id, words),
         offLimits,
+        reminders: {
+          coming: (...of) => reminders.coming(...of),
+          devices: () => devices.pushTargets().length,
+        },
         today: () => today.day,
         turn: (id) => sessions.turnOf(id),
         hasRead: (...read) => sourceNews.hasRead(...read),

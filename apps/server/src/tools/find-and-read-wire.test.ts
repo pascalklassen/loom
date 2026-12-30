@@ -744,6 +744,12 @@ describe("a Session sees nothing of another Project", () => {
       namesIn: () => intoHidden({ namesIn: 1 }),
       misfits: () => intoHidden({ misfits: "empty" }),
     },
+    try_out: {
+      database: () => elsewhere().map((database) => ({ database, reminders: 31 })),
+      button: () => elsewhere().map((database) => ({ database, button: "Sugar" })),
+      reminders: () => elsewhere().map((database) => ({ database, reminders: 366 })),
+      rows: () => elsewhere().map((row) => ({ database: list.id, reminders: 31, rows: [row] })),
+    },
   };
   const intoHidden = (more: Record<string, unknown>) =>
     Object.values(hidden).map((database) => ({

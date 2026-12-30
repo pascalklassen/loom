@@ -571,7 +571,7 @@ export const loomToolInputs = {
             .max(maxTextValue)
             .describe("The column of the file, by its name as an answer gave it."),
           to: propertyName.describe(
-            "“Title” for the row's title, or the name of a Property the Database has, or of one to make with `type`.",
+            "“Title”, or what this Database calls it, for the row's title; or the name of a Property the Database has, or of one to make with `type`.",
           ),
           type: csvNewType
             .optional()

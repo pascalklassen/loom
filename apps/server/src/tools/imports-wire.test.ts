@@ -344,6 +344,24 @@ test("a file of its Worktree comes in by its path, and none from outside", async
 const undo = async (turn: string, more: { again?: boolean; pageIds?: string[] } = {}) =>
   loom.client.session.undoTurn({ sessionId: chat.id, turn, again: false, ...more });
 
+test("the titles go by the name their Database gives them", async () => {
+  const { id } = (
+    await chat.calls("create", { pages: [{ title: "Beds", database: { properties: [] } }] })
+  ).pages![0]!;
+  await loom.client.database.renameTitle({ databaseId: id, name: "Plant" });
+  const file = await sent("plants.csv", "Plant,Bed\nFern,South");
+  const { columns } = suggested((await chat.calls("import_csv", { file, database: id })).text);
+  expect(columns).toEqual([
+    { column: "Plant", to: "Plant" },
+    { column: "Bed", to: "Bed", type: "text" },
+  ]);
+  const taken = [{ column: "Bed", to: "plant", type: "text" }];
+  const refused = await chat.calls("import_csv", { file, database: id, columns: taken });
+  expect(refused.text).toContain("There is a Property of this name already.");
+  await chat.calls("import_csv", { file, database: id, columns });
+  expect(await table(id)).toEqual([{ Title: "Fern", Bed: "South" }]);
+});
+
 describe("the turn's Undo", () => {
   const columns = [
     { column: "Plant", to: "Title" },

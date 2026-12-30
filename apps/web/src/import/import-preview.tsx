@@ -28,7 +28,16 @@ function Value({ of, value, today }: { of: Shown; value: CsvValue | null; today:
   return valueInWords(of, value, { today });
 }
 
-export function ImportPreview({ plan, today }: { plan: CsvPlan; today: Day }) {
+export function ImportPreview({
+  plan,
+  titleName,
+  today,
+}: {
+  plan: CsvPlan;
+  /** What the column of the titles is called. */
+  titleName: string;
+  today: Day;
+}) {
   const { ref, narrow } = useNarrow();
   const { shown } = plan;
   const rows = plan.rows.slice(0, shownAtFirst);
@@ -65,7 +74,7 @@ export function ImportPreview({ plan, today }: { plan: CsvPlan; today: Day }) {
           <table className="w-full text-left">
             <thead>
               <tr className="border-b text-xs text-muted-foreground">
-                {[{ name: "Title", type: "text" }, ...shown].map(({ name, type }, index) => (
+                {[{ name: titleName, type: "text" }, ...shown].map(({ name, type }, index) => (
                   <th
                     key={index}
                     scope="col"

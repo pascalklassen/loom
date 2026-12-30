@@ -38,10 +38,10 @@ import {
 } from "./csv-cells.ts";
 import type { CsvTable } from "./csv.ts";
 import { hasOptions, optionsOf, settled } from "./options.ts";
-import { freeName, propertiesOf } from "./properties.ts";
+import { freeName, isTitleNamed, propertiesOf, titleNameOf } from "./properties.ts";
 import { listIn, readValue } from "./values.ts";
 
-type Setup = Pick<DatabaseSetup, "properties">;
+type Setup = Pick<DatabaseSetup, "properties" | "titleName">;
 
 /** The types a cell can be read as: what a link leads to no words say, and a Formula is worked out. */
 const importable: ReadonlySet<PropertyType> = new Set<PropertyType>([
@@ -88,7 +88,7 @@ export function newForColumn(table: CsvTable, index: number, setup: Setup): CsvN
   const plain = table.names[index]!.replaceAll(/[[\]"]/g, "")
     .trim()
     .slice(0, maxPropertyName - 4);
-  const name = freeName(plain || `Column ${index + 1}`, setup.properties);
+  const name = freeName(plain || `Column ${index + 1}`, setup);
   return { name, type, ...(look ? { look } : {}) };
 }
 
@@ -110,8 +110,11 @@ function typeFor(cells: readonly string[]): PropertyType {
  */
 export function guessedTargets(table: CsvTable, setup: Setup): CsvTarget[] {
   const there = importableIn(setup);
-  const targets = table.names.map((name): CsvTarget => {
-    if (sameName(name, "Title")) return "title";
+  const called = table.names.findIndex((name) => sameName(name, titleNameOf(setup)));
+  const titleAt =
+    called === -1 ? table.names.findIndex((name) => isTitleNamed(name, setup)) : called;
+  const targets = table.names.map((name, index): CsvTarget => {
+    if (index === titleAt) return "title";
     const property = there.find((each) => sameName(each.name, name));
     return property ? { property: property.id } : null;
   });
@@ -123,7 +126,10 @@ export function guessedTargets(table: CsvTable, setup: Setup): CsvTarget[] {
   const made: { name: string; id: string; deleted: boolean }[] = [];
   return targets.map((to, index) => {
     if (to !== null) return to;
-    const property = newForColumn(table, index, { properties: made as Property[] });
+    const property = newForColumn(table, index, {
+      ...setup,
+      properties: made as Property[],
+    });
     made.push({ name: property.name, id: "", deleted: false });
     return { new: property };
   });

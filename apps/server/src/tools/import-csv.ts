@@ -20,6 +20,7 @@ import {
   csvPlan,
   csvText,
   importableIn,
+  isTitleNamed,
   misfitsCounted,
   newForColumn,
   propertiesOf,
@@ -27,6 +28,7 @@ import {
   rowsCounted,
   sameName,
   titleForCsv,
+  titleNameOf,
   typeNames,
   whatComes,
   type CsvPlan,
@@ -111,7 +113,7 @@ export function importCsvTool(tools: SessionTools): AgentTool {
 
 /** What rows come into: how it is set up, and what it holds. */
 interface Into {
-  setup: Pick<DatabaseSetup, "properties">;
+  setup: Pick<DatabaseSetup, "properties" | "titleName">;
   there: readonly RowsThere[];
 }
 
@@ -172,7 +174,7 @@ function targetGiven(
   setup: Into["setup"],
   { to, type, look }: Pick<AskedColumn, "to" | "type" | "look">,
 ): CsvTarget {
-  if (sameName(to, "Title")) return "title";
+  if (type === undefined && isTitleNamed(to, setup)) return "title";
   if (type === undefined) {
     if (propertiesOf(setup).every(({ name }) => !sameName(name, to))) {
       throw new ToolRefusal(
@@ -186,7 +188,8 @@ function targetGiven(
     );
   }
   if (to === "") throw new ToolRefusal("A Property needs a name.");
-  if (propertiesOf(setup).some(({ name }) => sameName(name, to))) {
+  const isSo = (name: string) => sameName(name, to);
+  if ([titleNameOf(setup), ...propertiesOf(setup).map((each) => each.name)].some(isSo)) {
     throw new ToolRefusal(
       `There is a Property of this name already. Leave \`type\` out to fill it, or give the new one another name:\n${asContent(to)}`,
     );
@@ -265,7 +268,7 @@ function lookedAt(
   const suggested = plan.targets.flatMap((target, index) => {
     const column = table.names[index]!;
     if (target === null) return [];
-    if (target === "title") return { column, to: "Title" };
+    if (target === "title") return { column, to: titleNameOf(into.setup) };
     if ("new" in target) {
       const { name: to, type, look } = target.new;
       return { column, to, type, ...(look ? { look } : {}) };

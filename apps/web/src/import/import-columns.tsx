@@ -5,6 +5,7 @@ import type { CsvTarget, DatabaseSetup, PropertyType } from "@loom/contract";
 import {
   importableIn,
   newForColumn,
+  titleNameOf,
   typeNames,
   typesFromCsv,
   type CsvPlan,
@@ -25,7 +26,7 @@ export function ImportColumns({
   onPick,
 }: {
   table: CsvTable;
-  setup: Pick<DatabaseSetup, "properties">;
+  setup: Pick<DatabaseSetup, "properties" | "titleName">;
   targets: CsvPlan["targets"];
   onPick: (targets: CsvTarget[]) => void;
 }) {
@@ -46,7 +47,10 @@ export function ImportColumns({
         ? { ...to.new, id: String(index), position: index, deleted: false }
         : [],
     );
-    return newForColumn(table, column, { properties: [...setup.properties, ...others] });
+    return newForColumn(table, column, {
+      ...setup,
+      properties: [...setup.properties, ...others],
+    });
   };
   return (
     <ul aria-label="Columns" className="flex flex-col divide-y">
@@ -69,7 +73,7 @@ export function ImportColumns({
                 now={idOf(to)}
                 words={isNew ? `New: ${to.new.name}` : undefined}
                 choices={[
-                  { id: "title", name: "Title" },
+                  { id: "title", name: titleNameOf(setup) },
                   ...properties.map((property) => ({
                     id: property.id,
                     name: property.name,

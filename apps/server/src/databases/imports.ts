@@ -226,7 +226,7 @@ function added(
   const setup = pages.setup(databaseId);
   const isNamed = type === "choice" || type === "tags";
   const property = addTo(pages, databaseId, {
-    name: freeName(asLine(name) || "Column", setup.properties),
+    name: freeName(asLine(name) || "Column", setup),
     type,
     ...(look && type === "number" ? { look } : {}),
     ...(isNamed ? { options: [] } : {}),

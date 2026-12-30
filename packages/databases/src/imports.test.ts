@@ -78,7 +78,7 @@ describe("a new Property for", () => {
 });
 
 describe("the columns go", () => {
-  test.each<[string, string, { properties: Property[] }, (string | null)[]]>([
+  test.each<[string, string, { properties: Property[]; titleName?: string }, (string | null)[]]>([
     [
       "to the Properties of their names, and the most telling words to the title",
       "Kind,What,size,Links,Note\nHerbs,Mint,2,a,b\nHerbs,Dill,3,a,b",
@@ -86,6 +86,18 @@ describe("the columns go", () => {
       ["kind", "title", "size", null, null],
     ],
     ["to the title by its name", "What,Title,Size\nMint,A,2", setup, [null, "title", "size"]],
+    [
+      "to the title by the name it was given, and else by its plain one",
+      "Title,Plant,Size\nA,Mint,2",
+      { ...setup, titleName: "Plant" },
+      [null, "title", "size"],
+    ],
+    [
+      "to a title of another name by the plain one",
+      "What,Title\nMint,A",
+      { ...setup, titleName: "Plant" },
+      [null, "title"],
+    ],
     [
       "to new Properties where there are none",
       "What,Size,Sown\nMint,2,1.2.2026",

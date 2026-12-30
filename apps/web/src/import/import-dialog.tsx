@@ -9,6 +9,7 @@ import {
   readCsv,
   rowsCounted,
   titleForCsv,
+  titleNameOf,
   viewsOf,
   whatComes,
 } from "@loom/databases";
@@ -374,7 +375,7 @@ function Preview({
       )}
       {count > 0 && !waits && !plan.trouble && (
         <Part title={count > 5 ? "The first rows" : "The rows"}>
-          <ImportPreview plan={plan} today={today} />
+          <ImportPreview plan={plan} titleName={titleNameOf(setup)} today={today} />
         </Part>
       )}
       {importing.isError && (

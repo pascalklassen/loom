@@ -77,6 +77,7 @@ beforeAll(async () => {
           position: 0,
           icon: null,
           database: false,
+          wide: false,
           linksTo: [],
           createdAt: at,
           updatedAt: at,

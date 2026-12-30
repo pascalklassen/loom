@@ -134,6 +134,22 @@ test("a row from a Template has an empty title, and what the Template says and h
   expect(await saysOf(row)).toBe("What happens?");
 });
 
+test("what starts from a wide Template is wide, and so is a Template made of a wide Page", async () => {
+  const { tasks, bug } = await errands();
+  await loom.client.page.setWide({ pageId: bug.id, wide: true });
+  expect((await create({ ...within(tasks), from: bug.id })).wide).toBe(true);
+  expect((await create({ ...within(tasks), from: null })).wide).toBe(false);
+
+  const plan = await create({ ...directly(), title: "Plan" });
+  await loom.client.page.setWide({ pageId: plan.id, wide: true });
+  const template = await loom.client.page.saveAsTemplate({ pageId: plan.id });
+  expect(template.wide).toBe(true);
+
+  const empty = await create(directly());
+  await loom.client.page.startFrom({ pageId: empty.id, template: template.id });
+  await vi.waitFor(async () => expect(await pageOf(empty.id)).toMatchObject({ wide: true }));
+});
+
 test("everything in a Template is copied along, and the copies name each other", async () => {
   const project = await create({ ...directly(), title: "New trip", template: true });
   const packing = await create({ ...within(project), title: "Packing", database: true });

@@ -20,6 +20,7 @@ import { backToList, closeHistory } from "./history-place.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
 import { PageOfTextContext } from "./linked.ts";
 import { MarkedText, MarkedWords } from "./marked-text.tsx";
+import { pageWidth } from "./page-width.ts";
 import { ReloadNote } from "./reload-note.tsx";
 import { AskToRestore, useRestoring } from "./restore-version.tsx";
 import { TextOf } from "./text-of.ts";
@@ -60,7 +61,7 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
       ) : (
         <PageOfTextContext value={page.id}>
           <TextOf value={page.id}>
-            <AsItStood key={version.id} pageId={page.id} version={version} />
+            <AsItStood key={version.id} page={page} version={version} />
           </TextOf>
         </PageOfTextContext>
       )}
@@ -144,14 +145,20 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
 }
 
 /** The icon, the title and the text, or how a Database was set up and what a row held, with what the Version changed in them. */
-function AsItStood({ pageId, version }: { pageId: string; version: OpenedVersion }) {
+function AsItStood({ page, version }: { page: Page; version: OpenedVersion }) {
   const { content, before, did } = version;
   const text = useMemo((): MarkedDoc => {
     const doc = readPage(content.doc);
     return before ? markedChanges(readPage(before.doc), doc) : { doc, marks: [] };
   }, [content, before]);
   return (
-    <article className="mx-auto flex w-full max-w-200 flex-col gap-4 px-4 pt-4 sm:px-14">
+    <article
+      className={cn(
+        "mx-auto flex w-full flex-col gap-4 px-4 pt-4 sm:px-14",
+        // A Database's Version is its setup in words and two small tables.
+        pageWidth({ wide: page.wide, database: false }),
+      )}
+    >
       <Icon
         was={(before ?? content).icon ?? null}
         is={content.icon ?? null}
@@ -166,7 +173,7 @@ function AsItStood({ pageId, version }: { pageId: string; version: OpenedVersion
       <ValuesThen version={version} />
       {content.setup ? (
         <SetupThen
-          databaseId={pageId}
+          databaseId={page.id}
           name={pageTitle(content)}
           did={did}
           setup={content.setup}

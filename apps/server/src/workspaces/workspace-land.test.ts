@@ -347,6 +347,7 @@ const secret: Page = {
   title: "What only the person knows",
   icon: null,
   database: false,
+  wide: false,
   projectId: "garden",
   workspaceId: null,
   parentId: null,

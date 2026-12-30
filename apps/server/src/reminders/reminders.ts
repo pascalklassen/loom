@@ -1,4 +1,4 @@
-// Says that a row's day is near, as its Date's `remind` has it: to every Device that takes
+// Says that a row's day is near, as the `remind` of a Date or a Formula has it: to every Device that takes
 // notifications, and in every open Loom until the person has seen it. What becomes due by the
 // clock is looked for each minute from where the last look ended, also over the time Loom was
 // off. Only that counts: a reminder or a day that is set up once its time has passed says
@@ -6,7 +6,14 @@
 //
 // Titles and days leave Loom with it, and nothing else; the log has none of it.
 
-import { isTemplate, type Page, type Reminded } from "@loom/contract";
+import {
+  isTemplate,
+  rowsIn,
+  type DatabaseSetup,
+  type Page,
+  type Property,
+  type Reminded,
+} from "@loom/contract";
 import {
   dueReminders,
   isDone,
@@ -15,14 +22,16 @@ import {
   remindedInWords,
   type DueReminder,
   type Moment,
+  type WorkedOut,
 } from "@loom/databases";
 import type { Clock } from "../clock.ts";
 import { setupOf, valuesOf, valuesOfRows } from "../databases/database-table.ts";
+import { workedOutIn } from "../databases/work-out.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
 import type { Notifier } from "../notifications/notifier.ts";
 import type { PageChanged, Pages } from "../pages/pages.ts";
-import { momentAt } from "../today.ts";
+import { dayAt, momentAt } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
 
 export interface RemindersOptions {
@@ -94,7 +103,7 @@ export class Reminders {
     this.#lookedAt = now;
     const databases = db.all<{ id: string }>(
       `SELECT DISTINCT database_id AS id FROM properties
-       WHERE type = 'date' AND taken_back = 0 AND setup ->> '$.remind' IS NOT NULL`,
+       WHERE type IN ('date', 'formula') AND taken_back = 0 AND setup ->> '$.remind' IS NOT NULL`,
     );
     const kept = db.get<{ until: Moment }>("SELECT until FROM reminders_looked");
     const from = kept?.until ?? now;
@@ -122,9 +131,29 @@ export class Reminders {
     const { db } = this.#options;
     const setup = this.#open(databaseId) && setupOf(db, databaseId);
     if (!setup || !mayBeDue(setup, from, to)) return [];
-    return dueReminders({ setup, rows: valuesOfRows(db, databaseId) }, from, to).filter(
-      ({ page }) => this.#row(page),
+    if (!propertiesOf(setup).some(isWorkedOut)) {
+      const rows = valuesOfRows(db, databaseId);
+      return dueReminders({ setup, rows }, from, to).filter(({ page }) => this.#row(page));
+    }
+    const worked = this.#workedOut(databaseId);
+    if (!worked) return [];
+    // A Formula can give a day for a row that holds nothing.
+    const rows = rowsIn(this.#options.pages.list(), { id: databaseId });
+    return dueReminders(
+      {
+        setup: worked.setup,
+        rows: rows.map(({ id }) => ({ page: id, values: worked.valuesOf(id) })),
+      },
+      from,
+      to,
     );
+  }
+
+  /** With what its Formulas give right now. */
+  #workedOut(databaseId: string): WorkedOut<DatabaseSetup> | null {
+    const { db, pages, clock } = this.#options;
+    const today = dayAt(clock.now());
+    return workedOutIn(db, { databaseId, pages: () => pages.list(), today });
   }
 
   /** The Database, unless it is in the Trash, in a Template or in a closed Workspace. */
@@ -189,7 +218,7 @@ export class Reminders {
          WHERE seen = 0 AND day >= ? ORDER BY day`,
         today,
       )
-      .filter((each) => this.#isStill(each));
+      .filter(this.#stillHolds());
     const now = new Map(this.#gathered(unseen).map((each) => [each.id, each]));
     const before = this.#told;
     this.#told = now;
@@ -199,17 +228,31 @@ export class Reminders {
     for (const id of before.keys()) if (!now.has(id)) this.live.removed(id);
   }
 
-  /** Whether what was said of a row holds: its day is the same, and it isn't done. */
-  #isStill({ property, page, day }: Pick<DueReminder, "property" | "page" | "day">): boolean {
+  /**
+   * Whether what was said of a row holds: its day is the same, and it isn't done. A Database
+   * is worked out once for all that is asked, and only where a Formula gives the day.
+   */
+  #stillHolds() {
     const { db } = this.#options;
-    const row = this.#row(page);
-    const setup = row?.parentId ? setupOf(db, row.parentId) : null;
-    if (!setup || !propertiesOf(setup).some(({ id }) => id === property)) return false;
-    const values = valuesOf(db, page);
-    return values[property] === day && !isDone(setup, values);
+    const known = new Map<string, WorkedOut<DatabaseSetup> | null>();
+    const workedOut = (databaseId: string) => {
+      if (!known.has(databaseId)) known.set(databaseId, this.#workedOut(databaseId));
+      return known.get(databaseId);
+    };
+    return ({ property, page, day }: Pick<DueReminder, "property" | "page" | "day">): boolean => {
+      const databaseId = this.#row(page)?.parentId;
+      const setup = databaseId ? setupOf(db, databaseId) : null;
+      const its = setup && propertiesOf(setup).find(({ id }) => id === property);
+      if (!databaseId || !its) return false;
+      const values =
+        its.type === "formula" ? workedOut(databaseId)?.valuesOf(page) : valuesOf(db, page);
+      return values?.[property] === day && !isDone(setup, values);
+    };
   }
 }
 
+/** Whether it reminds of what a Formula gives. */
+const isWorkedOut = ({ type, remind }: Property) => type === "formula" && remind !== undefined;
 const mayRemind = ({ edit }: PageChanged) => edit.type === "setup" && edit.of === "property";
 const named = ({ id, title }: Page) => ({ id, title });
 

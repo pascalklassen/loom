@@ -42,7 +42,7 @@ function garden() {
     now: () => 0,
   });
   const databases = new Databases({ db, pages, today: () => "2027-01-04" });
-  tasks = new OpenTasks({ db, pages, changesWith: [] });
+  tasks = new OpenTasks({ db, pages, today: () => "2027-01-04", changesWith: [] });
   const setup = newSetup(
     [
       { name: "Status", type: "status" },

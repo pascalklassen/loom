@@ -10,13 +10,18 @@ import type {
   StatusPart,
 } from "@loom/contract";
 import { addDays } from "./days.ts";
+import type { Gives } from "./formulas.ts";
+import { givesDays } from "./values.ts";
 
-/** The Date that says when a Database's Tasks are due: the marked one, while it is there and a Date. */
+/**
+ * What says when a Database's Tasks are due: the marked Property, while it is there and its
+ * values are days. A Formula's are only known in a setup with what each gives (`withGives`).
+ */
 export const dueDateOf = ({
   properties,
   dueDate,
-}: Pick<DatabaseSetup, "properties" | "dueDate">): Property | undefined =>
-  properties.find(({ id, type, deleted }) => id === dueDate && type === "date" && !deleted);
+}: Pick<DatabaseSetup, "properties" | "dueDate">): (Property & Gives) | undefined =>
+  properties.find((each) => each.id === dueDate && !each.deleted && givesDays(each));
 
 /** The groups they stand in, in this order. */
 export const taskGroups = ["overdue", "today", "next-7-days", "later", "none"] as const;

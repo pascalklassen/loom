@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { isTemplate, type DatabaseSetup, type Page, type RowValues } from "@loom/contract";
 import { withoutGone } from "@loom/databases";
 import { readPage, type PageDoc } from "@loom/pages";
+import type { KeptPart } from "./page-parts.ts";
 import type { NewPage } from "./pages.ts";
 
 /** One Page as it is kept, to be copied. */
@@ -15,10 +16,12 @@ export interface ToCopy {
   values: RowValues;
   /** A Database's. */
   setup: DatabaseSetup | null;
+  /** The blocks of its text that links lead to. */
+  parts: readonly KeptPart[];
 }
 
 /** What one Page of a copy is made of; `copied` is what the Page held that it is a copy of. */
-export interface CopiedPage extends Pick<ToCopy, "doc" | "setup"> {
+export interface CopiedPage extends Pick<ToCopy, "doc" | "setup" | "parts"> {
   id: string;
   page: Page;
   copied: RowValues;
@@ -44,20 +47,22 @@ export function copiesOf(
   const give = (each: { id: string }) => {
     if (!ids.has(each.id)) ids.set(each.id, randomUUID());
   };
-  for (const { page, setup } of clean) {
+  for (const { page, setup, parts } of clean) {
     give(page);
+    parts.forEach(give);
     for (const property of setup?.properties ?? []) {
       give(property);
       property.options?.forEach(give);
     }
     setup?.views.forEach(give);
   }
-  const copies = clean.map(({ page, doc, values, setup }) => ({
+  const copies = clean.map(({ page, doc, values, setup, parts }) => ({
     id: ids.get(page.id)!,
     page: { ...page, parentId: page.parentId && (ids.get(page.parentId) ?? page.parentId) },
     doc: renamed(doc, ids),
     copied: renamed(values, ids),
     setup: renamed(setup, ids),
+    parts: parts.map((part) => ({ ...part, id: ids.get(part.id)! })),
   }));
   return { copies, ids };
 }
@@ -77,7 +82,7 @@ export function titleOfCopy(title: string, others: readonly string[]): string {
 
 /** How one inside the first is made, where that is now. */
 export const insideCopy = (
-  { id, page, doc, copied, setup }: CopiedPage,
+  { id, page, doc, copied, setup, parts }: CopiedPage,
   { projectId, workspaceId }: Pick<Page, "projectId" | "workspaceId">,
 ): NewPage => ({
   id,
@@ -94,6 +99,7 @@ export const insideCopy = (
   doc: readPage(doc),
   copied,
   setup: setup ?? undefined,
+  parts,
 });
 
 /** An id is written the same way wherever it stands, and nothing else looks like one. */

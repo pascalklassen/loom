@@ -24,7 +24,7 @@ export const styled = (text: string, ...marks: string[]): Block => ({
 });
 export const linkTo = (id: string, ...marks: string[]): Block => ({
   type: "pageLink",
-  attrs: { id },
+  attrs: { id, part: null },
   ...looking(marks),
 });
 /** A link to anything a Page can link to. */

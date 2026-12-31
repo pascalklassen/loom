@@ -931,6 +931,13 @@
   box-shadow: 0 0 0 3px var(--working);
   transition: none;
 }
+/* The block that a link led to, for as long. */
+.page-text [data-led-to] {
+  border-radius: 1px;
+  background-color: var(--chosen);
+  box-shadow: 0 0 0 3px var(--chosen);
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .page-text :is(p, h1, h2, h3) {
     transition: none;

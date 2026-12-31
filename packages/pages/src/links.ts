@@ -130,6 +130,7 @@ function withAround(words: string, around: string): LinesSaid {
 
 /** What says in HTML where a link leads, as the kinds above read it. */
 export function linkAttributes(to: LinkTarget, said?: LinesSaid | null): Record<string, string> {
+  if (to.kind === "page" && to.part) return { "data-page": to.id, "data-part": to.part };
   if (to.kind !== "file") return { [`data-${to.kind}`]: to.id };
   const { words, ...around } = typeof said === "object" && said !== null ? said : { words: said };
   return {
@@ -150,7 +151,11 @@ export function linkedBy(
 ): LinkTarget | null {
   switch (type) {
     case PageLink.name:
-      return { kind: "page", id: attrs["id"] as string };
+      return {
+        kind: "page",
+        id: attrs["id"] as string,
+        ...(attrs["part"] ? { part: attrs["part"] as string } : {}),
+      };
     case WorkspaceLink.name:
       return { kind: "workspace", id: attrs["id"] as string };
     case ChatLink.name:
@@ -207,7 +212,6 @@ export function fileLinksIn(doc: Node): FileLinkIn[] {
 
 /** The Pages a text links to, each once, in an order of their own. */
 export function pagesLinkedIn(doc: Node): string[] {
-  return linksIn(doc)
-    .flatMap((to) => (to.kind === "page" ? [to.id] : []))
-    .toSorted();
+  const ids = linksIn(doc).flatMap((to) => (to.kind === "page" ? [to.id] : []));
+  return [...new Set(ids)].toSorted();
 }

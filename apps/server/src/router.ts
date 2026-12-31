@@ -401,6 +401,10 @@ export function createRouter({
         pages.sendBlocks(input, personOf(context)),
       ),
       openings: base.page.openings.handler(({ input }) => pages.openings(input.pageIds)),
+      namePart: base.page.namePart.handler(({ input }) => ({
+        part: pages.namePart(input.pageId, input.place),
+      })),
+      part: base.page.part.handler(({ input }) => pages.partAt(input.pageId, input.part)),
       glances: base.page.glances.handler(({ input }) => pages.glances(input.pageIds)),
       markdown: base.page.markdown.handler(async ({ input }) => ({
         markdown: await exports.markdownOf(input.pageId, input.origin),

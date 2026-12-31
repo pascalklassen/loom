@@ -11,6 +11,7 @@ import type { WriteTransaction } from "../db/database.ts";
 import { keepTextReminders } from "../reminders/text-reminders.ts";
 import { indexPage, indexValues, noteCover } from "../search/search-index.ts";
 import { authorColumns } from "./author-columns.ts";
+import { movedParts } from "./page-parts.ts";
 
 /** A Page just saved, and the change that made it so. */
 export interface SavedPage {
@@ -105,6 +106,11 @@ function holdsOther(tx: WriteTransaction, pageId: string, edit: PageEdit): strin
   }
 }
 
+/** Has the links to its blocks go on leading to them. */
+const followParts: SaveStep = (tx, { page, doc, change: { edit } }) => {
+  if (doc && edit.type === "steps") movedParts(tx, page.id, doc, edit.steps);
+};
+
 /** Keeps which of its Dates remind. */
 const keepReminders: SaveStep = (tx, { page, doc }) => {
   if (doc) keepTextReminders(tx, page.id, doc);
@@ -135,6 +141,7 @@ const followHeld: SaveStep = (tx, { page, change: { edit } }) => {
 export const saveSteps: readonly SaveStep[] = [
   keepChange,
   keepLinks,
+  followParts,
   keepReminders,
   indexText,
   holdCover,

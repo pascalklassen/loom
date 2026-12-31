@@ -46,6 +46,23 @@ export const pageIcon = z
   .max(maxPageIcon)
   .regex(/^\p{RGI_Emoji}$/v, { error: "An icon is one emoji" });
 
+/** At most so many letters of a block are its words. */
+export const mostWordsOfPart = 80;
+/** What a block says, for the links to it: its first line, cut where that is long. */
+const wordsOfPart = z.string().max(mostWordsOfPart);
+/** Where a block stands in its Page's text, and what it says there: enough to find it by. */
+export const partPlace = z.object({ at: z.int().nonnegative(), words: wordsOfPart });
+export type PartPlace = z.infer<typeof partPlace>;
+/** A block that a link was copied to, by an id that the text knows nothing of. */
+export const pagePart = z.object({
+  id: pageId,
+  /** What it says now, or what it said last. */
+  words: wordsOfPart,
+  /** It isn't in the text any more. It is found again once a block says the same, as after an Undo. */
+  gone: z.literal(true).optional(),
+});
+export type PagePart = z.infer<typeof pagePart>;
+
 /** A Page as lists show it, without its text. */
 export const page = pageSpot.extend({
   id: pageId,
@@ -84,6 +101,8 @@ export const page = pageSpot.extend({
    * of them may be in the Trash, or gone for good.
    */
   linksTo: z.array(pageId),
+  /** The blocks in its text that a link was copied to. Absent where there are none. */
+  parts: z.array(pagePart).optional(),
   /** Milliseconds since the epoch. */
   createdAt: z.int().nonnegative(),
   /** When what it says last changed, not its place; a list hears of typing at most once a minute. */
@@ -406,6 +425,17 @@ export const pageContract = defineContract({
   startFrom: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId, template: pageId }))
     .output(z.object({ changes: z.array(z.int().positive()) })),
+  /**
+   * Has a block of its text go by an id, for links to it, or gives the one it has. The block
+   * is told as `partPlace` has it; one that isn't there any more is a conflict.
+   */
+  namePart: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, place: partPlace }))
+    .output(z.object({ part: pageId })),
+  /** Where the block of a link is now; null when it is gone, or when no Page has such a part. */
+  part: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageId, part: pageId }))
+    .output(partPlace.nullable()),
   /** One Page's text and title, then each change to it as it is made. */
   subscribe: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageId }))

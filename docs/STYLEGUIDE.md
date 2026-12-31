@@ -724,6 +724,11 @@ no Save button and nothing that says "saved".
   written as; it never waits.
 - "Copy link" is in the "…" of whatever opens as a page, and in Code in the menu of a
   file and of the selected lines. Pasted into a Page, the address becomes such a link.
+- A block's menu has "Copy link" too (`part-links.ts`). Such a link says its Page and what the
+  block says now, "Beds for next year › Order the seeds". It opens the Page there: the block
+  is near the top, in a tint that fades within two seconds, and has the caret, but not on a
+  phone, where the keyboard would come up. A deleted block's says "deleted" and opens the
+  Page at its top, with the toast "The block this link led to isn't there anymore."
 - From two headings on, a Page has an outline (`outline-lines.tsx`): thin lines at its right
   edge, in the middle of what is in sight, longer for larger headings, and in ink for the one
   the person is reading under. Resting on them opens the headings without taking the caret;

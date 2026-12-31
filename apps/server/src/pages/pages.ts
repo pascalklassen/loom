@@ -48,6 +48,7 @@ import {
   type PageGlance,
   type PageOpening,
   type PagePlace,
+  type PartPlace,
   type PageSendBlocks,
   type PageSnapshot,
   type PageStyle,
@@ -156,6 +157,14 @@ import { linkNameIn } from "./link-names.ts";
 import { PageError } from "./page-error.ts";
 import { PageHistory, type MadeBy, type PageAsKept, type ValueChanged } from "./page-history.ts";
 import {
+  namePart,
+  partsFrom,
+  partsOf,
+  partsOfPage,
+  putParts,
+  type KeptPart,
+} from "./page-parts.ts";
+import {
   eachOnce,
   keyOf,
   leftOf,
@@ -194,6 +203,8 @@ interface PageRow {
   updated_at: number;
   /** The ids of the Pages it links to, as JSON. */
   links_to: string;
+  /** The blocks of its text that links lead to (`PagePart`), as JSON; null where there are none. */
+  parts: string | null;
   /** The entry of the Trash it went with; null for one that is there with its Project alone. */
   trashed_with: string | null;
   /** 1 for a Database. */
@@ -221,7 +232,7 @@ type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
 const linkedIds = `(SELECT json_group_array(to_page ORDER BY to_page) FROM page_links
   WHERE from_page = pages.id) AS links_to`;
 const listed = `id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at,
-  trashed_with, template, wide, locked, block, style, ${linkedIds}, ${pageIsDatabase} AS database`;
+  trashed_with, template, wide, locked, block, style, ${linkedIds}, ${partsOfPage} AS parts, ${pageIsDatabase} AS database`;
 
 const fromRow = (row: ListedRow): Page => ({
   id: row.id,
@@ -238,6 +249,7 @@ const fromRow = (row: ListedRow): Page => ({
   ...(row.style === null ? {} : { style: JSON.parse(row.style) as PageStyle }),
   ...(row.template === null ? {} : { template: row.template }),
   linksTo: JSON.parse(row.links_to) as string[],
+  ...partsFrom(row.parts),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -333,6 +345,8 @@ export type NewPage = PagePlace & {
   /** Of a copy: its id, what the Page held that it is one of, and where it stands, unless on top. */
   id?: string | undefined;
   copied?: RowValues | undefined;
+  /** Of a copy: the blocks of its text that links lead to. */
+  parts?: readonly KeptPart[] | undefined;
   position?: number | undefined;
   /** From a Template: the title that a row without its own gets, by what it holds. */
   titled?: TitleOf | undefined;
@@ -497,6 +511,22 @@ export class Pages {
     return this.#linkName(to);
   }
 
+  /** The id of a block in its text, for links to it. */
+  namePart(pageId: string, place: PartPlace): string {
+    const part = this.#db.write((tx) =>
+      namePart(tx, pageId, this.#docOf(this.#readableRow(pageId)), place),
+    );
+    if (part === null) throw new PageError("conflict", () => t("refused.pages.noBlock"));
+    this.#tellLists(fromRow(this.#row(pageId)));
+    return part;
+  }
+
+  /** Where that block is now, and what it says; null when it is gone. */
+  partAt(pageId: string, partId: string): PartPlace | null {
+    const part = partsOf(this.#db, pageId).find(({ id }) => id === partId);
+    return part && part.at !== null ? { at: part.at, words: part.words } : null;
+  }
+
   /** What a card shows of each of these, but for one in the Trash or that this build can't read. */
   glances(pageIds: readonly string[]): PageGlance[] {
     const nameOf = (to: LinkTarget) => this.#linkName(to);
@@ -636,6 +666,7 @@ export class Pages {
           : page.addsToTemplate
             ? withAtEnd(readPage(top!.doc), says.children)
             : says,
+        parts: says && !page.addsToTemplate ? [] : top!.parts,
         setup: top!.setup ?? undefined,
         copied: template.parentId === page.parentId ? top!.copied : {},
         ...(page.title || page.template || template.parentId !== page.parentId
@@ -717,7 +748,13 @@ export class Pages {
     return [...copied.values()].map((each) => {
       const row = this.#readableRow(each.id);
       const doc = this.#docOf(row).toJSON() as PageDoc;
-      return { page: each, doc, values: row.values ?? {}, setup: row.setup ?? null };
+      return {
+        page: each,
+        doc,
+        values: row.values ?? {},
+        setup: row.setup ?? null,
+        parts: partsOf(this.#db, each.id),
+      };
     });
   }
 
@@ -748,6 +785,7 @@ export class Pages {
           block: page.block,
           style: page.style,
           doc: readPage(top!.doc),
+          parts: top!.parts,
           setup: top!.setup ?? undefined,
           copied: setup ? copied : {},
           template: true,
@@ -815,12 +853,13 @@ export class Pages {
       if (template.wide) this.setWide(pageId, true);
       if (template.block) tx.run("UPDATE pages SET block = 1 WHERE id = ?", pageId);
       const [top, ...inside] = withIdsOfTheirOwn(this.#toCopy(template), pageId);
-      const { doc, setup: to, copied } = top!;
+      const { doc, setup: to, copied, parts } = top!;
       if (to) {
         change(pageId, { type: "setup", of: "database", id: pageId, field: "there", to }, by);
       } else {
         const steps = stepsBetween(text, readPage(doc));
         if (steps.length > 0) change(pageId, { type: "steps", steps }, by);
+        putParts(tx, pageId, parts);
       }
       if (row.icon === null && template.icon !== null) {
         change(pageId, { type: "icon", icon: template.icon }, by);
@@ -1494,6 +1533,7 @@ export class Pages {
       values,
       id = randomUUID(),
       copied = {},
+      parts = [],
       asGiven = true,
       position,
       template,
@@ -1577,6 +1617,7 @@ export class Pages {
       style ? JSON.stringify(style) : null,
     );
     if (setup) putSetup(tx, page.id, setup);
+    putParts(tx, page.id, parts);
     if (dayProperty !== undefined && this.#mayKeepDailyNotes(page)) {
       keepDailyNotesIn(tx, { databaseId: page.id, dayProperty });
     }
@@ -1589,7 +1630,8 @@ export class Pages {
     const after = this.#afterSave(tx, null, page, doc, made, by, at);
     page.linksTo = this.#linksOf(page.id);
     const relinked = page.linksTo.length > 0;
-    return { page, doc, version: 0, ...after, relinked, along: [] };
+    const listedParts = parts.length > 0 ? { parts: fromRow(this.#row(page.id)).parts! } : {};
+    return { page: { ...page, ...listedParts }, doc, version: 0, ...after, relinked, along: [] };
   }
 
   /**
@@ -2234,7 +2276,13 @@ export class Pages {
     const after = this.#afterSave(tx, row, page, doc, kept, by, page.updatedAt);
     const linkedBefore = page.linksTo.join();
     page.linksTo = this.#linksOf(pageId);
-    const relinked = page.linksTo.join() !== linkedBefore;
+    const partsBefore = row.parts;
+    const parts = this.#db.get<{ parts: string | null }>(
+      `SELECT ${partsOfPage} AS parts FROM pages WHERE id = ?`,
+      pageId,
+    )!.parts;
+    page = { ...page, ...partsFrom(parts) };
+    const relinked = page.linksTo.join() !== linkedBefore || parts !== partsBefore;
     // Rows link to other Pages once a Property for them comes or goes.
     const along = comesOrGoes(kept)
       ? pagesWithValue(tx, kept.id).map((id) => fromRow(this.#row(id)))
@@ -2404,7 +2452,8 @@ export class Pages {
 
   #row(pageId: string): PageRow {
     const row = this.#db.get<PageRow>(
-      `SELECT *, ${linkedIds}, ${pageIsDatabase} AS database FROM pages WHERE id = ?`,
+      `SELECT *, ${linkedIds}, ${partsOfPage} AS parts, ${pageIsDatabase} AS database
+       FROM pages WHERE id = ?`,
       pageId,
     );
     if (!row) throw new PageError("not-found", () => t("refused.pages.noPage", { id: pageId }));

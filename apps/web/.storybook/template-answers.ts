@@ -13,6 +13,7 @@ import {
   type Page,
   type PagePlace,
   type PageSendBlocks,
+  type PartPlace,
   type Repeat,
   type RowValues,
 } from "@loom/contract";
@@ -178,6 +179,30 @@ export async function sendBlocks(client: QueryClient, input: unknown) {
     servers.put(id, new SamplePageServer(title, blocks));
   }
   return { accepted, changes: [31] };
+}
+
+/** A block gets an id for links to it, which its Page is listed with from then on. */
+export async function namePart(client: QueryClient, input: unknown): Promise<{ part: string }> {
+  const { pageId, place } = input as { pageId: string; place: PartPlace };
+  // Not at once, like the server: Sonner would show "Copying…" after "Link copied".
+  await new Promise((done) => setTimeout(done, 20));
+  const part = crypto.randomUUID();
+  client.setQueryData(
+    pagesQuery.queryKey,
+    pagesOf(client).map((page) =>
+      page.id === pageId
+        ? { ...page, parts: [...(page.parts ?? []), { id: part, words: place.words }] }
+        : page,
+    ),
+  );
+  return { part };
+}
+
+/** Where that block is: the server looks for what it says, unless it is gone. */
+export function partAt(client: QueryClient, input: unknown): PartPlace | null {
+  const { pageId, part: id } = input as { pageId: string; part: string };
+  const part = pageOf(client, pageId).parts?.find((each) => each.id === id);
+  return part && !part.gone ? { at: 0, words: part.words } : null;
 }
 
 /** A plain table becomes a Database called what the heading over it says, with a View in its place. */

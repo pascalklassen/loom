@@ -7,6 +7,7 @@ import {
   linkAddressOf,
   linkedFileName,
   pageTitle,
+  partName,
   workspaceActions,
   workspaceStateFacts,
   type FileNow,
@@ -113,12 +114,19 @@ export function linkedOf(to: LinkTarget, linkable: Linkable, pageOfText: string 
     const removed = page ?? trash?.flatMap((entry) => entry.pages).find(({ id }) => id === to.id);
     // Until both lists are there, nothing says that it is gone.
     const deleted = !page && pages !== undefined && trash !== undefined;
+    // One it doesn't list is new, or none; the link leads to the Page then.
+    const part = removed?.parts?.find(({ id }) => id === to.part);
+    const isGone = deleted || part?.gone === true;
     return {
-      name: removed ? pageTitle(removed) : deleted ? t("pages.link.deletedPage") : null,
+      name: removed
+        ? partName(pageTitle(removed), part?.words ?? "")
+        : deleted
+          ? t("pages.link.deletedPage")
+          : null,
       icon: removed?.icon ?? null,
       database: removed?.database ?? false,
-      became: removed && deleted ? t("pages.link.deleted") : null,
-      deleted,
+      became: removed && isGone ? t("pages.link.deleted") : null,
+      deleted: isGone,
       isThere: removed !== undefined,
       // Its own page says when it was deleted, and has the way back.
       link: pageLink(to),

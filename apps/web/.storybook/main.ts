@@ -1,3 +1,4 @@
+import { blockFrame } from "./block-frame.ts";
 import { defineMain } from "@storybook/tanstack-react/node";
 
 export default defineMain({
@@ -15,4 +16,5 @@ export default defineMain({
     "@storybook/addon-themes",
   ],
   framework: "@storybook/tanstack-react",
+  viteFinal: (config) => ({ ...config, plugins: [...(config.plugins ?? []), blockFrame] }),
 });

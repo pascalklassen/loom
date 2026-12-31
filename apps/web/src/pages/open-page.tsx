@@ -4,13 +4,14 @@
 // about it. A Database has its rows in the text's place, and a row its Properties under
 // the title; then come the Workspaces started from it.
 
-import { directlyIn, type Page, type PageSnapshot } from "@loom/contract";
+import { directlyIn, pageTitle, type Page, type PageSnapshot } from "@loom/contract";
 import { t } from "@loom/language";
-import type { PageSync, StoppedBecause } from "@loom/pages";
+import { blockCode, type PageSync, type StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { CustomBlock } from "../blocks/custom-block.tsx";
 import { AskClaudeToggle } from "../chats/ask-claude-toggle.tsx";
 import { SideChat } from "../chats/side-chat.tsx";
 import { DatabaseRows } from "../databases/database-rows.tsx";
@@ -73,6 +74,7 @@ export function OpenPage({ pageId, history, view, chat }: { pageId: string } & P
 function WithWhatIsBeside({ page, history, view, chat }: { page: Page } & PageSearch) {
   const wide = useWideScreen();
   const asking = usePageChat(page);
+  const [showsCode, setShowsCode] = useState(false);
   const chatShows = chat !== undefined && history === undefined;
   const version = typeof history === "number" ? history : undefined;
   return (
@@ -102,12 +104,16 @@ function WithWhatIsBeside({ page, history, view, chat }: { page: Page } & PageSe
         <AskClaudeToggle shown={chatShows} ask={() => asking.ask()} close={asking.close} />
       </TopBarEnd>
       <TopBarEnd corner>
-        <PageMenu page={page} historyShows={history !== undefined} />
+        <PageMenu
+          page={page}
+          historyShows={history !== undefined}
+          code={page.block && { shows: showsCode, show: setShowsCode }}
+        />
       </TopBarEnd>
       <FindInPage pageId={page.id}>
         <AskClaude value={asking.ask}>
           {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
-          <Writing key={String(page.database)} page={page} view={view} />
+          <Writing key={String(page.database)} page={page} view={view} showsCode={showsCode} />
         </AskClaude>
       </FindInPage>
     </WithSide>
@@ -121,7 +127,15 @@ interface Copy {
   taken: number;
 }
 
-function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
+function Writing({
+  page,
+  view,
+  showsCode,
+}: {
+  page: Page;
+  /** Of a Custom block: its text, with its code, in place of what that draws. */
+  showsCode: boolean;
+} & Pick<PageSearch, "view">) {
   const serverOf = useContext(PageServerContext);
   const queryClient = useQueryClient();
   const [sync, setSync] = useState<PageSync | null>(null);
@@ -135,6 +149,8 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
   const readOnly = stopped !== null || noRoom;
   const titleField = useRef<HTMLTextAreaElement>(null);
   const text = useRef<PageTextHandle>(null);
+  /** Of a Custom block; undefined until its text is here. */
+  const [code, setCode] = useState<string | null>();
 
   useEffect(() => {
     const made = openCopy(page.id, serverOf(page.id), {
@@ -201,6 +217,7 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
       <PageHeadIcon
         icon={picked ? picked.icon : page.icon}
         database={page.database}
+        block={page.block}
         onPick={(icon) => {
           setPicked({ icon });
           showIcon(queryClient, page.id, icon);
@@ -215,15 +232,23 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
           setTitle(typed);
           sync?.retitle(typed);
         }}
-        onLeave={() => (page.database ? toNewRow() : text.current?.enter())}
+        onLeave={() => {
+          if (page.database) toNewRow();
+          else if (!page.block || showsCode) text.current?.enter();
+        }}
       />
       <RowProperties page={page} />
       <PageWorkspaces page={page} />
       {page.database && (
         <DatabaseRows page={page} viewId={view} mayAdd={!closed} startsAtNew={startsAtNew} />
       )}
+      {page.block && !showsCode && code !== undefined && (
+        <CustomBlock code={code} title={pageTitle(page)} />
+      )}
       {opened && copy && !page.database && (
         <PageText
+          hidden={page.block && !showsCode}
+          says={page.block && ((doc) => setCode(blockCode(doc)))}
           key={copy.taken}
           ref={text}
           page={copy.page}
@@ -231,7 +256,7 @@ function Writing({ page, view }: { page: Page } & Pick<PageSearch, "view">) {
           sync={copy.sync}
           readOnly={readOnly}
           onLeave={toTitle}
-          offers={!closed && <MakeItADatabase page={page} />}
+          offers={!closed && !page.block && <MakeItADatabase page={page} />}
           startFrom={
             !closed && (
               <StartFrom

@@ -11,6 +11,7 @@
     "build-storybook": "storybook build"
   },
   "dependencies": {
+    "@loom/blocks": "workspace:*",
     "@loom/contract": "workspace:*",
     "@loom/databases": "workspace:*",
     "@loom/formula": "workspace:*",

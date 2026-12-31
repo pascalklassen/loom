@@ -323,6 +323,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@loom/blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
       '@loom/contract':
         specifier: workspace:*
         version: link:../../packages/contract

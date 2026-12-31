@@ -69,9 +69,11 @@ addEventListener("message", function start(event) {
   document.write(before);
   document.documentElement.lang = language;
   wear(look);
+  // The root's, as it holds the margins that stick out of the body.
+  const root = document.documentElement;
   new ResizeObserver(() =>
-    say({ type: "height", height: Math.ceil(document.body.getBoundingClientRect().height) }),
-  ).observe(document.body);
+    say({ type: "height", height: Math.ceil(root.getBoundingClientRect().height) }),
+  ).observe(root);
   document.write(code);
   document.close();
 });

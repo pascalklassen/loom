@@ -128,6 +128,9 @@ export function readTool(
         `${pageAddressOf(page.id)}, last changed ${new Date(page.updatedAt).toISOString()}.`,
         ...(page.icon === null ? [] : [`Its icon is ${page.icon}.`]),
         ...(setup ? [`It is a Database with ${counted(rows.length, "row")}${asFarAsSeen}.`] : []),
+        ...(page.block
+          ? ["It is a Custom block: the person sees what its code draws, not this text."]
+          : []),
         ...(isTemplate(page)
           ? [
               "It is a Template: new Pages are made from it with create, and those that were stay as they are.",

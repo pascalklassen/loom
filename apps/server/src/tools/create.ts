@@ -10,7 +10,7 @@ import {
   type Page,
   type ToolPageChange,
 } from "@loom/contract";
-import { linkTargetOf, pageFormat, type PageDoc } from "@loom/pages";
+import { blockCode, linkTargetOf, pageFormat, type PageDoc } from "@loom/pages";
 import { docOf, readMarkdown } from "@loom/pages/markdown";
 import { fromLooms, loomTemplateNamed, loomTemplates, propertiesOf } from "@loom/databases";
 import type { Node } from "@tiptap/pm/model";
@@ -47,10 +47,14 @@ import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 const aboutSections =
   'A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>. What stands side by side is in <columns>: two or three times <column>, its text between empty lines, </column>, and then </columns>. They are equally wide; <columns widths="8 4"> says otherwise, in twelfths. On a phone columns stand one under the other.';
 
+/** How a Custom block is written: what its frame has, and what it lacks (ADR 0016). */
+const aboutBlocks =
+  "With `block` it makes a Custom block. Its code runs in a frame without the internet, files or storage: no libraries, no addresses, pictures only as data: or drawn as SVG. Loom sets the Theme's colors as CSS variables, for light and dark: --background, --foreground, --strong, --muted-foreground, --muted, --border, --primary, --primary-foreground, --accent, --link, --destructive, --chart-1 to --chart-4, and --radius; use them rather than colors of your own unless the person asks for some. The page starts plain, with the Theme's font and no margin. The frame is as tall as what you draw, so don't size anything by the height of the window (vh), and it can be as narrow as a phone. What it is told or shows is lost when it closes: it has no way yet to keep anything or to read a Database, so say so rather than make one that seems to.";
+
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutSections} ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutSections} ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${aboutBlocks} ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(
@@ -64,8 +68,10 @@ export function createTool(tools: SessionTools): AgentTool {
           .map((each, index) => ({ ...each, about: `Page ${index + 1} of these` }))
           // Each goes on top, so the first comes last.
           .toReversed()
-          .map(({ title, text, icon, in: where, database, values = {}, from, template, about }) =>
-            part(about, () => {
+          .map((each) =>
+            part(each.about, () => {
+              const { title, text, icon, in: where, database, block, from, template } = each;
+              const { values = {} } = each;
               const own = typeof from === "string" ? loomTemplateNamed(from) : undefined;
               if ((database || own) && text.trim() !== "") {
                 throw new ToolRefusal("A Database has no text of its own. Leave `text` out.");
@@ -73,6 +79,7 @@ export function createTool(tools: SessionTools): AgentTool {
               const doc = docOf(readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, ""), views));
               refuseUnseenLinks(sight, doc);
               refuseUnseenViews(tools, doc);
+              if (block) refuseNoBlock(doc, { isMore: Boolean(database || from) });
               const place = {
                 ...sight.place(where),
                 // A Workspace has no Templates: without a place that is the Project's.
@@ -102,6 +109,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 icon: iconIn(icon ?? null) ?? ready?.icon,
                 doc,
                 setup,
+                block,
                 dayProperty: ready?.dayProperty,
                 values: held,
                 template,
@@ -144,6 +152,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 ? { properties: setup.properties.map(({ name, type }) => ({ name, type })) }
                 : {}),
               ...(values.length > 0 ? { values } : {}),
+              ...(page.block ? { block: true } : {}),
               ...(isTemplate(page) ? { template: true } : {}),
               ...(from ? { from: pageTitle(from) } : {}),
               ...(own ? { from: loomTemplates[own].name() } : {}),
@@ -174,6 +183,15 @@ export function createTool(tools: SessionTools): AgentTool {
       );
     },
   });
+}
+
+/** Refuses a Custom block without code, or one that is to be something else besides. */
+function refuseNoBlock(doc: Node, { isMore }: { isMore: boolean }): void {
+  if (isMore) throw new ToolRefusal("A Custom block takes no `database` and no `from`.");
+  if (blockCode(doc) !== null) return;
+  throw new ToolRefusal(
+    "A Custom block needs its code in `text`: a block of code that starts with ```html.",
+  );
 }
 
 /** What Loom put into the Dates of a new row that the agent gave no day. */

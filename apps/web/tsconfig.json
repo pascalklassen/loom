@@ -8,6 +8,7 @@
   "include": ["src"],
   "exclude": ["src/**/*.stories.tsx"],
   "references": [
+    { "path": "../../packages/blocks" },
     { "path": "../../packages/contract" },
     { "path": "../../packages/databases" },
     { "path": "../../packages/formula" },

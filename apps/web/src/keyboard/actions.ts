@@ -22,6 +22,7 @@ import {
   chatPlaceHere,
   checkoutHere,
   databaseIdHere,
+  pageHere,
   pageIdHere,
   pagePlaceHere,
   projectHere,
@@ -32,6 +33,7 @@ import { useNew } from "../shell/new-store.ts";
 import { focusSidebar, toggleSidebar } from "../shell/sidebar-store.ts";
 import { focusedRowOrder } from "../shell/tree-store.ts";
 import { findHere } from "../find/find-here.ts";
+import { duplicateHere } from "../pages/copies.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { newPage } from "../pages/pages-query.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
@@ -393,6 +395,19 @@ export const actions: readonly Action[] = [
       const page = pageIdHere(router);
       if (row) row.to?.();
       else if (page) askWhereTo(page);
+    },
+  },
+
+  {
+    id: "page.duplicate",
+    title: () => t("actions.titles.pageDuplicate"),
+    group: "Go",
+    keywords: () => t("actions.keywords.pageDuplicate"),
+    shortcuts: everywhere(),
+    available: ({ router }) => pageHere(router) !== undefined,
+    run: ({ router }) => {
+      const page = pageHere(router);
+      if (page) void duplicateHere(router, page);
     },
   },
 

@@ -596,6 +596,7 @@ const everyKind = (
   database: string,
   template: string,
   others: string,
+  customBlock: string,
 ) => `# Large words
 
 Plain words, [linked words](https://example.com/seeds_\\(old\\)?a=1&b=2), more
@@ -705,6 +706,10 @@ asks: ["State","Title"]
 template: "${template}"
 \`\`\`
 
+\`\`\`custom-block
+block: ${customBlock}
+\`\`\`
+
 <details>
 <summary>**Folded** words</summary>
 
@@ -779,7 +784,12 @@ test("every kind of block goes through Read and back through Create and Edit as 
     title: "Sloop",
     template: true,
   });
-  const every = everyKind(link(tide), link(boats!), link(sloop), others);
+  const [timer] = (
+    await did(chat, "create", {
+      pages: [{ title: "Timer", block: true, text: "```html\n<p>3 minutes</p>\n```" }],
+    })
+  ).pages!;
+  const every = everyKind(link(tide), link(boats!), link(sloop), others, link(timer!));
   const page = await make(every);
   const blocks = await docOf(page);
   // A new kind belongs in here, or an agent may read it and not be able to write it.

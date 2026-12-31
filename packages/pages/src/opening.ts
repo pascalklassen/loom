@@ -1,6 +1,6 @@
 // What a feed shows of a Page: the blocks it begins with, up to about as much as one reads
 // before the next Page. A list, a table and a long paragraph end where that is reached;
-// any other block shows whole. A View and a button for new rows are left out:
+// any other block shows whole. A View, a button for new rows and a Custom block are left out:
 // they are there to be used, not read.
 
 import { Fragment, type Node } from "@tiptap/pm/model";
@@ -11,7 +11,7 @@ const mostLetters = 700;
 const forABlock = 40;
 const forAPicture = 300;
 
-const leftOut = new Set(["view", "newRow"]);
+const leftOut = new Set(["view", "newRow", "customBlock"]);
 /** They may end after any of their parts. */
 const inParts = new Set([
   "doc",

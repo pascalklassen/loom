@@ -3,6 +3,7 @@
 
 import {
   firstDay,
+  spanOf,
   type DatabaseSetup,
   type Day,
   type Property,
@@ -47,6 +48,13 @@ export interface RowsByDay<Row> {
   /** Those without a day. */
   none: Row[];
 }
+
+/** Those of a day from morning to evening, under the ones that are for all of it. */
+export const throughTheDay = <Row extends { id: string }>(
+  rows: readonly Row[],
+  { on, valuesOf }: { on: Property; valuesOf: (rowId: string) => RowValues },
+): Row[] => rows.toSorted((a, b) => timeOf(valuesOf(a.id)[on.id]) - timeOf(valuesOf(b.id)[on.id]));
+const timeOf = (value: unknown) => Number(spanOf(value)?.at?.replace(":", "") ?? -1);
 
 export function rowsByDay<Row extends { id: string }>(
   rows: readonly Row[],

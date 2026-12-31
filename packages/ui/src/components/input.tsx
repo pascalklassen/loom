@@ -32,8 +32,8 @@ const inputVariants = cva(
         // The same for a number (values/typed-value.tsx), which stays where it stood:
         // at its column's end in a table.
         numberInPlace: "h-7.5 bg-popover px-2 tabular-nums shadow-float in-[td]:text-end",
-        // A reminder's time (apps/web/src/databases/reminder-setup.tsx), beside its day in
-        // a narrow panel: typed, without the browser's own clock.
+        // A time in a narrow panel, a reminder's or a Date's (apps/web/src/databases/
+        // typed-field.tsx): typed, without the browser's own clock.
         time: "w-auto shrink-0 px-2 tabular-nums [&::-webkit-calendar-picker-indicator]:hidden",
         // A color of the person's own for a Page (apps/web/src/pages/style-panel.tsx): a
         // swatch stands for it, and opens the picker that it has.

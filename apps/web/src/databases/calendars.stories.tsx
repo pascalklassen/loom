@@ -198,6 +198,25 @@ const timed = rows.map((row) =>
     : row,
 );
 
+/** What is for the whole day stands first, and the others go from morning to evening with their times. */
+export const TimesOfADay = meta.story({
+  ...onCalendar(byDue, {
+    rows: ["2026-12-15T14:30/2026-12-15T16:00", "2026-12-15T08:00", "2026-12-15/2026-12-17"].map(
+      (held, index) => ({ ...rows[index]!, values: { ...rows[index]!.values, [due.id]: held } }),
+    ),
+  }),
+  play: async ({ canvas }) => {
+    await month(canvas);
+    await expect(rowsOn(canvas, "Tuesday, 15 December 2026")).toEqual([
+      "Order seed potatoes",
+      "Mend the fence",
+      "Prune the apple trees",
+    ]);
+    await expect(rowOf(canvas, "Order seed potatoes")).toHaveTextContent("to Thursday");
+    await expect(rowOf(canvas, "Prune the apple trees")).toHaveTextContent("14:30–16:00");
+  },
+});
+
 /** A row that has a time keeps it, and its length, on another day. */
 export const TimeStays = meta.story({
   ...onCalendar(byDue, { rows: timed }),
@@ -212,7 +231,9 @@ export const TimeStays = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
     await userEvent.click(await item("Change Due…"));
     const panel = within(await body().findByRole("dialog", { name: "Due of Mend the fence" }));
-    await expect(panel.getByRole("textbox")).toHaveValue("18 Dec 2026, 14:30–16:00");
+    await expect(panel.getByRole("textbox", { name: "Due of Mend the fence" })).toHaveValue(
+      "18 Dec 2026, 14:30–16:00",
+    );
     await userEvent.click(panel.getByRole("button", { name: "Thursday, 24 December 2026" }));
     await waitFor(() =>
       expect(rowsOn(canvas, "Thursday, 24 December 2026")).toEqual(["Mend the fence"]),

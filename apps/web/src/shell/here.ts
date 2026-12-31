@@ -31,11 +31,15 @@ export function pageIdHere(router: AnyRouter): string | null {
   return rowBesideOf(document.activeElement) ?? pageId;
 }
 
+export function pageHere(router: AnyRouter): Page | undefined {
+  const id = pageIdHere(router);
+  return pagesOf(router)?.find((page) => page.id === id);
+}
+
 /** The Database the person is at: its own page, or that of one of its rows. */
 export function databaseIdHere(router: AnyRouter): string | null {
-  const id = pageIdHere(router);
   const pages = pagesOf(router) ?? [];
-  const page = pages.find((each) => each.id === id);
+  const page = pageHere(router);
   if (!page) return null;
   return page.database ? page.id : (databaseOf(pages, page)?.id ?? null);
 }

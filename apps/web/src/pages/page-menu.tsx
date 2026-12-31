@@ -34,6 +34,7 @@ import { useFocusBack } from "../use-focus-back.ts";
 import { useStartWorkspace } from "../workspaces/start-from-page.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { copyMarkdownItem } from "./copy-page.ts";
+import { duplicateHere } from "./copies.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
 import { askWhereTo } from "./move-page-store.ts";
 import { askRepeat } from "../repeats/repeat-store.ts";
@@ -112,6 +113,11 @@ export function PageMenu({
               label: t("shell.moveTo"),
               run: () => askWhereTo(page.id),
               keys: shortcutLabel("page.move", keybindings),
+            },
+            {
+              label: t("shell.duplicate"),
+              run: () => void duplicateHere(router, page),
+              withheld: closed ? t("pages.menu.workspaceClosed") : null,
             },
             ...(isTemplate(page)
               ? every

@@ -29,8 +29,14 @@ export * from "./steps-between.ts";
 export * from "./sync.ts";
 export * from "./taken-back.ts";
 export { changesToName, wordsToCopy, type NamedChange, type Unsent } from "./unsent.ts";
+export {
+  customBlockAsHtml,
+  customBlockIn,
+  customBlocksIn,
+  type CustomBlockAttrs,
+} from "./custom-block-in-text.ts";
 export { newRowAsHtml, newRowIn, newRowsIn, type NewRowAttrs } from "./new-row-block.ts";
-export { databaseIn } from "./set-up-steps.ts";
+export { aboutIn } from "./set-up-steps.ts";
 export {
   blockOfViews,
   everyViewIn,

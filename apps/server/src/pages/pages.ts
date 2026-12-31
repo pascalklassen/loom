@@ -15,6 +15,7 @@ import { randomUUID } from "node:crypto";
 import type { Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
+  between,
   titleColumn,
   deletedName,
   directlyIn,
@@ -139,7 +140,14 @@ import {
   type Deletion,
 } from "../trash/trash-table.ts";
 import { changeFrom, type ChangeRow } from "./change-row.ts";
-import { insideCopy, withIdsOfTheirOwn, type ToCopy } from "./copy-page.ts";
+import {
+  copiesOf,
+  insideCopy,
+  titleOfCopy,
+  withIdsOfTheirOwn,
+  type IdsInCopy,
+  type ToCopy,
+} from "./copy-page.ts";
 import { linkNameIn } from "./link-names.ts";
 import { PageError } from "./page-error.ts";
 import { PageHistory, type MadeBy, type PageAsKept, type ValueChanged } from "./page-history.ts";
@@ -697,6 +705,44 @@ export class Pages {
       ).page;
       for (const each of inside) make(insideCopy(each, made), by);
       return made;
+    });
+  }
+
+  /**
+   * Makes a copy of a Page with everything inside it, right after it: a row with all its
+   * values, a Database with its rows. The ids say what in it was copied from what.
+   */
+  duplicate(pageId: string, by: ChangedBy): { page: Page; ids: IdsInCopy } {
+    return this.#change((_change, _tx, make) => {
+      const row = this.#row(pageId);
+      this.#refuseInTrash(row);
+      const page = fromRow(row);
+      const { projectId, workspaceId, parentId } = page;
+      const beside = this.#db.all<Pick<Page, "position" | "title">>(
+        `SELECT position, title FROM pages
+         WHERE ${isIn(page)} AND NOT ${pageInTrash} ORDER BY position`,
+        ...idsOf(page),
+      );
+      const next = beside.find(({ position }) => position > page.position);
+      const { copies, ids } = copiesOf(this.#toCopy(page));
+      const [top, ...inside] = copies;
+      const made = make(
+        {
+          ...insideCopy(top!, page),
+          projectId,
+          workspaceId,
+          parentId,
+          title: titleOfCopy(
+            page.title,
+            beside.map(({ title }) => title),
+          ),
+          // With no number left between the two, the newer one of a number is after it.
+          position: between(page.position, next?.position) ?? page.position,
+        },
+        by,
+      ).page;
+      for (const each of inside) make(insideCopy(each, made), by);
+      return { page: made, ids };
     });
   }
 

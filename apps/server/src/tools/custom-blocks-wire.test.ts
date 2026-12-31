@@ -99,3 +99,21 @@ test("without a window to draw it in Claude is told that nobody has seen it, and
     "that Page is none",
   );
 });
+
+const inText = (address: string) => `Boil it.\n\n\`\`\`custom-block\nblock: ${address}\n\`\`\``;
+test("Claude puts a Custom block into a text, but nothing that is none or that it doesn't see", async () => {
+  const { id } = (await create({ title: "Timer", block: true, text })).pages![0]!;
+  const recipe = await create({ title: "Jam", text: inText(`/pages/${id}`) });
+  expect(recipe).toMatchObject({ isError: false });
+  const jam = `/pages/${recipe.pages![0]!.id}`;
+  expect((await chat.calls("read", { page: jam })).text).toContain(inText(`/pages/${id}`));
+
+  expect((await create({ title: "Tea", text: inText(jam) })).text).toContain("is no Custom block");
+  const elsewhere = await loom.client.project.add({ name: "Kitchen" });
+  const hidden = await AgentChat.start(loom, elsewhere.id);
+  const made = await hidden.calls("create", { pages: [{ title: "Clock", block: true, text }] });
+  const asked = await create({ title: "Tea", text: inText(`/pages/${made.pages![0]!.id}`) });
+  expect(asked).toMatchObject({ isError: true });
+  expect(asked.text).toContain("sees no Page");
+  expect((await create({ title: "Tea", text: inText("nowhere") })).isError).toBe(true);
+});

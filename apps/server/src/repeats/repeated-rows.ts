@@ -1,10 +1,12 @@
 // Which rows a Template made by itself, for which day and with what
 // (docs/adr/0011). What follows from that is for `Repeats` to do.
 
+import { randomUUID } from "node:crypto";
 import type { Day, StoredValue } from "@loom/contract";
 import type { RepeatedRow } from "@loom/databases";
 import type { Reader } from "../databases/database-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
+import { renamed, type IdsInCopy } from "../pages/copy-page.ts";
 
 /**
  * What of a row follows its Template: its "title", its "icon", each part of its look (`stylePartNames`) as JSON, and its values by the ids of
@@ -69,6 +71,34 @@ export function keepRow(
     state,
     madeWith && JSON.stringify(madeWith),
   );
+}
+
+/**
+ * Has the Templates of each Database that was copied go on from where they are. A row that
+ * wasn't copied, being in the Trash, is gone in the copy.
+ */
+export function copyRepeats(tx: WriteTransaction, ids: IdsInCopy): void {
+  const templates = tx
+    .all<{ id: string; home: string }>(
+      `SELECT id, parent_id AS home FROM pages
+       WHERE id IN (SELECT template_id FROM repeats UNION SELECT template_id FROM repeated_rows)`,
+    )
+    // One copied by itself doesn't repeat.
+    .filter(({ id, home }) => ids.has(id) && ids.has(home));
+  for (const { id: template } of templates) {
+    for (const page of lookedFor(tx, template)) {
+      const copy = { template: ids.get(template)!, page: ids.get(page) ?? page };
+      const day = lookedOn(tx, { template, page });
+      if (day !== null) lookedAt(tx, copy, day);
+      for (const row of rowsOf(tx, { template, page })) {
+        keepRow(tx, copy, {
+          ...row,
+          pageId: ids.get(row.pageId) ?? randomUUID(),
+          madeWith: renamed(row.madeWith, ids),
+        });
+      }
+    }
+  }
 }
 
 /** Every row a Template made by itself. */

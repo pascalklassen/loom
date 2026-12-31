@@ -55,9 +55,11 @@ import {
   type GroupedBy,
 } from "@loom/databases";
 import {
+  customBlocksIn,
   newRowsIn,
   viewsIn,
   viewsOfBlock,
+  type CustomBlockAttrs,
   type NewRowAttrs,
   type ViewAttrs,
   type ViewInBlock,
@@ -67,12 +69,13 @@ import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import { whatIsWrong } from "../agents/wrong-input.ts";
 import { conditionGiven, conditionOf, seenBy, settingsGiven } from "./change-views.ts";
+import { aboutBlocksInText, blockSeen, customBlockWords } from "./custom-block-in-text.ts";
 import { aboutNewRows, newRowWords } from "./new-row-in-text.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
   'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, gallery, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
-  aboutNewRows;
+  `${aboutNewRows} ${aboutBlocksInText}`;
 
 type Line = keyof ViewInText;
 const lineNames = Object.keys(viewInText.shape) as Line[];
@@ -153,6 +156,7 @@ export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): 
       named: (address) => named(tools, address, "a button for its rows"),
       there,
     }),
+    ...customBlockWords(tools, there),
     write: (block) => asText(linesOf(block)),
     read: (text) => {
       const lines = /^\s*database\s*:/.test(text) ? linesIn(text) : null;
@@ -230,23 +234,25 @@ function named({ sight, databases }: Tools, address: string, what = "a View of i
   return { database: page.id, setup: databases.gives(page.id, setup) };
 }
 
-const asKept = (view: ViewAttrs | NewRowAttrs) =>
+const asKept = (view: ViewAttrs | NewRowAttrs | CustomBlockAttrs) =>
   JSON.stringify(Object.entries(view).toSorted(([a], [b]) => (a < b ? -1 : 1)));
 
-/** Each View and each button for new rows in a text. */
-const setUpIn = (text: Node) => [...viewsIn(text), ...newRowsIn(text)];
+/** Each View, each button for new rows and each Custom block in a text. */
+const setUpIn = (text: Node) => [...viewsIn(text), ...newRowsIn(text), ...customBlocksIn(text)];
 
 /**
  * Refuses a text with a View of a Database the Session doesn't see, or Read would give
- * its rows once it does, and one with a button for its rows. One the Page had before the change stays, set up as it was, and
+ * its rows once it does, and one with a button for its rows, or a Custom block it doesn't see. One the Page had before the change stays, set up as it was, and
  * there is no second one of it.
  */
 export function refuseUnseenViews(tools: Tools, text: Node, before?: Node): void {
   const had = before ? setUpIn(before).map(asKept) : [];
   for (const view of setUpIn(text)) {
     const at = had.indexOf(asKept(view));
-    if (at === -1) named(tools, pageAddressOf(view.database));
-    else had.splice(at, 1);
+    if (at !== -1) had.splice(at, 1);
+    else if ("block" in view && !("database" in view))
+      blockSeen(tools.sight, pageAddressOf(view.block));
+    else named(tools, pageAddressOf((view as ViewAttrs | NewRowAttrs).database));
   }
 }
 
@@ -280,7 +286,7 @@ const noSuchLine = () =>
 
 /** Whether these words, which a Page doesn't have, are a View's: they go by its Database's setup. */
 export const areOfView = (words: string): boolean =>
-  /^\s*(```+\s*(?:view|new-row)\s*$|database\s*:\s*\/pages\/)/m.test(words) ||
+  /^\s*(```+\s*(?:view|new-row|custom-block)\s*$|database\s*:\s*\/pages\/)/m.test(words) ||
   words.split("\n").some((line) => isLine(/^\s*([a-zA-Z]+)\s*:/.exec(line)?.[1] ?? ""));
 
 /** Whether a block of Views reads otherwise once its Database is set up as `after`. */

@@ -552,6 +552,56 @@ export const TimeTyped = meta.story({
   },
 });
 
+/** The lines under the calendar have the same: a time, then an end an hour later, each with its X. */
+export const TimeAndEndAdded = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const held = () => valueOf(loaded, tenRows[2]!, jobs.due);
+    await userEvent.click(await value(canvas, "Due of Order seed potatoes"));
+    const panel = within(await body().findByRole("dialog", { name: "Due of Order seed potatoes" }));
+    await userEvent.click(panel.getByRole("button", { name: "Tomorrow" }));
+    await userEvent.click(await value(canvas, "Due of Order seed potatoes"));
+    const its = within(await body().findByRole("dialog", { name: "Due of Order seed potatoes" }));
+    await userEvent.click(its.getByRole("button", { name: "Add a time" }));
+    const time = its.getByLabelText("Time", { selector: "input" });
+    await waitFor(() => expect(time).toHaveFocus());
+    await userEvent.keyboard("25{Enter}");
+    await expect(its.getByRole("alert")).toHaveTextContent("Write it like 14:30.");
+    await userEvent.clear(time);
+    await userEvent.type(time, "1430");
+    await userEvent.click(its.getByRole("button", { name: "Add an end" }));
+    await waitFor(() => expect(held()).toBe("2026-12-16T14:30/2026-12-16T15:30"));
+    await expect(its.getByRole("textbox", { name: "Due of Order seed potatoes" })).toHaveValue(
+      "16 Dec 2026, 14:30–15:30",
+    );
+    await expect(its.getByRole("button", { name: "Last day: Tomorrow" })).toBeVisible();
+  },
+});
+
+/** An end is picked in the same calendar, and one that is before the first day begins it. */
+export const LastDayPicked = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const held = () => valueOf(loaded, tenRows[1]!, jobs.due);
+    const open = async () => {
+      await userEvent.click(await value(canvas, "Due of Mend the fence"));
+      return within(await body().findByRole("dialog", { name: "Due of Mend the fence" }));
+    };
+    const its = await open();
+    await userEvent.click(its.getByRole("button", { name: "Add an end" }));
+    await expect(its.getByRole("button", { name: "Last day: Pick a day" })).toBeVisible();
+    await userEvent.click(its.getByRole("button", { name: "Friday, 18 December 2026" }));
+    await waitFor(() => expect(held()).toBe("2026-12-15/2026-12-18"));
+    const again = await open();
+    await userEvent.click(again.getByRole("button", { name: /^Last day/ }));
+    await userEvent.click(again.getByRole("button", { name: "Thursday, 10 December 2026" }));
+    await waitFor(() => expect(held()).toBe("2026-12-10/2026-12-15"));
+    const last = await open();
+    await userEvent.click(last.getByRole("button", { name: "Remove the end" }));
+    await waitFor(() => expect(held()).toBe("2026-12-10"));
+  },
+});
+
 /** What someone else wrote while a field was only open stays: nothing was typed over it. */
 export const LeftWithoutTyping = meta.story({
   ...gardenJobs(),

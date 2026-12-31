@@ -372,6 +372,9 @@ export function createRouter({
       saveAsTemplate: base.page.saveAsTemplate.handler(({ input, context }) =>
         pages.saveAsTemplate(input.pageId, personOf(context)),
       ),
+      duplicate: base.page.duplicate.handler(({ input, context }) =>
+        repeats.duplicate(input.pageId, personOf(context)),
+      ),
       startFrom: base.page.startFrom.handler(({ input, context }) =>
         pages.startFrom(input.pageId, input.template, personOf(context)),
       ),

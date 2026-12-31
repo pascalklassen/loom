@@ -626,6 +626,10 @@ no Save button and nothing that says "saved".
   and so for a Database and a Template, whose Pages start with it. It is no change to
   what the Page says, so no Version has it, and an old Version shows in it too. A phone
   has no such line.
+- "Duplicate" stands after "Move to…" in the "…" of a Page and of a row, and in the
+  sidebar's (`duplicatePage`). The copy stands right under it with all that is in it, and is
+  called "Plan (2)". From the Page itself, or the card of a row, the copy opens in its
+  place; from a list the person stays there. A line names it and offers Undo.
 - The editor draws the blocks, so their look is in one sheet,
   `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
   look there.
@@ -638,6 +642,9 @@ no Save button and nothing that says "saved".
   any layout, and `Mod+Z` takes it back. What Loom doesn't let it change it says in a toast,
   “Nothing changed: …”, with the reason. On the block's own Page the first such View's rows
   show, only to look at, with a link to it over them.
+- A Custom block in a Page's text stands under one quiet line: its icon and name in secondary
+  text, which lead to its own Page, and its "…" at the end. "/" and "+" list those of the
+  Project under "Custom block".
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).
@@ -1030,7 +1037,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   the month is kept as the scroll is. A day is a cell between hairlines with its number;
   today's is in a filled circle, and one of another month is in secondary text. A row on it
   is a card as on a board, clear of the next one, and its "…" stands clear of the card's
-  edges. Three show, then "2 more" opens that day in place, and "Show
+  edges. Its second line begins with its time or its last day (`useFactsOfADay`), and unless the
+  View sorts them, those for the whole day come first and the others by their time. Three show, then "2 more" opens that day in place, and "Show
   fewer" closes it. "+" comes under the pointer and makes a row of that day.
 - A dragged row fills the day that would take it. `Alt` and an arrow moves it a day or a
   week, and so do its "…" and the day picked there. A calendar by a Formula, or by when a
@@ -1083,7 +1091,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   and Number are typed in place (`Input`'s `inPlace`), a Checkbox is ticked, a Date
   opens a `Panel`, where a time and an end are typed after the day, "5 Jan 14:30 to
   15:30". Another day that is picked, dragged to or reached by a key keeps both
-  (`movedTo`). Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
+  (`movedTo`). Under the calendar "Add a time" and "Add an end" make a line each, with its
+  field and an X (`DateParts`); the last day is a button there, and while it is pressed the
+  calendar is for that one. A panel that asks for a whole day has neither (`onlyDays`). Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
   the field keeps it. What can't be read stays open, with the reason under it.
   A field nobody typed in keeps nothing: what someone else wrote meanwhile stays.
 - A Choice, Tags, a Status and Pages open a `Panel` with a field over a list

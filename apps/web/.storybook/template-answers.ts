@@ -2,6 +2,7 @@
 // Template, and what makes a Template of one.
 
 import {
+  between,
   databaseOf,
   directlyIn,
   insideOf,
@@ -100,6 +101,27 @@ export function saveAsTemplate(client: QueryClient, input: unknown): Page {
     change(client, home.id, (known) => withRow(known, id, Object.fromEntries(kept)));
   }
   return template;
+}
+
+/** A copy right after it, with its text and all its values. */
+export function duplicate(client: QueryClient, input: unknown): Page {
+  const page = pageOf(client, (input as { pageId: string }).pageId);
+  const { projectId, workspaceId, parentId, icon, database } = page;
+  const place = { projectId, workspaceId, parentId };
+  const like = pagesIn(pagesOf(client), place);
+  const next = like[like.findIndex(({ id }) => id === page.id) + 1];
+  const id = crypto.randomUUID();
+  const copy = samplePage(id, `${page.title} (2)`, 0, {
+    ...place,
+    icon,
+    database,
+    position: between(page.position, next?.position)!,
+  });
+  withTextOf(client, copy, page);
+  if (parentId && client.getQueryData(databaseQuery(parentId).queryKey)) {
+    change(client, parentId, (known) => withRow(known, id, heldBy(client, page)));
+  }
+  return copy;
 }
 
 /** The Template from a row, which repeats: what it makes comes by itself, and not here. */

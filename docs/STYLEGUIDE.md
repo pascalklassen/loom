@@ -378,7 +378,7 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   (`WidthEdge`), and never less than 30%; the width is kept on the device. In Code it is
   the chat Ask Claude opens, in the right sidebar's place; its sections come
   back, as they were, when it closes or when the person asks for them. Beside a
-  Page it is its history. The button that opened it is pressed while it shows, and closes
+  Page it is its history, or a row of a list on it. The button that opened it is pressed while it shows, and closes
   it too.
 - The chat Ask Claude opens on a Page floats over it (`floats`), so nothing on the Page is
   laid out anew. What it covers of the Page's column can be scrolled to sideways, and the
@@ -1054,7 +1054,15 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   under "Restored the Version of …", in the line that has Undo.
 - Where a filter leaves nothing it says "No row fits this filter.", and never "No rows
   yet."
-- A row is a hairline and `h-list-row`. Its title is the way to its page. The titles
+- A press on a row's title, or on its card, opens the row beside the list (`RowBeside`), in the
+  card a chat has, which floats over the list so that nothing in it moves. The list marks it as
+  chosen and keeps it in sight. Over the row stand its place, "2 of 10", the arrows to the row
+  before and the next one (`Alt+K`, `Alt+J`), Ask Claude, "Open as a page", its "…" and Close.
+  The steps follow the View as it stands, column by column on a board and without what is
+  folded. A row that doesn't fit the View any more stays until the person has gone on. Esc
+  closes it and gives the focus back to its title. Each layout takes `RowLink` for this. A row
+  that is a Database itself, and one in a View inside such a card, opens as a page.
+- A row is a hairline and `h-list-row`. Its title is the way to it. The titles
   stay in sight at the left, "+" and a row's "…" at the right, the names of the
   Properties at the top; what scrolls goes on under them, and a line sets the titles
   off only then.

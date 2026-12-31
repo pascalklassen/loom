@@ -612,7 +612,7 @@ export const ARowsMenu = meta.story({
   play: async ({ canvas, userEvent }) => {
     const more = await canvas.findByRole("button", { name: "More for Mend the fence" });
     await userEvent.click(more);
-    for (const name of ["Open", "Move to…", "Delete"]) {
+    for (const name of ["Open as a page", "Move to…", "Delete"]) {
       await expect(await body().findByRole("menuitem", { name })).toBeVisible();
     }
   },
@@ -693,7 +693,8 @@ export const BackFromARow = meta.story({
     const main = canvas.getByRole("main");
     const was = main.scrollTop;
     await expect(was).toBeGreaterThan(500);
-    await userEvent.click(row);
+    await userEvent.click(canvas.getByRole("button", { name: "More for Bed 55" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Open as a page" }));
     await waitFor(async () => expect(await titleOf(canvas)).toHaveValue("Bed 55"));
     await waitFor(() => expect(main.scrollTop).toBe(0));
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));

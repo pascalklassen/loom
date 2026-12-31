@@ -165,6 +165,8 @@ export const de = {
       databaseNewFrom: "Neue Datenbank: {{template}}",
       databaseUndo: "In der Datenbank rückgängig machen",
       databaseRedo: "In der Datenbank wiederholen",
+      rowNext: "Nächste Zeile",
+      rowPrevious: "Vorherige Zeile",
       workspaceNewFrom: "Neuer Workspace aus {{item}}",
     },
     keywords: {
@@ -173,6 +175,7 @@ export const de = {
       goBack: "verlauf vorheriger ort",
       goForward: "verlauf nächster ort",
       pageMove: "anderes projekt workspace hinein reihenfolge",
+      rowStep: "schritt liste daneben datenbank",
       pagePrint: "Papier PDF Drucker speichern",
       viewFiles: "explorer baum ordner code",
       viewChanges: "git staged unstaged diff commit status code",
@@ -653,6 +656,7 @@ export const de = {
 
     chat: { name: "Chat", width: "Breite des Chats", close: "Chat schließen" },
     history: { name: "Verlauf", width: "Breite des Verlaufs", close: "Verlauf schließen" },
+    row: { name: "Zeile", width: "Breite der Zeile", close: "Zeile schließen" },
   },
   ui: {
     closeNamed: "{{title}} schließen",
@@ -1008,6 +1012,15 @@ export const de = {
     moreOf: "aus {{group}}",
   },
   databases: {
+    /** A row beside its list. */
+    beside: {
+      at: "{{at}} von {{all}}",
+      next: "Nächste Zeile",
+      previous: "Vorherige Zeile",
+      ask: "Claude zu dieser Zeile fragen",
+      open: "Als Seite öffnen",
+      openNamed: "{{title}} als Seite öffnen",
+    },
     dueDate: "Fälligkeit",
     quickNoteHas: "Eine Zeile aus der Schnellnotiz hat {{title}} und das, wonach du hier fragst.",
     quickNoteOnly:

@@ -1,5 +1,5 @@
 // The place beside a page, for what goes with it while the person stays there:
-// the chat Ask Claude opens beside the code. A card at the page's right, as wide as the
+// the chat Ask Claude opens beside the code, or a row of the list on it. A card at the page's right, as wide as the
 // person drags it. Over a Page the chat floats, so the Page stays as it was laid out
 // (`pages/with-side.tsx`). A phone has no room beside a page, so there
 // it covers the page, which stays as it was under it: the page's root is
@@ -11,7 +11,13 @@ import { Button } from "@loom/ui/components/button";
 import { X } from "lucide-react";
 import { cn } from "@loom/ui/lib/class-names";
 import { useRef, type CSSProperties, type ReactNode } from "react";
-import { cardWidth, useCardWidth, useSideWidth } from "./side-width-store.ts";
+import {
+  cardWidth,
+  useCardWidth,
+  useDraggedWidth,
+  useSideWidth,
+  type Beside,
+} from "./side-width-store.ts";
 import { WidthEdge } from "./width-edge.tsx";
 
 export function SidePlace({
@@ -24,7 +30,7 @@ export function SidePlace({
   children,
 }: {
   /** What it is, for a screen reader and on its Close. */
-  of: "chat" | "history";
+  of: Beside;
   /** The name of what it shows. */
   title: string;
   /** The name as a button that changes what shows, where there is more than one. */
@@ -37,8 +43,9 @@ export function SidePlace({
   children: ReactNode;
 }) {
   const card = useRef<HTMLElement>(null);
-  const width = useCardWidth(floats);
-  const { width: dragged, setWidth } = useSideWidth();
+  const width = useCardWidth(of, floats);
+  const dragged = useDraggedWidth(of);
+  const setWidth = useSideWidth((state) => state.setWidth);
   return (
     <aside
       ref={card}
@@ -64,10 +71,10 @@ export function SidePlace({
       <WidthEdge
         label={t(`shell.${of}.width`)}
         of={card}
-        width={dragged ?? cardWidth.first}
-        range={cardWidth}
-        setWidth={setWidth}
-        reset={() => setWidth(null)}
+        width={dragged ?? cardWidth[of].first}
+        range={cardWidth[of]}
+        setWidth={(to) => setWidth(of, to)}
+        reset={() => setWidth(of, null)}
         // Along the straight part of the card's edge.
         className="absolute inset-y-4 left-0 max-md:hidden"
       />

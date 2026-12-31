@@ -8,18 +8,17 @@ import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { ledBy, monthName, monthsOn, weekdays, weeksOf } from "@loom/ui/lib/month";
-import { Link } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { use, useLayoutEffect, useRef } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
-import { pageLink } from "../shell/links.ts";
 import { TodayButton, WithoutDay, type CalendarProps, type MonthProps } from "./month-parts.tsx";
-import { NewRowTitle, titleMark } from "./new-row.tsx";
+import { NewRowTitle } from "./new-row.tsx";
 import { OneMonth } from "./one-month.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
 import { useRowFacts } from "./row-facts.ts";
+import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { useAskedRows, useShownRows } from "./shown-rows.ts";
 import { dayMark, markOf, useDayMoves } from "./use-day-moves.tsx";
@@ -263,12 +262,10 @@ function DayRow({
         moves.isDragged(row.id) && "opacity-50",
       )}
     >
-      <Link
-        {...pageLink(row)}
-        {...titleMark(row.id)}
+      <RowLink
+        row={row}
+        as="card"
         title={[pageTitle(row), ...facts].join(", ")}
-        // The row is dragged, not the way to its page.
-        draggable={false}
         className={cn(
           "flex min-w-0 flex-1 flex-col px-1.5 py-1.5 outline-none after:absolute after:inset-0 after:rounded-md hover:after:bg-accent focus-visible:after:ring-2 focus-visible:after:ring-ring",
           // The words make room for "…" while it shows; a thumb's has its own beside them.
@@ -283,7 +280,7 @@ function DayRow({
         {facts.length > 0 && (
           <span className="truncate text-2xs text-muted-foreground">{facts.join(", ")}</span>
         )}
-      </Link>
+      </RowLink>
       <span className="absolute top-1 right-1 z-10 touch:static">
         <RowMenu row={row} days={moves.items(row)} size="icon-xs" />
       </span>

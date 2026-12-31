@@ -62,6 +62,7 @@ import {
   takesColours,
   takesRules,
   tidyRules,
+  takesFill,
   tidyTodayWhen,
   todayWhenInWords,
   isFollowable,
@@ -322,6 +323,7 @@ export function propertyGiven(
     remind,
     setToToday,
     rules,
+    filledByClaude,
     hidden,
   }: GivenProperty,
   which: string,
@@ -361,6 +363,7 @@ export function propertyGiven(
       "`remind` is for a Date, or a Formula that gives one") ||
     (rules && !takesRules({ type }) && "`rules` are for a Status, a Choice or a Checkbox") ||
     (setToToday && type !== "date" && "`setToToday` is for a Date") ||
+    (filledByClaude !== undefined && !takesFill({ type }) && onlyFills) ||
     (choices && type !== "choice" && type !== "tags" && "`choices` is for a Choice or Tags") ||
     (statuses && type !== "status" && "`statuses` is for a Status") ||
     ((linksTo !== undefined || single !== undefined) &&
@@ -388,9 +391,13 @@ export function propertyGiven(
     ...(sets ? { sets: setsGiven(sets, beside, reading) } : {}),
     ...(remind?.length ? { remind: tidyReminders(remind) } : {}),
     ...(todayWhen ? { todayWhen } : {}),
+    ...(filledByClaude === undefined ? {} : { fill: { ask: filledByClaude } }),
     ...(hidden ? { hidden } : {}),
   };
 }
+
+export const onlyFills =
+  "`filledByClaude` is for a Text, a Number, a Date, a web address, a Choice or Tags";
 
 /** When Loom is to put today in a Date, by the names of these Properties; null for never. */
 export function todayWhenGiven(
@@ -610,6 +617,10 @@ export function propertyForAgent(
   if (property.remind?.length) about.push(`reminds ${remindersInWords(property.remind)}`);
   const today = todayWhenInWords(property, worked.setup.properties);
   if (today) about.push(`Loom sets it to today ${today}`);
+  if (property.fill) {
+    const { ask } = property.fill;
+    about.push(`Claude fills it in by itself${ask ? `: ${JSON.stringify(ask)}` : ""}`);
+  }
   const rules = rulesInWords(property, worked.setup.properties, { titleOf: titleFor(seen) });
   if (rules) about.push(rules);
   if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);

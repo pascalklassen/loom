@@ -27,6 +27,7 @@ import {
   optionNamed,
   propertiesOf,
   takesColours,
+  takesFill,
   takesRules,
   repeatOf,
   sameValue,
@@ -59,6 +60,7 @@ import {
   rulesGiven,
   setsGiven,
   todayWhenGiven,
+  onlyFills,
   setupSeen,
   templatesForAgent,
 } from "./row-values.ts";
@@ -353,6 +355,7 @@ function changeProperty(
     sets: asked,
     setToToday,
     rules: askedRules,
+    filledByClaude,
     ...settings
   }: AskedOfProperty,
   { sight, databases, today }: SessionTools,
@@ -395,8 +398,10 @@ function changeProperty(
     throw new ToolRefusal("`rules` are for a Status, a Choice or a Checkbox.");
   }
   const rules = askedRules && rulesGiven(askedRules, typed, beside, { sight, today: today() });
+  if (filledByClaude != null && !takesFill(typed)) throw new ToolRefusal(`${onlyFills}.`);
+  const fill = filledByClaude == null ? filledByClaude : { ask: filledByClaude };
   told.run(() => {
-    const kept = { linksTo: to, ...settings, formula, sets, todayWhen, rules };
+    const kept = { linksTo: to, ...settings, formula, sets, todayWhen, rules, fill };
     changeSettings(pages, databaseId, id, kept);
     const now = databases.gives(databaseId, pages.setup(databaseId)).properties;
     const gives = shownType(now.find((each) => each.id === id)!);

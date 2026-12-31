@@ -22,6 +22,7 @@ import {
   optionColour,
   propertyType,
   reminders,
+  maxFillAsk,
   maxFollowed,
   maxNewRowAsks,
   newRowSettings,
@@ -299,6 +300,13 @@ const setToToday = z
   .describe(
     "For a Date that Loom fills in by itself: when it gets today. For a day the person would otherwise have to type each time, such as when something was bought or last updated.",
   );
+const filledByClaude = z
+  .string()
+  .trim()
+  .max(maxFillAsk)
+  .describe(
+    "For a Text, a Number, a Date, a web address, a Choice or Tags that Claude fills in by itself, in each row: what to put there, such as “The shop the receipt is from” or “One sentence on what it is about”; empty, it goes by the Property's name. A Claude without tools does it soon after a row is made or changed, from that row's title, text and other values alone, and picks only among the values a Choice has. What anyone else gives stays. Each time is a call that counts toward the person's usage, so set it only where they asked for it. It leaves rows that are there already as they are until they change: fill those in yourself, with edit.",
+  );
 const hidden = z
   .boolean()
   .describe(
@@ -339,6 +347,7 @@ const newProperty = z.strictObject({
   rules: rules
     .optional()
     .describe(`${rules.description} The Properties they set have to come before it.`),
+  filledByClaude: filledByClaude.optional(),
   hidden: hidden.optional(),
 });
 const viewName = z.string().max(maxViewName);
@@ -948,6 +957,10 @@ export const loomToolInputs = {
             .describe(
               "For a Status, a Choice or a Checkbox: all its rules, in place of those it has now; [] for none.",
             ),
+          filledByClaude: filledByClaude
+            .nullable()
+            .optional()
+            .describe(`${filledByClaude.description} Null has Claude stop, and values stay.`),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),
           hidden: hidden.optional(),

@@ -29,6 +29,7 @@ import type { Presence } from "./notifications/presence.ts";
 import { acceptableEndpoint } from "./notifications/web-push.ts";
 import type { DailyNotes } from "./daily-notes/daily-notes.ts";
 import type { Databases } from "./databases/databases.ts";
+import type { Fills } from "./databases/fills.ts";
 import type { Imports } from "./databases/imports.ts";
 import type { OpenTasks } from "./databases/open-tasks.ts";
 import type { CrashReports } from "./crashes/crash-reports.ts";
@@ -86,6 +87,7 @@ export interface RouterDeps {
   pages: Pages;
   restoring: Restoring;
   databases: Databases;
+  fills: Fills;
   imports: Imports;
   dailyNotes: DailyNotes;
   repeats: Repeats;
@@ -182,6 +184,7 @@ export function createRouter({
   pages,
   restoring,
   databases,
+  fills,
   imports,
   dailyNotes,
   repeats,
@@ -483,6 +486,13 @@ export function createRouter({
       ),
       changeType: base.database.changeType.handler(({ input, context }) =>
         databases.changeType(input, personOf(context)),
+      ),
+      fills: base.database.fills.handler(({ input, lastEventId, signal }) =>
+        fills.follow(input.databaseId, lastEventId, signal),
+      ),
+      fillRows: base.database.fillRows.handler(({ input }) => fills.fillRows(input)),
+      stopFilling: base.database.stopFilling.handler(({ input }) =>
+        fills.stopFilling(input.databaseId),
       ),
       typeBefore: base.database.typeBefore.handler(({ input }) => databases.typeBefore(input)),
       giveTypeBack: base.database.giveTypeBack.handler(({ input, context }) =>

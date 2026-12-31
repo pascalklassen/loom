@@ -10,6 +10,7 @@ import {
   columnWidth,
   databaseSetup,
   day,
+  fill,
   formulaLine,
   maxOptionName,
   maxPropertyName,
@@ -59,6 +60,17 @@ export type DatabaseSnapshot = z.infer<typeof databaseSnapshot>;
 /** All that one act changed: the whole setup, when any of it did, and each row whose values did. */
 export const databaseDelta = databaseSnapshot.partial();
 export type DatabaseDelta = z.infer<typeof databaseDelta>;
+
+/** What Claude is filling in for the rows of a Database (docs/adr/0022), all of it each time. */
+export const fillsNow = z.object({
+  /** The rows it is at right now. */
+  rows: z.array(pageId),
+  /** How many wait for it, those included. */
+  waiting: z.int().nonnegative(),
+  /** How many it couldn't fill in, and why the last of them. They wait until someone asks again. */
+  failed: z.object({ rows: z.int().positive(), why: z.string() }).nullable(),
+});
+export type FillsNow = z.infer<typeof fillsNow>;
 
 /**
  * What there is in a Database, for the Formulas of any other that name it: any Database can
@@ -251,7 +263,7 @@ export const databaseContract = defineContract({
    * that doesn't work is refused. `sets` is all that a Button sets, and `remind` are all the
    * reminders of a Date. `todayWhen` says when Loom puts today into one, null for never.
    * `rules` are all that a Status, a Choice or a Checkbox sets as it becomes a value.
-   * `hidden` folds it away on a row's own page.
+   * `fill` has Claude fill it in for each row, null for no more. `hidden` folds it away on a row's own page.
    */
   changeProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -269,6 +281,7 @@ export const databaseContract = defineContract({
         remind: reminders.optional(),
         todayWhen: todayWhen.nullable().optional(),
         rules: rules.optional(),
+        fill: fill.nullable().optional(),
         hidden: z.boolean().optional(),
       }),
     )
@@ -327,6 +340,22 @@ export const databaseContract = defineContract({
       }),
     )
     .output(did.extend({ asks: propertyFit.nullable(), kept: propertyId.nullable() })),
+  /** What Claude is filling in for the rows of a Database, kept live. */
+  fills: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ databaseId: pageId }))
+    .output(liveOutput(fillsNow, fillsNow)),
+  /**
+   * Has Claude fill in a Property now, for every row where it is empty, and again where it
+   * wrote the value itself from something that is another by now. Answers with how many
+   * rows it looks at.
+   */
+  fillRows: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, propertyId }))
+    .output(z.object({ rows: z.int().nonnegative() })),
+  /** Has Claude leave the rows that wait as they are. */
+  stopFilling: procedure({ permission: "operate", callers: ["person"] }).input(
+    z.object({ databaseId: pageId }),
+  ),
   /** Puts a Property into the Trash with its values (`trash.restore` takes it out). */
   removeProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, propertyId }))

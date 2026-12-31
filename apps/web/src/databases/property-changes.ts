@@ -8,6 +8,7 @@ import {
   type ButtonSet,
   type DatabaseSetup,
   type DatabaseSnapshot,
+  type Fill,
   type NumberLook,
   type Option,
   type OptionColour,
@@ -200,6 +201,7 @@ interface PropertyChange {
   remind?: Reminder[];
   todayWhen?: TodayWhen;
   rules?: Rule[];
+  fill?: Fill | null;
   hidden?: boolean;
 }
 
@@ -210,6 +212,7 @@ function failedTo({ name, type }: Property, to: PropertyChange): string {
   if (to.remind !== undefined) return t("databases.failed.reminds", { property: name });
   if (to.todayWhen !== undefined) return t("databases.failed.today", { property: name });
   if (to.rules !== undefined) return t("databases.failed.rules", { property: name });
+  if (to.fill !== undefined) return t("databases.failed.fill", { property: name });
   if (to.hidden !== undefined) {
     return t(to.hidden ? "databases.failed.hide" : "databases.failed.show", { name });
   }

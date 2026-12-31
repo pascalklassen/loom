@@ -8,8 +8,9 @@ import { pageTitle } from "@loom/contract";
 import { sameValue, type Failure } from "@loom/databases";
 import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
-import { use, type ComponentType } from "react";
+import { use, type ComponentType, type ReactNode } from "react";
 import { setValue } from "../database-query.ts";
+import { useIsFilling } from "../fills-query.ts";
 import { OnlyToRead } from "../only-to-read.ts";
 import { ButtonValue } from "./button-value.tsx";
 import { DateValue } from "./date-value.tsx";
@@ -90,7 +91,7 @@ export function RowValue({
   if (use(OnlyToRead)) {
     return <WordsOfValue property={property} value={now} failure={failure} today={today} />;
   }
-  return (
+  const drawn = (whileEmpty = empty) => (
     <Way
       row={row}
       property={property}
@@ -99,7 +100,7 @@ export function RowValue({
       today={today}
       label={t("databases.cell.of", { property: property.name, row: pageTitle(row) })}
       spot={valueSpot(row.id, property.id)}
-      empty={empty}
+      empty={whileEmpty}
       keep={(next) => {
         if (sameValue(next, now)) return;
         void setValue(queryClient, row, property, next);
@@ -108,4 +109,17 @@ export function RowValue({
       setUp={setUp}
     />
   );
+  // The same around it whether it is empty or not: the person may be typing in there.
+  return property.fill ? <WhileFilling row={row}>{drawn}</WhileFilling> : drawn();
+}
+
+/** Says of an empty value that Claude is finding it out, while that is so. */
+function WhileFilling({
+  row,
+  children: drawn,
+}: {
+  row: Page;
+  children: (whileEmpty?: string) => ReactNode;
+}) {
+  return drawn(useIsFilling(row) ? t("databases.cell.filling") : undefined);
 }

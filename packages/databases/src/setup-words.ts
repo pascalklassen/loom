@@ -29,6 +29,7 @@ import { remindersInWords } from "./reminder-words.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
 import { rulesInWords } from "./rules.ts";
+import { fillInWords } from "./fill.ts";
 import { todayWhenInWords } from "./today-when.ts";
 import { underOf } from "./sub-items.ts";
 import { totalKindName, totalsIn, type CountingTotal } from "./totals.ts";
@@ -183,6 +184,8 @@ export function setupInWords(
           });
         case "rules":
           return t("databases.did.rules", { property });
+        case "fill":
+          return t(edit.to === null ? "databases.did.noFill" : "databases.did.fill", { property });
         case "hidden":
           return t(edit.to ? "databases.did.hidden" : "databases.did.shownAgain", { property });
         case "linksTo":
@@ -334,6 +337,12 @@ export function heldInWords(
   if (rules) {
     const itself = heldInWords({ ...property, rules: [] }, titleOf, formulas, properties);
     return [itself, rules].filter(Boolean).join("; ");
+  }
+  const filled = fillInWords(property);
+  if (filled) {
+    const { fill: _fill, ...others } = property;
+    const itself = heldInWords(others, titleOf, formulas, properties);
+    return [itself, filled].filter(Boolean).join("; ");
   }
   if (hasOptions(type)) {
     const options = optionsOf(property);

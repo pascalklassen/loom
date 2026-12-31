@@ -93,7 +93,7 @@ A Page whose Pages share Properties. The Pages directly in it are its rows, in o
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. Files holds Attachments, one or several. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. Files holds Attachments, one or several. Claude can fill one in by itself for each row, from what else that row says; what anyone gives there stays. A Page outside a Database has none.
 _Avoid_: field, column, attribute
 
 **Formula**:

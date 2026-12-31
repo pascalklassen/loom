@@ -44,6 +44,7 @@ import { inView } from "./at-view.ts";
 import { useBroken, type Broken } from "./broken-formula.tsx";
 import { ButtonSetup } from "./button-setup.tsx";
 import { did, type OpenDatabase } from "./database-query.ts";
+import { FillSetup } from "./fill-setup.tsx";
 import { FormulaField, type Guard } from "./formula-field.tsx";
 import { NameField, OtherName } from "./name-field.tsx";
 import { PagesSetup } from "./pages-setup.tsx";
@@ -530,6 +531,7 @@ function PropertySetup({
       {takesRules(property) && (
         <RuleSetup databaseId={databaseId} database={database} property={property} />
       )}
+      <FillSetup databaseId={databaseId} database={database} property={property} />
       {property.type === "pages" && (
         <PagesSetup databaseId={databaseId} database={database} property={property} />
       )}

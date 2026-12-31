@@ -50,6 +50,7 @@ import {
   tidyRules,
   todayWhenTrouble,
   staysAsItIs,
+  takesFill,
   typeTrouble,
   viewNameTrouble,
   viewTrouble,
@@ -639,6 +640,7 @@ function changeProperty(
     if (!isBack) {
       refuseSets(setup, change.to);
       refuseRules(setup, change.to, change.to.rules ?? []);
+      if (change.to.fill && !takesFill(change.to)) throw cantFill();
     }
     const to = { ...change.to, name, ...kept };
     putProperty(tx, databaseId, to);
@@ -731,6 +733,11 @@ function changeProperty(
     writeSetup(tx, { ...before, rules: change.to.length > 0 ? change.to : undefined });
     return { ...change, before: had };
   }
+  if (change.field === "fill") {
+    if (change.to && !takesFill(before)) throw cantFill();
+    writeSetup(tx, { ...before, fill: change.to ?? undefined });
+    return { ...change, before: before.fill ?? null };
+  }
   if (before.type !== "pages") {
     throw new PageError("invalid", () => t("refused.databases.limitType"));
   }
@@ -744,6 +751,8 @@ function changeProperty(
   writeSetup(tx, { ...before, single: change.to || undefined });
   return { ...change, before: before.single ?? false };
 }
+
+const cantFill = () => new PageError("invalid", () => t("refused.databases.fillType"));
 
 /** Why a Property can't get another type, whatever else its Database has; undefined when it may. */
 export function staysAsItWas(from: PropertyType, to: PropertyType): (() => string) | undefined {

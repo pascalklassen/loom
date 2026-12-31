@@ -11,27 +11,21 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { settling, type Lifted } from "@loom/ui/lib/motion";
+import { cn } from "@loom/ui/lib/class-names";
 import { Selection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Plus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { dropAt, moveBeside } from "./beside.ts";
 import { act, addAt, closeMenu, follow, grip, grippedIn } from "./block-editing.ts";
 import { BlockMenuItems } from "./block-menu.tsx";
 import { glideBlocks, liftBlocks } from "./block-motion.ts";
-import { columnAt, columnOf, rectAt, tabUnder } from "./drawn-blocks.ts";
+import { columnAt, columnOf, columnsAround, rectAt, tabUnder } from "./drawn-blocks.ts";
 import { scrollerOf, scrollNearEdges } from "./edge-scroll.ts";
-import {
-  blocksOf,
-  boxesAround,
-  held,
-  isColumn,
-  landings,
-  markAround,
-  markTo,
-  moveTo,
-} from "./blocks.ts";
+import { blocksOf, boxesAround, held, isColumn, landings, markAround, markTo } from "./blocks.ts";
 import { caretIntoSight, showTab } from "./shown-tabs.ts";
+import { sideAt, type SideLanding } from "./side-landing.ts";
 
 /** How far a press may stray and still be a click. */
 const click = 5;
@@ -200,7 +194,7 @@ export function BlockGrip({
   });
   const [over, setOver] = useState<number | null>(null);
   const [place, setPlace] = useState<Place>({ style: {}, grip: null });
-  const [landing, setLanding] = useState<Landing | null>(null);
+  const [landing, setLanding] = useState<Landing | SideLanding | null>(null);
   const buttons = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
   /** What follows the pointer in a drag. */
@@ -263,6 +257,17 @@ export function BlockGrip({
     };
   }, [view, frame, at, isThere, doc]);
 
+  // Their line shows on the way to the grip too, which stands outside of them (page.css).
+  useLayoutEffect(() => {
+    const columns = isThere ? columnsAround(doc, at) : null;
+    const drawn = columns === null ? null : (view.nodeDOM(columns) as HTMLElement | null);
+    if (!drawn) return;
+    drawn.dataset["pointed"] = "";
+    return () => {
+      delete drawn.dataset["pointed"];
+    };
+  }, [view, at, isThere, doc]);
+
   const letGo = useCallback(() => {
     press.current = null;
     copy.current?.putBack();
@@ -287,7 +292,11 @@ export function BlockGrip({
       const show = () => showTab(view, tab!, { inDrag: true });
       overTab.current = tab === null ? null : { at: tab, shows: window.setTimeout(show, rest) };
     }
-    setLanding(landingAt(view, block.at, { x, y, left: now.left + x - now.x }));
+    const by = x - now.x;
+    const drag = { x, y, left: now.left + by, by };
+    // On the name of a tab it waits for what is in there.
+    const side = tab === null ? sideAt(view, block.at, drag) : null;
+    setLanding(side ?? landingAt(view, block.at, drag));
   }, [view]);
   useEffect(() => {
     if (!isDragged) return;
@@ -324,12 +333,15 @@ export function BlockGrip({
     copy.current = liftBlocks(view, held(view.state, block)!, { x, y });
     grip(view, { at: block, by: "drag" });
   };
-  const drop = ({ pos }: Landing) => {
+  const drop = (lands: Landing | SideLanding) => {
     const lifted = copy.current;
     copy.current = null;
     const blocks = held(view.state, grippedIn(view.state)?.at);
     if (!blocks) return lifted?.putBack();
-    const move = () => act(view, (tr, each) => moveTo(tr, each, pos));
+    const move = () =>
+      act(view, (tr, each) =>
+        "beside" in lands ? moveBeside(tr, each, lands.beside) : dropAt(tr, each, lands.pos),
+      );
     glideBlocks(view, move, lifted ? { blocks, copy: lifted } : undefined);
     lifted?.drop();
   };
@@ -456,12 +468,23 @@ export function BlockGrip({
         <div
           aria-hidden
           data-slot="landing"
-          className="pointer-events-none absolute z-20 h-1 -translate-y-1/2 rounded-full bg-landing"
-          style={{
-            top: landing.y - frameRect.top,
-            left: landing.left - frameRect.left,
-            width: landing.right - landing.left,
-          }}
+          className={cn(
+            "pointer-events-none absolute z-20 rounded-full bg-landing",
+            "beside" in landing ? "w-1 -translate-x-1/2" : "h-1 -translate-y-1/2",
+          )}
+          style={
+            "beside" in landing
+              ? {
+                  top: landing.top - frameRect.top,
+                  left: landing.x - frameRect.left,
+                  height: landing.bottom - landing.top,
+                }
+              : {
+                  top: landing.y - frameRect.top,
+                  left: landing.left - frameRect.left,
+                  width: landing.right - landing.left,
+                }
+          }
         />
       )}
     </>

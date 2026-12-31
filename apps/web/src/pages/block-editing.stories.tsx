@@ -378,6 +378,7 @@ export const TheGripsMenu = meta.story({
       "Move to…",
       "Move up",
       "Move down",
+      "Put beside the block above",
       "Ask Claude",
       "Delete",
     ]);

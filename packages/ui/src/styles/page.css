@@ -403,6 +403,27 @@
   }
 }
 /*
+ * Where they stand: a thin line around them all, and one at each edge between two, while the
+ * pointer or the caret is in there, and around all of a Page's while a block is dragged.
+ */
+.page-text [data-columns] {
+  outline: 1px solid transparent;
+  outline-offset: 0.5rem;
+  border-radius: 1px;
+}
+.page-text[contenteditable="true"] [data-columns]:is(:hover, [data-pointed], [data-caret-in]),
+.page-text[data-dragging] [data-columns] {
+  outline-color: var(--input);
+}
+.page-text [data-columns]:is(:hover, [data-pointed], [data-caret-in]) > .column-edge::before,
+.page-text[data-dragging] [data-columns] > .column-edge::before {
+  position: absolute;
+  inset-block: 0;
+  left: calc(min(0.25rem, var(--column-gap) / 2 - 0.125rem) + 0.125rem);
+  border-inline-start: 1px solid var(--input);
+  content: "";
+}
+/*
  * The edge between two, dragged to size. Its line is right beside the column on its left, since
  * the rest of the gap is for the grip of the blocks on its right, and the dots and ticks of their
  * rows. It goes a little further above and below than they do.

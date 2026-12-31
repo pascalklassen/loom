@@ -26,6 +26,7 @@ import { useOpenSections } from "./open-sections.ts";
 import {
   bullets,
   callout,
+  card,
   columns,
   docOf,
   fold,
@@ -696,6 +697,166 @@ export const DraggedToAnotherColumn = meta.story({
     await becomes(loaded, "Top", "| Beans", "| Peas", "  Compost", "End");
     await dragOver(canvas, "End", "Beans");
     await becomes(loaded, "Top", "| End", "  Beans", "| Peas", "  Compost");
+  },
+});
+
+const landing = () => document.querySelector<HTMLElement>("[data-slot=landing]");
+/** Takes the block of these words along to the right or the left edge of others, and holds it there. */
+async function holdBeside(
+  canvas: Canvas,
+  text: string,
+  target: string,
+  side: "left" | "right",
+): Promise<HTMLElement> {
+  const grip = await gripOf(canvas, text);
+  const from = middleOf(grip);
+  const { left, right, top, height } = (await words(canvas, target)).getBoundingClientRect();
+  const clientX = side === "right" ? right - 12 : left - 48;
+  const clientY = top + height / 2;
+  await fireEvent.pointerDown(grip, { ...mouse, ...from });
+  // Straight up or down at first, where it lands between two.
+  await fireEvent.pointerMove(grip, { ...mouse, clientX: from.clientX, clientY: clientY + 8 });
+  await waitFor(() => expect(landing()!.offsetWidth).toBeGreaterThan(landing()!.offsetHeight));
+  await fireEvent.pointerMove(grip, { ...mouse, clientX, clientY });
+  await waitFor(() => expect(landing()!.offsetHeight).toBeGreaterThan(landing()!.offsetWidth));
+  return grip;
+}
+async function dropBeside(...held: Parameters<typeof holdBeside>): Promise<void> {
+  await fireEvent.pointerUp(await holdBeside(...held), mouse);
+}
+
+const apart = [
+  line("Top"),
+  line("Beans go along the fence, and peas stand behind them where the wind is least."),
+  line("Compost is spread in March."),
+  line("End"),
+];
+
+/** At the right edge of a block a line stands beside it: let go, the two are in columns. */
+export const HeldBesideABlock = meta.story({
+  ...writing(apart),
+  play: async ({ canvas }) => {
+    await holdBeside(canvas, "Compost is spread in March.", "Top", "right");
+    const top = (await words(canvas, "Top")).getBoundingClientRect();
+    const shown = landing()!.getBoundingClientRect();
+    await expect(shown.left).toBeGreaterThan(top.right);
+    await expect(shown.height).toBeCloseTo(top.height, 0);
+  },
+});
+
+/** Pulled out to the left it comes before the other one. One more goes between them or behind, up to three. */
+export const DraggedBesideOthers = meta.story({
+  ...writing([line("Beans"), line("Peas"), line("Compost"), line("Squash")]),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretBehind(canvas, "Peas");
+    await dropBeside(canvas, "Peas", "Beans", "right");
+    await becomes(loaded, "| Beans", "| Peas", "Compost", "Squash");
+    // It is one step to take back.
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await becomes(loaded, "Beans", "Peas", "Compost", "Squash");
+    await dropBeside(canvas, "Peas", "Beans", "left");
+    await becomes(loaded, "| Peas", "| Beans", "Compost", "Squash");
+    await dropBeside(canvas, "Compost", "Peas", "right");
+    await becomes(loaded, "| Peas", "| Compost", "| Beans", "Squash");
+    // There is no room for a fourth, but they change places.
+    const grip = await gripOf(canvas, "Squash");
+    const { right, top } = (await words(canvas, "Beans")).getBoundingClientRect();
+    await fireEvent.pointerDown(grip, { ...mouse, ...middleOf(grip) });
+    await fireEvent.pointerMove(grip, { ...mouse, clientX: right - 4, clientY: top + 8 });
+    await waitFor(() => expect(landing()!.offsetWidth).toBeGreaterThan(landing()!.offsetHeight));
+    await userEvent.keyboard("{Escape}");
+    await dropBeside(canvas, "Peas", "Beans", "right");
+    await becomes(loaded, "| Compost", "| Beans", "| Peas", "Squash");
+  },
+});
+
+/** Dragged out again, a column that held nothing else goes, and the last one is as wide as the text. */
+export const DraggedOutOfColumns = meta.story({
+  ...writing([line("Top"), columns([line("Beans")], [line("Compost")]), line("End")]),
+  play: async ({ canvas, loaded }) => {
+    await dragOver(canvas, "Compost", "End");
+    await becomes(loaded, "Top", "Beans", "Compost", "End");
+  },
+});
+
+/** In a card a block goes beside those in there at their edge, and beside the card at its own. */
+export const DraggedBesideInACard = meta.story({
+  ...writing([card(null, line("Beans"), line("Peas")), line("Compost")]),
+  play: async ({ canvas, loaded }) => {
+    await dropBeside(canvas, "Peas", "Beans", "right");
+    const inCard = () => serverOf(loaded, page.id).doc.firstChild!;
+    await waitFor(() => expect(inCard().firstChild!.type.name).toBe("columns"));
+    const box = canvas.getByRole("group", { name: "Card" }).getBoundingClientRect();
+    const grip = await gripOf(canvas, "Compost");
+    await fireEvent.pointerDown(grip, { ...mouse, ...middleOf(grip) });
+    const clientY = box.top + box.height / 2;
+    await fireEvent.pointerMove(grip, { ...mouse, clientX: box.right + 2, clientY });
+    await waitFor(() => expect(landing()!.offsetHeight).toBeGreaterThan(box.height - 2));
+    await fireEvent.pointerUp(grip, mouse);
+    await waitFor(() => expect(inCard().type.name).toBe("columns"));
+    await expect(inCard().firstChild!.firstChild!.type.name).toBe("card");
+  },
+});
+
+/** The menu does it too, where there is a block above. */
+export const PutBesideByTheMenu = meta.story({
+  ...writing([line("Beans"), line("Peas"), line("Compost")]),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const name = "Put beside the block above";
+    let menu = await openMenu(canvas, "Beans");
+    await expect(
+      within(menu).getByRole("menuitem", { name: new RegExp(`^${name}`) }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    for (const text of ["Peas", "Compost"]) {
+      menu = await openMenu(canvas, text);
+      await userEvent.click(within(menu).getByRole("menuitem", { name }));
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    }
+    await becomes(loaded, "| Beans", "| Peas", "| Compost");
+  },
+});
+
+const lineAround = (text: HTMLElement) =>
+  getComputedStyle(text.querySelector("[data-columns]")!).outlineColor;
+const unseen = "rgba(0, 0, 0, 0)";
+
+/** A thin line shows where columns stand and end while the caret or the pointer is in them, and nothing of it otherwise. */
+export const WhereColumnsStand = meta.story({
+  ...writing([
+    line("What is left to do, and what it takes."),
+    columns(
+      [heading(1, "Still open"), line("Beans go along the fence."), line("Peas behind them.")],
+      [heading(1, "By when"), line("The rest waits until March.")],
+    ),
+    line("End"),
+  ]),
+  play: async ({ canvas }) => {
+    const text = await textOf(canvas);
+    await caretBehind(canvas, "End");
+    await waitFor(() => expect(lineAround(text)).toBe(unseen));
+    await caretBehind(canvas, "The rest waits until March.");
+    await waitFor(() => expect(lineAround(text)).not.toBe(unseen));
+    await caretBehind(canvas, "End");
+    await waitFor(() => expect(lineAround(text)).toBe(unseen));
+    // So it does for a block whose grip shows, which stands outside of them.
+    await gripOf(canvas, "Beans go along the fence.");
+    await waitFor(() => expect(lineAround(text)).not.toBe(unseen));
+  },
+});
+
+/** While a block is dragged, all columns of the Page show where they are. */
+export const ColumnsShowInADrag = meta.story({
+  ...writing(threeParts),
+  play: async ({ canvas }) => {
+    const text = await textOf(canvas);
+    const grip = await gripOf(canvas, "End");
+    await expect(lineAround(text)).toBe(unseen);
+    const { left, top } = (await words(canvas, "Peas")).getBoundingClientRect();
+    await fireEvent.pointerDown(grip, { ...mouse, ...middleOf(grip) });
+    await fireEvent.pointerMove(grip, { ...mouse, clientX: left + 8, clientY: top + 2 });
+    await waitFor(() => expect(lineAround(text)).not.toBe(unseen));
   },
 });
 

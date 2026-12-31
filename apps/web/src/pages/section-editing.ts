@@ -5,9 +5,15 @@
 import { isCard, syncedIdOf } from "@loom/pages";
 import { Extension } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
-import { Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
-import type { EditorView } from "@tiptap/pm/view";
-import { isBare, remove, removeColumn, unboxed } from "./blocks.ts";
+import {
+  Plugin,
+  Selection,
+  TextSelection,
+  type EditorState,
+  type Transaction,
+} from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { around, isBare, remove, removeColumn, unboxed } from "./blocks.ts";
 import { isOpen } from "./folds.ts";
 
 const isTitle = ({ type }: Node): boolean => type.name === "foldTitle";
@@ -116,6 +122,14 @@ function forwardDelete(state: EditorState): Transaction | null {
   return isOpen(state, $from.before(-1)) ? intoTitle(state, title) : state.tr;
 }
 
+/** Marks the columns that the caret is in, for page.css: it has no other way to know. */
+function caretInColumns({ doc, selection }: EditorState): DecorationSet | null {
+  const at = around(doc, selection.from, "columns");
+  if (at === null) return null;
+  const to = at + doc.nodeAt(at)!.nodeSize;
+  return DecorationSet.create(doc, [Decoration.node(at, to, { "data-caret-in": "" })]);
+}
+
 const doing =
   (change: (state: EditorState) => Transaction | null) =>
   ({ editor: { state, view } }: { editor: { state: EditorState; view: EditorView } }) => {
@@ -129,6 +143,7 @@ export const SectionEditing = Extension.create({
   name: "sectionEditing",
   // Before a list's keys, and after the lists that open at the caret.
   priority: 190,
+  addProseMirrorPlugins: () => [new Plugin({ props: { decorations: caretInColumns } })],
   addKeyboardShortcuts: () => ({
     Enter: doing((state) => leaveTitle(state) ?? leaveClosed(state)),
     Backspace: doing(backspace),

@@ -19,6 +19,7 @@ import { Paragraph } from "@tiptap/extension-paragraph";
 import { Strike } from "@tiptap/extension-strike";
 import { Text } from "@tiptap/extension-text";
 import { attachmentBlocks } from "./attachment-blocks.ts";
+import { LineBreak } from "./line-break.ts";
 import { linkBlocks } from "./links.ts";
 import { NewRowBlock } from "./new-row-block.ts";
 import { sectionBlocks } from "./section-blocks.ts";
@@ -194,6 +195,7 @@ export const pageBlocks: Extensions = [
   Document,
   Paragraph,
   Text,
+  LineBreak,
   PageHeading,
   Quote,
   Callout,

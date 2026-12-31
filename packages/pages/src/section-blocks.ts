@@ -53,7 +53,9 @@ const FoldTitle = Node.create({
   renderMarkdown: ({ attrs, content = [] }, { renderChildren }) => {
     // Readers of Markdown take it as HTML, in which its signs would show (written-out.ts).
     const words = attrs?.["plain"]
-      ? content.map(({ text = "" }) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;"))
+      ? content.map(({ type, text = "" }) =>
+          type === "hardBreak" ? "<br>" : text.replaceAll("&", "&amp;").replaceAll("<", "&lt;"),
+        )
       : [renderChildren(content)];
     return `<summary>${words.join("").replaceAll(/\s*\n\s*/g, " ")}</summary>`;
   },

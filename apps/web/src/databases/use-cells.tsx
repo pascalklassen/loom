@@ -40,6 +40,7 @@ import { OnlyToRead } from "./only-to-read.ts";
 import { RowsPicked } from "./selected-rows.tsx";
 import { OnPaper } from "./shown-rows.ts";
 import { openValue } from "./values/from-value-to-value.ts";
+import { goBack, mayGoBack } from "./ways-back.ts";
 
 const platform = detectPlatform();
 const isMac = platform === "mac";
@@ -210,6 +211,12 @@ export function useCells({
       if (!range) return;
       taken();
       return clear();
+    }
+    if (mod && !others && key.toLowerCase() === "z") {
+      // In a Page the text would take back its own last change, which may be this View.
+      if (!mayGoBack(queryClient, databaseId, shiftKey)) return;
+      taken();
+      return goBack(queryClient, databaseId, shiftKey);
     }
     const its = picked()!;
     if (mod && !others && !shiftKey) {

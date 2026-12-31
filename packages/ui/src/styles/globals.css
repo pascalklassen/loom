@@ -218,28 +218,33 @@
 /*
  * A cell of a table that is picked with others (table-cell.tsx): the chosen fill over
  * whatever the cell is set on, and a line in ink around all of them, which each cell at an
- * edge draws its part of.
+ * edge draws its part of. That lies over the row's hairline too, so it has no gaps.
  */
 @utility picked-cell {
   --picked-line: 0.09375rem;
   background-image: linear-gradient(var(--chosen), var(--chosen));
   --muted-foreground: var(--foreground);
-  box-shadow:
-    inset 0 var(--picked-top, 0) var(--strong),
-    inset calc(-1 * var(--picked-right, 0rem)) 0 var(--strong),
-    inset 0 calc(-1 * var(--picked-bottom, 0rem)) var(--strong),
-    inset var(--picked-left, 0) 0 var(--strong);
-  &[data-picked~="top"] {
-    --picked-top: var(--picked-line);
+  &:not(.sticky) {
+    position: relative;
   }
-  &[data-picked~="right"] {
-    --picked-right: var(--picked-line);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -1px;
+    pointer-events: none;
+    border: 0 solid var(--strong);
   }
-  &[data-picked~="bottom"] {
-    --picked-bottom: var(--picked-line);
+  &[data-picked~="top"]::before {
+    border-top-width: var(--picked-line);
   }
-  &[data-picked~="left"] {
-    --picked-left: var(--picked-line);
+  &[data-picked~="right"]::before {
+    border-right-width: var(--picked-line);
+  }
+  &[data-picked~="bottom"]::before {
+    border-bottom-width: var(--picked-line);
+  }
+  &[data-picked~="left"]::before {
+    border-left-width: var(--picked-line);
   }
 }
 

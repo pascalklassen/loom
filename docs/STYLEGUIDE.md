@@ -1146,6 +1146,18 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   changes the rows, once something is picked, and emptying them is a button of its own.
   Each is one act with one Undo. A row that leaves
   the View is no longer picked, and Esc ends it. A phone's bar shows the last two as icons.
+- In a table the arrow keys go from cell to cell, with `Mod` to the end of the row or column, and
+  typing at a Text, a Number or a Web address writes over what is there (`useCells`). `Shift`
+  with an arrow or a press, `Mod+A`, or dragging with the mouse from a value picks a range,
+  filled in `chosen` with one line in ink around it (`picked-cell`), and a bar like that of the picked rows has Copy, Fill
+  down, Fill right and Empty (`FloatingBar`). So a row is dragged by its title there. Either
+  cells or rows are picked, never both, and Esc ends it.
+- Cells are copied as a table that a spreadsheet reads, and as their exact values for Loom. What is
+  pasted goes on from the first cell, over the columns that show, into the rows under "Show 50
+  more", and past the last one into new rows. A name that a Choice or Tags don't have is made; a
+  Status isn't. What doesn't fit leaves its cell as it was, and a toast says how many, with
+  one of them. A title is never filled down or emptied. Each is one act with one Undo, and at a
+  cell `Ctrl+Z` is the Database's, also in a Page's text.
 - A Web address shows without `https://` and opens on a click. The pencil beside it
   changes it; an empty one is typed in place.
 - Only a Status has colours: In progress `working`, Done `ready` (`StatusTag`). A

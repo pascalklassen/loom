@@ -1,3 +1,4 @@
+import { settling } from "@loom/ui/lib/motion";
 import { titleColumn, type View } from "@loom/contract";
 import { newView } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
@@ -261,6 +262,30 @@ export const OpeningASection = meta.story({
     );
     await expect(useOpenSections.getState().pages).toEqual({});
     await expect(serverOf(loaded, page.id).doc).toBe(version);
+  },
+});
+
+const costs = writing([line("Top"), fold("Costs", line("The fence")), line("Below")]);
+
+/** What is in it stays in sight while the room it had closes; to the Page it is shut at once. */
+export const ASectionMovesAsItFolds = meta.story({
+  ...costs,
+  parameters: { ...costs.parameters, moves: true },
+  play: async ({ canvas, userEvent }) => {
+    const sign = await canvas.findByRole("button", { name: "Costs" });
+    const below = await words(canvas, "Below");
+    const shut = below.getBoundingClientRect().top;
+    await userEvent.click(sign);
+    const fence = await words(canvas, "The fence");
+    await expect(fence).toBeVisible();
+    await settling(await textOf(canvas));
+    const open = below.getBoundingClientRect().top;
+    await expect(open).toBeGreaterThan(shut + 20);
+    await userEvent.click(sign);
+    await expect(sign).toHaveAttribute("aria-expanded", "false");
+    await expect(fence).toBeVisible();
+    await waitFor(() => expect(fence).not.toBeVisible());
+    await expect(below.getBoundingClientRect().top).toBe(shut);
   },
 });
 

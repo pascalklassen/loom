@@ -1,4 +1,4 @@
-import { expect, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { Button } from "./button.tsx";
 import {
@@ -51,5 +51,21 @@ export const ClosesOnClose = meta.story({
     const dialog = await body.findByRole("dialog", { name: "Rename project" });
     await userEvent.click(within(dialog).getAllByRole("button", { name: "Close" })[0]!);
     await expect(body.queryByRole("dialog")).not.toBeInTheDocument();
+  },
+});
+
+/** It is gone at once, and gives the focus back; what fades is a picture of it. */
+export const FadesAsItCloses = meta.story({
+  parameters: { moves: true },
+  play: async ({ canvasElement, userEvent }) => {
+    const { body } = canvasElement.ownerDocument;
+    await within(body).findByRole("dialog", { name: "Rename project" });
+    await userEvent.keyboard("{Escape}");
+    await expect(body.querySelector("[data-slot=dialog-content]")).toBeNull();
+    const fading = [...body.querySelectorAll<HTMLElement>("[data-slot=leaving]")];
+    await expect(fading).toHaveLength(2);
+    await expect(fading.every(({ inert }) => inert)).toBe(true);
+    await expect(within(body).queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(body.querySelector("[data-slot=leaving]")).toBeNull());
   },
 });

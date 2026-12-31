@@ -3,6 +3,7 @@
 
 import type { TrashEntry } from "@loom/contract";
 import { t } from "@loom/language";
+import { GlidingItems } from "@loom/ui/components/gliding";
 import { Button } from "@loom/ui/components/button";
 import {
   DropdownMenu,
@@ -95,17 +96,19 @@ export function TrashPage({ find }: { find?: string | undefined }) {
           {find && trash.length > 0 ? t("trash.nothingFound", { find }) : t("trash.nothing")}
         </p>
       ) : (
-        <ul aria-label={t("trash.deleted")} className="-mx-2 flex flex-col max-sm:divide-y">
-          {listed.map((entry) => (
-            <Row
-              key={entry.id}
-              entry={entry}
-              trash={trash}
-              onRestore={() => void putBack(entry)}
-              onDelete={() => ask({ one: entry })}
-            />
-          ))}
-        </ul>
+        <GlidingItems>
+          <ul aria-label={t("trash.deleted")} className="-mx-2 flex flex-col max-sm:divide-y">
+            {listed.map((entry) => (
+              <Row
+                key={entry.id}
+                entry={entry}
+                trash={trash}
+                onRestore={() => void putBack(entry)}
+                onDelete={() => ask({ one: entry })}
+              />
+            ))}
+          </ul>
+        </GlidingItems>
       )}
       <ForGoodDialog
         asked={asked}

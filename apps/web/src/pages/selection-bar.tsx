@@ -137,7 +137,7 @@ export function SelectionBar({
       role={typing ? "group" : "toolbar"}
       aria-label={typing ? t("pages.link.name") : t("pages.writing.selected")}
       style={place}
-      className="absolute z-30 flex w-max max-w-full items-center gap-px rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float"
+      className="absolute z-30 flex w-max max-w-full items-center gap-px rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float animate-in duration-150 fade-in-0"
       onMouseDown={(event) => {
         // The words stay selected.
         if (!(event.target as Element).closest("input")) event.preventDefault();

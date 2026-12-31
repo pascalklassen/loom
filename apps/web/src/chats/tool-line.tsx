@@ -29,7 +29,7 @@ import { notText } from "../find/drawn-text.ts";
 import { OpenFile } from "./changed-files.tsx";
 import { fileName } from "./checkout-path.ts";
 import { EditDiff, LineCounts } from "./edit-diff.tsx";
-import { FoldArrow, Unfolded } from "./fold-row.tsx";
+import { FoldArrow, Unfolds } from "./fold-row.tsx";
 import { useFold, type Fold } from "./folds.ts";
 import { LoomToolLine, LoomToolSaid } from "./loom-tool-line.tsx";
 import type { ToolRow } from "./steps.ts";
@@ -275,7 +275,11 @@ export function LineFrame({
       ) : (
         <p className={classes}>{line}</p>
       )}
-      {folds && open && <Unfolded fresh={fresh}>{children}</Unfolded>}
+      {folds && (
+        <Unfolds open={open} fresh={fresh}>
+          {children}
+        </Unfolds>
+      )}
     </div>
   );
 }

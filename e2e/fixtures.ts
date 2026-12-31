@@ -125,7 +125,8 @@ function appCommand(userData: string, args: string[]) {
   const installed = process.env.LOOM_E2E_APP;
   return {
     path: installed ?? electronPath(),
-    args: [...(installed ? [] : [desktopDir]), ...args],
+    // Nothing moves, so no journey meets a copy of what just went (packages/ui/src/lib/motion.ts).
+    args: [...(installed ? [] : [desktopDir]), "--force-prefers-reduced-motion", ...args],
     env: {
       ...productionEnv(),
       LOOM_USER_DATA_DIR: userData,

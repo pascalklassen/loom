@@ -151,6 +151,28 @@ Settings lists what it couldn't take, and each text that misses AA
 (`packages/ui/src/lib/contrast.ts`, which holds the token test's pairs too). So
 a new token that text is set on, or in, belongs in there, with its words.
 
+## Motion
+
+What the person does is seen to happen: what comes, goes or moves does so over a fifth of a
+second at most, and nothing moves by itself. Loom has one set of it
+(`packages/ui/src/lib/motion.ts`), so everything moves alike.
+
+- The page is as it will be from the first moment. What goes is gone, with its focus and
+  its names, and only a copy of it is still to be seen (`leave`); what opens can be typed in
+  before it is all there. So a press never waits, and nothing has to know that something moves.
+- What folds open, down or across, stands in the kit's `Fold`, which draws its children while
+  it is `open`: never `{open && …}`. Its arrow is one icon that turns
+  (`transition-transform`), never two that change places. A `details` moves by itself.
+- What floats is the kit's, and comes and goes by itself. One that isn't, such as the bar
+  over selected words, has `animate-in duration-150 fade-in-0`; a card of its own also has a
+  `Leaving` in it.
+- A list that things come to and go from has a `GlidingItems` around its `ul`. The rows of a
+  table have a `Gliding`, told when. What is dragged has all of it from `useDragging`.
+- Hover, focus, going to another page, and what changes while Claude writes don't move.
+- For someone who asked their system for less motion all of it is there at once; the kit sees
+  to that, and `still:` is the variant for it. A story is still as well, while it is played: one
+  about the motion itself has `parameters: { moves: true }` and waits with `settling`.
+
 ## Focus and scrollbars
 
 - A ring shows only while the person moves with the keyboard: from Tab, an arrow key or

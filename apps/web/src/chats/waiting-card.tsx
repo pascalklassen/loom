@@ -79,7 +79,9 @@ export function WaitingCard({
       aria-label={of ? t(`chats.answer.${kind}For`, { chat: of }) : t(`chats.answer.${kind}`)}
       className={cn(
         "flex flex-col gap-2.5 rounded-xl px-3.5 py-3 text-row outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        open ? "bg-needs-you text-strong" : "border text-muted-foreground",
+        open
+          ? "animate-in bg-needs-you text-strong duration-200 fade-in-0 slide-in-from-bottom-2"
+          : "border text-muted-foreground",
       )}
     >
       <header {...notText} className="flex items-center gap-2">

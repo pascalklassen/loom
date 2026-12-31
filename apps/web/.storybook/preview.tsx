@@ -58,6 +58,7 @@ import { useSideWidth } from "../src/shell/side-width-store.ts";
 import { useTreeStore } from "../src/shell/tree-store.ts";
 import { sideWidth, useRightSidebar } from "../src/workbench/right-sidebar-store.ts";
 import { followLinks } from "./follow-links.ts";
+import { holdStill, moveAgain } from "./still.ts";
 import { nothingOnItsWay } from "./nothing-on-its-way.ts";
 import { storyQueryClient } from "./story-data.ts";
 import { drawAsItsScreen } from "./touch.ts";
@@ -97,6 +98,8 @@ export default definePreview({
   // What still glides to its place is faint, and is looked at once it is there.
   afterEach: async () => {
     await settling(document.body);
+    // In Storybook itself, whoever tries the story sees it move.
+    if (typeof LOOM_STORY_THEME === "undefined") moveAgain();
   },
   beforeEach: [
     // A story in German has `globals: { language: "de-DE" }`, one with €1,234.50 `formats: "en-US"`.
@@ -108,6 +111,7 @@ export default definePreview({
     () => {
       document.documentElement.removeAttribute("data-keyboard");
     },
+    holdStill,
     startClock,
     drawAsItsScreen,
     followLinks,

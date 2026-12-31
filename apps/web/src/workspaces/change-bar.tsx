@@ -7,9 +7,10 @@
 import { workspaceActions, type Session, type Workspace } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { Fold } from "@loom/ui/components/fold";
+import { cn } from "@loom/ui/lib/class-names";
 import { useMutation } from "@tanstack/react-query";
 import {
-  ChevronDown,
   ChevronUp,
   CircleCheck,
   CircleX,
@@ -107,21 +108,23 @@ export function ChangeBar({
         aria-label={t("workspaces.bar.label")}
         className="mx-2 flex flex-col rounded-t-xl border border-b-0 bg-sidebar text-row text-sidebar-foreground sm:mx-3"
       >
-        {panel === "files" && files.length > 0 && (
+        <Fold open={panel === "files" && files.length > 0}>
           <div className="max-h-[45svh] overflow-y-auto border-b p-1.5">
             <WholeChange workspaceId={workspace.id} files={files} />
           </div>
-        )}
-        {panel === "check" && workspace.check && (
-          <div className="max-h-[45svh] overflow-y-auto border-b p-3">
-            <CheckResult
-              workspace={workspace}
-              check={workspace.check}
-              liveOutput={checkOutput}
-              onSent={close}
-            />
-          </div>
-        )}
+        </Fold>
+        <Fold open={panel === "check" && workspace.check !== null}>
+          {workspace.check && (
+            <div className="max-h-[45svh] overflow-y-auto border-b p-3">
+              <CheckResult
+                workspace={workspace}
+                check={workspace.check}
+                liveOutput={checkOutput}
+                onSent={close}
+              />
+            </div>
+          )}
+        </Fold>
         <div className="flex flex-wrap items-center gap-1 p-1">
           {change.isError ? (
             <p role="alert" className="min-w-0 flex-1 px-2 text-destructive">
@@ -140,11 +143,13 @@ export function ChangeBar({
               open={panel === "files"}
               onClick={() => (panel === "files" ? close() : show("files"))}
             >
-              {panel === "files" ? (
-                <ChevronDown aria-hidden className="size-4 shrink-0" />
-              ) : (
-                <ChevronUp aria-hidden className="size-4 shrink-0" />
-              )}
+              <ChevronUp
+                aria-hidden
+                className={cn(
+                  "size-4 shrink-0 transition-transform",
+                  panel === "files" && "rotate-180",
+                )}
+              />
               <span className="font-medium text-strong">
                 {t("workspaces.bar.files", { count: files.length })}{" "}
                 <span className="max-sm:sr-only">{t("workspaces.bar.changed")}</span>

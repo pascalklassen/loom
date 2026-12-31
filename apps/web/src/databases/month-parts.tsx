@@ -5,8 +5,9 @@ import { type CalendarStep, type Day, type Page, type Property } from "@loom/con
 import { isDaySettable, type RowsByDay } from "@loom/databases";
 import { inFigures, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { Fold } from "@loom/ui/components/fold";
 import { cn } from "@loom/ui/lib/class-names";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
@@ -118,14 +119,14 @@ export function WithoutDay({
           className={cn("self-start", narrow && "-ml-2.5 touch:-ml-3.5")}
           onClick={() => useShownRows.getState().show(key, isOpen ? undefined : withoutAtOnce)}
         >
-          {isOpen ? <ChevronDown /> : <ChevronRight />}
+          <ChevronRight className={cn("transition-transform", isOpen && "rotate-90")} />
           {t("databases.view.rowsWithoutDay", {
             count: none.length,
             number: inFigures(none.length),
           })}
         </Button>
       )}
-      {(rows.length > 0 || newRow) && (
+      <Fold open={rows.length > 0 || newRow !== null} className="flex flex-col">
         <ul
           aria-label={t("databases.view.withoutDay")}
           className={cn("mt-1 flex flex-col border-t", !narrow && "mx-2")}
@@ -152,15 +153,15 @@ export function WithoutDay({
             </ListRow>
           ))}
         </ul>
-      )}
-      {isOpen && (
-        <ShowMoreRows
-          of={key}
-          hidden={none.filter((row, index) => !shows(row, index)).map(({ id }) => id)}
-          atOnce={withoutAtOnce}
-          inLine={narrow}
-        />
-      )}
+        {isOpen && (
+          <ShowMoreRows
+            of={key}
+            hidden={none.filter((row, index) => !shows(row, index)).map(({ id }) => id)}
+            atOnce={withoutAtOnce}
+            inLine={narrow}
+          />
+        )}
+      </Fold>
     </div>
   );
 }

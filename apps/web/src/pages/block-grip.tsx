@@ -257,7 +257,7 @@ export function BlockGrip({
     };
   }, [view, frame, at, isThere, doc]);
 
-  // Their line shows on the way to the grip too, which stands outside of them (page.css).
+  // Their ground shows on the way to the grip too, which stands outside of them (page.css).
   useLayoutEffect(() => {
     const columns = isThere ? columnsAround(doc, at) : null;
     const drawn = columns === null ? null : (view.nodeDOM(columns) as HTMLElement | null);

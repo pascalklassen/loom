@@ -403,25 +403,22 @@
   }
 }
 /*
- * Where they stand: a thin line around them all, and one at each edge between two, while the
- * pointer or the caret is in there, and around all of a Page's while a block is dragged.
+ * Where they stand: a pale ground behind each, as far out as that of a marked block, while the
+ * pointer or the caret is in there, and behind all of a Page's while a block is dragged. Those
+ * that the Page's style draws as cards show it by themselves.
  */
-.page-text [data-columns] {
-  outline: 1px solid transparent;
-  outline-offset: 0.5rem;
-  border-radius: 1px;
-}
-.page-text[contenteditable="true"] [data-columns]:is(:hover, [data-pointed], [data-caret-in]),
-.page-text[data-dragging] [data-columns] {
-  outline-color: var(--input);
-}
-.page-text [data-columns]:is(:hover, [data-pointed], [data-caret-in]) > .column-edge::before,
-.page-text[data-dragging] [data-columns] > .column-edge::before {
-  position: absolute;
-  inset-block: 0;
-  left: calc(min(0.25rem, var(--column-gap) / 2 - 0.125rem) + 0.125rem);
-  border-inline-start: 1px solid var(--input);
-  content: "";
+.page-text[contenteditable="true"]
+  [data-columns]:is(:hover, [data-pointed], [data-caret-in])
+  > div
+  > [data-column]:not([data-cards~="columns"] :not(.card-block *, .tabs-block *)),
+.page-text[data-dragging]
+  [data-columns]
+  > div
+  > [data-column]:not([data-cards~="columns"] :not(.card-block *, .tabs-block *)) {
+  --ground: color-mix(in srgb, var(--accent) 60%, transparent);
+  border-radius: 2px;
+  background-color: var(--ground);
+  box-shadow: 0 0 0 0.25rem var(--ground);
 }
 /*
  * The edge between two, dragged to size. Its line is right beside the column on its left, since

@@ -40,6 +40,8 @@ const rowInTree = async (canvas: Canvas, title: string, pick: (on: Element) => P
   const row = await inTree(canvas).findByRole("link", { name: title });
   const { left, bottom } = row.getBoundingClientRect();
   fireEvent.contextMenu(row, { clientX: left + 24, clientY: bottom - 8 });
+  const offered = screen.getAllByRole("menuitem");
+  await expect(offered[offered.indexOf(await item()) - 1]).toHaveTextContent(/^Move to…/);
   await pick(await item());
 };
 /** The same story with a server that answers like this. */

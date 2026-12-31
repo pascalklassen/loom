@@ -1679,6 +1679,13 @@ export const en = {
       workingFilter: "Working out which rows fit this filter…",
       workingView: "Working out which rows fit this View…",
       noneFit: "No row fits this filter.",
+      /** Opens the field that narrows a View down to the rows with some words, and stands in it. */
+      find: "Find rows",
+      findNoMore: "Show all rows again",
+      found_one: "{{count}} row",
+      found_other: "{{count}} rows",
+      /** Under the names, with that field open. */
+      noneFound: "No row has these words.",
       noRows: "No rows yet.",
       in: "in {{group}}",
       add: "Add a View",

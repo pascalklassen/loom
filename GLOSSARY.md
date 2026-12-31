@@ -157,6 +157,10 @@ _Avoid_: palette, find (that is inside one open Page or chat)
 What finds words inside the one open Page or chat, all of it, and goes from match to match. It matches as Search does.
 _Avoid_: Search (that looks through all of Loom)
 
+**Find rows**:
+What narrows a View down to the rows that have the words typed over it, in their title or in the values that show, for whoever looks now alone. It matches as Search does, and the View stays as it is.
+_Avoid_: filter (that is kept in the View), quick filter
+
 **Search in Code**:
 The place in Code that finds text inside the files of one Workspace, or of a Project's own code: those git knows and new ones, not ignored ones.
 _Avoid_: grep, global search
@@ -257,6 +261,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Quick note    | die Schnellnotiz           |                                                       |
 | Search        | die Suche                  |                                                       |
 | Find in Page  | auf der Seite suchen       |                                                       |
+| Find rows     | Zeilen suchen              |                                                       |
 | Version       | die Version                |                                                       |
 | History       | der Verlauf                |                                                       |
 | Trash         | der Papierkorb             |                                                       |

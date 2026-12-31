@@ -80,6 +80,7 @@ import { tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { BrokenLines, useBroken } from "./broken-formula.tsx";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { dueDateChoices } from "./due-date.ts";
+import { useFindRows, useFoundRows, useTyped } from "./find-rows.tsx";
 import { LayoutSign } from "./layout-signs.tsx";
 import { NewRowButton } from "./new-row-button.tsx";
 import { titleOf, type Naming } from "./new-row.tsx";
@@ -227,12 +228,28 @@ export function ViewFrame({
     conditionsOf(setup, view).some(({ property }) => waits(property)) ||
     (hasGroups(view.layout) && grouped.by !== null && waits(grouped.by.id));
   const tileRows = tile?.rows;
-  const fitting = useMemo(() => {
+  const inFilter = useMemo(() => {
     if (unsure) return [];
     const sorts = view.sorts.filter(({ property }) => !waits(property));
     const among = tileRows ?? all;
     return rowsOf(among, { setup, view: { ...view, sorts }, valuesOf, today, page: thisPage });
   }, [all, tileRows, setup, view, valuesOf, waits, unsure, today, thisPage]);
+  const more = useRef<HTMLButtonElement>(null);
+  // Figures and a chart show no rows to find, and a dashboard's tiles have no room to look.
+  const finds = !isFigures && !isChart && !isDashboard && !tile && !onlyToRead;
+  const typedNow = useTyped(view.id);
+  const typed = finds ? typedNow : null;
+  const says = useMemo(() => {
+    const also = [view.by, view.on, view.groups?.property, view.timeline.until];
+    const shown = shownIn(setup, view);
+    return [
+      ...shown,
+      ...propertiesOf(setup).filter((each) => also.includes(each.id) && !shown.includes(each)),
+    ];
+  }, [setup, view]);
+  const fitting = useFoundRows(inFilter, { typed, properties: says, valuesOf, today });
+  const isNarrowed = typed !== null && typed.trim() !== "";
+  const findRows = useFindRows({ viewId: view.id, typed, found: fitting.length, narrow, more });
   const slow = useAfter(unsure, spinnerAfterMs);
   const daysWait = hasDays(view.layout) && view.on !== null && waits(view.on);
   const slowDays = useAfter(daysWait, spinnerAfterMs);
@@ -276,7 +293,6 @@ export function ViewFrame({
     onMade: ({ name }) => toast(t("databases.view.everyRowHas", { property: name })),
   });
   const broken = useBroken(page.id, database);
-  const more = useRef<HTMLButtonElement>(null);
   const [totalsAt, setTotalsAt] = useState<HTMLElement | null>(null);
   /** Whether a chart shows its numbers in place of the drawing: for whoever looks now alone. */
   const [asTable, setAsTable] = useState(false);
@@ -374,7 +390,9 @@ export function ViewFrame({
     slow && t(filtered ? "databases.view.workingFilter" : "databases.view.workingView");
   const noRows = unsure
     ? working
-    : t(filtered ? "databases.view.noneFit" : "databases.view.noRows");
+    : isNarrowed && inFilter.length > 0
+      ? t("databases.view.noneFound")
+      : t(filtered ? "databases.view.noneFit" : "databases.view.noRows");
 
   const shown: ShownRows = {
     label: view.name,
@@ -556,6 +574,7 @@ export function ViewFrame({
   };
   const tools = (
     <div className="ml-auto flex items-center gap-0.5">
+      {finds && findRows.inBar}
       {/* The panel of a View that goes meanwhile isn't the next one's. */}
       <FilterButton
         key={`filter ${view.id}`}
@@ -590,6 +609,7 @@ export function ViewFrame({
         </DropdownMenuTrigger>
         <TreeDropdownItems
           items={[
+            ...(finds ? findRows.items : []),
             { label: t("things.properties"), run: () => panels.openList(more.current!) },
             layouts,
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
@@ -677,6 +697,7 @@ export function ViewFrame({
         {onlyToRead
           ? !tile && <div className="ml-auto">{inPage?.open.button}</div>
           : (tileTools ?? tools)}
+        {findRows.under}
         {inPage?.said && <div className="basis-full">{inPage.said}</div>}
       </div>
       {panels.panel}

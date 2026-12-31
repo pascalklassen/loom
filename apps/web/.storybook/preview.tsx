@@ -135,7 +135,7 @@ export default definePreview({
       useRightSidebar.setState({ hidden: false, section: "files", width: sideWidth.first });
       useCodeSearches.setState({ searches: {}, fieldAsked: false });
       useRecent.setState({ keys: [] });
-      useShownRows.setState({ most: {}, aside: {} });
+      useShownRows.setState({ most: {}, aside: {}, typed: {} });
     },
   ],
   decorators: [

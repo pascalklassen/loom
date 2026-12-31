@@ -34,7 +34,7 @@ import {
   knownValues,
   linksSeen,
   setupAround,
-  todayTold,
+  followsTold,
   valuesGiven,
   valuesInLine,
 } from "./row-values.ts";
@@ -247,7 +247,7 @@ function edit(
     }
     // Those it gives as they are already count as given too, so none of them follows.
     const follows = pages.giveValues(page.id, next);
-    days = todayTold(setup, follows);
+    days = followsTold(setup, follows, today());
     for (const [id, day] of Object.entries(follows)) {
       const property = propertiesOf(setup).find((each) => each.id === id)!;
       valuesKnown.set(id, day);

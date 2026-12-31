@@ -93,7 +93,7 @@ import {
   settled,
   settledSince,
   statusOf,
-  todayIn,
+  followingFrom,
   typeName,
 } from "@loom/databases";
 import {
@@ -114,6 +114,7 @@ import {
   pageIsDatabase,
   pagesNaming,
   pagesWithValue,
+  homeIn,
   propertyOf,
   putSetup,
   putValue,
@@ -346,13 +347,13 @@ export interface TogetherPages {
   /** Has a row hold this for a Property; nothing changes when it does already. */
   setValue(pageId: string, propertyId: string, value: StoredValue | null): void;
   /**
-   * Has a row hold what someone gives it: the Dates that go by one of these get today along
-   * with it. Answers with those.
+   * Has a row hold what someone gives it, and what its rules and the Dates that go by one of
+   * these make of it. Answers with that.
    */
   giveValues(
     pageId: string,
     values: Readonly<Record<string, StoredValue | null>>,
-  ): Record<string, Day | null>;
+  ): Record<string, StoredValue | null>;
   /** Changes one setting of a Database, and with it what its rows hold where that has to follow. */
   setUp(databaseId: string, change: SetupChange): SetupEdit;
   /** How a Database is set up by now. */
@@ -857,7 +858,8 @@ export class Pages {
             given: Object.keys(values),
             changed,
           });
-          for (const [property, day] of Object.entries(follows)) setValue(pageId, property, day);
+          for (const [property, value] of Object.entries(follows))
+            setValue(pageId, property, value);
           return follows;
         },
         setUp: (databaseId, setting) => {
@@ -898,20 +900,21 @@ export class Pages {
     });
   }
 
-  /** The Dates of a row that Loom gives another day with what someone gave it (`todayIn`). */
+  /** What of a row Loom sets along with what someone gave it (`followingFrom`). */
   #follows(
     page: Page,
-    given: Omit<Parameters<typeof todayIn>[1], "today">,
-  ): Record<string, Day | null> {
+    given: Omit<Parameters<typeof followingFrom>[1], "today" | "homeOf">,
+  ): Record<string, StoredValue | null> {
     const setup =
       page.parentId === null || page.template !== undefined
         ? null
         : setupOf(this.#db, page.parentId);
     if (!setup) return {};
-    const days = todayIn(setup, { ...given, today: dayAt(this.#now()) });
+    const today = dayAt(this.#now());
+    const values = followingFrom(setup, { ...given, today, homeOf: homeIn(this.#db) });
     // A day whose daily note is there already keeps that one.
     return Object.fromEntries(
-      Object.entries(days).filter(([id, day]) => !isTakenDay(this.#db, page, id, day)),
+      Object.entries(values).filter(([id, value]) => !isTakenDay(this.#db, page, id, value)),
     );
   }
 

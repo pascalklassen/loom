@@ -608,6 +608,7 @@ export function changeSettings(
     sets,
     remind,
     todayWhen,
+    rules,
     hidden,
   }: Pick<
     Asked<"changeProperty">,
@@ -620,6 +621,7 @@ export function changeSettings(
     | "sets"
     | "remind"
     | "todayWhen"
+    | "rules"
     | "hidden"
   >,
 ): void {
@@ -657,6 +659,9 @@ export function changeSettings(
   const when = todayWhen && tidyTodayWhen(todayWhen);
   if (when !== undefined && !isDeepStrictEqual(when, was.todayWhen ?? null)) {
     pages.setUp(databaseId, { ...setting, field: "todayWhen", to: when });
+  }
+  if (rules !== undefined && !isDeepStrictEqual(rules, was.rules ?? [])) {
+    pages.setUp(databaseId, { ...setting, field: "rules", to: rules });
   }
   if (hidden !== undefined && hidden !== (was.hidden ?? false)) {
     pages.setUp(databaseId, { ...setting, field: "hidden", to: hidden });

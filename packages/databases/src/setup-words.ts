@@ -26,6 +26,7 @@ import { isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts
 import { remindersInWords } from "./reminder-words.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
+import { rulesInWords } from "./rules.ts";
 import { todayWhenInWords } from "./today-when.ts";
 import { totalKindName, totalsIn, type CountingTotal } from "./totals.ts";
 import { lookName, valueInWords } from "./values.ts";
@@ -169,6 +170,8 @@ export function setupInWords(
           return t(edit.to === null ? "databases.did.noToday" : "databases.did.today", {
             property,
           });
+        case "rules":
+          return t("databases.did.rules", { property });
         case "hidden":
           return t(edit.to ? "databases.did.hidden" : "databases.did.shownAgain", { property });
         case "linksTo":
@@ -312,6 +315,11 @@ export function heldInWords(
   properties: readonly Property[],
 ): string {
   const { type, linksTo, single, look, decimals, bar } = property;
+  const rules = rulesInWords(property, properties, { titleOf });
+  if (rules) {
+    const itself = heldInWords({ ...property, rules: [] }, titleOf, formulas, properties);
+    return [itself, rules].filter(Boolean).join("; ");
+  }
   if (hasOptions(type)) {
     const options = optionsOf(property);
     if (options.length === 0) return t("databases.holds.noValues");

@@ -12,6 +12,7 @@ import {
   maxOptionName,
   maxOptions,
   maxPropertyName,
+  maxRules,
   maxSets,
   maxTextValue,
   maxViewName,
@@ -197,6 +198,12 @@ const sets = z
   .describe(
     `For a Button: all that one press sets in its row, by Property. ${howValues} “today” for a Date is the day it is pressed.`,
   );
+const rules = z
+  .array(z.strictObject({ becomes: z.union([optionName, z.boolean()]), sets: sets }))
+  .max(maxRules)
+  .describe(
+    "For a Status, a Choice or a Checkbox: what Loom sets in a row by itself as this Property becomes a value, whoever gives it, as all its rules: `becomes` the name of a value, or for a Checkbox true or false, and `sets` the row's other Properties as for a Button, where “today” for a Date is the day it happens. For what always follows, such as the day something was done. What someone gives one of those in the same change counts before the rule.",
+  );
 /** The types a column of a file can become; what the others hold, no cell says. */
 const csvNewType = propertyType.extract([
   "text",
@@ -260,6 +267,9 @@ const newProperty = z.strictObject({
     .describe(`${sets.description} The Properties it sets have to come before it.`),
   remind: remind.optional(),
   setToToday: setToToday.optional(),
+  rules: rules
+    .optional()
+    .describe(`${rules.description} The Properties they set have to come before it.`),
   hidden: hidden.optional(),
 });
 const viewName = z.string().max(maxViewName);
@@ -818,6 +828,11 @@ export const loomToolInputs = {
             .optional()
             .describe(
               `${setToToday.description} It takes the place of what the Date has now; false and [] for never.`,
+            ),
+          rules: rules
+            .optional()
+            .describe(
+              "For a Status, a Choice or a Checkbox: all its rules, in place of those it has now; [] for none.",
             ),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),

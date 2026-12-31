@@ -28,7 +28,9 @@ import {
   oneCalled,
   propertiesOf,
   repeatOf,
+  ruleTrouble,
   setTrouble,
+  takesRules,
   todayWhenTrouble,
   setupChanges,
   titleNameOf,
@@ -233,7 +235,8 @@ function kindSteps(
     const { properties } = pages.setup(databaseId);
     const now = byId(properties, id);
     if (!now || now.deleted) throw noSuchProperty();
-    if (isSameKind(then, now)) return;
+    // What it sets by itself comes after its values.
+    if (isSameKind({ ...then, rules: now.rules }, now)) return;
     if (then.type === "date" && now.type === "date") {
       const setup = pages.setup(databaseId);
       const { made = false, changed = [] } = then.todayWhen ?? {};
@@ -254,13 +257,29 @@ function kindSteps(
     const { asks: fit } = giveKind(db, pages, {
       databaseId,
       propertyId: id,
-      to: () => kindAgain(kindOf(then), kindOf(now)),
+      to: () => kindAgain(kindOf({ ...then, rules: undefined }), kindOf(now)),
       emptying: emptying[id] ?? 0,
       today,
     });
     if (fit) asks.push({ propertyId: id, property: now.name, type: then.type, ...fit });
   };
-  return [{ bring: giveBack, left: { what: "type", property: name } }];
+  const giveRules = () => {
+    const setup = pages.setup(databaseId);
+    const now = byId(setup.properties, id);
+    if (!now || now.deleted || now.type !== then.type) throw noSuchProperty();
+    // What is gone for good is named by nothing any more.
+    const rules = (then.rules ?? []).flatMap((rule) => {
+      const sets = rule.sets.filter((each) => setTrouble(setup, each) === null);
+      return ruleTrouble(setup, now, { ...rule, sets }) === null ? [{ ...rule, sets }] : [];
+    });
+    changeSettings(pages, databaseId, id, { rules });
+  };
+  return [
+    { bring: giveBack, left: { what: "type", property: name } },
+    ...(takesRules(then)
+      ? [{ bring: giveRules, left: { what: "rules", property: name } as const }]
+      : []),
+  ];
 }
 
 /** Whether nothing of a Property's kind is to be changed; its name is another matter. */

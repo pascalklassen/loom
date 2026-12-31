@@ -13,7 +13,7 @@ import type {
 import { t, listed } from "@loom/language";
 import { sameValue } from "./conditions.ts";
 import { heldValue, hasOptions, optionOf, optionsOf } from "./options.ts";
-import { todayIn } from "./today-when.ts";
+import { followingFrom } from "./rules.ts";
 import { fittingValue, valueInWords, type Around } from "./values.ts";
 import type { GivenValues } from "./views.ts";
 
@@ -118,7 +118,7 @@ export type Press =
   | { is: "empty" }
   /** The row holds all of it. */
   | { is: "done" }
-  /** The row holds these then, by Property: those that are another now, Dates that follow too. */
+  /** The row holds these then, by Property: those that are another now, and what follows from them. */
   | { is: "ready"; values: GivenValues };
 
 export function pressOf(
@@ -142,11 +142,12 @@ export function pressOf(
       sameSet(held(property), to) ? [] : [[property.id, to === false ? null : to]],
     ),
   );
-  const follows = todayIn(setup, {
+  const follows = followingFrom(setup, {
     held: { ...values, ...set } as RowValues,
     given: all.map(({ property }) => property.id),
     changed: Object.keys(set),
     today,
+    homeOf,
   });
   return { is: "ready", values: { ...set, ...follows } };
 }

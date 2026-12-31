@@ -16,6 +16,7 @@ import {
   type Reminder,
   type StatusPart,
   type TodayWhen,
+  type Rule,
   type View,
 } from "@loom/contract";
 import {
@@ -190,6 +191,7 @@ interface PropertyChange {
   sets?: ButtonSet[];
   remind?: Reminder[];
   todayWhen?: TodayWhen;
+  rules?: Rule[];
   hidden?: boolean;
 }
 
@@ -199,6 +201,7 @@ function failedTo({ name, type }: Property, to: PropertyChange): string {
   if (to.sets !== undefined) return t("databases.failed.sets", { property: name });
   if (to.remind !== undefined) return t("databases.failed.reminds", { property: name });
   if (to.todayWhen !== undefined) return t("databases.failed.today", { property: name });
+  if (to.rules !== undefined) return t("databases.failed.rules", { property: name });
   if (to.hidden !== undefined) {
     return t(to.hidden ? "databases.failed.hide" : "databases.failed.show", { name });
   }

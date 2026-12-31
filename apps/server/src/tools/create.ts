@@ -13,7 +13,13 @@ import {
 } from "@loom/contract";
 import { blockCode, linkTargetOf, pageFormat, saysBreak, type PageDoc } from "@loom/pages";
 import { docOf, readMarkdown } from "@loom/pages/markdown";
-import { fromLooms, loomTemplateNamed, loomTemplates, propertiesOf } from "@loom/databases";
+import {
+  fromLooms,
+  loomTemplateNamed,
+  loomTemplates,
+  propertiesOf,
+  setByRules,
+} from "@loom/databases";
 import type { Node } from "@tiptap/pm/model";
 import { randomUUID } from "node:crypto";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
@@ -29,7 +35,7 @@ import {
   propertiesForAgent,
   setupAround,
   setupGiven,
-  todayTold,
+  followsTold,
   valuesForChat,
   valuesGiven,
 } from "./row-values.ts";
@@ -146,7 +152,7 @@ export function createTool(tools: SessionTools): AgentTool {
               const says = madeFrom ? tools.pages.read(page.id) : doc;
               // What a Template said of a Date is no news of Loom's.
               const days =
-                around && !madeFrom ? daysPut(around, page.id, Object.keys(held), databases) : "";
+                around && !madeFrom ? setBesides(around, page.id, Object.keys(held), tools) : "";
               return { page, doc: says, setup, given, knows, from: madeFrom, own, days };
             }),
           )
@@ -216,18 +222,25 @@ function refuseNoBlock(doc: Node, { isMore }: { isMore: boolean }): void {
   );
 }
 
-/** What Loom put into the Dates of a new row that the agent gave no day. */
-function daysPut(
+/** What Loom set in a new row that the agent didn't give it. */
+function setBesides(
   around: DatabaseSetup,
   rowId: string,
   given: readonly string[],
-  databases: Pick<SessionTools["databases"], "values">,
+  {
+    databases,
+    today,
+  }: Pick<SessionTools, "today"> & {
+    databases: Pick<SessionTools["databases"], "values">;
+  },
 ): string {
   const held = databases.values(rowId);
+  const byRules = setByRules(around, held);
   const own = propertiesOf(around).filter(
-    ({ id, todayWhen }) => todayWhen && !given.includes(id) && held[id] !== undefined,
+    ({ id, todayWhen }) =>
+      (todayWhen || byRules.has(id)) && !given.includes(id) && held[id] !== undefined,
   );
-  return todayTold(around, Object.fromEntries(own.map(({ id }) => [id, held[id]!])));
+  return followsTold(around, Object.fromEntries(own.map(({ id }) => [id, held[id]!])), today());
 }
 
 type Created = Done & { knows: KnownPage };

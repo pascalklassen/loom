@@ -22,6 +22,7 @@ import {
   type View,
   type ViewSettings,
   type Day,
+  type Rule,
 } from "@loom/contract";
 import {
   formulasAmong,
@@ -40,7 +41,9 @@ import {
   optionTrouble,
   plainView,
   repeatOf,
+  ruleTrouble,
   setTrouble,
+  tidyRules,
   todayWhenTrouble,
   staysAsItIs,
   typeTrouble,
@@ -134,6 +137,9 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
     property.sets &&= property.sets.filter((set) => there.has(set.property));
     const { todayWhen } = property;
     if (todayWhen) todayWhen.changed = todayWhen.changed.filter((id) => there.has(id));
+    for (const rule of property.rules ?? []) {
+      rule.sets = rule.sets.filter((set) => there.has(set.property));
+    }
   }
   const views = db
     .all<ViewRow>("SELECT * FROM views WHERE database_id = ? ORDER BY position, id", databaseId)
@@ -615,7 +621,10 @@ function changeProperty(
     // One that was taken back comes as it was, though what it reads may be gone since.
     const isBack = tx.get("SELECT 1 FROM properties WHERE id = ?", change.id) !== undefined;
     const kept = isBack ? {} : lineToKeep(tx, databaseId, setup, change.to);
-    if (!isBack) refuseSets(setup, change.to);
+    if (!isBack) {
+      refuseSets(setup, change.to);
+      refuseRules(setup, change.to, change.to.rules ?? []);
+    }
     const to = { ...change.to, name, ...kept };
     putProperty(tx, databaseId, to);
     if (change.copies) copyValues(tx, change.copies, change.id);
@@ -701,6 +710,12 @@ function changeProperty(
     writeSetup(tx, { ...before, todayWhen: change.to ?? undefined });
     return { ...change, before: before.todayWhen ?? null };
   }
+  if (change.field === "rules") {
+    const had = before.rules ?? [];
+    refuseRules(setup, before, change.to, had);
+    writeSetup(tx, { ...before, rules: change.to.length > 0 ? change.to : undefined });
+    return { ...change, before: had };
+  }
   if (before.type !== "pages") {
     throw new PageError("invalid", () => t("refused.databases.limitType"));
   }
@@ -748,6 +763,22 @@ function refuseSets(
   for (const set of sets) {
     if (had.some((each) => isDeepStrictEqual(each, set))) continue;
     refuseFor(() => setTrouble(setup, set));
+  }
+}
+
+/** The same for its rules, one of which it may keep as it `had` it. */
+function refuseRules(
+  setup: Pick<DatabaseSetup, "properties">,
+  property: Property,
+  rules: readonly Rule[],
+  had: readonly Rule[] = [],
+): void {
+  if (tidyRules(rules).length < rules.length) {
+    throw new PageError("invalid", () => t("refused.databases.rulesTwice"));
+  }
+  for (const rule of rules) {
+    if (had.some((each) => isDeepStrictEqual(each, rule))) continue;
+    refuseFor(() => ruleTrouble(setup, property, rule));
   }
 }
 

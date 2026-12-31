@@ -238,6 +238,11 @@ export const databaseContract = defineContract({
         sets: sets.optional(),
         linksTo: pageId.optional(),
         single: z.boolean().optional(),
+        /**
+         * Shows the other side of a link: the Property of another Database, or of this one,
+         * that links to this one alone. It is called after that Database without a name.
+         */
+        mirrors: propertyId.optional(),
         view: viewId.optional(),
       }),
     )

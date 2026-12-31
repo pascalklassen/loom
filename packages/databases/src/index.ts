@@ -39,6 +39,7 @@ export {
   type CalendarBar,
   type RowsByDay,
 } from "./calendars.ts";
+export { linksThrough } from "./other-sides.ts";
 export {
   emptyButton,
   holdsValues,
@@ -176,6 +177,9 @@ export {
   nameTrouble,
   newProperty,
   newSetup,
+  isMirror,
+  isReckoned,
+  otherSidesOf,
   propertiesOf,
   askedTitle,
   titleNameOf,

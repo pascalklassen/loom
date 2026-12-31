@@ -1511,6 +1511,7 @@ export const de = {
       anyPage: "Jede Seite",
       onePageFrom: "Nur eine Seite aus {{database}}",
       pagesFrom: "Seiten aus {{database}}",
+      otherSide: "Die Seiten aus {{database}}, die hierher verlinken",
       sets: "Setzt {{sets}}",
       setsNothing: "Setzt noch nichts",
       reminds: "Erinnert {{when}}",
@@ -1645,6 +1646,7 @@ export const de = {
       pressed: "Gesetzt: {{sets}}.",
       renamed: "{{name}} ist als {{now}} zurück",
       renamedWhy: "Den Namen hat inzwischen etwas anderes.",
+      otherSide: "{{database}} zeigt jetzt „{{property}}“.",
       notAll: "Nicht alles ist rückgängig gemacht",
       notAllWhy: "Einiges davon wurde seitdem wieder geändert.",
     },
@@ -1702,6 +1704,10 @@ export const de = {
       linksTo: "Verlinkt",
       anyPage: "Jede Seite",
       onePage: "Nur eine Seite",
+      showThere: "Auch in {{database}} anzeigen",
+      showOtherWay: "Auch andersherum anzeigen",
+      otherSide:
+        "Zeigt die Seiten aus {{database}}, die als „{{property}}“ hierher verlinken. Was du hier änderst, ändert sich dort.",
       options: "Werte",
       optionName: "Name von {{option}}",
       optionColor: "Farbe von {{option}}",
@@ -3297,6 +3303,7 @@ export const de = {
       intoWorkspace: "in den Workspace",
       notThere: "eine Seite, die es nicht gibt",
       onlyFrom: ", nur aus {{database}}",
+      otherSideOf: ", die Gegenseite von {{property}} dort",
       addProperty: "Neue Eigenschaft: {{property}}",
       deleteProperty: "{{property}} löschen, in den Papierkorb",
       renameProperty: "{{from}} in {{to}} umbenennen",
@@ -4333,6 +4340,12 @@ export const de = {
       remindMinutes:
         "Eine Formel ergibt ganze Tage, deshalb kann keine Erinnerung einige Minuten davor kommen. Gib ihr einen Tag und eine Uhrzeit.",
       limitType: "Nur eine Eigenschaft für Seiten lässt sich einschränken.",
+      otherSideLimit: "Eine Gegenseite ist so eingeschränkt wie ihr Link.",
+      hasOtherSide:
+        "Die Datenbank, zu der sie verlinkt, zeigt die Gegenseite als „{{property}}“. Lösche zuerst die.",
+      otherSideOfNone:
+        "Nur ein Link, der allein in diese Datenbank führt, kann hier seine Gegenseite zeigen.",
+      otherSideThere: "„{{property}}“ zeigt die Gegenseite schon.",
       lookType: "Nur eine Zahl hat eine Darstellung, Nachkommastellen und einen Balken.",
       setsType: "Nur ein Button setzt Werte.",
       setsTwice: "Ein Button setzt eine Eigenschaft nur einmal.",

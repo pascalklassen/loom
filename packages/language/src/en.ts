@@ -1502,6 +1502,7 @@ export const en = {
       anyPage: "Any Page",
       onePageFrom: "Only one Page from {{database}}",
       pagesFrom: "Pages from {{database}}",
+      otherSide: "The Pages from {{database}} that link here",
       sets: "Sets {{sets}}",
       setsNothing: "Sets nothing yet",
       reminds: "Reminds {{when}}",
@@ -1637,6 +1638,7 @@ export const en = {
       pressed: "Set {{sets}}.",
       renamed: "{{name}} is back as {{now}}",
       renamedWhy: "Another one has its name by now.",
+      otherSide: "{{database}} shows “{{property}}” now.",
       notAll: "Not all of it is undone",
       notAllWhy: "Some of it was changed again since.",
     },
@@ -1693,6 +1695,10 @@ export const en = {
       linksTo: "Links to",
       anyPage: "Any Page",
       onePage: "Only one Page",
+      showThere: "Show in {{database}} too",
+      showOtherWay: "Show the other way around too",
+      otherSide:
+        "Shows the Pages from {{database}} that link here as “{{property}}”. What you change here changes there.",
       options: "Values",
       optionName: "Name of {{option}}",
       optionColor: "Color of {{option}}",
@@ -3283,6 +3289,7 @@ export const en = {
       intoWorkspace: "into the Workspace",
       notThere: "a Page that isn't there",
       onlyFrom: " only from {{database}}",
+      otherSideOf: ", the other side of {{property}} there",
       addProperty: "Add {{property}}",
       deleteProperty: "Delete {{property}}, into the Trash",
       renameProperty: "Rename {{from}} to {{to}}",
@@ -4302,6 +4309,12 @@ export const en = {
       remindMinutes:
         "A Formula gives whole days, so no reminder can come so many minutes before. Give it a day and a time instead.",
       limitType: "Only a Property for Pages can be limited.",
+      otherSideLimit: "It is the other side of a link, so it is limited as that is.",
+      hasOtherSide:
+        "The Database it links to shows the other side of it as “{{property}}”. Delete that first.",
+      otherSideOfNone:
+        "Only a link that leads to this Database alone can show its other side here.",
+      otherSideThere: "“{{property}}” shows the other side of it already.",
       lookType: "Only a Number has a look, decimals and a bar.",
       setsType: "Only a Button sets values.",
       setsTwice: "A Button sets a Property only once.",

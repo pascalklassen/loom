@@ -1081,9 +1081,12 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   is a card as on a board, clear of the next one, and its "…" stands clear of the card's
   edges. Its second line begins with its time or its last day (`useFactsOfADay`), and unless the
   View sorts them, those for the whole day come first and the others by their time. Three show, then "2 more" opens that day in place, and "Show
-  fewer" closes it. "+" comes under the pointer and makes a row of that day.
-- A dragged row fills the day that would take it. `Alt` and an arrow moves it a day or a
-  week, and so do its "…" and the day picked there. A calendar by a Formula, or by when a
+  fewer" closes it. A row over several days is a bar in `chosen` across them (`BarRow`), one for each
+  week and cut straight where it goes on in another; it stands above the others, and counts as
+  one of the three on each of its days. "+" comes under the pointer and makes a row of that day.
+- A dragged row fills the days that it would be on. `Alt` and an arrow moves it a day or a
+  week, and so do its "…" and the day picked there. Its end alone goes to another day by the
+  row's right edge, with `Shift` as well, or by "+ End" where its day is picked. A calendar by a Formula, or by when a
   row was made, moves nothing and has no "+".
 - Rows without a day are counted under the month, "2 rows without a day", and a press
   lists them there; one dragged off the month loses its day.

@@ -217,6 +217,127 @@ export const TimesOfADay = meta.story({
   },
 });
 
+const pond = rowAt(40, "Dig the new pond", {
+  [due.id]: "2026-12-10/2026-12-16",
+  [who.id]: "Kim",
+});
+const shed = rowAt(44, "Paint the shed", { [due.id]: "2026-12-21", [who.id]: "Robin" });
+const overDays = onCalendar(byDue, {
+  rows: [
+    pond,
+    rowAt(41, "Robin is away", { [due.id]: "2026-12-14T14:30/2026-12-18T09:00" }),
+    rowAt(42, "Dry the seeds", { [due.id]: "2026-12-15/2026-12-17" }),
+    rowAt(43, "Mend the fence", { [due.id]: "2026-12-15", [who.id]: "Kim" }),
+    shed,
+    rowAt(45, "Close for the holidays", { [due.id]: "2026-12-24/2027-01-05" }),
+  ],
+});
+/** Its bars, week by week. */
+const barsOf = (canvas: Canvas, name: string) =>
+  canvas
+    .getAllByRole("link", { name: new RegExp(`^${name}`) })
+    .map((each: HTMLElement) => each.closest("li")!);
+/** Takes something at one place, and lets it go at another. */
+const dragOver = async (
+  what: Element,
+  { at, onto, drop = true }: { at: number; onto: Element; drop?: boolean },
+) => {
+  const dataTransfer = new DataTransfer();
+  const say = (type: string, on: Element, clientX: number) => {
+    const { top } = box(on);
+    const init = { bubbles: true, cancelable: true, dataTransfer, clientX, clientY: top + 4 };
+    on.dispatchEvent(new DragEvent(type, init));
+  };
+  say("dragstart", what, box(what).left + box(what).width * at);
+  await new Promise(requestAnimationFrame);
+  say("dragover", onto, box(onto).left + 4);
+  if (!drop) return;
+  await new Promise(requestAnimationFrame);
+  say("drop", onto, box(onto).left + 4);
+  say("dragend", what, 0);
+};
+
+/** A row over several days is a bar across them, week by week, with the others under it. */
+export const OverSeveralDays = meta.story({
+  ...overDays,
+  play: async ({ canvas }) => {
+    await month(canvas);
+    const [first, second] = barsOf(canvas, "Dig the new pond");
+    const cell = box(await cellOf(canvas, "2026-12-10"));
+    await expect(box(first!).width).toBeGreaterThan(cell.width * 3.9);
+    await expect(box(second!).width).toBeGreaterThan(cell.width * 2.9);
+    // Those that share days stand under each other.
+    const [away] = barsOf(canvas, "Robin is away");
+    await expect(box(away!).top).toBeGreaterThan(box(second!).bottom);
+    await expect(barsOf(canvas, "Close for the holidays")).toHaveLength(2);
+    // The day where three go over has no more room.
+    await expect(
+      canvas.getByRole("button", { name: "1 more on Tuesday, 15 December 2026" }),
+    ).toBeVisible();
+  },
+});
+
+/** Taken at its third day, it goes as far as the pointer does, and stays as long as it is. */
+export const BarDropped = meta.story({
+  ...overDays,
+  play: async ({ canvas, loaded }) => {
+    await month(canvas);
+    const [bar] = barsOf(canvas, "Dig the new pond");
+    await dragOver(bar!, { at: 0.6, onto: await cellOf(canvas, "2026-12-08") });
+    await waitFor(() => expect(valueOf(loaded, pond, due)).toBe("2026-12-06/2026-12-12"));
+  },
+});
+
+/** The days it would be on are filled. */
+export const BarUnderWay = meta.story({
+  ...overDays,
+  parameters: {
+    ...overDays.parameters,
+    a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } },
+  },
+  play: async ({ canvas }) => {
+    await month(canvas);
+    const onto = await cellOf(canvas, "2026-12-21");
+    await dragOver(barsOf(canvas, "Dry the seeds")[0]!, { at: 0, onto, drop: false });
+    for (const day of ["2026-12-21", "2026-12-23"]) {
+      const cell = await cellOf(canvas, day);
+      await waitFor(() => expect(cell).toHaveAttribute("data-over"));
+    }
+    await expect(await cellOf(canvas, "2026-12-24")).not.toHaveAttribute("data-over");
+  },
+});
+
+/** By its edge a row of one day is drawn out over more, and with `Alt`, `Shift` and an arrow too. */
+export const DrawnOut = meta.story({
+  ...overDays,
+  play: async ({ canvas, userEvent, loaded }) => {
+    await month(canvas);
+    const edge = rowOf(canvas, "Paint the shed").querySelector("[data-row-end]")!;
+    await dragOver(edge, { at: 0.5, onto: await cellOf(canvas, "2026-12-23") });
+    await waitFor(() => expect(valueOf(loaded, shed, due)).toBe("2026-12-21/2026-12-23"));
+    linkOf(canvas, "Paint the shed").focus();
+    await userEvent.keyboard("{Alt>}{Shift>}{ArrowLeft}{/Shift}{/Alt}");
+    await waitFor(() => expect(valueOf(loaded, shed, due)).toBe("2026-12-21/2026-12-22"));
+  },
+});
+
+/** On a phone each of its days has it. */
+export const OverSeveralDaysOnAPhone = meta.story({
+  ...overDays,
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await month(canvas);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Wednesday, 16 December 2026, 3 rows" }),
+    );
+    await expect(rowsOn(canvas, "Wednesday, 16 December 2026")).toEqual([
+      "Dig the new pond",
+      "Robin is away",
+      "Dry the seeds",
+    ]);
+  },
+});
+
 /** A row that has a time keeps it, and its length, on another day. */
 export const TimeStays = meta.story({
   ...onCalendar(byDue, { rows: timed }),

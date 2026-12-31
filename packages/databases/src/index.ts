@@ -31,8 +31,12 @@ export {
   dayProperties,
   daysFrom,
   isDaySettable,
+  barsIn,
+  isOverDays,
   rowsByDay,
+  rowsOnDays,
   throughTheDay,
+  type CalendarBar,
   type RowsByDay,
 } from "./calendars.ts";
 export {

@@ -150,6 +150,9 @@ export const TheList = meta.story({
       "Callout",
       "Code",
       "Folding section",
+      "Large folding heading",
+      "Folding heading",
+      "Small folding heading",
       "Page",
       "Picture",
       "File",
@@ -181,7 +184,14 @@ export const TheListNarrowed = meta.story({
     await userEvent.keyboard("/todo");
     await expect(await offered()).toEqual(["Checklist"]);
     await userEvent.keyboard("{Backspace>4/}head");
-    await expect(await offered()).toEqual(["Large heading", "Heading", "Small heading"]);
+    await expect(await offered()).toEqual([
+      "Large heading",
+      "Heading",
+      "Small heading",
+      "Large folding heading",
+      "Folding heading",
+      "Small folding heading",
+    ]);
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowUp}{ArrowUp}");
     await expect(within(await list()).getByRole("option", { selected: true })).toHaveTextContent(
       /^Heading$/,
@@ -256,7 +266,7 @@ export const AddedWithPlus = meta.story({
   play: async ({ canvas, loaded, userEvent }) => {
     await gripOf(canvas, "Peas, the early ones");
     await userEvent.click(canvas.getByRole("button", { name: "Add a block below" }));
-    await expect(await offered()).toHaveLength(23);
+    await expect(await offered()).toHaveLength(26);
     await expect(await textOf(canvas)).toHaveFocus();
     await userEvent.keyboard("{Escape}Mint");
     await gripOf(canvas, /^The row nearest/);
@@ -288,7 +298,7 @@ export const TheListOnAPhone = meta.story({
   play: async ({ canvas, userEvent }) => {
     await caretAfter(canvas, "What grows by the fence: ");
     await userEvent.keyboard("/");
-    await expect(await offered()).toHaveLength(23);
+    await expect(await offered()).toHaveLength(26);
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBe(main.clientWidth);
   },
@@ -309,7 +319,7 @@ export const TheListWithLittleRoom = meta.story({
     const fits = async (start: string) => {
       await caretAfter(canvas, start);
       await userEvent.keyboard(" /");
-      await expect(await offered()).toHaveLength(23);
+      await expect(await offered()).toHaveLength(26);
       const box = (await list()).parentElement!;
       const [shown, room] = [box.getBoundingClientRect(), main.getBoundingClientRect()];
       await expect(shown.top).toBeGreaterThanOrEqual(room.top);
@@ -369,7 +379,7 @@ export const TurnInto = meta.story({
     await userEvent.keyboard("{ArrowDown}{ArrowRight}");
     const kinds = await screen.findByRole("menu", { name: "Turn into" });
     await expect(menu).toBeVisible();
-    await expect(within(kinds).getAllByRole("menuitem")).toHaveLength(12);
+    await expect(within(kinds).getAllByRole("menuitem")).toHaveLength(15);
     await expect(within(kinds).getByRole("menuitem", { name: "Bullets Now" })).toBeVisible();
     await expect(outline(serverOf(loaded, page.id).doc)).toContain("- Peas, the early ones");
   },
@@ -953,12 +963,15 @@ export const TheListInGerman = meta.story({
         "Große Überschrift",
         "Überschrift",
         "Kleine Überschrift",
+        "Große aufklappbare Überschrift",
+        "Aufklappbare Überschrift",
+        "Kleine aufklappbare Überschrift",
       ]),
     );
     await userEvent.keyboard("{Backspace>11/}todo");
     await waitFor(async () => expect(await foundInGerman()).toEqual(["Checkliste"]));
     await userEvent.keyboard("{Backspace>4/}");
-    await waitFor(async () => expect(await foundInGerman()).toHaveLength(23));
+    await waitFor(async () => expect(await foundInGerman()).toHaveLength(26));
   },
 });
 

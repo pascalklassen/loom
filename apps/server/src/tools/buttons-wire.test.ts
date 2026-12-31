@@ -91,6 +91,25 @@ test("Claude can't press one, ask for one or set what doesn't fit", async () => 
   );
 });
 
+test("Claude has one count: days from the press, and more of a number", async () => {
+  const { chat, databaseId, setsNow } = await plants("Balcony");
+  const change = (sets: object[]) => ({
+    database: databaseId,
+    change: [{ property: "Watered", sets }],
+  });
+  const sets = [
+    { property: "Last", to: "today + 7" },
+    { property: "Amount", to: { add: -1 } },
+  ];
+  await did(chat, "change_database", change(sets));
+  await vi.waitFor(() => expect(setsNow()).toEqual([{ today: true, plus: 7 }, { add: -1 }]));
+  expect((await did(chat, "read", { page: databaseId })).text).toContain(
+    "sets Last to 7 days after it is pressed and Amount to 1 less when",
+  );
+  const wrong = [{ property: "Last", to: { add: 1 } }];
+  expect(await refused(chat, "change_database", change(wrong))).toContain("Only to a Number");
+});
+
 test("Claude has one set something else, and Undo takes it back", async () => {
   const { chat, databaseId, window, setsNow } = await plants("Cellar");
   const before = propertiesOf(window.setup!);

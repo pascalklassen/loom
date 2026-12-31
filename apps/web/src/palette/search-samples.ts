@@ -42,6 +42,7 @@ export class SampleSearchServer implements SearchServer {
     text,
     projectId,
     recent,
+    only = {},
     after = 0,
   }: SearchInput): Promise<SearchResults> => {
     if (this.refusal) throw this.refusal;
@@ -57,7 +58,7 @@ export class SampleSearchServer implements SearchServer {
       thingsToFind({ ...has, pages: list(pagesQuery) }),
       words,
       this.#index,
-      { projectId, recent },
+      { projectId, recent, only },
     );
     return {
       results: found.slice(after, after + resultsAtOnce).map(({ thing, by }) => {

@@ -1,6 +1,7 @@
 // Search (Mod+K): one box over everything in Loom, by name and by text, and the
 // commands below (https://github.com/pascalklassen/loom/issues/40). Before
 // anything is typed it lists what was opened last, so Mod+K, Enter goes back.
+// Narrowed (narrow-search.tsx), it lists only what is left, also before typing.
 
 import { t } from "@loom/language";
 import { directlyIn, marksIn, searchWords, type SearchResult } from "@loom/contract";
@@ -19,7 +20,7 @@ import { Kbd } from "@loom/ui/components/kbd";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { FileCode, FilePlus, Sparkles, SquareChevronRight, Trash2 } from "lucide-react";
+import { FileCode, FilePlus, Sparkles, SearchX, SquareChevronRight, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useComposerStore } from "../chats/composer-store.ts";
 import { withReason } from "../failure.ts";
@@ -28,7 +29,7 @@ import { Marked } from "../marked.tsx";
 import { newPage } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { useSettings } from "../settings/settings-query.ts";
-import { pagePlaceHere } from "../shell/here.ts";
+import { checkoutHere, pagePlaceHere } from "../shell/here.ts";
 import { homeLink, trashLink } from "../shell/links.ts";
 import { useRecent } from "../shell/recent-things.ts";
 import { titleAlone, useThings, type Thing } from "../shell/things.tsx";
@@ -38,6 +39,7 @@ import { fileTabOf, panelId } from "../workbench/panel-kinds.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { findCommands } from "./commands.ts";
 import { useFound, type Found } from "./found.ts";
+import { everything, isNarrow, NarrowSearch, type Narrowing } from "./narrow-search.tsx";
 import { usePaletteStore } from "./palette-store.ts";
 import { showPassage } from "./passage-to-show.ts";
 
@@ -99,6 +101,8 @@ interface Row {
   withheld?: string | null | undefined;
   /** An action whose shortcut does the same. */
   shortcutOf?: string | undefined;
+  /** It changes what Search shows, which stays open. */
+  stays?: boolean;
   run: () => void;
 }
 
@@ -115,19 +119,28 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
   // As it was when the box opened: the list doesn't turn round under the person.
   const [from] = useState({ projectId: inProject, recent });
   const typedNow = typed.trim();
-  const { found, inTrash, settled, failure, more } = useFound(typedNow, from);
+  const [narrowing, setNarrowing] = useState(everything);
+  const { found, inTrash, settled, failure, more } = useFound(typedNow, from, narrowing);
   const rowOf = useRows();
+  const input = useRef<HTMLInputElement>(null);
+  const narrow = (change: Partial<Narrowing>) => {
+    setNarrowing((now) => ({ ...now, ...change }));
+    // To type on, or to go through what is left.
+    input.current?.focus();
+  };
 
   // The lines stay as they are until all of them answer what is typed, so none
   // moves away under the pointer.
-  const [text, setText] = useState("");
-  if (settled && text !== typedNow) {
-    setText(typedNow);
+  const [answered, setAnswered] = useState({ text: "", narrowing: everything });
+  if (settled && (answered.text !== typedNow || answered.narrowing !== narrowing)) {
+    setAnswered({ text: typedNow, narrowing });
     setShown(atOnce);
   }
+  const { text } = answered;
+  const isLess = isNarrow(answered.narrowing);
   const words = searchWords(text);
   const commands =
-    text === ""
+    text === "" || isLess
       ? []
       : findCommands(text, words, { router }, { projects }).map(
           ({ id, title, detail, ...rest }): Row => ({
@@ -139,37 +152,47 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
           }),
         );
   const results =
-    text === ""
+    text === "" && !isLess
       ? rowOf.opened(recent.filter((key) => key !== current))
       : found.flatMap((each) => rowOf.found(each, text) ?? []);
   const nothing = text !== "" && results.length === 0 && commands.length === 0;
   const project = projects.find(({ id }) => id === place?.projectId);
+  const everywhere: Row = {
+    key: "everywhere",
+    icon: <SearchX aria-hidden />,
+    title: t("search.everywhere", { text }),
+    said: true,
+    stays: true,
+    run: () => narrow(everything),
+  };
   const offered: Row[] =
-    nothing && project && !failure
-      ? [
-          {
-            key: "new-page",
-            icon: <FilePlus aria-hidden />,
-            title: t("search.newPage", { text }),
-            where: project.name,
-            said: true,
-            run: () => void newPage(router, directlyIn(project.id), { title: text }),
-          },
-          {
-            key: "ask-claude",
-            icon: <Sparkles aria-hidden />,
-            title: t("search.askClaude", { text }),
-            where: t("things.allProjects"),
-            said: true,
-            run: () => {
-              useComposerStore.getState().askAcrossProjects(text);
-              void router.navigate(homeLink);
+    nothing && isLess && !failure
+      ? [everywhere]
+      : nothing && project && !failure
+        ? [
+            {
+              key: "new-page",
+              icon: <FilePlus aria-hidden />,
+              title: t("search.newPage", { text }),
+              where: project.name,
+              said: true,
+              run: () => void newPage(router, directlyIn(project.id), { title: text }),
             },
-          },
-        ]
-      : [];
+            {
+              key: "ask-claude",
+              icon: <Sparkles aria-hidden />,
+              title: t("search.askClaude", { text }),
+              where: t("things.allProjects"),
+              said: true,
+              run: () => {
+                useComposerStore.getState().askAcrossProjects(text);
+                void router.navigate(homeLink);
+              },
+            },
+          ]
+        : [];
   const trash: Row[] =
-    text !== "" && inTrash > 0
+    text !== "" && !isLess && inTrash > 0
       ? [
           {
             key: "trash",
@@ -191,14 +214,15 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
     setShown((count) => (count <= results.length ? count + atOnce : count));
   };
 
-  const [picked, pick] = usePicked(rows, text);
+  const [picked, pick] = usePicked(rows, answered);
+  const take = ({ stays, run }: Row) => (stays ? run() : choose(run));
   // Enter before the answer is there takes what the answer puts first.
   const [enterFor, setEnterFor] = useState<string | null>(null);
   const first = rows.find(({ withheld }) => !withheld);
   useEffect(() => {
     if (enterFor === null || !settled) return;
     setEnterFor(null);
-    if (enterFor === typedNow && first) choose(first.run);
+    if (enterFor === typedNow && first && !first.stays) choose(first.run);
   }, [enterFor, settled, typedNow, first, choose]);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || settled || event.nativeEvent.isComposing) return;
@@ -207,12 +231,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
   };
 
   const line = (row: Row) => (
-    <ResultRow
-      key={row.key}
-      row={row}
-      words={row.said ? [] : words}
-      onChoose={() => choose(row.run)}
-    />
+    <ResultRow key={row.key} row={row} words={row.said ? [] : words} onChoose={() => take(row)} />
   );
   return (
     <Command
@@ -226,6 +245,7 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
       <div className="flex items-center">
         <div className="min-w-0 flex-1">
           <CommandInput
+            ref={input}
             placeholder={t("search.everything")}
             value={typed}
             onValueChange={setTyped}
@@ -236,11 +256,28 @@ function Search({ choose, close }: { choose: (run: () => void) => void; close: (
           {t("common.cancel")}
         </Button>
       </div>
+      <NarrowSearch
+        narrowing={narrowing}
+        withFiles={checkoutHere(router) !== null}
+        onChange={narrow}
+      />
       {failure && <Said>{withReason(t("search.failed"), failure)}</Said>}
-      {nothing && !failure && <Said>{t("search.nothing", { text })}</Said>}
-      {text === "" && results.length === 0 && <Said>{t("search.finds")}</Said>}
+      {nothing && !failure && (
+        <Said>{t(isLess ? "search.nothingLeft" : "search.nothing", { text })}</Said>
+      )}
+      {text === "" && results.length === 0 && !failure && (
+        <Said>
+          {t(
+            !isLess
+              ? "search.finds"
+              : answered.narrowing.kind === "file"
+                ? "search.typeAFile"
+                : "search.nothingHere",
+          )}
+        </Said>
+      )}
       <CommandList
-        label={text === "" ? t("search.openedLast") : t("search.results")}
+        label={text === "" && !isLess ? t("search.openedLast") : t("search.results")}
         aria-busy={!settled}
         className="max-md:max-h-none max-md:flex-1"
       >
@@ -332,10 +369,10 @@ function useRows() {
 
 /**
  * The line that is picked: the first one of each new answer, until the person
- * moves on from there. `answered` is the text the lines answer.
+ * moves on from there. `answered` is what the lines answer, another one each time.
  */
-function usePicked(rows: readonly Row[], answered: string) {
-  const [picked, setPicked] = useState<{ key: string; by: string } | null>(null);
+function usePicked(rows: readonly Row[], answered: object) {
+  const [picked, setPicked] = useState<{ key: string; by: object } | null>(null);
   const stands = picked && picked.by === answered && rows.some(({ key }) => key === picked.key);
   const first = rows.find(({ withheld }) => !withheld)?.key ?? "";
   return [stands ? picked.key : first, (key: string) => setPicked({ key, by: answered })] as const;

@@ -2,16 +2,19 @@
 // the row would hold then, and whether it holds all of that already. The server presses it
 // and a window shows it by the same rules.
 
-import type {
-  ButtonSet,
-  DatabaseSetup,
-  Day,
-  Property,
-  RowValues,
-  StoredValue,
+import {
+  firstDay,
+  type ButtonSet,
+  type DatabaseSetup,
+  type Day,
+  type Property,
+  type RowValues,
+  type StoredValue,
 } from "@loom/contract";
 import { t, listed } from "@loom/language";
 import { sameValue } from "./conditions.ts";
+import { movedTo } from "./dates.ts";
+import { addDays } from "./days.ts";
 import { heldValue, hasOptions, optionOf, optionsOf } from "./options.ts";
 import { followingFrom } from "./rules.ts";
 import { fittingValue, isStamp, valueInWords, type Around } from "./values.ts";
@@ -30,8 +33,35 @@ export const isSettable = (property: Pick<Property, "type">): boolean =>
 /** Whether a row has something to say for it: a Button only does something. */
 export const holdsValues = ({ type }: Pick<Property, "type">): boolean => type !== "button";
 
-export const setsToday = (to: ButtonSet["to"]): to is { today: true } =>
+type WorkedOut = Extract<NonNullable<ButtonSet["to"]>, { today: true } | { add: number }>;
+
+/** Whether what a row then holds depends on the day or on what it held, and is no value itself. */
+export const isWorkedOut = (to: ButtonSet["to"]): to is WorkedOut =>
   typeof to === "object" && to !== null && !Array.isArray(to);
+
+/** Whether it is the day of the press, or one so many days from it. */
+export const setsToday = (to: ButtonSet["to"]): to is Extract<WorkedOut, { today: true }> =>
+  isWorkedOut(to) && "today" in to;
+
+/** Whether it adds to a number. */
+export const addsTo = (to: ButtonSet["to"]): to is Extract<WorkedOut, { add: number }> =>
+  isWorkedOut(to) && "add" in to;
+
+/**
+ * What a row holds for a Property once this is set on a day, given what it `held`. Another
+ * day than that of the press leaves a Date its time and its length, as any move of it does.
+ */
+export function givenBy(
+  to: ButtonSet["to"],
+  held: StoredValue | null,
+  today: Day,
+): StoredValue | null {
+  if (addsTo(to)) return exactly((typeof held === "number" ? held : 0) + to.add);
+  if (!setsToday(to)) return to === false ? null : to;
+  return to.plus ? movedTo(String(held), addDays(today, to.plus)) : today;
+}
+/** Without what adding up in binary leaves behind: 0.1 and 0.2 are 0.3. */
+const exactly = (sum: number) => Number(sum.toPrecision(15));
 
 /** One line of a Button as it stands now. */
 export interface SetNow {
@@ -56,8 +86,8 @@ export function setsOf(
     const skip = (skipped: string) => ({ set, property, to: undefined, skipped });
     if (!property || property.deleted) return skip(t("databases.skipped.deleted"));
     const counts = { set, property, to: set.to, skipped: null };
-    if (setsToday(set.to)) {
-      return property.type === "date" ? counts : skip(t("databases.skipped.anotherType"));
+    if (isWorkedOut(set.to)) {
+      return fitsType(property, set.to) ? counts : skip(t("databases.skipped.anotherType"));
     }
     if (set.to === null) {
       return property.type === "status" ? skip(t("databases.skipped.alwaysHasValue")) : counts;
@@ -75,6 +105,9 @@ export function setsOf(
     };
   });
 }
+
+const fitsType = ({ type }: Property, to: WorkedOut) =>
+  type === (setsToday(to) ? "date" : "number");
 
 /** What of a value its Property can still hold, undefined when it is of another type; and the rest. */
 function partsLeft(
@@ -131,16 +164,19 @@ export function pressOf(
   );
   if (all.length === 0) return { is: "empty" };
   const held = ({ id }: Property) => values[id] ?? null;
-  const isDone = all.every(({ property, to }) =>
-    // The day it was pressed was another one.
-    setsToday(to) ? held(property) !== null : sameSet(held(property), to),
-  );
+  const isDone = all.every(({ property, to }) => {
+    if (addsTo(to)) return to.add === 0;
+    if (!setsToday(to)) return sameSet(held(property), to);
+    // The day it was pressed was another one; one that is counted from it goes on.
+    return to.plus ? firstDay(held(property)) === addDays(today, to.plus) : held(property) !== null;
+  });
   if (isDone) return { is: "done" };
-  const next = all.map(({ property, to }) => ({ property, to: setsToday(to) ? today : to }));
+  const next = all.map(({ property, to }) => ({
+    property,
+    to: givenBy(to, held(property), today),
+  }));
   const set: GivenValues = Object.fromEntries(
-    next.flatMap(({ property, to }) =>
-      sameSet(held(property), to) ? [] : [[property.id, to === false ? null : to]],
-    ),
+    next.flatMap(({ property, to }) => (sameSet(held(property), to) ? [] : [[property.id, to]])),
   );
   const follows = followingFrom(setup, {
     held: { ...values, ...set } as RowValues,
@@ -186,21 +222,32 @@ export function setTrouble({ properties }: Properties, { property: id, to }: But
   if (to === null)
     return property.type === "status" ? t("databases.buttons.alwaysHasValue", named) : null;
   const known = { ...property, options: property.options?.map(undeleted) };
-  const isFit = setsToday(to)
-    ? property.type === "date"
+  const isFit = isWorkedOut(to)
+    ? fitsType(property, to)
     : (fittingValue(known, to) ?? undefined) !== undefined || to === false;
   return isFit ? null : t("databases.buttons.cantHold", named);
 }
 const undeleted = <Each>(each: Each) => ({ ...each, deleted: false });
 
-/** "Status to Done", "Watered to the day it is pressed", "Size to nothing" */
+/** "Status to Done", "Watered to the day it is pressed", "Times plus 1", "Size to nothing" */
 export function setInWords(
   property: Property,
   to: ButtonSet["to"],
   { titleOf, today }: Pick<Around, "titleOf" | "today"> = {},
 ): string {
   const named = { property: property.name };
-  if (setsToday(to)) return t("databases.buttons.toPressDay", named);
+  if (addsTo(to)) {
+    const value = valueInWords(property, Math.abs(to.add), { whole: true });
+    return t(to.add < 0 ? "databases.buttons.less" : "databases.buttons.more", { ...named, value });
+  }
+  if (setsToday(to)) {
+    const { plus = 0 } = to;
+    if (plus === 0) return t("databases.buttons.toPressDay", named);
+    return t(plus < 0 ? "databases.buttons.toDaysBefore" : "databases.buttons.toDaysAfter", {
+      ...named,
+      count: Math.abs(plus),
+    });
+  }
   if (to !== null && to === today && property.type === "date") {
     return t("databases.buttons.toToday", named);
   }

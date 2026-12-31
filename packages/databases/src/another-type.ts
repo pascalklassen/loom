@@ -16,7 +16,7 @@ import {
 } from "@loom/contract";
 import { t } from "@loom/language";
 import { withoutReminder } from "./dates.ts";
-import { isSettable, setsToday } from "./buttons.ts";
+import { isSettable, isWorkedOut } from "./buttons.ts";
 import { asLine } from "./conditions.ts";
 import {
   freeOptionName,
@@ -183,7 +183,7 @@ export function setsPutRight(
 ): ({ id: string; field: "sets"; to: ButtonSet[] } | { id: string; field: "rules"; to: Rule[] })[] {
   const right = (sets: readonly ButtonSet[]) =>
     sets.map((set): ButtonSet => {
-      if (set.property !== id || set.to === null || setsToday(set.to)) return set;
+      if (set.property !== id || set.to === null || isWorkedOut(set.to)) return set;
       return { ...set, to: converted(from, to, set.to, today) ?? set.to };
     });
   return properties.flatMap((each) => {

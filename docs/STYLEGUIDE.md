@@ -407,7 +407,9 @@ message box, in `text-chat`.
   own line. Open, it says what is done so far, and a step that runs says so itself. A question
   and a plan stand by themselves, since the person has a part in them.
 - What Claude thinks is a step too: "Thought" and its first words, with all of it behind that.
-- An approval that was answered is among the steps, under the call it was about.
+- An approval that is over is one quiet line under the call it was about (`SettledApproval`):
+  "Allow. Answered on the desktop." Once the call has gone into the turn's summary, the line
+  names what it was about.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
   "Read Landing", and a picture or a file in it first: "Looked at gauge.jpg in
   Landing". One of a message stands alone: "Looked at gauge.jpg". A search says how
@@ -453,8 +455,8 @@ message box, in `text-chat`.
 - A diff is the same in a line, in the summary and on a card (`EditDiff`): line
   numbers, an edge, a soft fill. "Open file" leads to the file in Code.
 - What waits on the person is an amber card above the message box, and shows the
-  whole of what it asks about: the diff, the command, the plan. Once answered it
-  moves up into the Transcript without its colour, and the focus passes to the
+  whole of what it asks about: the diff, the command, the plan. Once answered, a
+  question moves up into the Transcript without its colour and an approval leaves its line there, and the focus passes to the
   message box, except on a touch screen, where that would open the keyboard.
   In the Inbox the focus passes to the next card that waits, to none of its buttons,
   and to the title once none does.

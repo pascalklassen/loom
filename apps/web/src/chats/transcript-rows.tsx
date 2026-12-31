@@ -26,7 +26,7 @@ import { MessageAttachments } from "./message-attachments.tsx";
 import { ThoughtLine } from "./step-stretch.tsx";
 import { ToolLine } from "./tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
-import { WaitingCard } from "./waiting-card.tsx";
+import { SettledApproval, WaitingCard } from "./waiting-card.tsx";
 import { useTranscriptRow } from "./transcript-store.ts";
 
 /** What went with a message, under its words. */
@@ -72,17 +72,16 @@ function Row({
     case "waiting":
       // While it is open, the card waits above the composer (thread-view.tsx),
       // where nothing the Transcript draws can move it; here it is named only.
-      // Answered or withdrawn, the card is the Transcript's record of it.
-      return row.answered || row.withdrawn ? (
-        <div className="py-1.5">
-          <WaitingCard
-            sessionId={sessionId}
-            row={row}
-            of={amongSteps && row.point.kind === "approval" ? row.point.title : undefined}
-          />
-        </div>
+      // Over, a question's card is the Transcript's record of it, and an approval's is a line.
+      if (!row.answered && !row.withdrawn) {
+        return <OpenWaitingNote sessionId={sessionId} row={row} />;
+      }
+      return row.point.kind === "approval" ? (
+        <SettledApproval sessionId={sessionId} row={row} amongSteps={amongSteps} />
       ) : (
-        <OpenWaitingNote sessionId={sessionId} row={row} />
+        <div className="py-1.5">
+          <WaitingCard sessionId={sessionId} row={row} />
+        </div>
       );
     case "turn-end":
       return <TurnEnd row={row} />;

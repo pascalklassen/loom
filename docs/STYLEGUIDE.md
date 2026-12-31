@@ -789,6 +789,11 @@ no Save button and nothing that says "saved".
   pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,
   and a link to it if there is none. What is copied out of Loom, a picture in a
   cell, a quote or a callout, and one in Markdown stay links.
+- An address that is pasted alone, or a few with one in each line, is a link at once and
+  says the website's title as soon as Loom has it (`naming-links.ts`), without a sign that
+  it is on its way. Ctrl+Z brings the address back. One that is copied out of Loom, and one
+  that is typed, stay the address; typed, it is a link from the space or `Enter` after it
+  (`linking-addresses.ts`), and Ctrl+Z takes the link alone away.
 - A Page without a text offers "Ask Claude to write it" and "Make it a Database" beside
   each other under its first line, until something is written.
 - A menu gives the caret back where it was.

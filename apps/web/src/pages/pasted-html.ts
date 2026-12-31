@@ -66,14 +66,6 @@ export function isTable(html: string): boolean {
   return children.length === 1 && children[0]!.localName === "table";
 }
 
-/** An address by itself, as a link that says it. */
-export function addressHtml(address: string): string {
-  const link = read("").ownerDocument.createElement("a");
-  link.setAttribute("href", address);
-  link.append(address);
-  return link.outerHTML;
-}
-
 /** Whether this is one picture and nothing else, as "Copy image" in a browser gives it. */
 export function isPictureAlone(html: string): boolean {
   const body = read(html);

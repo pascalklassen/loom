@@ -3,21 +3,21 @@
 // only text.
 
 import { linkAddressOf } from "@loom/contract";
-import { linkTargetOf, loomAddressed, webAddress } from "@loom/pages";
+import { linkTargetOf, loomAddressed } from "@loom/pages";
 import { createNodeFromContent, Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Fragment, Node, Schema, Slice } from "@tiptap/pm/model";
 import { Plugin, type EditorState } from "@tiptap/pm/state";
 import { isInTable } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
-import { isCopiedFromLoom } from "../shell/marked-copies.ts";
+import { addressesHtml, addressesIn, isCopiedFromLoom } from "../shell/marked-copies.ts";
 import { addFiles, filesIn } from "./adding-files.ts";
 import { isBox } from "./blocks.ts";
 import { fetchPictures } from "./fetching-pictures.ts";
 import { linkWords, selectedWords } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
+import { nameLinks } from "./naming-links.ts";
 import {
-  addressHtml,
   cleaned,
   cleanedToLines,
   codeHtml,
@@ -42,8 +42,10 @@ function copiedCode(data: DataTransfer): string | null {
 }
 
 /** The address of a website or of something in Loom, if the text is one and nothing else. */
-const addressIn = (text: string): string | null =>
-  /^\s*https?:\/\/\S+\s*$/i.test(text) ? webAddress(text.trim()) : null;
+function addressIn(text: string): string | null {
+  const addresses = addressesIn(text);
+  return addresses?.length === 1 ? addresses[0]! : null;
+}
 
 /** What to paste as HTML, or null for the words alone. */
 function shapeOf(data: DataTransfer): string | null {
@@ -53,9 +55,10 @@ function shapeOf(data: DataTransfer): string | null {
   // A word or a line of it goes into the sentence.
   if (language) return text.includes("\n") ? codeHtml(text, language) : null;
   const html = data.getData("text/html");
+  const addresses = addressesIn(text);
+  // Some programs give the look of an address with it, and no link.
+  if (addresses && !/<(?:a|img)\b/i.test(html)) return addressesHtml(addresses);
   if (html) return html;
-  const address = addressIn(text);
-  if (address !== null) return addressHtml(address);
   return isMarkdown(text) ? markdownHtml(text) : null;
 }
 
@@ -78,6 +81,16 @@ function linesLinkIn(html: string, address: string, schema: Schema): Node | null
  */
 const isFromElsewhere = (data: DataTransfer, html: string): boolean =>
   html === data.getData("text/html") && copiedCode(data) === null && !isCopiedFromLoom(html);
+
+/**
+ * The addresses whose websites Loom may ask what they are called: those the person pastes
+ * and nothing with them, for the same reason only from elsewhere, and from no code editor.
+ */
+function addressesToName(data: DataTransfer): string[] {
+  const isOwn = isCopiedFromLoom(data.getData("text/html"));
+  if (isOwn || data.getData("vscode-editor-data") !== "") return [];
+  return addressesIn(data.getData("text/plain")) ?? [];
+}
 
 /** What fits where the caret is, unless all does: in a cell lines, in a quote or a callout lists too. */
 function takesOnly({ selection: { $from } }: EditorState): "lines" | "lists" | null {
@@ -119,15 +132,16 @@ function paste(
   const isCode = state.selection.$from.parent.type.spec.code;
   const html = wordsAlone || isCode ? null : shapeOf(data);
   const only = takesOnly(state);
+  const before = state.doc;
   if (html === null) {
     view.pasteText(data.getData("text/plain") || wordsOf(data.getData("text/html")), event);
   } else if (only && !(only === "lines" && isInTable(state) && isTable(html))) {
     view.pasteHTML(cleanedToLines(html, around.has, { lists: only === "lists" }), event);
   } else {
-    const before = state.doc;
     const pictures = pasteHtml(view, html, event);
     if (isFromElsewhere(data, html)) fetchPictures(view, before, pictures);
   }
+  if (html !== null) nameLinks(view, before, addressesToName(data));
 }
 
 // ---------------------------------------------------------------- copying

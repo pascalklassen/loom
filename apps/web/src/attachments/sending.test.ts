@@ -15,6 +15,7 @@ class Server implements AttachmentServer {
   readonly calls: string[] = [];
   states = async () => [];
   fetchPicture = async () => null;
+  titleOf = async () => null;
   url = () => "";
   begin = (id: string, size: number) => this.#answer(id, size);
   send = async (id: string, size: number, at: number, part: Blob): Promise<AttachmentArrival> => {

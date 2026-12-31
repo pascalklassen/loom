@@ -1,6 +1,7 @@
 import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { withReason } from "../failure.ts";
+import { markedText } from "./marked-copies.ts";
 
 type Copied =
   | "branchName"
@@ -44,7 +45,7 @@ export function copyOnceThere(text: Promise<string>, what: Copied): void {
 
 const as = (type: string, words: string) => ({ [type]: new Blob([words], { type }) });
 
-function write(text: string, html: string | undefined): Promise<void> {
+function write(text: string, html = markedText(text)): Promise<void> {
   if (html === undefined) return navigator.clipboard.writeText(text);
   const both = new ClipboardItem({ ...as("text/plain", text), ...as("text/html", html) });
   return navigator.clipboard.write([both]);

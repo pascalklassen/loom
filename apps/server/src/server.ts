@@ -92,6 +92,7 @@ import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
 import { forThePerson } from "./settings/for-the-person.ts";
 import { inKeptLanguage, keepLanguage, keptLanguage } from "./settings/kept-language.ts";
 import { originProblem } from "./public-origin.ts";
+import { WebsiteTitles } from "./websites/website-titles.ts";
 
 export interface LoomServerOptions {
   /** 0 picks a free port. */
@@ -119,7 +120,7 @@ export interface LoomServerOptions {
   pathSource?: PathSource;
   /** The time everything stored goes by. Default: the system's. */
   clock?: Clock;
-  /** Where pictures on websites are fetched from. Default: the internet. */
+  /** Where pictures on websites, and the titles of their pages, are fetched from. Default: the internet. */
   web?: Web;
   /** Takes pictures of a Page. Default: nobody can. */
   pictures?: Pictures;
@@ -429,6 +430,7 @@ async function startLoom(
   });
   const web = options.web ?? theWeb();
   const pictures = new PictureFetcher(web, attachments);
+  const websiteTitles = new WebsiteTitles(web);
   const photos = new Photos(options.dataDir, web, pictures);
   const sessions = new Sessions({
     db: stores.db,
@@ -637,6 +639,7 @@ async function startLoom(
     crashes: new CrashReports(options.build),
     attachments,
     pictures,
+    websiteTitles,
     photos,
     backups,
     exports,

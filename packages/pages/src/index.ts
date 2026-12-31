@@ -14,8 +14,10 @@ export {
   withEdgeMoved,
   withWidth,
 } from "./column-widths.ts";
+export * from "./dates-in-text.ts";
 export * from "./format.ts";
 export { glanceAt } from "./glance.ts";
+export { leafWords } from "./leaf-words.ts";
 export { lineBreakAttribute, saysBreak } from "./line-break.ts";
 export { openingOf } from "./opening.ts";
 export * from "./lines-said.ts";

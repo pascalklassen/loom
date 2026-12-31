@@ -143,10 +143,12 @@ export const TheLongerList = meta.story({
   play: async ({ canvas, userEvent }) => {
     await caretAfter(canvas, "As in");
     await userEvent.keyboard(" @");
-    // Before anything is typed there are only Pages.
+    // Before anything is typed there is no work.
     await expect(await offered()).toEqual([
       "🛬 How landing works",
       "Landing page copy loom-docs",
+      "Today 15 Dec 2026",
+      "Remind me: Tomorrow, 09:00 16 Dec 2026",
       "New Page in this Page",
     ]);
     await userEvent.keyboard("land");

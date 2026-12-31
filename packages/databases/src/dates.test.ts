@@ -41,6 +41,11 @@ describe("what is typed", () => {
     ["tomorrow at 9am", "2026-12-29T09:00"],
     ["5 Jan 12 am", "2027-01-05T00:00"],
     ["5 Jan 12 pm", "2027-01-05T12:00"],
+    // Today is Monday, so Monday is a week from now.
+    ["Friday", "2027-01-01"],
+    ["fri 14:30", "2027-01-01T14:30"],
+    ["Montag", "2027-01-04"],
+    ["Wednesday to Friday", "2026-12-30/2027-01-01"],
     // A time alone is today's.
     ["9:05", "2026-12-28T09:05"],
     ["2pm–3pm", "2026-12-28T14:00/2026-12-28T15:00"],

@@ -528,6 +528,9 @@ importers:
       '@loom/contract':
         specifier: workspace:*
         version: link:../contract
+      '@loom/databases':
+        specifier: workspace:*
+        version: link:../databases
       '@loom/language':
         specifier: workspace:*
         version: link:../language

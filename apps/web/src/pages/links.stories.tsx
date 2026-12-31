@@ -403,7 +403,7 @@ export const ChoosingAPage = meta.story({
   },
 });
 
-/** Before anything is typed: the newest of this Project, and not the Page itself. */
+/** Before anything is typed: the newest of this Project, not the Page itself, and today. */
 export const JustAnAt = meta.story({
   ...writing(docOf(line("See "))),
   play: async ({ canvas, loaded, userEvent }) => {
@@ -414,6 +414,8 @@ export const JustAnAt = meta.story({
       "Bedrock under the lawn",
       "🍂 The beds of last year",
       "Bed linen loom-docs",
+      "Today 15 Dec 2026",
+      "Remind me: Tomorrow, 09:00 16 Dec 2026",
       "New Page in this Page",
     ]);
     // Escape leaves the letter as it is.

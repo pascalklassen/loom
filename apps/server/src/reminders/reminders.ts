@@ -1,10 +1,10 @@
 // Says that a row's day or its time is near, as the `remind` of a Date or a Formula has it, or
-// the reminder that a value has of its own: to every Device that takes notifications, and in every open Loom until the person has seen it. What becomes due by the
+// the reminder that a value or a Date in a text has of its own: to every Device that takes notifications, and in every open Loom until the person has seen it. What becomes due by the
 // clock is looked for each minute from where the last look ended, also over the time Loom was
 // off. Only that counts: a reminder or a day that is set up once its time has passed says
 // nothing.
 //
-// Titles and days leave Loom with it, and nothing else; the log has none of it.
+// Titles, days and the line that a Date stands in leave Loom with it, and nothing else; the log has none of it.
 
 import {
   isTemplate,
@@ -43,6 +43,7 @@ import type { Notifier } from "../notifications/notifier.ts";
 import type { PageChanged, Pages } from "../pages/pages.ts";
 import { forThePerson } from "../settings/for-the-person.ts";
 import { dayAt, momentAt } from "../today.ts";
+import { dueInTexts, hasTextReminders, saidOf, type SaidInText } from "./text-reminders.ts";
 import type { Trash } from "../trash/trash.ts";
 
 export interface RemindersOptions {
@@ -78,6 +79,8 @@ export class Reminders {
   /** What those who look know. */
   #told = new Map<string, Reminded>();
   #lookedAt: Moment | null = null;
+  /** There was nothing to look for, and so no last look is kept. */
+  #isIdle = false;
   #timer: NodeJS.Timeout | null = null;
   #stopClock: () => void = () => {};
 
@@ -94,7 +97,9 @@ export class Reminders {
     this.#stopClock = clock.every(lookEveryMs, () => this.#look());
     pages.onChanged((changed) => {
       // From now on it counts, and not from the next minute.
-      if (changed.some(mayRemind)) this.#look({ again: true });
+      const isFirst =
+        this.#isIdle && changed.some(({ edit }) => /^(?:steps|made)$/.test(edit.type));
+      if (isFirst || changed.some(mayRemind)) this.#look({ again: true });
       this.#tellSoon();
     });
     trash.live.stream.onPublished(() => this.#tellSoon());
@@ -133,7 +138,7 @@ export class Reminders {
       this.#gathered(due).map((reminded) => ({
         moment,
         title: remindedInWords(reminded, moment.slice(0, 10)).title,
-        propertyId: reminded.propertyId,
+        propertyId: reminded.propertyId!,
         rows: reminded.rows.map(({ id }) => id),
       })),
     );
@@ -155,23 +160,27 @@ export class Reminders {
     ]);
     const kept = db.get<{ until: Moment }>("SELECT until FROM reminders_looked");
     const from = kept?.until ?? now;
-    if (databases.size === 0) {
+    this.#isIdle = databases.size === 0 && !hasTextReminders(db, now.slice(0, 10));
+    if (this.#isIdle) {
       // Whoever sets up the first one doesn't ask for what was before it.
       if (kept) db.write((tx) => tx.run("DELETE FROM reminders_looked"));
       return;
     }
-    const said = db.write((tx) => {
+    const [rows, texts] = db.write((tx) => {
       const day = now.slice(0, 10);
       tx.run("INSERT OR REPLACE INTO reminders_looked (only_one, until) VALUES (1, ?)", now);
       tx.run("DELETE FROM reminders_given WHERE day < ?", day);
-      return [...databases].flatMap((id) =>
-        this.#dueIn(id, from, now).filter(
-          // What was said is said, also where the clock was put back.
-          (each) => keepSaid(tx, each),
+      // What was said is said, also where the clock was put back.
+      return [
+        [...databases].flatMap((id) =>
+          this.#dueIn(id, from, now).filter((each) => keepSaid(tx, each)),
         ),
-      );
+        dueInTexts(db, from, now).filter(
+          (each) => this.#text(each.page) && keepSaid(tx, { ...each, property: each.page }),
+        ),
+      ] as const;
     });
-    for (const each of this.#gathered(said)) this.#notify(each, now);
+    for (const each of [...this.#gathered(rows), ...this.#inTexts(texts)]) this.#notify(each, now);
     this.#tell();
   }
 
@@ -225,6 +234,25 @@ export class Reminders {
     return row && !isTemplate(row) ? row : undefined;
   }
 
+  /** A Page whose text reminds, by the same rule. */
+  #text(pageId: string): Page | undefined {
+    return this.#row(pageId) && this.#open(pageId);
+  }
+
+  /** What a text says together: all of it for one day. */
+  #inTexts(said: readonly SaidInText[]): Reminded[] {
+    const { db, pages } = this.#options;
+    const byDay = Map.groupBy(said, ({ page, day }) => idOf.write({ property: page, day }));
+    return [...byDay].flatMap(([id, all]) => {
+      const { page: pageId, day } = all[0]!;
+      const page = this.#text(pageId);
+      if (!page) return [];
+      const moments = new Set(all.map(({ moment }) => moment));
+      const now = saidOf(db, page, { text: pages.read(pageId), day, moments });
+      return now ? [{ id, ...now }] : [];
+    });
+  }
+
   /** What is said together: all of one Date for one day. */
   #gathered(due: readonly Said[]): Reminded[] {
     return [...Map.groupBy(due, idOf.write)].flatMap(([id, all]): Reminded[] => {
@@ -237,12 +265,12 @@ export class Reminders {
       const database = rows[0]?.parentId && this.#open(rows[0].parentId);
       if (!database) return [];
       const said = rows.map((row) => ({ ...named(row), at: timeOf(row) || undefined }));
-      return [{ id, database: named(database), propertyId, day, rows: said }];
+      return [{ id, in: named(database), propertyId, day, rows: said }];
     });
   }
 
   #notify(reminded: Reminded, now: Moment): void {
-    const { id, rows, database, day } = reminded;
+    const { id, rows, in: place, day } = reminded;
     const today = now.slice(0, 10);
     const { title, body } = forThePerson(this.#options.db, () => remindedInWords(reminded, today));
     const over = new Date(`${day}T23:59:59`).getTime() - this.#options.clock.now();
@@ -253,7 +281,7 @@ export class Reminders {
         body,
         // By its moment: one that comes later takes no earlier one away.
         tag: `remind:${id}:${now}`,
-        path: `/pages/${rows.length === 1 ? rows[0]!.id : database.id}`,
+        path: `/pages/${rows.length === 1 ? rows[0]!.id : place.id}`,
       },
       Math.min(daySeconds, Math.max(60, Math.round(over / 1000))),
     );
@@ -275,11 +303,17 @@ export class Reminders {
     const unseen = db
       .all<{ property: string; page: string; day: string }>(
         `SELECT DISTINCT property_id AS property, page_id AS page, day FROM reminders_given
-         WHERE seen = 0 AND day >= ? ORDER BY day`,
+         WHERE seen = 0 AND day >= ? AND property_id <> page_id ORDER BY day`,
         today,
       )
       .flatMap(this.#asItIsNow());
-    const now = new Map(this.#gathered(unseen).map((each) => [each.id, each]));
+    const inTexts = db.all<SaidInText>(
+      `SELECT page_id AS page, day, moment FROM reminders_given
+       WHERE seen = 0 AND day >= ? AND property_id = page_id ORDER BY day, page_id`,
+      today,
+    );
+    const all = [...this.#gathered(unseen), ...this.#inTexts(inTexts)];
+    const now = new Map(all.map((each) => [each.id, each]));
     const before = this.#told;
     this.#told = now;
     for (const [id, each] of now) {
@@ -330,8 +364,11 @@ const saysMore = (value: unknown) => {
 };
 const named = ({ id, title }: Page) => ({ id, title });
 
-/** Keeps that this is said. False when it was before. */
-function keepSaid(tx: WriteTransaction, { property, page, day, moment }: DueReminder): boolean {
+/** Keeps that this is said; a text says it by its Page, in place of a Property. False when it was before. */
+function keepSaid(
+  tx: WriteTransaction,
+  { property, page, day, moment }: Pick<DueReminder, "property" | "page" | "day" | "moment">,
+): boolean {
   const its = [property, page, day, moment];
   const was = tx.get(
     `SELECT 1 FROM reminders_given

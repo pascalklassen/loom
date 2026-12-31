@@ -15,8 +15,8 @@ import { getSchema, type JSONContent } from "@tiptap/core";
 import type { Node, Schema } from "@tiptap/pm/model";
 import { wordsOfAttachment } from "./attachment-blocks.ts";
 import { pageBlocks } from "./blocks.ts";
-import { saysBreak } from "./line-break.ts";
-import { linkTargetOf, type NameOf } from "./links.ts";
+import { leafWords } from "./leaf-words.ts";
+import type { NameOf } from "./links.ts";
 
 /** A Page's document as it is kept and sent. */
 export type PageDoc = JSONContent & { type: string };
@@ -42,10 +42,12 @@ export const emptyPage = (): PageDoc => ({ type: "doc", content: [{ type: "parag
  * file by its caption and name. `nameOf` says what a link shows.
  */
 export function pageText(doc: Node, nameOf: NameOf): string {
-  return doc.textBetween(0, doc.content.size, "\n", (node) => {
-    const to = linkTargetOf(node);
-    return to ? nameOf(to) : wordsOfAttachment(node) || saysBreak(node);
-  });
+  return doc.textBetween(
+    0,
+    doc.content.size,
+    "\n",
+    (node) => wordsOfAttachment(node) || leafWords(node, nameOf),
+  );
 }
 
 /** Brings a document from `format` up to the last of `migrations`, or to the format `to`. */

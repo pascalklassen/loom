@@ -140,6 +140,8 @@ export const website = (words: string, href: string): Block => ({
   marks: [{ type: "link", attrs: { href } }],
 });
 export const linkTo = (pageId: string): Block => ({ type: "pageLink", attrs: { id: pageId } });
+/** A Date in a line, by its value. */
+export const dated = (value: string): Block => ({ type: "date", attrs: { value } });
 /** A line of words that look different, and of links. */
 export const lineWith = (...parts: (string | Block)[]): Block => ({
   type: "paragraph",

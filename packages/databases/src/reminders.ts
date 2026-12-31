@@ -86,6 +86,19 @@ export function mayBeDue(
   );
 }
 
+/** When a value was last due after `from` and until `to`; null where it wasn't, or its day is over. */
+export function dueAt(
+  property: Pick<Property, "remind">,
+  value: unknown,
+  from: Moment,
+  to: Moment,
+): Moment | null {
+  const span = spanOf(value);
+  if (!span || span.from < dayAt(to)) return null;
+  const due = momentsOf(property, value).filter((each) => each > from && each <= to);
+  return due.toSorted().at(-1) ?? null;
+}
+
 export interface DueReminder {
   property: string;
   page: string;
@@ -116,13 +129,9 @@ export function dueReminders(
   return propertiesOf(setup).flatMap((property) => {
     if (!givesDays(property)) return [];
     return rows.flatMap(({ page, values }): DueReminder[] => {
-      const span = spanOf(values[property.id]);
-      if (!span || span.from < dayAt(to)) return [];
-      const moment = momentsOf(property, values[property.id])
-        .filter((each) => each > from && each <= to)
-        .toSorted()
-        .at(-1);
-      if (moment === undefined || isDone(setup, values)) return [];
+      const moment = dueAt(property, values[property.id], from, to);
+      if (moment === null || isDone(setup, values)) return [];
+      const span = spanOf(values[property.id])!;
       return [{ property: property.id, page, day: span.from, at: span.at, moment }];
     });
   });
@@ -163,7 +172,7 @@ const namedAtMost = 5;
 
 /** "Tomorrow: Return the books", "Today, 14:30: Dentist", or "3 for tomorrow" over the titles. */
 export function remindedInWords(
-  { rows, day, database }: Pick<Reminded, "rows" | "day" | "database">,
+  { rows, day, in: place }: Pick<Reminded, "rows" | "day" | "in">,
   today: Day,
 ): { title: string; body: string } {
   const words = dayInWords(day, today);
@@ -172,7 +181,7 @@ export function remindedInWords(
     const when = at === undefined ? words : t("days.at", { day: words, time: clockInWords(at) });
     return {
       title: t("databases.reminders.one", { day: when, title: pageTitle(rows[0]!) }),
-      body: pageTitle(database),
+      body: pageTitle(place),
     };
   }
   const many = rows.length;

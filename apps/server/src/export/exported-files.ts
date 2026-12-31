@@ -35,6 +35,7 @@ import {
   figureName,
   totalsShown,
   viewsOf,
+  isInLines,
   workTotal,
   workedOut,
   type WorkedOut,
@@ -358,7 +359,7 @@ function viewWritten(
     ...totalled(some),
   ];
   const from = groupsFrom(setup, view);
-  if (view.layout !== "table" || !from.by) {
+  if (!isInLines(view.layout) || !from.by) {
     return written(rowsAsDrawn(fitting, { setup, view, valuesOf }));
   }
   const titleOf = (id: string) => pageOf(id).text;

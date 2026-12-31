@@ -42,6 +42,9 @@ import {
   viewFault,
   viewNamed,
   viewNameTrouble,
+  hasGroups,
+  hasTotals,
+  isInLines,
   viewsOf,
   type GroupedBy,
   type ViewFault,
@@ -254,12 +257,12 @@ export function settingsGiven(
   }
   const isFigures = drawn === "figures";
   const isChart = drawn === "chart";
-  if (drawn !== "table" && !isChart && asked.groups) {
-    throw new ToolRefusal("`groups` is for a View whose `layout` is “table” or “chart”.");
+  if (!hasGroups(drawn) && asked.groups) {
+    throw new ToolRefusal("`groups` is for a View whose `layout` is “table”, “list” or “chart”.");
   }
-  if ((drawn === "board" || drawn === "calendar") && asked.totals?.length) {
+  if (!hasTotals(drawn) && asked.totals?.length) {
     throw new ToolRefusal(
-      "`totals` is for a View whose `layout` is “table”, “figures” or “chart”.",
+      "`totals` is for a View whose `layout` is “table”, “list”, “figures” or “chart”.",
     );
   }
   if (!isChart && asked.chart) {
@@ -268,8 +271,11 @@ export function settingsGiven(
   if (folded?.length && nothingToFold[drawn]) {
     throw new ToolRefusal(`${nothingToFold[drawn]} nothing to fold.`);
   }
-  if (drawn === "table") {
-    return { ...given, ...rowsOfTable(asked, { setup, view, idOf, columnOf, refuseFault }) };
+  if (isInLines(drawn)) {
+    return {
+      ...given,
+      ...rowsInLines(asked, { setup, layout: drawn, view, idOf, columnOf, refuseFault }),
+    };
   }
   if (isChart) {
     const groups = groupsGiven(asked, { setup, idOf, refuseFault });
@@ -327,7 +333,7 @@ const withoutLeftOut = ({ kind, running }: NonNullable<AskedSettings["chart"]>) 
   ...(running === undefined ? {} : { running }),
 });
 
-/** The totals of a table, of figures or of a chart. */
+/** The totals of a table, a list, of figures or of a chart. */
 function totalsGiven(
   { totals }: AskedSettings,
   {
@@ -345,7 +351,7 @@ function totalsGiven(
   return { totals: given };
 }
 
-/** What puts the rows of a table in groups, or stands along a chart. */
+/** What puts the rows of a table or a list in groups, or stands along a chart. */
 function groupsGiven(
   { groups }: Pick<AskedSettings, "groups">,
   {
@@ -367,17 +373,19 @@ function groupsGiven(
   return { groups: { property, ...(counts ? { step: counts } : {}) } };
 }
 
-/** The groups of a table, those that are folded, and its totals. */
-function rowsOfTable(
+/** The groups of a table or a list, those that are folded, and its totals. */
+function rowsInLines(
   { groups, totals, folded }: AskedSettings,
   {
     setup,
+    layout,
     view,
     idOf,
     columnOf,
     refuseFault,
   }: {
     setup: DatabaseSetup;
+    layout: ViewLayout;
     view: Pick<View, "groups">;
     idOf: (name: string) => string;
     columnOf: (name: string) => string;
@@ -393,7 +401,7 @@ function rowsOfTable(
       groups: given.groups === undefined ? view.groups : given.groups,
     });
     if (!from.by && folded.length > 0) {
-      throw new ToolRefusal("A table folds only its `groups`, and this one has none.");
+      throw new ToolRefusal(`A ${layout} folds only its \`groups\`, and this one has none.`);
     }
     given.folded = [...new Set(folded.map((name) => (from.by ? groupGiven(from, name) : "")))];
   }

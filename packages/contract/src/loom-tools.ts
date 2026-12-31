@@ -195,7 +195,7 @@ const changedView = z.strictObject({
   layout: viewLayout
     .optional()
     .describe(
-      "“table”, which a new one is, “board”: a column for each value of a Status or a Choice, with the rows as cards, “calendar”: a month with the rows on their days, “figures”: its `totals` alone as large numbers, each with its name under it, or “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it another day.",
+      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “calendar”: a month with the rows on their days, “figures”: its `totals` alone as large numbers, each with its name under it, or “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it another day.",
     ),
   columnsFrom: propertyName
     .optional()
@@ -207,7 +207,7 @@ const changedView = z.strictObject({
     .max(maxOptions + 1)
     .optional()
     .describe(
-      "Of a board, or a table with `groups`: which columns or groups are folded down to their name, count and totals, by the names of the values, null for the rows without one. Of groups by a Date, a day in each; of a Checkbox “true” or “false”; of Pages their addresses. In place of all that are folded now; [] for none.",
+      "Of a board, or a table or a list with `groups`: which columns or groups are folded down to their name, count and totals, by the names of the values, null for the rows without one. Of groups by a Date, a day in each; of a Checkbox “true” or “false”; of Pages their addresses. In place of all that are folded now; [] for none.",
     ),
   groups: z
     .strictObject({
@@ -219,7 +219,7 @@ const changedView = z.strictObject({
     .nullable()
     .optional()
     .describe(
-      "Of a table: puts the rows together by a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick. Each group has its count and its own `totals`. Null for none. Of a chart: what stands along it, by a Date also the steps without rows; without it that is the first Property that can.",
+      "Of a table or a list: puts the rows together by a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick. Each group has its count and its own `totals`. Null for none. Of a chart: what stands along it, by a Date also the steps without rows; without it that is the first Property that can.",
     ),
   chart: z
     .strictObject({
@@ -254,7 +254,7 @@ const changedView = z.strictObject({
     .max(100)
     .optional()
     .describe(
-      "Of a table, figures or a chart: what is worked out over the rows it shows, one for each Property, in place of all it has: “count” for “Title”; “sum”, “average”, “smallest” or “largest” of a Number; “earliest” or “latest” of a Date; “ticked” of a Checkbox; “filled” or “empty” of any but a Checkbox and a Status. read gives what comes out.",
+      "Of a table, a list, figures or a chart: what is worked out over the rows it shows, one for each Property, in place of all it has: “count” for “Title”; “sum”, “average”, “smallest” or “largest” of a Number; “earliest” or “latest” of a Date; “ticked” of a Checkbox; “filled” or “empty” of any but a Checkbox and a Status. read gives what comes out.",
     ),
   colours: z
     .array(askedCondition.extend({ colour: rowColour }))

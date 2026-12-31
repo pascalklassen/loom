@@ -1,5 +1,7 @@
-// A View where there is no room for a table: each row its title and up to three of
-// its Properties. All of it opens the row, where the values are changed, but for its "…".
+// A View as a list: each row a line with its title and, at the end of it, as many of its
+// values as have room. Where a table has no room it is a list too, and there each row has up
+// to three of them under its title. All of it opens the row, where the values are changed,
+// but for its "…".
 
 import { pageTitle, type Page, type RowColour } from "@loom/contract";
 import { t } from "@loom/language";
@@ -13,7 +15,7 @@ import { isNewIn, NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
-import { useFactsAndBars } from "./row-facts.ts";
+import { useFactsAndBars, useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { cardsOf } from "./use-board-columns.ts";
@@ -55,9 +57,14 @@ export function ViewList({
   moves,
   startIn,
   totals,
-}: ShownRows & InGroups) {
-  const saysOf = useFactsAndBars({ properties, valuesOf, waits, today }, factsShown);
+  narrow,
+}: ShownRows & InGroups & { narrow: boolean }) {
+  const about = { properties, valuesOf, waits, today };
+  const factsOf = useRowFacts(about);
+  const saysOf = useFactsAndBars(about, factsShown);
   const says = (rowId: string) => {
+    // A bar says something beside others under it, and at the end of a line it isn't.
+    if (!narrow) return { facts: factsOf(rowId), isOneLine: true };
     const { facts, bars } = saysOf(rowId);
     return {
       facts,
@@ -182,6 +189,7 @@ export function ListRow({
   row,
   facts,
   bars,
+  isOneLine = false,
   colour,
   isDragged,
   line,
@@ -192,6 +200,8 @@ export function ListRow({
   facts: readonly string[];
   /** Under them, its numbers that have a bar. */
   bars?: ReactNode;
+  /** They stand at the end of its title's line, not under it. */
+  isOneLine?: boolean;
   colour: RowColour | null;
   isDragged: boolean;
   /** Where a dragged one would go. */
@@ -213,17 +223,39 @@ export function ListRow({
         {...titleMark(row.id)}
         // The row is dragged, not the way to it.
         draggable={false}
-        className="-ml-2 flex min-h-13 min-w-0 flex-1 flex-col justify-center rounded-lg px-2 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="flex items-baseline gap-2 font-medium wrap-anywhere text-strong">
-          {row.icon && <Emoji>{row.icon}</Emoji>}
-          {pageTitle(row)}
-        </span>
-        {facts.length > 0 && (
-          <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">
-            {facts.join(", ")}
-          </span>
+        className={cn(
+          "-ml-2 flex min-w-0 flex-1 rounded-lg px-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+          isOneLine
+            ? "min-h-list-row items-center gap-6"
+            : "min-h-13 flex-col justify-center py-1.5",
         )}
+      >
+        <span
+          title={isOneLine ? pageTitle(row) : undefined}
+          className={cn(
+            "flex items-baseline gap-2 font-medium text-strong",
+            isOneLine ? "min-w-2/5 flex-1" : "wrap-anywhere",
+          )}
+        >
+          {row.icon && <Emoji>{row.icon}</Emoji>}
+          {isOneLine ? <span className="truncate">{pageTitle(row)}</span> : pageTitle(row)}
+        </span>
+        {facts.length > 0 &&
+          (isOneLine ? (
+            // Those without room go on to a second line, which isn't seen.
+            <span className="flex h-lh flex-wrap justify-end gap-x-5 overflow-hidden text-xs text-muted-foreground">
+              {facts.map((fact, index) => (
+                <span key={index} className="max-w-56 truncate">
+                  {fact}
+                  {index < facts.length - 1 && <span className="sr-only">, </span>}
+                </span>
+              ))}
+            </span>
+          ) : (
+            <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">
+              {facts.join(", ")}
+            </span>
+          ))}
         {bars}
       </Link>
       {children}

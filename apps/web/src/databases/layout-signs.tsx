@@ -1,0 +1,18 @@
+// The sign of each layout a View can have, wherever one is picked.
+
+import type { ViewLayout } from "@loom/contract";
+import { CalendarDays, ChartColumn, Hash, List, SquareKanban, Table2 } from "lucide-react";
+
+const signs: Record<ViewLayout, typeof Table2> = {
+  table: Table2,
+  list: List,
+  board: SquareKanban,
+  calendar: CalendarDays,
+  figures: Hash,
+  chart: ChartColumn,
+};
+
+export function LayoutSign({ layout }: { layout: ViewLayout }) {
+  const Sign = signs[layout];
+  return <Sign aria-hidden />;
+}

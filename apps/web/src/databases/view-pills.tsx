@@ -1,4 +1,4 @@
-// The Views of a Database over its rows: a press shows one, "+" makes a table or a board more. The
+// The Views of a Database over its rows: a press shows one, "+" makes one more. The
 // arrows go from one to the next, Alt and an arrow or dragging puts it in order, and a
 // phone does that from the View's "…".
 
@@ -16,6 +16,7 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import type { OpenDatabase } from "./database-query.ts";
+import { LayoutSign } from "./layout-signs.tsx";
 import { OtherName } from "./name-field.tsx";
 import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 import { addView, changeView, removeView } from "./view-changes.ts";
@@ -150,6 +151,7 @@ export function useViewTabs({
             align="start"
             items={viewLayouts.map((layout) => ({
               label: layoutName(layout),
+              icon: <LayoutSign layout={layout} />,
               run: () => void add(layout),
             }))}
           />

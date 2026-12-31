@@ -117,6 +117,7 @@ export {
   type ToWorkOut,
   type WorkedOut,
 } from "./formulas.ts";
+export { addsUp, hasGroups, hasTotals, isInLines } from "./layout-kinds.ts";
 export { layoutSet, rowsAsDrawn, toldIn } from "./layouts.ts";
 export { fromLooms, loomTemplateNamed, loomTemplates } from "./loom-templates.ts";
 export {

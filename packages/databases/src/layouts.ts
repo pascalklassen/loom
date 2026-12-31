@@ -29,6 +29,7 @@ export function layoutSet(
 ): Pick<ViewPatch, "layout" | "by" | "on" | "groups"> {
   switch (layout) {
     case "table":
+    case "list":
     case "figures":
       return { layout };
     case "board": {

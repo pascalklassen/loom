@@ -1,6 +1,6 @@
-// A View of a Database: those of its rows that fit it, in its order, as a table, a board
-// or a calendar where there is room, and as a list where there isn't, or what they come to
-// as figures or a chart. Over them are Filter,
+// A View of a Database: those of its rows that fit it, in its order, laid out as it says
+// where there is room, and as a list where there isn't, or what they come to as figures or
+// a chart. Over them are Filter,
 // Sort, "…" and New. It takes the View and the way to change it, and never asks where
 // that is kept, so that one in a Page's text can plug in too.
 
@@ -27,6 +27,9 @@ import {
   conditionsOf,
   dayProperties,
   daysFrom,
+  hasGroups,
+  hasTotals,
+  isInLines,
   groupNamed,
   groupOf,
   groupProperties,
@@ -70,6 +73,7 @@ import { tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { BrokenLines, useBroken } from "./broken-formula.tsx";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { dueDateChoices } from "./due-date.ts";
+import { LayoutSign } from "./layout-signs.tsx";
 import { NewRowButton } from "./new-row-button.tsx";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { NothingToGoBy } from "./nothing-to-go-by.tsx";
@@ -175,12 +179,15 @@ export function ViewFrame({
   const isCalendar = view.layout === "calendar";
   const isFigures = view.layout === "figures";
   const isChart = view.layout === "chart";
-  const isPlain = view.layout === "table";
+  const isTable = view.layout === "table";
+  /** One row under the other. Where a table has no room it is a list too. */
+  const inLines = isInLines(view.layout);
+  const isList = inLines && (narrow || !isTable);
   const grouped = useMemo(() => groupsFrom(setup, view), [setup, view]);
-  const groupedBy = isPlain && grouped.by ? grouped : null;
+  const groupedBy = inLines && grouped.by ? grouped : null;
   const unsure =
     conditionsOf(setup, view).some(({ property }) => waits(property)) ||
-    ((isPlain || isChart) && grouped.by !== null && waits(grouped.by.id));
+    (hasGroups(view.layout) && grouped.by !== null && waits(grouped.by.id));
   const fitting = useMemo(() => {
     if (unsure) return [];
     const sorts = view.sorts.filter(({ property }) => !waits(property));
@@ -207,7 +214,7 @@ export function ViewFrame({
   const fromDays = daysFrom(setup, view);
   const on = isCalendar ? fromDays.on : null;
   /** What it goes by is there, so it has a place for its rows. */
-  const isLaidOut = isPlain || by !== null || on !== null;
+  const isLaidOut = inLines || by !== null || on !== null;
   // The column a card stands in says that value, and so does the day a row stands on; nothing
   // is pressed where it is only read.
   const properties = shownIn(setup, view).filter(
@@ -264,8 +271,8 @@ export function ViewFrame({
       }
       return made;
     },
-    // On a card or a day no value is changed where it stands.
-    isPlain ? properties[0] : undefined,
+    // Only in a table a value is changed where it stands.
+    isTable ? properties[0] : undefined,
     titleNameOf(setup),
   );
   const columns = useBoardColumns({
@@ -340,6 +347,7 @@ export function ViewFrame({
     label: t("databases.view.layout"),
     choices: viewLayouts.map((layout) => ({
       label: layoutName(layout),
+      icon: <LayoutSign layout={layout} />,
       picked: layout === view.layout,
       run: () => {
         if (layout === view.layout) return;
@@ -458,8 +466,8 @@ export function ViewFrame({
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
             ...(isCalendar && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
             ...(isChart ? drawnAs : []),
-            ...((isPlain || isChart) && groupProperties(setup).length > 0 ? groupBy : []),
-            ...(isPlain || isFigures || isChart
+            ...(hasGroups(view.layout) && groupProperties(setup).length > 0 ? groupBy : []),
+            ...(hasTotals(view.layout)
               ? [{ label: t("databases.lines.totals"), run: () => setTotalsAt(more.current) }]
               : []),
             ...(isChart
@@ -550,7 +558,7 @@ export function ViewFrame({
         {...(tabs && { role: "tabpanel", "aria-label": view.name })}
         className="flex flex-col"
       >
-        {(isPlain ? narrow : isLaidOut) && (
+        {isLaidOut && !(isTable && !narrow) && (
           <BrokenLines
             properties={properties}
             broken={broken}
@@ -635,8 +643,8 @@ export function ViewFrame({
             change={change}
             startIn={mayStart}
           />
-        ) : narrow ? (
-          <ViewList {...shown} {...inGroups} />
+        ) : isList ? (
+          <ViewList {...shown} {...inGroups} narrow={narrow} />
         ) : (
           <ViewTable
             key={view.id}
@@ -663,14 +671,14 @@ export function ViewFrame({
             <p
               className={cn(
                 "py-3 text-row text-muted-foreground",
-                !narrow && !isBoard && !isFigures && !isChart && "px-2",
+                !narrow && (isTable || isCalendar) && "px-2",
               )}
             >
               {noRows}
             </p>
           )}
         {/* A table has "+" after its last column; a list has no columns. */}
-        {narrow && !onlyToRead && isPlain && propertiesOf(setup).length === 0 && (
+        {isList && !onlyToRead && propertiesOf(setup).length === 0 && (
           <Button
             variant="ghost"
             size="sm"
@@ -682,15 +690,15 @@ export function ViewFrame({
             {t("databases.setup.add")}
           </Button>
         )}
-        {isPlain && !groups && (
+        {inLines && !groups && (
           <ShowMoreRows
             of={view.id}
             hidden={listed.slice(most).map(({ id }) => id)}
             atOnce={atOnce}
-            inLine={narrow}
+            inLine={isList}
           />
         )}
-        {narrow && isPlain && <TotalLines totals={shownTotals.all} />}
+        {isList && <TotalLines totals={shownTotals.all} />}
       </div>
     </div>
   );

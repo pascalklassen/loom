@@ -3394,6 +3394,7 @@ export const de = {
     deleted: "{{block}} hat diese Ansicht gezeichnet und wurde gelöscht.",
     use: "{{block}} verwenden",
     drawnBy: "Gezeichnet von",
+    moreFor: "Mehr für den eigenen Block {{block}}",
     notLoaded: "{{block}} konnte nicht geladen werden",
     noView:
       "Dieser eigene Block zeichnet die Zeilen einer Datenbank, aber noch keine Ansicht verwendet ihn. Wähle ihn im „…“ einer Ansicht unter „Gezeichnet von“.",
@@ -3472,6 +3473,9 @@ export const de = {
     add: {
       block: "Block hinzufügen",
       pickDatabase: "Datenbank auswählen",
+      pickBlock: "Eigenen Block auswählen",
+      noBlocks:
+        "Dieses Projekt hat noch keinen eigenen Block. Claude macht einen: Sag, was er können soll.",
       startFromView: "Mit einer Ansicht von „{{title}}“ anfangen",
       loadingViews: "Die Ansichten werden geladen …",
       nothing: "Nichts mit diesem Namen.",
@@ -3646,6 +3650,7 @@ export const de = {
       file: "Datei",
       view: "Ansicht einer Datenbank",
       "new-row": "Button für neue Zeilen",
+      "custom-block": "Eigener Block",
     },
     kindWords: {
       text: "absatz einfach",
@@ -3667,6 +3672,7 @@ export const de = {
       file: "anhang hochladen",
       view: "tabelle board aufgaben",
       "new-row": "eintrag formular datenbank hinzufügen",
+      "custom-block": "widget app werkzeug claude",
     },
     inText: {
       viewOf: "Ansicht von {{title}}",
@@ -3678,6 +3684,8 @@ export const de = {
       viewDeletedNamed: "Die Datenbank dieser Ansicht, „{{title}}“, wurde gelöscht.",
       buttonDeleted: "Die Datenbank dieses Buttons wurde gelöscht.",
       buttonDeletedNamed: "Die Datenbank dieses Buttons, „{{title}}“, wurde gelöscht.",
+      customBlockDeleted: "Dieser eigene Block wurde gelöscht.",
+      customBlockDeletedNamed: "Dieser eigene Block, „{{title}}“, wurde gelöscht.",
       remove: "Aus dieser Seite entfernen",
       loadingRows: "Die Zeilen werden geladen …",
     },

@@ -1,6 +1,7 @@
 // What a new View in a Page's text starts from, a list at a time: a Database, or a new
 // one inside this Page, and then one of its Views. From there on the two are separate. A
-// button for new rows needs the first of the lists alone.
+// button for new rows needs the first of the lists alone. A Custom block is picked from a
+// list of its own.
 
 import {
   fold,
@@ -14,18 +15,21 @@ import { viewsOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { databaseQuery } from "../databases/database-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
-import type { LeadingKind } from "./block-kinds.ts";
 import { pagesToLink, whyNoNewPage } from "./linked-pages.ts";
 import { makePage, pagesQuery } from "./pages-query.ts";
 
-/** Which of the two lists. */
-export type ViewStep = { is: "databases"; puts: LeadingKind["puts"] } | { is: "views"; of: string };
+/** Which of the lists. */
+export type ViewStep =
+  /** `puts` is what is put in once one is picked: a View of it, or a button for new rows in it. */
+  { is: "databases"; puts: "view" | "newRow" } | { is: "views"; of: string } | { is: "blocks" };
 
 export type ViewChoice =
   | { kind: "database"; id: string; page: Page }
   /** Makes a Database with this title; `withheld` says why it can't. */
   | { kind: "new-database"; id: "new-database"; title: string; withheld: string | null }
-  | { kind: "view"; id: string; view: View };
+  | { kind: "view"; id: string; view: View }
+  /** A Custom block of this Project. */
+  | { kind: "custom-block"; id: string; page: Page };
 
 /** What a list has for these words. Null while the Database's Views aren't known yet. */
 export function viewChoices(
@@ -45,13 +49,22 @@ export function viewChoices(
       .map((view) => ({ kind: "view", id: view.id, view }));
   }
   const here = known.pages.find(({ id }) => id === pageId);
-  const databases = known.pages.filter(({ database }) => database);
-  return [
-    ...pagesToLink(databases, words, {
+  const among = (pages: readonly Page[]) =>
+    pagesToLink(pages, words, {
       projectId: here?.projectId,
       template: here?.template,
       most: Infinity,
-    }).map((page) => ({ kind: "database", id: page.id, page }) as const),
+    });
+  if (step.is === "blocks") {
+    const blocks = known.pages.filter(
+      ({ block, projectId }) => block && projectId === here?.projectId,
+    );
+    return among(blocks).map((page) => ({ kind: "custom-block", id: page.id, page }));
+  }
+  return [
+    ...among(known.pages.filter(({ database }) => database)).map(
+      (page) => ({ kind: "database", id: page.id, page }) as const,
+    ),
     {
       kind: "new-database",
       id: "new-database",

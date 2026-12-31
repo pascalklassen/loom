@@ -47,6 +47,29 @@ test("a Custom block Claude makes runs, and starts anew once Claude changes it",
   await expect(block.getByRole("status")).toHaveText("5");
 });
 
+test("a Custom block stands in a Page's text and works there", async ({ window, repo }) => {
+  const path = await repo("garden");
+  await addProject(window, path);
+  const pages = [{ title: "Counter", block: true, text: `\`\`\`html\n${code}\n\`\`\`` }];
+  await startChat(window, basename(path), `loom create ${JSON.stringify({ pages })}`);
+  await treeRow(await sidebar(window), "Counter").click();
+  const block = `/pages/${new URL(window.url()).pathname.split("/").at(-1)}`;
+  const text = `Count them.\n\n\`\`\`custom-block\nblock: ${block}\n\`\`\`\n\nThen water them.`;
+  await startChat(
+    window,
+    basename(path),
+    `loom create ${JSON.stringify({ pages: [{ title: "Beds", text }] })}`,
+  );
+  await treeRow(await sidebar(window), "Beds").click();
+  const counter = window.frameLocator('iframe[title="Counter"]');
+  await counter.getByRole("button", { name: "Beds" }).click();
+  await expect(counter.getByRole("status")).toHaveText("1");
+  // Writing around it leaves it as it is.
+  await window.getByText("Then water them.").click();
+  await window.keyboard.type("Now. ");
+  await expect(counter.getByRole("status")).toHaveText("1");
+});
+
 /** The app's server, asked as its window asks it. */
 async function clientOf(userData: string) {
   const { port, secret } = serverFile.parse(

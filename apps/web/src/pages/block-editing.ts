@@ -3,7 +3,7 @@
 // is drawn for it is in add-list.tsx and block-grip.tsx.
 
 import type { DatabaseSetup, View } from "@loom/contract";
-import { databaseIn } from "@loom/pages";
+import { aboutIn } from "@loom/pages";
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node, Schema } from "@tiptap/pm/model";
@@ -140,13 +140,17 @@ export function pick(view: EditorView, choice: AddChoice, around: DatabasesAroun
     case "view":
       if (adding.step?.is === "views") putView(view, adding.step.of, choice.view);
       return;
+    case "custom-block":
+      return putNode(view, adding, ({ nodes }) =>
+        nodes["customBlock"]!.create({ block: choice.id }),
+      );
     case "new-database":
       if (choice.withheld === null) makeDatabase(view, choice.title, around);
   }
 }
 
 function pickKind(view: EditorView, adding: Adding, kind: BlockKind): void {
-  if ("leadsTo" in kind) return goTo(view, adding, { is: kind.leadsTo, puts: kind.puts });
+  if ("leadsTo" in kind) return goTo(view, adding, kind.leadsTo);
   const { tr } = view.state;
   tr.delete(adding.from, adding.to);
   if (!("accept" in kind)) change(tr, held(tr)!, kind);
@@ -254,7 +258,7 @@ export function addHere(view: EditorView, kind: BlockKind): void {
   const at = blockAt(tr.doc, Math.max(from, to - 1));
   if (at === null) return;
   if ("leadsTo" in kind) {
-    addAt(view, at, { is: kind.leadsTo, puts: kind.puts });
+    addAt(view, at, kind.leadsTo);
     return;
   }
   addBelow(tr, at);
@@ -358,11 +362,11 @@ function move(view: EditorView, by: -1 | 1): void {
   if (blocks && moveBy(tr, blocks, by)) view.dispatch(closeHistory(tr).scrollIntoView());
 }
 
-/** Into the View or the button that is held, whose own controls take the keys then. */
+/** Into the View, the button or the Custom block that is held, whose own controls take the keys then. */
 function goInto(view: EditorView): boolean {
   const { from, to } = held(view.state)!;
   const only = view.state.doc.nodeAt(from)!;
-  if (databaseIn(only) === null || only.nodeSize !== to - from) return false;
+  if (aboutIn(only) === null || only.nodeSize !== to - from) return false;
   const first = (view.nodeDOM(from) as HTMLElement | null)?.querySelector<HTMLElement>("a, button");
   first?.focus();
   return Boolean(first);
@@ -420,13 +424,13 @@ function blockKey(view: EditorView, event: KeyboardEvent): boolean {
 
 // ---------------------------------------------------------------- the plugin
 
-/** The Views and buttons that selected words go across: a browser shows a selection in letters alone. */
+/** The Views, buttons and Custom blocks that selected words go across: a browser shows a selection in letters alone. */
 function blocksSelected({ doc, selection }: EditorState): DecorationSet | null {
   const { from, to } = selection;
   if (from === to || selection instanceof NodeSelection) return null;
   const drawn: Decoration[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
-    if (databaseIn(node) !== null)
+    if (aboutIn(node) !== null)
       drawn.push(Decoration.node(pos, pos + node.nodeSize, { "data-marked": "" }));
     return !node.isTextblock;
   });

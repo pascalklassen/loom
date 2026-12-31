@@ -17,6 +17,7 @@ import {
 import { saysBreak } from "./line-break.ts";
 import { linkTargetOf } from "./links.ts";
 import { textMarkdown } from "./markdown.ts";
+import { customBlockIn } from "./custom-block-in-text.ts";
 import { newRowIn } from "./new-row-block.ts";
 import { viewIn, type ViewAttrs } from "./view-block.ts";
 
@@ -89,6 +90,9 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
     if (view) return how.view(view);
     // It is there to be pressed, which a file can't be.
     if (newRowIn(node)) return [];
+    const custom = customBlockIn(node);
+    // Its file has the code.
+    if (custom) return [inParagraph([how.link({ kind: "page", id: custom.block }, null)])];
     const to = linkTargetOf(node);
     if (to) {
       const words = (node.attrs["words"] as LinesSaid | null | undefined) ?? null;

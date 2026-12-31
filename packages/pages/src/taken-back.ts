@@ -10,8 +10,9 @@ import { align } from "./align.ts";
 import { saysBreak } from "./line-break.ts";
 import { linkTargetOf, type NameOf } from "./links.ts";
 import { differences, stepsBetween } from "./steps-between.ts";
+import { customBlockIn } from "./custom-block-in-text.ts";
 import { newRowIn } from "./new-row-block.ts";
-import { databaseIn, isSameSetUp, settingsPutBack } from "./set-up-steps.ts";
+import { aboutIn, isSameSetUp, settingsPutBack } from "./set-up-steps.ts";
 import { viewIn } from "./view-block.ts";
 import { tokensOf } from "./words.ts";
 
@@ -329,7 +330,7 @@ function wordsAt(
   } else {
     now.nodesBetween(from, to, (node, at) => {
       if (going.some((span) => span.from <= at && at < span.to)) return false;
-      if (node.isTextblock || databaseIn(node)) words ||= said(node, nameOf).trim();
+      if (node.isTextblock || aboutIn(node)) words ||= said(node, nameOf).trim();
       return words === "";
     });
   }
@@ -348,6 +349,8 @@ const said = (node: Node, nameOf: NameOf, from = 0, to = node.content.size): str
   if (view) return `the View of ${nameOf({ kind: "page", id: view.database })}`;
   const button = newRowIn(node);
   if (button) return `the button for new rows in ${nameOf({ kind: "page", id: button.database })}`;
+  const custom = customBlockIn(node);
+  if (custom) return `the Custom block ${nameOf({ kind: "page", id: custom.block })}`;
   return node.isText
     ? node.text!
     : node.textBetween(from, to, "\n", (leaf) => {
@@ -368,7 +371,7 @@ function sentenceAround(text: string, from: number, to: number): [number, number
 function firstLine({ content }: Slice, nameOf: NameOf = () => ""): string {
   let line = "";
   content.descendants((node) => {
-    if (line === "" && (node.isTextblock || node.isText || databaseIn(node)))
+    if (line === "" && (node.isTextblock || node.isText || aboutIn(node)))
       line = said(node, nameOf).trim();
     return line === "";
   });

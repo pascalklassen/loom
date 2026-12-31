@@ -3358,6 +3358,7 @@ export const en = {
     deleted: "{{block}}, which drew this View, was deleted.",
     use: "Use {{block}}",
     drawnBy: "Drawn by",
+    moreFor: "More for the Custom block {{block}}",
     notLoaded: "Couldn't load {{block}}",
     noView:
       "This Custom block draws the rows of a Database, and no View uses it yet. Pick it in the “…” of a View, under “Drawn by”.",
@@ -3437,6 +3438,8 @@ export const en = {
     add: {
       block: "Add a block",
       pickDatabase: "Pick a Database",
+      pickBlock: "Pick a Custom block",
+      noBlocks: "This Project has no Custom block yet. Claude makes one: say what it should do.",
       startFromView: "Start from a View of “{{title}}”",
       loadingViews: "Loading its Views…",
       nothing: "Nothing by that name.",
@@ -3611,6 +3614,7 @@ export const en = {
       file: "File",
       view: "View of a Database",
       "new-row": "Button for new rows",
+      "custom-block": "Custom block",
     },
     kindWords: {
       text: "paragraph plain",
@@ -3632,6 +3636,7 @@ export const en = {
       file: "attachment pdf upload",
       view: "table board database tasks",
       "new-row": "add entry form database",
+      "custom-block": "widget app tool claude",
     },
     inText: {
       viewOf: "View of {{title}}",
@@ -3643,6 +3648,8 @@ export const en = {
       viewDeletedNamed: "This View's Database, “{{title}}”, was deleted.",
       buttonDeleted: "This button's Database was deleted.",
       buttonDeletedNamed: "This button's Database, “{{title}}”, was deleted.",
+      customBlockDeleted: "This Custom block was deleted.",
+      customBlockDeletedNamed: "This Custom block, “{{title}}”, was deleted.",
       remove: "Remove from this Page",
       loadingRows: "Loading the rows…",
     },

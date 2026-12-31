@@ -4,14 +4,13 @@
 import { pageTitle, type Page, type View } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { use } from "react";
-import { blockCodeQuery } from "../blocks/block-query.ts";
-import { AskButton, CustomBlock, Failed, Starting } from "../blocks/custom-block.tsx";
+import { AskButton, CustomBlock } from "../blocks/custom-block.tsx";
 import { useBlockChanges, type AddRow } from "../blocks/use-block-changes.ts";
 import { useBlockRows } from "../blocks/use-block-rows.ts";
-import { withReason } from "../failure.ts";
+import { WithCode } from "../blocks/with-code.tsx";
 import { AskClaude } from "../pages/page-chat.ts";
 import { pageLink } from "../shell/links.ts";
 import { restore, useRestoring } from "../trash/deleting.ts";
@@ -82,8 +81,6 @@ function DrawnBy({
   today,
 }: Shown & { block: Page }) {
   const router = useRouter();
-  const ask = use(AskClaude);
-  const { data: code, error, refetch } = useQuery(blockCodeQuery(block));
   const { mayChange, mayAdd, changeWith } = useBlockChanges({
     page,
     database,
@@ -101,33 +98,20 @@ function DrawnBy({
     mayChange,
     mayAdd,
   });
-  if (code === undefined) {
-    if (!error) return <Starting waits />;
-    return (
-      <Failed
-        act={
-          <Button variant="outline" onClick={() => void refetch()}>
-            {t("common.tryAgain")}
-          </Button>
-        }
-      >
-        {withReason(t("blocks.notLoaded", { block: pageTitle(block) }), error)}
-      </Failed>
-    );
-  }
   return (
-    // What is asked about is the block, not only the Database around it.
-    <AskClaude value={ask && ((words) => ask(words, block))}>
-      <CustomBlock
-        code={code}
-        title={label}
-        showCode={() => void router.navigate(pageLink(block))}
-        rows={given}
-        hasRows
-        openRow={(id) => void router.navigate(pageLink({ id }))}
-        change={given && changeWith?.(given)}
-      />
-    </AskClaude>
+    <WithCode block={block}>
+      {(code) => (
+        <CustomBlock
+          code={code}
+          title={label}
+          showCode={() => void router.navigate(pageLink(block))}
+          rows={given}
+          hasRows
+          openRow={(id) => void router.navigate(pageLink({ id }))}
+          change={given && changeWith?.(given)}
+        />
+      )}
+    </WithCode>
   );
 }
 

@@ -6,6 +6,8 @@ import type { LinesSaid } from "@loom/contract";
 import { newRowLabel } from "@loom/databases";
 import { t } from "@loom/language";
 import {
+  customBlockAsHtml,
+  customBlockIn,
   linkAttributes,
   linkBlocks,
   linkTargetOf,
@@ -54,6 +56,7 @@ import { SectionEditing } from "./section-editing.ts";
 import { PictureView } from "./picture-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
 import type { DatabasesAround } from "./view-choices.ts";
+import { CustomBlockInTextView } from "./custom-block-in-text.tsx";
 import { NewRowBlockView } from "./new-row-block.tsx";
 import { ViewBlockView } from "./view-block.tsx";
 
@@ -168,6 +171,26 @@ const namedNewRow =
         return ["div", newRowAsHtml(node), ["a", { href }, labelOf(is, nameOf)]];
       },
     });
+
+const pageOf = (node: PageNode) => ({ kind: "page" as const, id: customBlockIn(node)!.block });
+/** The same for a Custom block. */
+const namedCustomBlock =
+  ({ nameOf, addressOf }: AroundLinks) =>
+  (custom: AnyExtension): AnyExtension => {
+    return (custom as Node).extend({
+      addNodeView: () =>
+        ReactNodeViewRenderer(CustomBlockInTextView, {
+          className: "database-block",
+          stopEvent: stopsInView,
+        }),
+      extendNodeSchema: ({ name }) =>
+        name === custom.name ? { leafText: (node: PageNode) => nameOf(pageOf(node)) } : {},
+      renderHTML: ({ node }) => {
+        const to = pageOf(node);
+        return ["div", customBlockAsHtml(node), ["a", { href: addressOf(to) }, nameOf(to)]];
+      },
+    });
+  };
 const labelOf = (button: NewRowAttrs, nameOf: AroundLinks["nameOf"]) =>
   newRowLabel(button, { title: nameOf({ kind: "page", id: button.database }) });
 
@@ -201,6 +224,7 @@ export const drawnBlocks = (around: AroundLinks): Extensions => [
     if (linkNames.has(block.name)) return namedLink(around)(block);
     if (block.name === "view") return namedView(around)(block);
     if (block.name === "newRow") return namedNewRow(around)(block);
+    if (block.name === "customBlock") return namedCustomBlock(around)(block);
     return drawn[block.name]?.(block) ?? block;
   }),
   CodeColours,

@@ -1,11 +1,11 @@
-// A block of a Page's text that looks at a Database and holds how it is set up: its Views
-// (view-block.ts) and a button for new rows (new-row-block.ts). Its Database is an id, and
-// each setting an attribute of its own, so that two people who change different ones don't
+// A block of a Page's text that is about another Page and holds how it is set up: Views of a
+// Database (view-block.ts), a button for new rows in one (new-row-block.ts), and a Custom
+// block (custom-block-in-text.ts). That Page is an id, and each setting an attribute of its own, so that two people who change different ones don't
 // disturb each other, and an old Version has the block as it was set up then. What the
-// Database is called and holds, whoever draws the block or writes it out asks there.
+// Page is called and holds, whoever draws the block or writes it out asks there.
 //
-// Each id in it is written as ids are everywhere, so a copy of it together with its
-// Database gets the copy's (apps/server/src/pages/copy-page.ts).
+// Each id in it is written as ids are everywhere, so a copy of it together with that
+// Page gets the copy's (apps/server/src/pages/copy-page.ts).
 
 import { pageId } from "@loom/contract";
 import { Node as Block } from "@tiptap/core";
@@ -34,14 +34,16 @@ interface Kind {
   name: string;
   /** What an error calls it: "a View". */
   called: string;
-  /** In HTML the attribute that has its Database, after "data-". */
+  /** In HTML the attribute that has the Page it is about, after "data-". */
   mark: string;
+  /** What that Page is to it, as the attribute that has its id is called. */
+  about?: "database" | "block";
   settings: Settings;
   /** What a setting is in one that was put there before Loom had it. */
   plain: Readonly<Record<string, unknown>>;
 }
 
-export function setUpBlock({ name, called, mark, settings, plain }: Kind) {
+export function setUpBlock({ name, called, mark, about = "database", settings, plain }: Kind) {
   const fields = Object.keys(settings.shape);
   const schemaOf = (field: string) => settings.shape[field]!;
   /** One that can't be read is as in a plain one. */
@@ -60,10 +62,13 @@ export function setUpBlock({ name, called, mark, settings, plain }: Kind) {
     atom: true,
     addAttributes: () => ({
       /** Without a default, so none is ever made to fill an empty place. */
-      database: {
+      [about]: {
         isRequired: true,
         validate: (id: unknown) => {
-          if (!isPageId(id)) throw new RangeError("No Database has such an id");
+          if (!isPageId(id))
+            throw new RangeError(
+              `No ${about === "block" ? "Custom block" : "Database"} has such an id`,
+            );
         },
         parseHTML: (element: Written) => element.getAttribute(`data-${mark}`),
         rendered: false,
@@ -90,15 +95,19 @@ export function setUpBlock({ name, called, mark, settings, plain }: Kind) {
         getAttrs: (element) => (isPageId(element.getAttribute(`data-${mark}`)) ? null : false),
       },
     ],
-    renderHTML: ({ node }) => ["div", asHtml(node, mark)],
+    renderHTML: ({ node }) => ["div", asHtml(node, mark, about)],
   });
 }
 
 /** What its element says of it, to be read back from a copy. */
-export function asHtml(node: Node, mark: string): Record<string, string> {
-  const { database, ...settings } = node.attrs;
+export function asHtml(
+  node: Node,
+  mark: string,
+  about: NonNullable<Kind["about"]> = "database",
+): Record<string, string> {
+  const { [about]: page, ...settings } = node.attrs;
   return {
-    [`data-${mark}`]: database as string,
+    [`data-${mark}`]: page as string,
     ...Object.fromEntries(
       Object.entries(settings).map(([field, value]) => [`data-${field}`, JSON.stringify(value)]),
     ),

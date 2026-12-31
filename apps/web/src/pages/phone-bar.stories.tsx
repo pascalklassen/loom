@@ -309,7 +309,7 @@ export const AddingABlock = meta.story({
     await caretAfter(canvas, "The row nearest the path");
     await userEvent.click(await tool(canvas, "Add a block"));
     const kinds = await panel(canvas, "Add a block");
-    await expect(kinds.getAllByRole("button")).toHaveLength(19);
+    await expect(kinds.getAllByRole("button")).toHaveLength(20);
     await expect(heights(kinds.getAllByRole("button"))).toEqual([48]);
     await expect(await tool(canvas, "Add a block")).toHaveAttribute("aria-expanded", "true");
     // The keyboard is away, and the place of the caret still shows.

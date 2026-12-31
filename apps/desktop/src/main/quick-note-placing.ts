@@ -4,8 +4,8 @@
 
 import type { BrowserWindow, BrowserWindowConstructorOptions, Rectangle } from "electron";
 
-/** Room for a calendar over the box's own bar. */
-const size = { width: 520, height: 420 };
+/** Room for the longest month over the box's own bar, with the lines under its calendar. */
+const size = { width: 520, height: 440 };
 
 /** Where it opens in a screen's work area, with Loom's text at this zoom. */
 export function boundsOn(screen: Rectangle, zoomFactor: number): Rectangle {

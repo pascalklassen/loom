@@ -31,7 +31,7 @@ const meta = preview.meta({
       options: {
         "quick-note": {
           name: "Quick note window",
-          styles: { width: "520px", height: "420px" },
+          styles: { width: "520px", height: "440px" },
           type: "desktop",
         },
       },

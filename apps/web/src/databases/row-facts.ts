@@ -2,7 +2,7 @@
 // them: in a list and on a board's cards.
 
 import type { Property, StoredValue } from "@loom/contract";
-import { barOf, shownType, valueInWords } from "@loom/databases";
+import { barOf, restInWords, shownType, valueInWords } from "@loom/databases";
 import { usePageNames } from "../pages/linked.ts";
 import { useSaidFrom } from "./shown-rows.ts";
 import type { ShownRows } from "./view-frame.tsx";
@@ -37,6 +37,22 @@ export function useRowFacts({
       const value = values[property.id];
       return (value !== undefined && fact(property, value)) || [];
     });
+  };
+}
+
+/**
+ * The same where the days stand over the rows, as in a calendar: first what its Date says
+ * beside that day, its time or when it ends, unless the View shows all of the Date.
+ */
+export function useFactsOfADay(
+  shown: Parameters<typeof useRowFacts>[0] & { on: Property },
+): (rowId: string) => string[] {
+  const factsOf = useRowFacts(shown);
+  const { on, properties, valuesOf, today } = shown;
+  if (properties.some(({ id }) => id === on.id)) return factsOf;
+  return (rowId) => {
+    const says = restInWords(String(valuesOf(rowId)[on.id] ?? ""), today);
+    return says ? [says, ...factsOf(rowId)] : factsOf(rowId);
   };
 }
 

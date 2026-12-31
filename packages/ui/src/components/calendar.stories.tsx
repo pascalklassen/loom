@@ -13,7 +13,7 @@ function Month({
   ...more
 }: { value?: string | null; at?: string } & Pick<
   ComponentProps<typeof Calendar>,
-  "marks" | "action"
+  "until" | "marks" | "action"
 >) {
   const [at, setAt] = useState(start ?? value ?? "2026-12-15");
   return (
@@ -56,6 +56,16 @@ export const Picked = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "Friday, 1 January 2027" }));
     await expect(pick).toHaveBeenCalledOnce();
     await expect(pick).toHaveBeenLastCalledWith("2027-01-01");
+  },
+});
+
+/** From one day to another: both are picked, and the days between them are tinted. */
+export const FromTo = meta.story({
+  render: () => <Month value="2026-12-14" until="2026-12-23" />,
+  play: async ({ canvas }) => {
+    for (const name of ["Monday, 14 December 2026", "Wednesday, 23 December 2026"]) {
+      await expect(canvas.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true");
+    }
   },
 });
 

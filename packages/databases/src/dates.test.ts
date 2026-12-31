@@ -5,15 +5,22 @@ import type { Property, StoredValue } from "@loom/contract";
 import { firstLanguage, formats, languages, speak, writeLike } from "@loom/language";
 import { afterEach, describe, expect, test } from "vitest";
 import {
+  anHourLong,
   dateInWords,
+  endingAt,
   endingOn,
   fits,
   groupOf,
   movedTo,
   onTimeline,
+  reachingTo,
+  readClock,
   readDate,
+  restInWords,
   rowsByDay,
+  startingAt,
   taskGroupOf,
+  throughTheDay,
   valuePutInto,
   type Condition,
 } from "./index.ts";
@@ -176,4 +183,65 @@ describe("among days", () => {
       { from: today, to: today },
     ]);
   });
+});
+
+test.each([
+  ["14:30", "14:30"],
+  ["1430", "14:30"],
+  ["930", "09:30"],
+  ["9", "09:00"],
+  ["14.30 Uhr", "14:30"],
+  ["2pm", "14:00"],
+  ["2:30 PM", "14:30"],
+  ["25", null],
+  ["tomorrow 14:30", null],
+  ["", null],
+])("the time %j is %s", (words, time) => expect(readClock(words)).toBe(time));
+
+test.each([
+  ["2026-12-28", "14:30", "2026-12-28T14:30"],
+  ["2026-12-28T14:30/2026-12-28T15:30", "16:00", "2026-12-28T16:00/2026-12-28T17:00"],
+  ["2026-12-28T14:30/2026-12-28T15:30", "23:30", "2026-12-28T23:30/2026-12-29T00:30"],
+  ["2026-12-28/2026-12-30", "09:00", "2026-12-28T09:00/2026-12-30T09:00"],
+  ["2026-12-28T09:00/2026-12-30T12:00", "10:00", "2026-12-28T10:00/2026-12-30T12:00"],
+  ["2026-12-28T09:00/2026-12-30T12:00 -30m", null, "2026-12-28/2026-12-30"],
+  ["2026-12-28T09:00 -1dT18:00", null, "2026-12-28 -1dT18:00"],
+])("%s from %s on is %s", (value, time, starting) =>
+  expect(startingAt(value, time)).toBe(starting),
+);
+
+test.each([
+  ["2026-12-28T14:30", "16:00", "2026-12-28T14:30/2026-12-28T16:00"],
+  ["2026-12-28T22:00", "02:00", "2026-12-28T22:00/2026-12-29T02:00"],
+  ["2026-12-28T14:30/2026-12-30T10:00", "09:00", "2026-12-28T14:30/2026-12-30T09:00"],
+  ["2026-12-28T14:30/2026-12-30T10:00", null, "2026-12-28T14:30"],
+  ["2026-12-28/2026-12-30", null, "2026-12-28"],
+])("%s until %s is %s", (value, time, ending) => expect(endingAt(value, time)).toBe(ending));
+
+test("an end that is picked before the first day begins it, and one that is added is an hour later", () => {
+  expect(reachingTo("2026-12-28", "2026-12-30")).toBe("2026-12-28/2026-12-30");
+  expect(reachingTo("2026-12-28", "2026-12-26")).toBe("2026-12-26/2026-12-28");
+  expect(anHourLong("2026-12-28T23:15")).toBe("2026-12-28T23:15/2026-12-29T00:15");
+});
+
+test.each([
+  ["2026-12-28", ""],
+  ["2026-12-28T14:30", "14:30"],
+  ["2026-12-28T14:30/2026-12-28T15:30", "14:30–15:30"],
+  ["2026-12-28/2026-12-30", "to Wednesday"],
+  ["2026-12-28T22:00/2026-12-29T02:00", "22:00 to Tomorrow, 02:00"],
+])("beside its first day %s says %j", (value, words) =>
+  expect(restInWords(value, today)).toBe(words),
+);
+
+test("the rows of a day go from morning to evening, under those for all of it", () => {
+  const on = { id: "on", type: "date" } as Property;
+  const held: Record<string, string> = {
+    late: `${today}T18:00`,
+    all: today,
+    early: `${today}T08:00`,
+  };
+  const rows = Object.keys(held).map((id) => ({ id }));
+  const sorted = throughTheDay(rows, { on, valuesOf: (id) => ({ on: held[id]! }) });
+  expect(sorted.map(({ id }) => id)).toEqual(["all", "early", "late"]);
 });

@@ -1,10 +1,12 @@
 // What a Date holds, as people write and read it: a day, one with a time, or from one to
 // another. The value itself is read and written by `spanOf` and `dateOf` of `@loom/contract`.
 
-import { dateOf, spanOf, type DateSpan, type Day } from "@loom/contract";
-import { dayFrom } from "@loom/formula";
+import { dateOf, firstDay, spanOf, type DateSpan, type Day } from "@loom/contract";
+import { dayAsText, dayFrom } from "@loom/formula";
 import { dateFormat, t } from "@loom/language";
 import { addDays, dayInWords, readDay } from "./days.ts";
+
+const two = (part: number) => String(part).padStart(2, "0");
 
 const inUtc = dateFormat({ timeStyle: "short", timeZone: "UTC" });
 /** "14:30", or "2:30 PM" where the person has dates written as in the US. */
@@ -29,6 +31,22 @@ export function dateInWords(value: string, today?: Day): string {
   return t("days.at", { day: dayInWords(from, today), time: times });
 }
 
+/**
+ * What a Date says beside its first day, for where that is seen: "14:30", "14:30–15:30",
+ * "to Friday"; "" for a whole day.
+ */
+export function restInWords(value: string, today?: Day): string {
+  const span = spanOf(value);
+  if (!span) return "";
+  const { from, at: begins, to, until } = span;
+  const clock = begins === undefined ? "" : clockInWords(begins);
+  if (to === from) {
+    return until === undefined ? clock : t("days.times", { from: clock, to: clockInWords(until) });
+  }
+  const last = dateInWords(endOf(value), today);
+  return clock ? t("days.fromTo", { from: clock, to: last }) : t("days.to", { day: last });
+}
+
 /** The same time by the clock on whichever day, with its length and its reminder. */
 export function movedTo(value: string, day: Day): string {
   const span = spanOf(value);
@@ -47,6 +65,61 @@ export function endingOn(value: string, day: Day): string {
   const ends = to === span.from && until !== undefined && until <= span.at! ? undefined : until;
   const { until: _, ...rest } = span;
   return dateOf({ ...rest, to, ...(ends === undefined ? {} : { until: ends }) });
+}
+
+/** The same through this day too: one before its first day begins it instead. */
+export const reachingTo = (value: string, day: Day): string => {
+  const from = firstDay(value);
+  return from === null || day >= from ? endingOn(value, day) : endingOn(movedTo(value, day), from);
+};
+
+const minutesAt = (day: Day, time: string) =>
+  dayFrom(day)! * 24 * 60 + Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+const momentOf = (minutes: number): { day: Day; time: string } => {
+  const inDay = ((minutes % 1440) + 1440) % 1440;
+  return {
+    day: dayAsText((minutes - inDay) / 1440),
+    time: `${two(Math.floor(inDay / 60))}:${two(inDay % 60)}`,
+  };
+};
+
+/**
+ * The same from this time on, or as whole days with null. What takes less than a day stays as
+ * long as it is; what ends on a later day still ends then.
+ */
+export function startingAt(value: string, time: string | null): string {
+  const span = spanOf(value);
+  if (!span) return value;
+  const { from, to, until, remind } = span;
+  if (time === null) {
+    return dateOf({ from, to, ...(remind && !("minutes" in remind) ? { remind } : {}) });
+  }
+  const starts = { ...span, at: time };
+  if (span.at === undefined) return dateOf(to === from ? starts : { ...starts, until: time });
+  if (until === undefined) return dateOf(starts);
+  const long = minutesAt(to, until) - minutesAt(from, span.at);
+  if (long >= 1440) return dateOf(starts);
+  const ends = momentOf(minutesAt(from, time) + long);
+  return dateOf({ ...starts, to: ends.day, until: ends.time });
+}
+
+/** The same until this time, on the next day where that is earlier than it begins; null for no end. */
+export function endingAt(value: string, time: string | null): string {
+  const span = spanOf(value);
+  if (!span) return value;
+  const { until: _, ...rest } = span;
+  if (time === null) return dateOf({ ...rest, to: span.from });
+  if (span.at === undefined) return value;
+  const isNextDay = span.to === span.from && time < span.at;
+  return dateOf({ ...rest, to: isNextDay ? addDays(span.to, 1) : span.to, until: time });
+}
+
+/** The same with an hour of it, for one that has a time and no end. */
+export function anHourLong(value: string): string {
+  const span = spanOf(value);
+  if (span?.at === undefined) return value;
+  const ends = momentOf(minutesAt(span.from, span.at) + 60);
+  return dateOf({ ...span, to: ends.day, until: ends.time });
 }
 
 /** When it begins, by itself: what the earliest of many is told by. */
@@ -70,8 +143,6 @@ export const withoutReminder = (value: string): string => {
 export const isWithin = ({ from, to }: DateSpan, first?: Day, last?: Day): boolean =>
   (first === undefined || to >= first) && (last === undefined || from <= last);
 
-const two = (part: number) => String(part).padStart(2, "0");
-
 /** A time at the end of what is typed: 14:30, 14.30 Uhr, 14 Uhr, 2pm, 2:30 PM, T14:30. */
 const clocks = [
   /(?:^|[\s,t])(?:at |um |ab )?(?<hour>\d{1,2}):(?<minute>\d{2})(?:\s*(?<half>[ap])\.?m\.?|\s*(?:uhr|h))?$/,
@@ -91,6 +162,14 @@ function clockIn(text: string): { rest: string; time?: string } | null {
   if (hours > 23 || minutes > 59) return null;
   const rest = text.slice(0, found.index).replace(/[\s,]+$/, "");
   return { rest, time: `${two(hours)}:${two(minutes)}` };
+}
+
+/** A time typed by itself, as "14:30": 14:30, 14.30, 1430, 14, 9 Uhr, 2pm; null for none. */
+export function readClock(words: string): string | null {
+  const text = words.trim().toLowerCase();
+  const bare = /^(\d{1,2})[:.]?(\d{2})?$/.exec(text);
+  const found = clockIn(bare ? `${bare[1]}:${bare[2] ?? "00"}` : text);
+  return found?.rest === "" && found.time !== undefined ? found.time : null;
 }
 
 /** What stands between the two ends: "to", "bis", a dash. One without spaces only beside a time or a point. */

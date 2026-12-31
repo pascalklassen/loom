@@ -3,7 +3,7 @@
 // one-month.tsx. The rows without a day are counted under either, and listed on a press.
 
 import { pageTitle, type Day, type Page, type RowColour } from "@loom/contract";
-import { longDay, rowsByDay } from "@loom/databases";
+import { longDay, rowsByDay, throughTheDay } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -17,7 +17,7 @@ import { OneMonth } from "./one-month.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
-import { useRowFacts } from "./row-facts.ts";
+import { useFactsOfADay } from "./row-facts.ts";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { useAskedRows, useShownRows } from "./shown-rows.ts";
@@ -43,11 +43,14 @@ export function dayOfNew(
 }
 const monthOf = (day: Day) => day.slice(0, 7);
 
-export function ViewCalendar(props: CalendarProps) {
-  const { viewId, on, rows, valuesOf, today, stay, letGo, narrow } = props;
+export function ViewCalendar(props: CalendarProps & { isSorted: boolean }) {
+  const { viewId, on, rows, valuesOf, today, stay, letGo, narrow, isSorted } = props;
   const at = useShownRows((state) => state.day[viewId]) ?? today;
   const goTo = (day: Day) => useShownRows.getState().goTo(viewId, day);
-  const byDay = rowsByDay(rows, { on, valuesOf });
+  const byDay = rowsByDay(isSorted ? rows : throughTheDay(rows, { on, valuesOf }), {
+    on,
+    valuesOf,
+  });
   const moves = useDayMoves({
     on,
     valuesOf,
@@ -84,7 +87,7 @@ function WholeMonth(props: MonthProps) {
     properties,
     colourOf,
   } = props;
-  const factsOf = useRowFacts(props);
+  const factsOf = useFactsOfADay(props);
   const shortly = weekdays("short");
   const opened = useAskedRows();
   // A key may lead to a day of a month that has yet to show.

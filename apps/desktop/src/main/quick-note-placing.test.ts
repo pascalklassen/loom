@@ -3,26 +3,26 @@ import { boundsOn, leave, moveTo, windowKind } from "./quick-note-placing.ts";
 
 test("it stands in the middle of its screen, nearer to the top", () => {
   const screen = { x: 0, y: 0, width: 1920, height: 1040 };
-  expect(boundsOn(screen, 1)).toEqual({ x: 700, y: 208, width: 520, height: 420 });
+  expect(boundsOn(screen, 1)).toEqual({ x: 700, y: 208, width: 520, height: 440 });
 });
 
 test("a screen to the left has coordinates below zero", () => {
   const screen = { x: -1280, y: -200, width: 1280, height: 1000 };
-  expect(boundsOn(screen, 1)).toEqual({ x: -900, y: 0, width: 520, height: 420 });
+  expect(boundsOn(screen, 1)).toEqual({ x: -900, y: 0, width: 520, height: 440 });
 });
 
 test("with Loom's text made larger the window is too, as far as the screen goes", () => {
   const screen = { x: 0, y: 25, width: 1000, height: 700 };
-  expect(boundsOn(screen, 1.5)).toEqual({ x: 110, y: 95, width: 780, height: 630 });
+  expect(boundsOn(screen, 1.5)).toEqual({ x: 110, y: 65, width: 780, height: 660 });
   expect(boundsOn(screen, 3)).toEqual({ x: 0, y: 25, width: 1000, height: 700 });
 });
 
 test("one that comes out in another size on the way to its screen is put right", () => {
-  const wanted = { x: 1600, y: 0, width: 520, height: 420 };
+  const wanted = { x: 1600, y: 0, width: 520, height: 440 };
   const set: unknown[] = [];
   const window = {
     // Half as large again, as the first time after a screen of another scale.
-    getBounds: () => (set.length === 1 ? { ...wanted, width: 780, height: 630 } : wanted),
+    getBounds: () => (set.length === 1 ? { ...wanted, width: 780, height: 660 } : wanted),
     setBounds: (bounds: object) => void set.push(bounds),
   };
   moveTo(window, wanted);

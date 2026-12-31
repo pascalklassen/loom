@@ -45,7 +45,7 @@ export async function readAttachment(
   }: { of: { page: Page; doc: Node } | MessageFiles; attachment: string; part: number },
 ): Promise<ToolAnswer> {
   const page = "page" in of ? of.page : null;
-  const file = "page" in of ? inPage(of.doc, attachment) : inMessage(of, attachment);
+  const file = "page" in of ? inPage(of, attachment) : inMessage(of, attachment);
   if (!file) {
     throw new ToolRefusal(
       page
@@ -100,8 +100,10 @@ export async function readAttachment(
 const inMessage = (message: MessageFiles, source: string): FileAttrs | undefined =>
   message.attachment(attachmentIdFrom(source) ?? "") ?? message.attachmentAt(source);
 
-function inPage(doc: Node, address: string): FileAttrs | null {
+function inPage({ page, doc }: { page: Page; doc: Node }, address: string): FileAttrs | null {
   const id = attachmentIdFrom(address);
+  const cover = page.style?.cover?.of;
+  if (cover?.type === "picture" && cover.id === id) return { id, name: cover.name, size: 0 };
   let found: FileAttrs | null = null;
   doc.descendants((node) => {
     const file = attachmentOf(node);

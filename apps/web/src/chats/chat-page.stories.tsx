@@ -1701,6 +1701,27 @@ export const AskedToSwapAPicture = meta.story({
   },
 });
 
+/** A cover is shown before it is on the Page, not told in values. */
+export const AskedForACover = meta.story({
+  ...withPages,
+  args: { chatId: wrote.askedToCover.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(within(card).getByRole("img", { name: "A gradient" })).toBeVisible();
+    await expect(card).not.toHaveTextContent("#2b2d42");
+  },
+});
+
+/** What Claude did to a cover stands with its other changes. */
+export const ACoverAdded = meta.story({
+  ...withPages,
+  args: { chatId: wrote.coverAdded.session.id },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /The quay wall/ }));
+    await expect(await canvas.findByRole("img", { name: "A gradient" })).toBeVisible();
+  },
+});
+
 /** Words typed while Claude works bring Send back, beside Stop: they wait for the turn. */
 export const WritingWhileClaudeWorks = meta.story({
   args: { chatId: states.editing.session.id },

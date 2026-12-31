@@ -377,6 +377,9 @@ export function createRouter({
       setIcon: base.page.setIcon.handler(({ input, context }) =>
         pages.setIcon(input.pageId, input.icon, personOf(context, input)),
       ),
+      setStyle: base.page.setStyle.handler(({ input, context }) =>
+        pages.setStyle(input.pageId, input.change, personOf(context)),
+      ),
       setWide: base.page.setWide.handler(({ input }) => pages.setWide(input.pageId, input.wide)),
       endCopy: base.page.endCopy.handler(({ input }) => pages.endCopy(input.pageId, input.client)),
       move: base.page.move.handler(({ input, context }) =>

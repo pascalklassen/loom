@@ -448,6 +448,8 @@ export function partOf(edit: PageEdit): string {
     case "title":
     case "icon":
       return edit.type;
+    case "style":
+      return `style:${edit.part}`;
     case "moved":
       return "place";
     case "value":
@@ -477,6 +479,12 @@ function valueIn(edit: PageEdit): Omit<ValueChange, "id" | "ours"> | null {
         was: edit.before ?? "",
         is: edit.icon ?? "",
         back: { type: "icon", icon: edit.before },
+      };
+    case "style":
+      return {
+        was: JSON.stringify(edit.before),
+        is: JSON.stringify(edit.to),
+        back: { type: "style", part: edit.part, to: edit.before },
       };
     case "moved":
       return {
@@ -523,6 +531,8 @@ export function leftOf(
     case "title":
     case "icon":
       return { what: back.type };
+    case "style":
+      return { what: back.part };
     case "moved":
       return { what: "place" };
     case "value":

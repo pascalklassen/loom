@@ -56,6 +56,7 @@ import {
   tableOf,
   title,
   words as plainWords,
+  coverWritten,
   writtenOut,
   type Block,
   type Leading,
@@ -126,7 +127,9 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     signal.throwIfAborted();
     const doc = source.textOf(page.id);
     if (!doc) told.unread(said(() => titleInWords(page)));
-    for (const attached of doc ? attachmentsOf(doc) : []) {
+    const cover = page.style?.cover?.of;
+    const strip = cover?.type === "picture" ? [cover] : [];
+    for (const attached of [...strip, ...(doc ? attachmentsOf(doc) : [])]) {
       const which = `${attached.id} ${attached.name}`;
       if (placed.has(which)) continue;
       const found = await attachments.open(attached.id);
@@ -162,13 +165,16 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
       return { text: linkNameIn(db, to) ?? said(() => nameOfGone(to.kind)), address: null };
     };
     const pageOf: PageOf = (id) => link({ kind: "page", id }, null);
-    const attachment = ({ id, name }: FileAttrs): string | null => {
+    const attachment = ({ id, name }: Pick<FileAttrs, "id" | "name">): string | null => {
       const path = placed.get(`${id} ${name}`);
       return path ? addressFrom(file, path) : null;
     };
 
     const icon = page.icon === null ? "" : `${page.icon} `;
-    const blocks: Block[] = [title(icon + said(() => titleInWords(page)))];
+    const blocks: Block[] = [
+      ...strip.flatMap((each) => coverWritten(each, attachment(each))),
+      title(icon + said(() => titleInWords(page))),
+    ];
     const around = page.parentId === null ? null : databaseOf(page.parentId);
     if (around) {
       blocks.push(...forThePerson(db, () => propertiesWritten(around, page.id, pageOf)));

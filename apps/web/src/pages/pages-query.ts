@@ -9,8 +9,10 @@ import {
   type ListDelta,
   type LoomTemplate,
   type Page,
+  type PageCover,
   type PagePlace,
   type PageTarget,
+  withStylePart,
 } from "@loom/contract";
 import { listed, t } from "@loom/language";
 import { hashKey, MutationObserver, useQuery, type QueryClient } from "@tanstack/react-query";
@@ -143,6 +145,21 @@ export async function setWide(queryClient: QueryClient, page: Page, wide: boolea
   const setting = new MutationObserver(queryClient, orpc.page.setWide.mutationOptions());
   const call = () => setting.mutate({ pageId: page.id, wide });
   await aheadOf(queryClient, [{ ...page, wide }], call, t("pages.failed.width"));
+}
+
+/** Gives a Page another cover, or none, before the server has answered. False when it was refused. */
+export async function setCover(
+  queryClient: QueryClient,
+  page: Page,
+  cover: PageCover | null,
+): Promise<boolean> {
+  const setting = new MutationObserver(queryClient, orpc.page.setStyle.mutationOptions());
+  const change = { part: "cover", to: cover } as const;
+  const { style: before, ...others } = page;
+  const style = withStylePart(before, change);
+  const call = () => setting.mutate({ pageId: page.id, change });
+  const changed = { ...others, ...(style ? { style } : {}) };
+  return (await aheadOf(queryClient, [changed], call, t("pages.failed.cover"))) !== null;
 }
 
 const pagesNow = (queryClient: QueryClient): Page[] =>

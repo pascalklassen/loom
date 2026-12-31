@@ -19,6 +19,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { asContent, linkToPage, titleIn } from "./content.ts";
+import { coverForAgent } from "./cover.ts";
 import type { Places } from "./place.ts";
 import { readAttachment } from "./read-attachment.ts";
 import {
@@ -127,6 +128,7 @@ export function readTool(
       const head = [
         `${pageAddressOf(page.id)}, last changed ${new Date(page.updatedAt).toISOString()}.`,
         ...(page.icon === null ? [] : [`Its icon is ${page.icon}.`]),
+        ...(page.style?.cover ? [coverForAgent(page.style.cover)] : []),
         ...(setup ? [`It is a Database with ${counted(rows.length, "row")}${asFarAsSeen}.`] : []),
         ...(page.block
           ? ["It is a Custom block: the person sees what its code draws, not this text."]

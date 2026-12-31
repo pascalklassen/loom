@@ -143,6 +143,16 @@ function attachmentWritten(kind: string, file: FileAttrs, address: string | null
   return [paragraph(...leading({ text: file.name, address }), size)];
 }
 
+/** A Page's cover, over its title; nothing where Loom doesn't have it any more. */
+export const coverWritten = (
+  { id, name }: Pick<FileAttrs, "id" | "name">,
+  address: string | null,
+): Block[] => {
+  if (address === null) return [];
+  const attrs = { id, name, size: 0, width: 0, height: 0, shown: "full", caption: "" };
+  return [{ type: "picture", attrs: { ...attrs, address } }];
+};
+
 const italic = (text: string): Block[] => wordsWritten(text, [{ type: "italic" }]);
 const paragraph = (...content: Block[]): Block => ({ type: "paragraph", content });
 const inParagraph = (parts: readonly Leading[]): Block =>

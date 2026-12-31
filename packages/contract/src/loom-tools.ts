@@ -35,6 +35,7 @@ import {
   viewLayout,
 } from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
+import { coverHeight, gradientColours, pageCover } from "./page-style.ts";
 
 /** Loom's MCP server, as an agent knows it. */
 export const loomServerName = "loom";
@@ -53,6 +54,33 @@ const markdown = z.string().max(500_000);
 const newTitle = z.string().max(maxPageTitle);
 /** Not `pageIcon`: that it is one emoji is said by the tool, in words for an agent. */
 const icon = z.string().max(maxPageIcon);
+const cover = z.strictObject({
+  picture: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe(
+      "A picture: its address in a Page as read gives it, /attachments/<id>/<name>, or the path of one in this chat's Worktree or in the person's message. Never a web address.",
+    ),
+  gradient: gradientColours
+    .optional()
+    .describe("Instead of a picture, two to four colors that run into each other: “#d9e4ec”."),
+  angle: z
+    .int()
+    .min(0)
+    .max(359)
+    .optional()
+    .describe("Where a gradient leads, in degrees: 90 is to the right, 180 down. 135 by default."),
+  height: coverHeight.optional().describe("How high it stands; “medium” by default."),
+  at: z
+    .int()
+    .min(0)
+    .max(100)
+    .optional()
+    .describe(
+      "Which part of a picture shows, since it is cut to a wide strip: 0 its top, 50 its middle, 100 its bottom. Look at the picture first.",
+    ),
+});
 const insideOf = z
   .string()
   .max(500)
@@ -508,6 +536,11 @@ export const loomToolInputs = {
           ),
           text: markdown.optional().describe("What the Page says, as Markdown."),
           icon: icon.optional().describe("One emoji."),
+          cover: cover
+            .optional()
+            .describe(
+              "What stands across its top, over the title. Give one when the person asks for it or for a Page that looks good.",
+            ),
           database: z
             .strictObject({
               properties: z
@@ -562,6 +595,12 @@ export const loomToolInputs = {
           page: pageAddress("The Page to change"),
           title: newTitle.optional().describe("Its new title, one line."),
           icon: icon.nullable().optional().describe("Its new icon, one emoji; null takes it away."),
+          cover: cover
+            .nullable()
+            .optional()
+            .describe(
+              "What stands across its top, over the title. What you leave out of it stays as it is; null takes it away.",
+            ),
           values: values
             .optional()
             .describe(`For a row: its new values, by Property. Others stay. ${howValues}`),
@@ -895,6 +934,7 @@ export const toolPageChange = z.discriminatedUnion("type", [
     text: z.array(blocks),
     format: z.int().positive(),
     cut: z.boolean(),
+    cover: pageCover.optional(),
     /** For a Database: its Properties. */
     properties: z.array(z.object({ name: z.string(), type: propertyType })).optional(),
     /** For a row: the values it was made with. */
@@ -910,6 +950,7 @@ export const toolPageChange = z.discriminatedUnion("type", [
     type: z.literal("edited"),
     title: changed(z.string()).optional(),
     icon: changed(z.string().nullable()).optional(),
+    cover: changed(pageCover.nullable()).optional(),
     /** For a row: its values, in words, as they were and are; empty is "". */
     values: z
       .array(z.object({ property: z.string(), type: propertyType, ...changed(z.string()).shape }))

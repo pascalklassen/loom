@@ -4,6 +4,7 @@
 // so does what a row holds; what has no place any more is named.
 
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { Day, LeftAlone, OpenedVersion, RestoreAsks } from "@loom/contract";
 import { t } from "@loom/language";
 import { emptyPage, readPage, stepsBetween } from "@loom/pages";
@@ -70,6 +71,10 @@ export class Restoring {
         if (content.title !== page.title) pages.retitle(pageId, content.title);
         const icon = content.icon ?? null;
         if (icon !== page.icon) pages.setIcon(pageId, icon);
+        const cover = content.style?.cover ?? null;
+        if (!isDeepStrictEqual(cover, page.style?.cover ?? null)) {
+          pages.setStyle(pageId, { part: "cover", to: cover });
+        }
         const changes = pages.changes();
         return { restored: changes.length > 0, asks: [], left: eachOnce(left), changes };
       });

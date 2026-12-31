@@ -69,7 +69,7 @@ One piece of a Page's body that is moved, turned into another kind or deleted as
 _Avoid_: element, section, line
 
 **Attachment**:
-A picture or another file in a Page's body or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.
+A picture or another file in a Page's body, on its cover or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.
 _Avoid_: file (that is one in a repository), upload, media
 
 **Link**:
@@ -164,7 +164,7 @@ _Avoid_: grep, global search
 ## Keeping Pages safe
 
 **Version**:
-A Page as it stood at one moment: its title, icon, text and Property values, and for a Database its Views and how its Properties are set up, but not what its Formulas gave or which rows a View showed. Its history lists them by who made each one: the person, a Session, or Loom itself.
+A Page as it stood at one moment: its title, icon, style, text and Property values, and for a Database its Views and how its Properties are set up, but not what its Formulas gave or which rows a View showed. Its history lists them by who made each one: the person, a Session, or Loom itself.
 _Avoid_: revision, snapshot
 
 **Trash**:
@@ -196,6 +196,14 @@ _Avoid_: skin, theme (for light or dark: that is the Appearance)
 **Appearance**:
 Whether Loom shows its Theme's light or dark side, or follows the system.
 _Avoid_: mode, theme
+
+**Page style**:
+How one Page looks where that is not as the Theme has it. The person or Claude sets it, a part at a time, and it belongs to the Page: it is in its Versions and goes along with a Template. It never changes anything around the Page.
+_Avoid_: theme, design, layout
+
+**Cover**:
+The part of a Page's style that stands across the top, over the title: a picture or a gradient, with its height and the part of the picture that shows.
+_Avoid_: banner, header, heading picture
 
 ## Workspace lifecycle
 
@@ -270,3 +278,5 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Needs you | braucht dich | the status; "arbeitet" and "bereit zum Übernehmen" beside it |
 | Theme         | das Design                 |                                                       |
 | Appearance    | die Darstellung            | Hell, Dunkel, System                                  |
+| Page style    | der Stil der Seite         | "Stil" in its menu; never Design, which is the Theme  |
+| Cover         | das Titelbild              | also when it is a gradient                            |

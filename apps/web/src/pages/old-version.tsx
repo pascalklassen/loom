@@ -1,7 +1,7 @@
 // A Version in the Page's place: the Page as it stood, with what that Version
 // added and removed marked, and the way back to it on top.
 
-import { pageTitle, type OpenedVersion, type Page } from "@loom/contract";
+import { pageTitle, type OpenedVersion, type Page, type PageCover } from "@loom/contract";
 import { t } from "@loom/language";
 import { markedChanges, pageFormat, readPage, type MarkedDoc } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
 import { SetupThen } from "../databases/setup-then.tsx";
 import { ValuesThen } from "../databases/values-then.tsx";
+import { CoverSample, CoverStrip } from "./cover-strip.tsx";
 import { withReason } from "../failure.ts";
 import { Note } from "../shell/note.tsx";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
@@ -159,38 +160,62 @@ function AsItStood({ page, version }: { page: Page; version: OpenedVersion }) {
     const doc = readPage(content.doc);
     return before ? markedChanges(readPage(before.doc), doc) : { doc, marks: [] };
   }, [content, before]);
+  const cover = content.style?.cover;
   return (
-    <article
-      className={cn(
-        "mx-auto flex w-full flex-col gap-4 px-4 pt-4 sm:px-14",
-        // A Database's Version is its setup in words and two small tables.
-        pageWidth({ wide: page.wide, database: false }),
+    <>
+      {cover && (
+        <div className="page-cover relative">
+          <CoverStrip cover={cover} />
+        </div>
       )}
-    >
-      <Icon
-        was={(before ?? content).icon ?? null}
-        is={content.icon ?? null}
-        database={!!content.setup}
-      />
-      <h1 className="font-page text-page-title wrap-break-word text-strong">
-        {!content.title && !before?.title && (
-          <span className="text-muted-foreground">{t("common.untitled")}</span>
+      <article
+        className={cn(
+          "mx-auto flex w-full flex-col gap-4 px-4 pt-4 sm:px-14",
+          // A Database's Version is its setup in words and two small tables.
+          pageWidth({ wide: page.wide, database: false }),
         )}
-        <MarkedWords was={before?.title ?? content.title} is={content.title} />
-      </h1>
-      <ValuesThen version={version} />
-      {content.setup ? (
-        <SetupThen
-          databaseId={page.id}
-          name={pageTitle(content)}
-          did={did}
-          setup={content.setup}
-          before={before?.setup}
+      >
+        {before && <ChangedCover was={before.style?.cover} is={cover} />}
+        <Icon
+          was={(before ?? content).icon ?? null}
+          is={content.icon ?? null}
+          database={!!content.setup}
         />
-      ) : (
-        <MarkedText text={text} />
+        <h1 className="font-page text-page-title wrap-break-word text-strong">
+          {!content.title && !before?.title && (
+            <span className="text-muted-foreground">{t("common.untitled")}</span>
+          )}
+          <MarkedWords was={before?.title ?? content.title} is={content.title} />
+        </h1>
+        <ValuesThen version={version} />
+        {content.setup ? (
+          <SetupThen
+            databaseId={page.id}
+            name={pageTitle(content)}
+            did={did}
+            setup={content.setup}
+            before={before?.setup}
+          />
+        ) : (
+          <MarkedText text={text} />
+        )}
+      </article>
+    </>
+  );
+}
+
+/** What the Version did to the cover. How it is by then stands over this. */
+function ChangedCover({ was, is }: { was: PageCover | undefined; is: PageCover | undefined }) {
+  if (JSON.stringify(was) === JSON.stringify(is)) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-row text-muted-foreground">
+      {!was ? t("pages.cover.came") : is ? t("pages.cover.was") : t("pages.cover.went")}
+      {was && (
+        <del className="page-change">
+          <CoverSample cover={was} />
+        </del>
       )}
-    </article>
+    </p>
   );
 }
 

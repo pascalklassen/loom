@@ -4,8 +4,8 @@
 
 import { spoken } from "../texts.ts";
 import { englishWords } from "./english.ts";
-import { germanWords } from "./german.ts";
-import { lucideWords } from "./lucide-words.ts";
+import { germanFinds, germanWords } from "./german.ts";
+import { materialWords } from "./material-words.ts";
 
 export interface IconWords {
   /** What it is called: "arrow down", "Pfeil unten". */
@@ -33,12 +33,13 @@ const read = (lines: string): Map<string, string[]> =>
   );
 
 const german = read(germanWords);
-const lucide = read(lucideWords);
+const finds = read(germanFinds);
+const material = read(materialWords);
 const english = read(englishWords);
 
 /** The pieces of a name that have German words, each the longest there is, and what is left between them. */
 export function germanPieces(name: string): { piece: string; words: string[] | null }[] {
-  const parts = name.split("-");
+  const parts = name.split(/[_-]/);
   const pieces: { piece: string; words: string[] | null }[] = [];
   for (let from = 0; from < parts.length;) {
     let to = parts.length;
@@ -52,15 +53,23 @@ export function germanPieces(name: string): { piece: string; words: string[] | n
 
 /** By an icon's name, as the contract has it. */
 export function iconWords(name: string): IconWords {
-  const plain = name.replaceAll("-", " ");
-  const others = [...(lucide.get(name) ?? []), ...(english.get(name) ?? [])];
+  const plain = name.replaceAll(/[_-]/g, " ");
+  const others = [...(material.get(name) ?? []), ...(english.get(name) ?? [])];
   if (spoken() !== "de-DE") return { called: plain, others };
   const pieces = germanPieces(name);
   const called = pieces
     .map(({ piece, words }) => words?.[0] ?? (piece.length === 1 ? piece.toUpperCase() : piece))
     .join(" ");
+  const inGerman = others.flatMap(
+    (word) => finds.get(word) ?? german.get(word.replaceAll(" ", "-")) ?? [],
+  );
   return {
     called: `${called[0]!.toUpperCase()}${called.slice(1)}`,
-    others: [...pieces.flatMap(({ words }) => words?.slice(1) ?? []), plain, ...others],
+    others: [
+      ...pieces.flatMap(({ words }) => words?.slice(1) ?? []),
+      plain,
+      ...others,
+      ...inGerman,
+    ],
   };
 }

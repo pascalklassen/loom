@@ -41,7 +41,7 @@ const PageHeading = Heading.extend({
   },
 }).configure({ levels: [1, 2, 3] });
 
-const startsWithIcon = /^ {0,3}> +(\p{RGI_Emoji}|:[a-z\d\/\-]+:)(?: |\n|$)/v;
+const startsWithIcon = /^ {0,3}> +(\p{RGI_Emoji}|:[a-z\d_\/\-]+:)(?: |\n|$)/v;
 /** In Markdown a callout is a quote that starts with an icon and a space: an emoji, or one of Loom's own. */
 function iconAtStart(quote: string): string | null {
   const icon = startsWithIcon.exec(quote)?.[1];

@@ -3,11 +3,10 @@
 
 import { ShowMore } from "../shell/show-more.tsx";
 import { titleOf } from "./new-row.tsx";
-import { useShownRows } from "./shown-rows.ts";
+import { useAskedRows, useShownRows } from "./shown-rows.ts";
 
 /** How many of them show. */
-export const useMost = (of: string, atOnce: number): number =>
-  useShownRows((state) => state.most[of]) ?? atOnce;
+export const useMost = (of: string, atOnce: number): number => useAskedRows()(of) ?? atOnce;
 
 export function ShowMoreRows({
   of,

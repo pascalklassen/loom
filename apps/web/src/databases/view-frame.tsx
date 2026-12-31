@@ -89,7 +89,7 @@ import { OneColumn } from "./one-column.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
-import { useShownRows } from "./shown-rows.ts";
+import { OnPaper, useShownRows } from "./shown-rows.ts";
 import { useBoardColumns } from "./use-board-columns.ts";
 import { ColoursPanel } from "./colours-panel.tsx";
 import { QuickEntryPanel } from "./quick-entry-panel.tsx";
@@ -196,6 +196,7 @@ export function ViewFrame({
   tile?: OnDashboard;
 }) {
   const onlyToRead = use(OnlyToRead);
+  const onPaper = use(OnPaper);
   const thisPage = inPage?.page;
   // Each row of a feed has a text of its own to draw.
   const atOnce = inPage || tile || view.layout === "feed" ? rowsAtOnceInPage : rowsAtOnce;
@@ -689,17 +690,22 @@ export function ViewFrame({
       </DropdownMenu>
     </div>
   );
+  const nameOnPaper = tile?.name ?? tabs?.shownName;
   return (
     <div ref={ref} {...viewMark(view.id)} {...tellsWhereOneIs} className="flex flex-col">
-      <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
-        {tabs?.pills}
-        {tile?.name}
-        {onlyToRead
-          ? !tile && <div className="ml-auto">{inPage?.open.button}</div>
-          : (tileTools ?? tools)}
-        {findRows.under}
-        {inPage?.said && <div className="basis-full">{inPage.said}</div>}
-      </div>
+      {onPaper ? (
+        nameOnPaper && <div className="pb-1 font-medium text-strong">{nameOnPaper}</div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
+          {tabs?.pills}
+          {tile?.name}
+          {onlyToRead
+            ? !tile && <div className="ml-auto">{inPage?.open.button}</div>
+            : (tileTools ?? tools)}
+          {findRows.under}
+          {inPage?.said && <div className="basis-full">{inPage.said}</div>}
+        </div>
+      )}
       {panels.panel}
       <TotalsPanel
         setup={setup}

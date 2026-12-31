@@ -95,6 +95,7 @@ export const en = {
       treeMoveUp: "Move the sidebar's focused row up",
       treeMoveDown: "Move the sidebar's focused row down",
       pageMove: "Move the Page to…",
+      pagePrint: "Print the Page",
       viewFiles: "Show the files",
       viewChanges: "Show the changes",
       viewSearch: "Search in Code",
@@ -175,6 +176,7 @@ export const en = {
       goBack: "history previous place",
       goForward: "history next place",
       pageMove: "another Project Workspace inside order",
+      pagePrint: "paper PDF printer save",
       viewFiles: "explorer tree folders code",
       viewChanges: "git staged unstaged diff commit status code",
       viewSearch: "find text files grep contents",
@@ -4333,9 +4335,17 @@ export const en = {
     dataInUseAt:
       "Another Loom server (process {{process}}, on {{address}}) is using the data folder {{path}}. Stop it first, or give this one another data folder.",
   },
+  print: {
+    menu: "Print…",
+    asPdf: "Save as PDF…",
+    orPdf: "Print or save as PDF…",
+    saved: "Saved as PDF",
+    failed: "Couldn't print the Page",
+  },
   desktop: {
     cantStart: "Loom can't start",
     pickFolder: "Choose a folder",
+    savePdf: "Save as PDF",
     file: "&File",
     newWindow: "New Window",
     openInBrowser: "Open in Browser",

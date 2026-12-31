@@ -34,6 +34,7 @@ import { findHere } from "../find/find-here.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { newPage } from "../pages/pages-query.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
+import { printPage } from "../print/print-store.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { openQuickNote } from "../quick-note/quick-note-store.ts";
 import { saveSettings } from "../settings/save-settings.ts";
@@ -381,6 +382,17 @@ export const actions: readonly Action[] = [
       if (row) row.to?.();
       else if (page) askWhereTo(page);
     },
+  },
+
+  {
+    id: "page.print",
+    title: () => t("actions.titles.pagePrint"),
+    group: "Go",
+    keywords: () => t("actions.keywords.pagePrint"),
+    // Elsewhere a browser prints what shows, as it always does.
+    shortcuts: everywhere("Mod+P"),
+    available: ({ router }) => pageIdHere(router) !== null,
+    run: ({ router }) => printPage(pageIdHere(router)!, "printer"),
   },
 
   // Code and the chat of the checkout the person is at: Relay's Alt E, G and A.

@@ -36,6 +36,16 @@ function setSide(side: Side) {
   });
 }
 
+/** Paper is white, so what is printed has the light side, for as long as that takes. */
+export function printInLight(): void {
+  let before = shownSide();
+  window.addEventListener("beforeprint", () => {
+    before = shownSide();
+    setSide("light");
+  });
+  window.addEventListener("afterprint", () => setSide(before));
+}
+
 let shown = loomTheme;
 const listeners = new Set<() => void>();
 

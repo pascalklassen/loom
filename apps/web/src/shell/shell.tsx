@@ -56,9 +56,9 @@ export function Shell({ children }: { children: ReactNode }) {
   useSamePlace(main);
 
   return (
-    <div className="flex h-svh overflow-hidden bg-background text-foreground">
+    <div className="flex h-svh overflow-hidden bg-background text-foreground print:block print:h-auto print:overflow-visible">
       {docked && (
-        <div className="w-66 shrink-0">
+        <div className="w-66 shrink-0 print:hidden">
           <Sidebar />
         </div>
       )}
@@ -83,7 +83,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {/* What is as high as the frame scrolls in itself, and has no use for the room. */}
             <main
               ref={main}
-              className="min-h-0 flex-1 scroll-room-0 overflow-auto has-[>.h-full]:[scrollbar-gutter:auto]"
+              className="min-h-0 flex-1 scroll-room-0 overflow-auto has-[>.h-full]:[scrollbar-gutter:auto] print:overflow-visible"
             >
               {children}
             </main>

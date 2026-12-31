@@ -21,7 +21,7 @@ import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
-import { useShownRows } from "./shown-rows.ts";
+import { useAskedRows, useShownRows } from "./shown-rows.ts";
 import { dayMark, markOf, useDayMoves } from "./use-day-moves.tsx";
 import { rowMark } from "./use-staying-row.ts";
 
@@ -86,7 +86,7 @@ function WholeMonth(props: MonthProps) {
   } = props;
   const factsOf = useRowFacts(props);
   const shortly = weekdays("short");
-  const opened = useShownRows((state) => state.most);
+  const opened = useAskedRows();
   // A key may lead to a day of a month that has yet to show.
   const led = useRef(false);
   useLayoutEffect(() => {
@@ -138,7 +138,7 @@ function WholeMonth(props: MonthProps) {
               {week.map((day) => {
                 const rows = byDay.days.get(day) ?? [];
                 const key = `${viewId}:${day}`;
-                const isOpen = opened[key] !== undefined;
+                const isOpen = opened(key) !== undefined;
                 const shown = rows.filter(
                   ({ id }, index) => isOpen || index < onADay || id === staying,
                 );

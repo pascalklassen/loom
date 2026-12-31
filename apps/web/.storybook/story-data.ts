@@ -433,8 +433,8 @@ class StoryMutationCache extends MutationCache {
 
 /**
  * Every link to a file asks where that file is today, and what a story hasn't answered is
- * still being looked for: the link then shows what it was written as. Other queries that
- * nothing answered fail, so that a story can't forget them.
+ * still being looked for: the link then shows what it was written as. A synced block that a
+ * story says nothing of stands in no other Page. Other queries that nothing answered fail, so that a story can't forget them.
  */
 class StoryQueryCache extends QueryCache {
   override build<TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
@@ -443,8 +443,11 @@ class StoryQueryCache extends QueryCache {
     state?: QueryState<TData, TError>,
   ) {
     const query = super.build(client, options, state);
-    if (!partialMatchKey(options.queryKey, orpc.files.now.key())) return query;
-    const queryFn = () => new Promise<TQueryFnData>(() => {});
+    const isAbout = (key: QueryKey) => partialMatchKey(options.queryKey, key);
+    const isSynced = isAbout(orpc.page.withSynced.key());
+    if (!isSynced && !isAbout(orpc.files.now.key())) return query;
+    const queryFn = () =>
+      isSynced ? Promise.resolve([] as TQueryFnData) : new Promise<TQueryFnData>(() => {});
     query.setOptions({ ...query.options, queryFn });
     // Each component that asks gives the query its own options.
     const setOptions = query.setOptions.bind(query);

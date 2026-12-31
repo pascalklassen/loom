@@ -282,7 +282,8 @@ function edit(
     refuseUnseenLinks(sight, did.after, before);
     refuseUnseenViews(tools, did.after, before);
     pages.write(page.id, did.steps);
-    now = did.after;
+    // A synced block that it put in says by now what it says elsewhere.
+    now = did.steps.length > 0 ? kept.read(page.id) : did.after;
     text = did.text;
     if (did.steps.length > 0) change.passages.push({ before: did.before, after: did.came });
   }

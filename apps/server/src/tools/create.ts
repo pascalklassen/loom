@@ -56,6 +56,10 @@ import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 const aboutSections =
   'A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>; with <summary><h2>its title</h2></summary> the title is a heading, as large as one of “##”. What stands side by side is in <columns>: two or three times <column>, its text between empty lines, </column>, and then </columns>. They are equally wide; <columns widths="8 4"> says otherwise, in twelfths. On a phone columns stand one under the other.';
 
+/** Blocks that say the same in several Pages (docs/adr/0022-a-synced-block-stands-in-full-in-every-page.md). */
+const aboutSynced =
+  '<synced id="…">, the blocks between empty lines, and </synced> are blocks that stand in several Pages: what you change in them changes in all of those. The same tag with the same id in another Page puts them there too, with what they say by then. Keep the tags when you rewrite what is around them.';
+
 /** A Date in a text (docs/adr/0018-a-date-is-one-text-with-its-time-and-its-end.md). */
 const aboutDates =
   "A day that somebody has to act on or be there for is written as [5 January](/dates/2027-01-05), with a time as /dates/2027-01-05T14:30, through another as /dates/2027-01-05/2027-01-08: the person sees “Tomorrow” there, by the day it is. With ?remind=30m after it, it reminds them so long before its time, with ?remind=1dT18:00 a day before at 18:00, and 0d is the day itself. The message is the line it stands in, and a to-do that is checked reminds of nothing. Add a reminder only where they want to be reminded.";
@@ -67,7 +71,7 @@ const aboutBlocks =
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block, and ==words== are highlighted. A quote whose first line starts with an emoji is a callout: “> 💡 …”. Both hold lines and lists alone. ${aboutSections} ${aboutDates} ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${aboutBlocks} ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block, and ==words== are highlighted. A quote whose first line starts with an emoji is a callout: “> 💡 …”. Both hold lines and lists alone. ${aboutSections} ${aboutSynced} ${aboutDates} ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${aboutBlocks} ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(

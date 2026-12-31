@@ -257,6 +257,10 @@ export const de = {
     link: { done: "Link kopiert", failed: "Der Link konnte nicht kopiert werden" },
     message: { done: "Nachricht kopiert", failed: "Die Nachricht konnte nicht kopiert werden" },
     text: { done: "Text kopiert", failed: "Der Text konnte nicht kopiert werden" },
+    syncedBlock: {
+      done: "Kopiert. Füge ihn in eine andere Seite ein, und beide sagen immer dasselbe.",
+      failed: "Der Block konnte nicht kopiert werden",
+    },
     path: { done: "Pfad kopiert", failed: "Der Pfad konnte nicht kopiert werden" },
     branchName: {
       done: "Branch-Name kopiert",
@@ -4087,6 +4091,7 @@ export const de = {
       page: "Seite",
       "columns-2": "2 Spalten",
       "columns-3": "3 Spalten",
+      synced: "Synchroner Block",
       table: "Tabelle",
       divider: "Trennlinie",
       picture: "Bild",
@@ -4115,6 +4120,7 @@ export const de = {
       page: "neue unterseite dokument",
       "columns-2": "nebeneinander",
       "columns-3": "nebeneinander",
+      synced: "gleich mehrere spiegeln synchronisieren",
       table: "zeilen spalten",
       divider: "strich linie",
       picture: "foto grafik",
@@ -4126,6 +4132,14 @@ export const de = {
       "custom-block": "widget app werkzeug claude",
     },
     date: { name: "Datum" },
+    synced: {
+      copy: "Synchron kopieren",
+      stop: "Hier nicht mehr synchronisieren",
+      alsoIn: "Auch in",
+      onlyHere: "Bisher nur hier",
+      inPages_one: "In {{count}} Seite",
+      inPages_other: "In {{count}} Seiten",
+    },
     inText: {
       viewOf: "Ansicht von {{title}}",
       viewsOf: "Ansichten von {{title}}",

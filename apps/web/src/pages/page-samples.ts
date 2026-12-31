@@ -128,6 +128,12 @@ export const inLook = (look: string, ...content: Block[]): Block => ({
   attrs: { look },
   content,
 });
+/** Blocks that stand in every Page with one of this id. */
+export const synced = (id: string, ...content: Block[]): Block => ({
+  type: "synced",
+  attrs: { id },
+  content,
+});
 /** Columns of these widths, in twelfths. */
 export const wideColumns = (widths: number[], ...all: Block[][]): Block => ({
   ...columns(...all),

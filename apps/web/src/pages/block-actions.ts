@@ -35,6 +35,8 @@ import {
   MoveUp,
   PaintBucket,
   Plus,
+  RefreshCw,
+  RefreshCwOff,
   Rows2,
   Ruler,
   Sparkles,
@@ -68,6 +70,7 @@ import {
 import { areBeside, columnOf } from "./drawn-blocks.ts";
 import { StyleAround } from "./page-look.tsx";
 import { SendingBlocksContext, type SendingBlocks } from "./sending-blocks.ts";
+import { copySynced, stopSyncing, sync, syncedAround } from "./synced-editing.ts";
 import {
   canMoveLine,
   cellIn,
@@ -127,6 +130,8 @@ export interface BlockActions {
   /** Null for what has no lines, such as a table. */
   turnInto: PickingAction | null;
   duplicate: DoingAction;
+  /** Has them stand in other Pages too, or ends that. */
+  synced: DoingAction[];
   /** To another Page. Null where the text is only shown. */
   moveTo: DoingAction | null;
   moves: DoingAction[];
@@ -178,6 +183,7 @@ export function useBlockActions(
       choices: kindChoices(view, kind, sending),
     },
     duplicate: { name: t("pages.block.duplicate"), sign: Copy, run: () => act(view, duplicate) },
+    synced: sending ? syncedActions(state, view, blocks) : [],
     moveTo: sending && {
       name: t("shell.moveTo"),
       sign: FileOutput,
@@ -194,6 +200,17 @@ export function useBlockActions(
     // Undo brings it back, so it is no more than another action.
     remove: { name: t("shell.delete"), sign: Trash2, run: () => act(view, remove) },
   };
+}
+
+/** Where the text is only shown there are none, as with `moveTo`. */
+function syncedActions({ doc }: EditorState, view: EditorView, blocks: Held): DoingAction[] {
+  const at = syncedAround(doc, blocks);
+  const copy = { name: t("pages.synced.copy"), sign: RefreshCw };
+  if (at === null) return [{ ...copy, run: () => sync(view) }];
+  return [
+    { ...copy, run: () => copySynced(view, at) },
+    { name: t("pages.synced.stop"), sign: RefreshCwOff, run: () => stopSyncing(view, at) },
+  ];
 }
 
 /** The look they have, which their Page may have no more, is there to be taken away. */

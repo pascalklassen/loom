@@ -766,6 +766,14 @@ Inside words
 
 </styled>
 
+<synced id="5d0a3c1e-7b44-4f0e-9a51-2f6c8e1b7d90">
+
+Shared words
+
+- Same words
+
+</synced>
+
 <columns>
 <column>
 

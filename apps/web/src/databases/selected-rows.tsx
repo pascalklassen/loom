@@ -1,14 +1,14 @@
 // Several rows of a table or a list, picked to change, move or delete them in one act.
-// Picking starts with "Select" at a row, a press with Shift, or Space on its title; from
-// then on each row has a tick, a press on its title picks it instead of opening it, and a
-// bar says how many there are and what can be done with them.
+// Picking starts with the tick that comes beside a row under the pointer, "Select" in its "…",
+// a press with Shift, or Space on its title; from then on each row shows its tick, a press on
+// its title picks it instead of what else it does, and a bar says how many there are and what
+// can be done with them.
 
 import { mostInOneAct, pageTitle, type Page } from "@loom/contract";
 import { t } from "@loom/language";
-import { Button } from "@loom/ui/components/button";
 import { Checkbox } from "@loom/ui/components/checkbox";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
-import { SquareCheck } from "lucide-react";
 import {
   createContext,
   use,
@@ -34,6 +34,11 @@ interface RowSelection {
   toggle: (rowId: string) => void;
   /** Picks all from the one that was pressed last to this one, as they stand on the page. */
   upTo: (rowId: string) => void;
+  /** How many are picked, and how many can be. */
+  count: number;
+  most: number;
+  /** Picks all there are, or none once all of them are. */
+  toggleAll: () => void;
 }
 
 /** Null where rows are only opened one at a time. */
@@ -80,8 +85,14 @@ export function SelectsRows({
         last.current = id;
         pick([...now, ...order.slice(Math.min(...ends), Math.max(...ends) + 1)]);
       },
+      count: now.size,
+      most: Math.min(rows.length, mostInOneAct),
+      toggleAll: () => {
+        const all = rows.slice(0, mostInOneAct).map(({ id }) => id);
+        setIds(new Set(now.size === all.length ? [] : all));
+      },
     };
-  }, [picked, viewId]);
+  }, [picked, rows, viewId]);
   if (isWithout) return children;
   /** Ends it. The focus goes back to a row, where Space starts it again. */
   const clear = () => {
@@ -113,8 +124,8 @@ export function SelectsRows({
             databaseId={databaseId}
             viewId={viewId}
             picked={picked}
-            most={Math.min(rows.length, mostInOneAct)}
-            pickAll={() => setIds(new Set(rows.slice(0, mostInOneAct).map(({ id }) => id)))}
+            most={selection.most}
+            pickAll={selection.toggleAll}
             clear={clear}
             remove={() => void remove()}
           />
@@ -149,44 +160,97 @@ export function usePicking(rowId: string) {
   };
 }
 
-/** Before a row's title while rows are picked. */
-export function RowTick({ row }: { row: Page }) {
+/** A press with Shift on a tick takes all up to there. */
+const upToHere = (picked: RowSelection, rowId: string) => (event: MouseEvent) => {
+  if (!event.shiftKey) return;
+  event.preventDefault();
+  event.stopPropagation();
+  picked.upTo(rowId);
+};
+
+const Tick = ({ picked, row }: { picked: RowSelection; row: Page }) => (
+  <Checkbox
+    aria-label={t("databases.selected.row", { row: pageTitle(row) })}
+    checked={picked.has(row.id)}
+    onCheckedChange={() => picked.toggle(row.id)}
+  />
+);
+
+/**
+ * In the room at the left of the rows, right beside them, so that nothing in them moves. It is
+ * as wide as that room, and a press beside the box counts as one on it.
+ */
+const besideRows = "flex w-5 items-center justify-center";
+
+/** A row's tick in the room beside its table, which places it. */
+export function TickBeside({ row }: { row: Page }) {
   const picked = use(RowsPicked);
-  if (!picked?.isOn) return null;
+  if (!picked) return null;
   return (
-    <span
-      className="flex shrink-0 items-center px-2 touch:px-3.5"
-      onClickCapture={(event) => {
-        if (!event.shiftKey) return;
-        event.preventDefault();
-        event.stopPropagation();
-        picked.upTo(row.id);
-      }}
-    >
+    <span className={besideRows} onClickCapture={upToHere(picked, row.id)}>
+      <Tick picked={picked} row={row} />
+    </span>
+  );
+}
+
+/** The one for all rows, beside the names of a table's columns. */
+export function TickForAll({ className }: { className: string }) {
+  const picked = use(RowsPicked);
+  if (!picked) return null;
+  const { most, count } = picked;
+  if (most === 0) return null;
+  return (
+    <span className={cn(besideRows, !picked.isOn && underPointer("names"), className)}>
       <Checkbox
-        aria-label={t("databases.selected.row", { row: pageTitle(row) })}
-        checked={picked.has(row.id)}
-        onCheckedChange={() => picked.toggle(row.id)}
+        aria-label={t("databases.selected.all", { count: most })}
+        checked={count === most || (count > 0 && "indeterminate")}
+        onCheckedChange={picked.toggleAll}
       />
     </span>
   );
 }
 
-/** Starts it, beside the pencil that shows under the pointer. */
-export function SelectButton({ row }: { row: Page }) {
+/** Never one more stop for Tab: Space on a row's title does the same. */
+const underPointer = (of: "names" | "row") =>
+  of === "names" ? "invisible group-hover/names:visible" : "invisible group-hover/row:visible";
+
+/**
+ * Before a row's title on a touch screen, while rows are picked: there is no pointer to rest on
+ * a row, and no room beside it for a thumb.
+ */
+export function TickInRow({ row }: { row: Page }) {
   const picked = use(RowsPicked);
-  if (!picked || picked.isOn) return null;
+  if (!picked?.isOn) return null;
   return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      // Not one more stop in each row: Space on the title does the same.
-      tabIndex={-1}
-      aria-label={t("databases.selected.row", { row: pageTitle(row) })}
-      title={t("databases.selected.select")}
-      onClick={() => picked.toggle(row.id)}
+    <span
+      className="hidden shrink-0 items-center px-3.5 touch:flex"
+      onClickCapture={upToHere(picked, row.id)}
     >
-      <SquareCheck />
-    </Button>
+      <Tick picked={picked} row={row} />
+    </span>
   );
 }
+
+/** Of a row in a list, which holds both: the tick beside it, and the one for a thumb. */
+export function ListTick({ row }: { row: Page }) {
+  const picked = use(RowsPicked);
+  if (!picked) return null;
+  return (
+    <>
+      <span
+        className={cn(
+          besideRows,
+          "absolute inset-y-0 -left-7 z-10 group-data-filled/row:-left-5 touch:hidden",
+          !picked.isOn && underPointer("row"),
+        )}
+        onClickCapture={upToHere(picked, row.id)}
+      >
+        <Tick picked={picked} row={row} />
+      </span>
+      <TickInRow row={row} />
+    </>
+  );
+}
+
+/** Whether this row is one of those that are picked. */
+export const useIsPicked = (rowId: string): boolean => use(RowsPicked)?.has(rowId) ?? false;

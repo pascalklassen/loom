@@ -129,8 +129,23 @@ export const nameIn = async (canvas: Canvas, name: string) =>
   within(await names(canvas)).getByRole("button", { name });
 export const value = (canvas: Canvas, label: string) =>
   canvas.findByRole("button", { name: new RegExp(`^${label}: `) });
-export const rowTitles = (canvas: Canvas) =>
-  canvas.getAllByRole("rowheader").map((each: HTMLElement) => each.textContent);
+export const rowTitles = (canvas: Canvas) => canvas.getAllByRole("rowheader").map(titleIn);
+/** What a title's cell says, without "Open", which only shows under the pointer. */
+export function titleIn(cell: HTMLElement): string {
+  const copy = cell.cloneNode(true) as HTMLElement;
+  copy.querySelector("[data-open-row]")?.remove();
+  return copy.textContent;
+}
+/** Opens a row of a table by "Open" in its title's cell, which shows under the pointer. */
+export async function openFromTable(
+  canvas: Canvas,
+  userEvent: Pick<UserEventObject, "click">,
+  title: string,
+) {
+  // The test's own pointer has no `:hover`.
+  const link = await canvas.findByRole("link", { name: title });
+  await userEvent.click(link.closest("th")!.querySelector("[data-open-row]")!);
+}
 /** Opens the panel of a column's Property, by "Edit" in the menu of its name. */
 export async function editColumn(
   canvas: Canvas,

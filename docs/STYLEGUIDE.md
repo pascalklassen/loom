@@ -26,7 +26,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Action of the person's own | `primary-pale` | a button the person put there (`Button`'s `own`): a Button of a row, a New row button in a Page. It is mixed from the Theme's button colour, or the Page's own, so there may be many without one of them passing for the main action |
 | Hover | `accent` | the row or button under the pointer |
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
-| Selected | `selected` | what is selected to be moved or changed, over all of it: blocks of a Page and cells of a table |
+| Selected | `selected` | what is selected to be moved or changed, over all of it: blocks of a Page, and rows and cells of a table |
 | Landing | `landing` | the line where what is dragged goes, and the one around picked cells |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, for the keyboard, and nothing else |
@@ -1235,7 +1235,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   under "Restored the Version of …", in the line that has Undo.
 - Where a filter leaves nothing it says "No row fits this filter.", and never "No rows
   yet."
-- A press on a row's title, or on its card, opens the row beside the list (`RowBeside`), in the
+- A press on a row's title in a list, or on its card, opens the row beside the list (`RowBeside`), and
+  in a table "Open" does, which shows at the end of the title's cell under the pointer (`OpenRow`),
+  as Enter on the title does. There a press on the title types it, as one on any value does; on a
+  touch screen, and where the title can't be changed, it opens the row. The row stands in the
   card a chat has, which floats over the list so that nothing in it moves: only for a card that
   starts under it, as in a gallery, does the page go sideways. The list marks it as
   chosen and keeps it in sight. Over the row stand its place, "2 of 10", the arrows to the row
@@ -1274,21 +1277,24 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   value, which has a ring meanwhile, or pasted while its `Panel` is open. One on its way says
   how far it is, and one that failed has "Try again" there. In a gallery the first picture
   is a row's, if it has no cover and none in its text.
-- A row's title is changed where it stands in a table or a list: by the pencil that comes at
-  its end under the pointer in a table, with F2 on the title, or by "Rename" in the row's
-  "…" (`RowTitleField`). Enter and leaving keep it, Tab keeps it and goes on, Esc doesn't.
-  On a card there is no room for that, and its row opens beside it.
+- A row's title is changed where it stands in a table or a list: by a press on it in a table, with
+  F2 on the title, or by "Rename" in the row's "…" (`RowTitleField`). Enter and leaving keep it,
+  Tab keeps it and goes on, Esc doesn't. On a card there is no room for that, and its row opens
+  beside it.
 - Several rows of a table or a list are picked to do one thing with all of them
-  (`SelectsRows`): with "Select" at a row, beside the pencil or in its "…", Space on its
-  title, or a press with Shift, which takes all up to there. While one is picked each row
-  starts with a tick, a press on a title picks too, and a bar floats at the foot of the
-  rows, at their start (`SelectionBar`): how many, "All 40", Change, "Move to…" and Delete.
-  Toasts have room beside it, and come at the top where the window is under `80rem`. The
-  tick alone marks a picked row: its fill is for the View's rules. Change opens a `Panel`
-  with the Property's own control, which says so where the rows differ. Only its button
-  changes the rows, once something is picked, and emptying them is a button of its own.
-  Each is one act with one Undo. A row that leaves
-  the View is no longer picked, and Esc ends it. A phone's bar shows the last two as icons.
+  (`SelectsRows`): by the tick that comes at the left of the row under the pointer, between its
+  six dots and its title, with "Select" in its "…", Space on its title, or a press with Shift,
+  which takes all up to there. The ticks stand in the room beside the rows, as the dots do, so
+  nothing in a row moves (`BesideRows` for a table, `ListTick` for a list); only on a touch screen
+  do they stand in the row. While one is picked every row shows its tick, a press on a title picks
+  too, and a bar floats at the foot of the rows, at their start (`SelectionBar`): how many, "All
+  40", Change, "Move to…" and Delete. The tick beside a table's names picks all of them or none, and is
+  a dash while some are. Toasts have room beside the bar, and come at the top where the window is
+  under `80rem`. A picked row is filled in `selected` (`picked-row`), over what a rule of the View
+  fills it with. Change opens a `Panel` with the Property's own control, which says so where the
+  rows differ. Only its button changes the rows, once something is picked, and emptying them is a
+  button of its own. Each is one act with one Undo. A row that leaves the View is no longer
+  picked, and Esc ends it. A phone's bar shows the last two as icons.
 - In a table the arrow keys go from cell to cell, with `Mod` to the end of the row or column, and
   typing at a Text, a Number or a Web address writes over what is there (`useCells`). `Shift`
   with an arrow or a press, `Mod+A`, or dragging with the mouse from a value picks a range,

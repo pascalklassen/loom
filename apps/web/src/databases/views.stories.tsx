@@ -15,6 +15,7 @@ import {
   phone,
   rowTitles,
   table,
+  titleIn,
   value,
   valueOf,
 } from "../../.storybook/database-story.ts";
@@ -372,10 +373,7 @@ export const AGroupIsMade = meta.story({
     await waitFor(() =>
       expect(asked()).toEqual([isOpen, { match: "any", filters: [isSmall, noDay] }]),
     );
-    const titles = () =>
-      canvas
-        .getAllByRole("rowheader", { hidden: true })
-        .map((each: HTMLElement) => each.textContent);
+    const titles = () => canvas.getAllByRole("rowheader", { hidden: true }).map(titleIn);
     await expect(titles()).toEqual([
       "Order seed potatoes",
       "Clean out the greenhouse, and wash the panes inside and out",
@@ -476,11 +474,10 @@ export const FilterByADay = meta.story({
     await expect(body().queryByRole("button", { name: "No date" })).toBeNull();
     await userEvent.keyboard("1 Jan 2027{Enter}");
     await waitFor(() =>
-      expect(
-        canvas
-          .getAllByRole("rowheader", { hidden: true })
-          .map((each: HTMLElement) => each.textContent),
-      ).toEqual(["Lay the new path", "Plan the beds"]),
+      expect(canvas.getAllByRole("rowheader", { hidden: true }).map(titleIn)).toEqual([
+        "Lay the new path",
+        "Plan the beds",
+      ]),
     );
     await expect(viewNow(loaded, "Later").filters).toEqual([
       { property: jobs.due.id, test: "after", value: "2027-01-01" },
@@ -555,10 +552,7 @@ export const FindingRowsOnAPhone = meta.story({
 export const FilterChanged = meta.story({
   ...inViews(),
   play: async ({ canvas, userEvent, loaded }) => {
-    const titles = () =>
-      canvas
-        .getAllByRole("rowheader", { hidden: true })
-        .map((each: HTMLElement) => each.textContent);
+    const titles = () => canvas.getAllByRole("rowheader", { hidden: true }).map(titleIn);
     const panel = await panelOf(canvas, userEvent, "Filter");
     const add = async (name: string) => {
       await userEvent.click(panel.getByRole("button", { name: "Add a condition" }));

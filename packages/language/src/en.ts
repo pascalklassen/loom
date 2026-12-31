@@ -2027,7 +2027,7 @@ export const en = {
       new: "New View",
       rename: "Rename",
       renameThis: "Rename this View",
-      renameRow: "Rename {{row}}",
+      openRow: "Open {{row}}",
       /** The field, with the title it has had. */
       titleOf: "Title of {{row}}",
       delete: "Delete this View",

@@ -81,6 +81,39 @@ export const Selected = meta.story({
   },
 });
 
+/** The tick comes beside the row under the pointer, and one beside the names picks all of them. */
+export const ByTheTick = meta.story({
+  ...jobsIn(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await expect(canvas.queryByRole("checkbox", { name: "Select Mend the fence" })).toBeNull();
+    const row = (await title(canvas, "Mend the fence")).closest("tr")!;
+    const left = row.getBoundingClientRect().left;
+    await userEvent.hover(row);
+    const its = await tick(canvas, "Mend the fence");
+    // Level with its row, and in the room at its left.
+    const [box, line] = [its.getBoundingClientRect(), row.getBoundingClientRect()];
+    await expect(Math.abs(box.top + box.bottom - line.top - line.bottom)).toBeLessThan(3);
+    await expect(box.right).toBeLessThanOrEqual(line.left);
+    await userEvent.click(its);
+    await expect(its).toBeChecked();
+    await expect((await bar(canvas)).getByRole("status")).toHaveTextContent("1 row selected");
+    await expect(row.getBoundingClientRect().left).toBe(left);
+    const all = canvas.getByRole("checkbox", { name: "All 10" });
+    await expect(all).toBePartiallyChecked();
+    await userEvent.click(all);
+    await expect((await bar(canvas)).getByRole("status")).toHaveTextContent("10 rows selected");
+    await expect(all).toBeChecked();
+    await userEvent.click(all);
+    await waitFor(() => expect(canvas.queryByRole("group", { name: "Selected rows" })).toBeNull());
+    await userEvent.hover(row);
+    await userEvent.click(await tick(canvas, "Mend the fence"));
+    await userEvent.hover((await title(canvas, "Turn the compost")).closest("tr")!);
+    await userEvent.click(await tick(canvas, "Turn the compost"));
+    await expect((await bar(canvas)).getByRole("status")).toHaveTextContent("2 rows selected");
+  },
+});
+
 /** One value for all of them, picked as in a row. */
 export const ChangedTogether = meta.story({
   ...jobsIn(),

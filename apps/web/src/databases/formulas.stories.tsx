@@ -9,6 +9,7 @@ import {
   phone,
   rowTitles,
   table,
+  titleIn,
   value,
   formulaField,
   takeSuggested,
@@ -381,7 +382,7 @@ export const WhatItReadsIsGoneClosed = WhatItReadsIsGone.extend({
 
 /** The rows while a panel is open, which has all else hidden from a screen reader. */
 const titlesBeside = (canvas: Canvas) =>
-  canvas.getAllByRole("rowheader", { hidden: true }).map((title: HTMLElement) => title.textContent);
+  canvas.getAllByRole("rowheader", { hidden: true }).map(titleIn);
 
 /** A View asks a Formula what it would ask a value of that kind, and sorts by it. */
 export const FilteredAndSorted = meta.story({

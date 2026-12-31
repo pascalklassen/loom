@@ -2019,7 +2019,7 @@ export const de = {
       new: "Neue Ansicht",
       rename: "Umbenennen",
       renameThis: "Ansicht umbenennen",
-      renameRow: "{{row}} umbenennen",
+      openRow: "{{row}} öffnen",
       titleOf: "Titel von {{row}}",
       delete: "Ansicht löschen",
       keepsOne: "Eine Datenbank behält mindestens eine Ansicht.",

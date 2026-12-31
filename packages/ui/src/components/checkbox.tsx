@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Checkbox as CheckboxPrimitive } from "radix-ui";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, MinusIcon } from "lucide-react";
 import { cn } from "@loom/ui/lib/class-names";
 
 interface CheckboxProps {
-  checked?: boolean;
+  /** "indeterminate" is a dash: of all it stands for, some are ticked. A press ticks them all. */
+  checked?: boolean | "indeterminate";
   defaultChecked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
   disabled?: boolean;
@@ -43,7 +44,7 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded-sm border border-input bg-background text-primary-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary",
+        "inline-flex size-4 shrink-0 items-center justify-center rounded-sm border border-input bg-background text-primary-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary",
         readOnly && "disabled:cursor-default disabled:opacity-100",
         children === undefined && !readOnly && touchMargin,
         children === undefined && className,
@@ -56,7 +57,11 @@ function Checkbox({
         data-slot="checkbox-indicator"
         className="animate-in duration-150 zoom-in-50"
       >
-        <CheckIcon className="size-3" strokeWidth={3} aria-hidden />
+        {props.checked === "indeterminate" ? (
+          <MinusIcon className="size-3" strokeWidth={3} aria-hidden />
+        ) : (
+          <CheckIcon className="size-3" strokeWidth={3} aria-hidden />
+        )}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

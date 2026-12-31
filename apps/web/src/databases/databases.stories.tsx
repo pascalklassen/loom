@@ -140,14 +140,13 @@ export const WideTableScrolled = meta.story({
   play: async ({ canvas }) => {
     const sideways = await canvas.findByRole("region", { name: "Table" });
     await expect(sideways.scrollWidth).toBeGreaterThan(sideways.clientWidth);
-    const head = await names(canvas);
     // A name that gets the focus takes the table along.
     (await nameIn(canvas, "Where")).focus();
     await waitFor(() => expect(sideways.scrollLeft).toBeGreaterThan(300));
     (document.activeElement as HTMLElement).blur();
     // While it is scrolled on and on, the names go along and never pull it back.
     const nameOfCost = await nameIn(canvas, "Cost");
-    const over = head.nextElementSibling!.querySelector(`thead [data-column="${jobs.cost.id}"]`)!;
+    const over = sideways.querySelector(`thead [data-column="${jobs.cost.id}"]`)!;
     for (let to = 0; to <= 300; to += 20) {
       sideways.scrollLeft = to;
       await new Promise(requestAnimationFrame);

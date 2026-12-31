@@ -74,7 +74,9 @@ type UserEvent = { keyboard: (keys: string) => Promise<unknown> };
 const titles = (canvas: Canvas) =>
   canvas
     .getAllByRole("link")
-    .flatMap((each: HTMLElement) => (each.matches("th a") ? (each.textContent ?? []) : []));
+    .flatMap((each: HTMLElement) =>
+      each.matches("th [data-row-title]") ? (each.textContent ?? []) : [],
+    );
 /** The line over a group. */
 const group = (canvas: Canvas, name: string) =>
   canvas.findByRole("button", { name: new RegExp(`^${name} \\d+ rows?$`) });
@@ -377,7 +379,9 @@ export const LongGroups = meta.story({
     await expect(window.scrollHeight).toBe(window.clientHeight);
     // What the focus goes to isn't under the line of totals.
     const line = (await foot(canvas)).getBoundingClientRect();
-    const links = canvas.getAllByRole("link").filter((each: HTMLElement) => each.matches("th a"));
+    const links = canvas
+      .getAllByRole("link")
+      .filter((each: HTMLElement) => each.matches("th [data-row-title]"));
     const under = links.find(
       (each: HTMLElement) => each.getBoundingClientRect().bottom > line.top,
     )!;

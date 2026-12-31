@@ -12,6 +12,7 @@ import {
   phone,
   rowTitles,
   table,
+  titleIn,
   value,
 } from "../../.storybook/database-story.ts";
 import {
@@ -535,8 +536,7 @@ export const ThisPageInAFilter = meta.story({
       expect(viewsNow(loaded)[0]!.filters).toEqual([{ property: plans.id, test: "this-page" }]),
     );
     // The rest of the window waits while a panel is open.
-    const titles = () =>
-      canvas.getAllByRole("rowheader", { hidden: true }).map((each) => each.textContent);
+    const titles = () => canvas.getAllByRole("rowheader", { hidden: true }).map(titleIn);
     await waitFor(() => expect(titles()).toEqual([mended, "Plan the beds"]));
   },
 });

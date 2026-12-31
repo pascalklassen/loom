@@ -12,7 +12,15 @@ import type {
   StoredValue,
 } from "@loom/contract";
 import { t } from "@loom/language";
-import { setInWords, setsInWords, setsOf, setsToday, setTrouble, type HomeOf } from "./buttons.ts";
+import {
+  givenBy,
+  setInWords,
+  setsInWords,
+  setsOf,
+  setsToday,
+  setTrouble,
+  type HomeOf,
+} from "./buttons.ts";
 import { sameValue } from "./conditions.ts";
 import { hasOptions, optionOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
@@ -73,7 +81,7 @@ export function followingFrom(
       // What a Template says of a new row stays.
       if (isNew && held[other.id] !== undefined) continue;
       isSet.add(other.id);
-      const value = setsToday(to) ? today : to === false ? null : to;
+      const value = givenBy(to, now(other.id), today);
       if (sameValue(value, now(other.id))) continue;
       next[other.id] = value;
       others.add(other.id);
@@ -124,7 +132,12 @@ export const ruleSetInWords = (
   around?: Pick<Around, "titleOf">,
 ): string =>
   setsToday(to)
-    ? t("databases.buttons.toToday", { property: property.name })
+    ? to.plus
+      ? t(to.plus < 0 ? "databases.rules.toDaysAgo" : "databases.rules.toDaysOn", {
+          property: property.name,
+          count: Math.abs(to.plus),
+        })
+      : t("databases.buttons.toToday", { property: property.name })
     : setInWords(property, to, around);
 
 /** "When it becomes Done: Finished to today"; "" for a Property without rules that do something. */

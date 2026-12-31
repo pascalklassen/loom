@@ -88,6 +88,7 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
   const summary = window.getByRole("group", { name: "Changed in this turn" });
   await expect(summary).toContainText("3 changed rows");
   await expect(summary).toContainText("Jobs");
+  await window.getByRole("button", { name: "Read 1 Page and searched Pages once" }).click();
   await expect(
     window.getByRole("button", { name: "Looked through the Pages in Jobs 2 found" }),
   ).toBeVisible();
@@ -132,6 +133,8 @@ test("several rows are changed, moved and deleted in one act each, which comes b
   await expect(bar.getByRole("status")).toHaveText("3 rows selected");
   await bar.getByRole("button", { name: "Change" }).click();
   await window.getByRole("menuitem", { name: "Who" }).click();
+  // The menu closes first: what is typed before then goes nowhere.
+  await expect(window.getByRole("textbox", { name: "Who of 3 rows" })).toBeFocused();
   await window.keyboard.type("Kim");
   await window.keyboard.press("Enter");
   await window.keyboard.press("Enter");
@@ -413,7 +416,7 @@ test("changing a Property loses nothing, whoever changes it", async ({ window })
   await panel.getByRole("button", { name: "Change to Number" }).click();
   await expect(panel.getByRole("button", { name: "Type: Number" })).toBeVisible();
   await window.keyboard.press("Escape");
-  await expect(takes("Mend the fence")).toHaveText("3.5");
+  await expect(takes("Mend the fence")).toHaveText("3,5");
   await expect(takes("Lay the path")).toHaveAccessibleName("Takes of Lay the path: empty");
 
   // The old Property is in the Trash whole, and comes back beside the new one.
@@ -500,7 +503,7 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
     await window.getByRole("menuitem", { name: "History" }).click();
     await window
       .getByRole("complementary", { name: "History" })
-      .getByRole("button", { name: /M Claude/ })
+      .getByRole("button", { name: /^\d\d:\d\d Claude/ })
       .click();
   };
   await claudes("Jobs");
@@ -518,8 +521,9 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
   await window.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(main.getByText("a day", { exact: true })).toBeVisible();
 
-  // The row's own history has its value, too.
-  await openAsPage(window, "Lay the path");
+  // The row's own history has its value, too. The row takes the place of the history first.
+  await main.getByRole("link", { name: "Lay the path" }).click();
+  await main.getByRole("link", { name: "Open Lay the path as a page" }).click();
   await claudes("Lay the path");
   await expect(old.getByText("a day", { exact: true })).toHaveRole("deletion");
   await old.getByRole("button", { name: "Restore this Version" }).click();
@@ -575,23 +579,23 @@ test("a Formula is worked out for each row, and kept once it works", async ({ wi
   await expect(line).toHaveValue("[Price]/[Amount]");
   await window.getByRole("button", { name: "Save" }).click();
   const each = (row: string) => main.getByRole("button", { name: `Each of ${row}: ` });
-  await expect(each("Gravel")).toHaveText("10.5");
+  await expect(each("Gravel")).toHaveText("10,5");
   await expect(each("Twine")).toHaveText("#DIV/0!");
 
   // What it reads changes, and so does it. Leaving its panel keeps another line.
   await main.getByRole("button", { name: /^Amount of Gravel/ }).click();
   await window.keyboard.type("8");
   await window.keyboard.press("Enter");
-  await expect(each("Gravel")).toHaveText("5.25");
+  await expect(each("Gravel")).toHaveText("5,25");
   await each("Gravel").click();
-  await expect(line).toHaveAccessibleDescription("“Gravel” gives 5.25");
+  await expect(line).toHaveAccessibleDescription("“Gravel” gives 5,25");
   await line.press("End");
   await window.keyboard.type("*2");
   await window.getByRole("button", { name: "Close Formula" }).click();
   await expect(window.getByText("Changed the Formula of Each.")).toBeVisible();
-  await expect(each("Gravel")).toHaveText("10.5");
+  await expect(each("Gravel")).toHaveText("10,5");
   await window.reload();
-  await expect(each("Gravel")).toHaveText("10.5");
+  await expect(each("Gravel")).toHaveText("10,5");
 
   // What it reads goes, or gets another type: its name says why, and has the way back.
   const inMenuOf = async (name: string | RegExp, item: string) => {
@@ -601,7 +605,7 @@ test("a Formula is worked out for each row, and kept once it works", async ({ wi
   await inMenuOf("Price", "Delete");
   await expect(each("Gravel")).toHaveText("#REF!");
   await inMenuOf("Each: Price was deleted.", "Restore Price");
-  await expect(each("Gravel")).toHaveText("10.5");
+  await expect(each("Gravel")).toHaveText("10,5");
   await inMenuOf("Price", "Edit");
   await window.getByRole("button", { name: "Type: Number" }).click();
   await window.getByRole("menuitem", { name: "Text" }).click();
@@ -609,7 +613,7 @@ test("a Formula is worked out for each row, and kept once it works", async ({ wi
   await expect(each("Gravel")).toHaveText("#VALUE!");
   await inMenuOf("Each: Price is a Text now.", "Make Price a Number again");
   await expect(window.getByText("Changed Price to Number.")).toBeVisible();
-  await expect(each("Gravel")).toHaveText("10.5");
+  await expect(each("Gravel")).toHaveText("10,5");
 });
 
 test("a board's cards go from column to column, by the person and by Claude", async ({

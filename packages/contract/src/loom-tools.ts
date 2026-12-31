@@ -249,16 +249,21 @@ const formula = z
     "For a Formula: its line, such as [Price]*[Amount]. change_database says how one is written.",
   );
 const sets = z
-  .array(z.strictObject({ property: propertyName, to: givenValue.nullable() }))
+  .array(
+    z.strictObject({
+      property: propertyName,
+      to: z.union([givenValue, z.strictObject({ add: z.number() })]).nullable(),
+    }),
+  )
   .max(maxSets)
   .describe(
-    `For a Button: all that one press sets in its row, by Property. ${howValues} “today” for a Date is the day it is pressed.`,
+    `For a Button: all that one press sets in its row, by Property. ${howValues} “today” for a Date is the day it is pressed, and “today + 7” seven days after it. For a Number, { "add": 1 } adds that to what the row holds, and { "add": -1 } takes it away.`,
   );
 const rules = z
   .array(z.strictObject({ becomes: z.union([optionName, z.boolean()]), sets: sets }))
   .max(maxRules)
   .describe(
-    "For a Status, a Choice or a Checkbox: what Loom sets in a row by itself as this Property becomes a value, whoever gives it, as all its rules: `becomes` the name of a value, or for a Checkbox true or false, and `sets` the row's other Properties as for a Button, where “today” for a Date is the day it happens. For what always follows, such as the day something was done. What someone gives one of those in the same change counts before the rule.",
+    "For a Status, a Choice or a Checkbox: what Loom sets in a row by itself as this Property becomes a value, whoever gives it, as all its rules: `becomes` the name of a value, or for a Checkbox true or false, and `sets` the row's other Properties as for a Button, where “today” for a Date is the day it happens, “today + 7” seven days later, and `add` of 1 adds that to a Number. For what always follows, such as the day something was done. What someone gives one of those in the same change counts before the rule.",
   );
 /** The types a column of a file can become; what the others hold, no cell says. */
 const csvNewType = propertyType.extract([

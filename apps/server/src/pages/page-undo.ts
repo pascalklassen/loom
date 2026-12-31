@@ -16,7 +16,7 @@ import {
   type ViewCondition,
   type ViewSort,
 } from "@loom/contract";
-import { neededBy, setsToday } from "@loom/databases";
+import { isWorkedOut, neededBy } from "@loom/databases";
 import { namedIn, valuesNamedIn } from "@loom/formula";
 import { everyViewIn, takenBack, type NameOf, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
@@ -356,7 +356,7 @@ function askedByProperty({
     ...[...sets, ...rules.flatMap((rule) => rule.sets)].flatMap(({ property, to }) => [
       { property },
       // Whatever is no option's id is none that could go.
-      ...(setsToday(to) ? [] : [to].flat().map((value) => ({ property, value: String(value) }))),
+      ...(isWorkedOut(to) ? [] : [to].flat().map((value) => ({ property, value: String(value) }))),
     ]),
   ];
 }

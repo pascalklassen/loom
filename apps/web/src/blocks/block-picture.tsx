@@ -1,6 +1,6 @@
 // The page of a window nobody sees (block-picture.html), in which the desktop app takes
 // pictures of a Custom block for the agent that wrote it
-// (apps/desktop/src/main/block-pictures.ts). `?page=` names the block and `?side=` the side of
+// (apps/desktop/src/main/pictures.ts). `?page=` names the block and `?side=` the side of
 // the Theme. `drawBlock` is called with the rows it draws, and says when to take a picture, how
 // tall it is and what failed.
 
@@ -22,7 +22,7 @@ import { LockedFrame } from "./locked-frame.tsx";
 
 /** What the window is told once the block drew. */
 interface Drawn {
-  /** In pixels; 0 for a block that drew nothing in time. */
+  /** In pixels, with the room around it; 0 for a block that drew nothing in time. */
   height: number;
   troubles: string[];
 }
@@ -53,7 +53,8 @@ async function draw(rows: BlockRows | null): Promise<Drawn> {
   if (code === null) return { height, troubles: [] };
 
   return new Promise((resolve) => {
-    const done = () => resolve({ height, troubles: [...troubles] });
+    // With the room around it, which is there for nothing too.
+    const done = () => resolve({ height: height && height + 32, troubles: [...troubles] });
     setTimeout(done, longestMs);
     let settled: ReturnType<typeof setTimeout> | undefined;
     const settles = () => {

@@ -3846,6 +3846,7 @@ export const en = {
       buttonDeletedNamed: "This button's Database, “{{title}}”, was deleted.",
       customBlockDeleted: "This Custom block was deleted.",
       customBlockDeletedNamed: "This Custom block, “{{title}}”, was deleted.",
+      notForThisChat: "This chat doesn't see what stands here.",
       remove: "Remove from this Page",
       loadingRows: "Loading the rows…",
     },

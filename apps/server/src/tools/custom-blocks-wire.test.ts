@@ -89,15 +89,18 @@ test("a Custom block without code is refused, and so is one that is a Database a
   }
 });
 
-test("without a window to draw it in Claude is told that nobody has seen it, and a Page that is no block has no looks", async () => {
+test("without a window to draw it in Claude is told that nobody has seen it, a Page as well as a Custom block", async () => {
   const { id } = (await create({ title: "Beds", block: true, text })).pages![0]!;
   const unseen = await chat.calls("read", { page: `/pages/${id}`, look: true });
   expect(unseen).toMatchObject({ isError: true });
   expect(unseen.text).toContain("Tell the person that you haven't seen it");
   const plain = (await create({ title: "Notes" })).pages![0]!;
-  expect((await chat.calls("read", { page: `/pages/${plain.id}`, look: true })).text).toContain(
-    "that Page is none",
-  );
+  const unlooked = await chat.calls("read", { page: `/pages/${plain.id}`, look: true });
+  expect(unlooked).toMatchObject({ isError: true });
+  expect(unlooked.text).toContain("Tell the person that you haven't seen how it looks");
+  // So it isn't sent to look either.
+  const edits = [{ page: `/pages/${plain.id}`, style: { color: "#3d7ea6" } }];
+  expect((await chat.calls("edit", { edits })).text).not.toContain("look at it");
 });
 
 const inText = (address: string) => `Boil it.\n\n\`\`\`custom-block\nblock: ${address}\n\`\`\``;

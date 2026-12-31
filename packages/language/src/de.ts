@@ -3880,6 +3880,7 @@ export const de = {
       buttonDeletedNamed: "Die Datenbank dieses Buttons, „{{title}}“, wurde gelöscht.",
       customBlockDeleted: "Dieser eigene Block wurde gelöscht.",
       customBlockDeletedNamed: "Dieser eigene Block, „{{title}}“, wurde gelöscht.",
+      notForThisChat: "Dieser Chat sieht nicht, was hier steht.",
       remove: "Aus dieser Seite entfernen",
       loadingRows: "Die Zeilen werden geladen …",
     },

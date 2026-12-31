@@ -299,3 +299,50 @@ test("Claude looks at a Custom block it made: pictures of it, and what failed in
   // The windows it was drawn in are gone again.
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
 });
+
+test("Claude looks at a Page it styled: as it looks to the person, a long one in parts", async ({
+  app,
+  userData,
+  window,
+}) => {
+  await expect(window.getByRole("navigation").first()).toBeVisible();
+  const loom = await clientOf(userData);
+  try {
+    const { id } = await loom.client.project.add({ name: "Garden" });
+    const chat = await AgentChat.start(loom, id);
+    const jobs = await chat.calls("create", {
+      pages: [
+        {
+          title: "Jobs",
+          database: { properties: [{ name: "Hours", type: "number" }] },
+        },
+      ],
+    });
+    const database = `/pages/${jobs.pages![0]!.id}`;
+    await chat.calls("create", {
+      pages: ["Prune", "Rake"].map((title, at) => ({
+        title,
+        in: database,
+        values: { Hours: at + 2 },
+      })),
+    });
+    const text = [
+      '<styled look="Warning">\n\n## Before the frost\n\nDrain the pipes.\n\n</styled>',
+      `\`\`\`view\ndatabase: ${database}\nlayout: "table"\n\`\`\``,
+      ...Array.from({ length: 60 }, (_, at) => `Bed ${at + 1} gets peas.`),
+    ].join("\n\n");
+    const style = { color: "#3d7ea6", tint: "soft", looks: { Warning: { color: "#b3541e" } } };
+    const cover = { gradient: ["#2b2d42", "#8d6b94"], angle: 120 };
+    const made = await chat.calls("create", { pages: [{ title: "Beds", text, style, cover }] });
+    expect(made.text).toContain("read it with `look`");
+    const page = made.pages![0]!.id;
+    const looked = await chat.calls("read", { page, look: true });
+    expect(looked.text).toContain("in light; in dark; as on a phone. Part 1 of 3");
+    expect(looked.text.match(/\[image\]/g)).toHaveLength(3);
+    const past = await chat.calls("read", { page, look: true, part: 9 });
+    expect(past.text).toContain("only 3 parts");
+  } finally {
+    loom.close();
+  }
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
+});

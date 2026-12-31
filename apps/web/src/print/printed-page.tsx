@@ -129,7 +129,7 @@ const InItsLookOnPaper = ({
 );
 
 /** A row's values. One without a value would be a line for nothing, and a hidden one stays hidden. */
-function Properties({ row }: { row: Page }) {
+export function Properties({ row }: { row: Page }) {
   const home = databaseOf(usePages() ?? [], row);
   return home && <ValuesOf row={row} databaseId={home.id} />;
 }

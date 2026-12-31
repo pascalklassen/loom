@@ -6,6 +6,7 @@ import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
 import { use, type ReactNode } from "react";
 import { withReason } from "../failure.ts";
+import { NotForThisChat, useMayDraw } from "../pages/may-draw.tsx";
 import { AskClaude } from "../pages/page-chat.ts";
 import { blockCodeQuery } from "./block-query.ts";
 import { Failed, Starting } from "./custom-block.tsx";
@@ -18,7 +19,9 @@ export function WithCode({
   children: (code: string | null) => ReactNode;
 }) {
   const ask = use(AskClaude);
-  const { data: code, error, refetch } = useQuery(blockCodeQuery(block));
+  const mayDraw = useMayDraw(block.id);
+  const { data: code, error, refetch } = useQuery({ ...blockCodeQuery(block), enabled: mayDraw });
+  if (!mayDraw) return <NotForThisChat />;
   if (code === undefined) {
     if (!error)
       return (

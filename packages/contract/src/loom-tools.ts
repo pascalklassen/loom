@@ -683,7 +683,7 @@ export const loomToolInputs = {
       .literal(true)
       .optional()
       .describe(
-        "Of a Custom block: pictures of what it draws, with the rows of the View that uses it, in light, in dark and on a phone, and what failed in its code. Gives you that instead of the code.",
+        "Pictures of how the Page looks to the person, in light, in dark and on a phone, instead of its text; a long one in parts too. Look at a Page after you gave it a cover or a style, before you say that it is done. Of a Custom block: what it draws, with the rows of the View that uses it, and what failed in its code.",
       ),
     attachment: z
       .string()

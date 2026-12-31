@@ -6,7 +6,17 @@ import { createSocket } from "node:dgram";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { networkInterfaces } from "node:os";
 import { appearance, expect, openSettings, test } from "./fixtures.ts";
+
+/**
+ * This computer's own address, for WebRTC: it sends from there, and Windows lets nothing
+ * sent from there arrive at 127.0.0.1.
+ */
+const ownAddress = () =>
+  Object.values(networkInterfaces())
+    .flatMap((each) => each ?? [])
+    .find(({ family, internal }) => family === "IPv4" && !internal)?.address ?? "127.0.0.1";
 
 /** Listens for whatever gets out, over HTTP and as WebRTC's first packets. */
 async function listener() {
@@ -23,12 +33,13 @@ async function listener() {
   await once(http.listen(0, "127.0.0.1"), "listening");
   const udp = createSocket("udp4");
   udp.on("message", () => heard.add("webrtc"));
-  udp.bind(0, "127.0.0.1");
+  const own = ownAddress();
+  udp.bind(0, own);
   await once(udp, "listening");
   return {
     heard,
     http: `127.0.0.1:${(http.address() as AddressInfo).port}`,
-    stun: `stun:127.0.0.1:${udp.address().port}`,
+    stun: `stun:${own}:${udp.address().port}`,
     close: () => {
       http.closeAllConnections();
       http.close();
@@ -145,15 +156,10 @@ test("nothing a hostile block tries gets out of its frame", async ({ app, window
     await app.evaluate(async ({ BrowserWindow }, url) => {
       await new BrowserWindow({ show: false }).loadURL(url);
     }, `http://127.0.0.1:${port}/`);
+    const ways = "fetch beacon socket picture script frame import background form webrtc itself";
     await expect
-      .poll(() => [...outside.heard])
-      .toEqual(
-        expect.arrayContaining(
-          "fetch beacon socket picture script frame import background form webrtc itself".split(
-            " ",
-          ),
-        ),
-      );
+      .poll(() => ways.split(" ").filter((way) => !outside.heard.has(way)), "never arrived")
+      .toEqual([]);
     open.closeAllConnections();
     open.close();
   } finally {

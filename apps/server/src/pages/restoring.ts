@@ -100,7 +100,8 @@ export class Restoring {
   ): LeftAlone[] {
     const isDatabase = this.#pages.find(pageId)!.database;
     const there = { type: "setup", of: "database", id: pageId, field: "there" } as const;
-    const text = readPage(doc);
+    // The restore is of this Page alone: what others have as well stays as it is there.
+    const text = this.#pages.asSyncedNow(pageId, readPage(doc));
     if (isDatabase && !setup) {
       try {
         pages.setUp(pageId, { ...there, to: null });

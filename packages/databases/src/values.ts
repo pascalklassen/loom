@@ -19,11 +19,12 @@ import { asLine } from "./conditions.ts";
 import { dateInWords, readDate } from "./dates.ts";
 import { remindersInWords } from "./reminder-words.ts";
 import type { Gives } from "./formulas.ts";
-import { inLook, numberInWords, numberToEdit, readNumber } from "./numbers.ts";
+import { idInWords, inLook, numberInWords, numberToEdit, readId, readNumber } from "./numbers.ts";
 import { hasOptions, heldValue, optionNamed, optionOf } from "./options.ts";
 
 /** What of a Property its values go by; `options` for one that has them. */
-type OfType = Pick<Property, "type" | "options" | "single" | "look" | "decimals"> & Gives;
+type OfType = Pick<Property, "type" | "options" | "single" | "look" | "decimals" | "prefix"> &
+  Gives;
 
 /** Whether it says when a row was made or last changed, which its Page knows and nobody sets. */
 export const isStamp = ({ type }: Pick<Property, "type">): boolean =>
@@ -100,6 +101,7 @@ const readers: Record<
   files: () => undefined,
   formula: () => undefined,
   button: () => undefined,
+  id: (text, _, property) => readId(text, property),
   created: () => undefined,
   edited: () => undefined,
 };
@@ -110,6 +112,7 @@ function troubleOf(type: PropertyType): string {
     case "text":
       return t("databases.trouble.textTooLong", { most: inLook(maxTextValue) });
     case "number":
+    case "id":
       return t("databases.trouble.notANumber");
     case "checkbox":
       return t("databases.trouble.notYesOrNo");
@@ -182,6 +185,9 @@ export function fittingValue(
       const isLess = ids?.every((id) => listIn(held).includes(id));
       return !ids || (property.single && ids.length > 1 && !isLess) ? undefined : listOrNull(ids);
     }
+    // What its Database gave it. That nobody sets one says whoever changes a row.
+    case "id":
+      return Number.isInteger(value) && Number(value) > 0 ? value : undefined;
     case "files": {
       const files = eachOnce(value);
       if (!files?.every((each) => fileHeld(each))) return undefined;
@@ -223,6 +229,7 @@ export function valueInWords(
   if (value === null) return "";
   if (value === false) return property.type === "formula" ? t("databases.no") : "";
   if (value === true) return t("databases.yes");
+  if (property.type === "id" && typeof value === "number") return idInWords(value, property);
   if (typeof value === "number") return numberInWords(value, property, whole);
   switch (shownType(property)) {
     case "date":
@@ -279,7 +286,7 @@ export const siteOf = (address: string) =>
 export function valueToEdit(property: OfType, value: StoredValue | null): string {
   if (value === null || value === false) return "";
   if (value === true) return t("databases.yes");
-  if (property.type === "date" || hasOptions(property.type) || Array.isArray(value)) {
+  if (["date", "id"].includes(property.type) || hasOptions(property.type) || Array.isArray(value)) {
     return valueInWords(property, value);
   }
   return typeof value === "number" ? numberToEdit(value, property.look) : String(value);

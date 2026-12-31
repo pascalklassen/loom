@@ -279,7 +279,7 @@ test("Find picks rows by what they hold, and lists a Database without its rows",
   expect(unknown).toContain("- Author (Text)\n- Pages (Number)");
   expect(unknown).not.toContain("Color");
   expect(await refused(chat, "find", where({ property: "Author", from: "A" }))).toContain(
-    "for a Number or a Date",
+    "for a Number, a Date or an ID",
   );
   expect(await refused(chat, "find", where({ property: "Due", is: "soon" }))).toContain(
     "This isn't a date.",
@@ -408,8 +408,8 @@ test("Undo of a Database and its rows puts them into the Trash, unless the perso
   });
   const undone = await undo(chat, rows.turn);
   expect(undone).toMatchObject([
-    { title: "Heat", left: [{ what: "page" }] },
     { title: "Alien", left: [] },
+    { title: "Heat", left: [{ what: "page" }] },
   ]);
   expect(rowsIn(await pages(), films).map(({ title }) => title)).toEqual(["Heat"]);
   await undo(chat, rows.turn, true);

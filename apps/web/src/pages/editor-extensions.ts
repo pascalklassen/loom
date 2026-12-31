@@ -57,6 +57,8 @@ import { PageLinkView } from "./page-link-view.tsx";
 import { PhonePanel } from "./phone-panel.ts";
 import { SentBlocks } from "./sending-blocks.ts";
 import { styledView } from "./styled-view.ts";
+import { SyncedEditing } from "./synced-editing.ts";
+import { SyncedView } from "./synced-view.tsx";
 import { StillUnderPointer } from "./still-under-pointer.ts";
 import { SectionEditing } from "./section-editing.ts";
 import { PictureView } from "./picture-view.tsx";
@@ -130,6 +132,7 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
     }),
   ),
   styled: viewed(styledView),
+  synced: viewed(ReactNodeViewRenderer(SyncedView, { className: "synced" })),
   codeBlock: viewed(ReactNodeViewRenderer(CodeView, { className: "code-block" })),
   table: viewed(tableView),
   date: viewed(ReactNodeViewRenderer(DateInTextView, { as: "span", stopEvent: stopsKeys })),
@@ -278,6 +281,7 @@ export function editorExtensions(
     ListKeymap,
     Folds.configure({ pageId }),
     SectionEditing,
+    SyncedEditing,
     BlockEditing.configure({ around: { pages: around, databases } }),
     SentBlocks.configure({ queryClient, pageId }),
     LinkEditing.configure({ around }),

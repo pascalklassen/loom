@@ -109,6 +109,8 @@ function valueByName(
       return filesHeld(value).map(({ name }) => name);
     case "date":
       return withoutReminder(String(value));
+    case "id":
+      return valueInWords(property, value);
     default:
       return Array.isArray(value) ? [...value] : value;
   }

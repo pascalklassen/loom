@@ -48,6 +48,7 @@ import {
   listIn,
   nameTrouble,
   newProperty,
+  tidyPrefix,
   newSetup,
   oneCalled,
   optionNamed,
@@ -200,6 +201,11 @@ export function valuesGiven(
         `Loom works this value out itself. change_database changes the Formula.\n${asContent(property.name)}`,
       );
     }
+    if (property.type === "id") {
+      throw new ToolRefusal(
+        `This is an ID: Loom gives each row its number itself, and it stays.\n${asContent(property.name)}`,
+      );
+    }
     if (isStamp(property)) {
       throw new ToolRefusal(
         `Loom notes this by itself, so nothing can be given for it.\n${asContent(property.name)}`,
@@ -243,8 +249,8 @@ export function rowsWhere(
         `This Formula doesn't work now, so nothing can be asked of it.\n${asContent(property.name)}`,
       );
     }
-    if ((from !== undefined || to !== undefined) && type !== "number" && type !== "date") {
-      throw new ToolRefusal("`from` and `to` are for a Number or a Date.");
+    if ((from !== undefined || to !== undefined) && !["number", "date", "id"].includes(type)) {
+      throw new ToolRefusal("`from` and `to` are for a Number, a Date or an ID.");
     }
     // What a Formula gives is read as a value of that type is.
     const asked = { ...property, type };
@@ -325,6 +331,7 @@ export function propertyGiven(
     look,
     decimals,
     bar,
+    prefix,
     formula,
     sets,
     remind,
@@ -369,6 +376,7 @@ export function propertyGiven(
       "`remind` is for a Date, or a Formula that gives one") ||
     (rules && !takesRules({ type }) && "`rules` are for a Status, a Choice or a Checkbox") ||
     (setToToday && type !== "date" && "`setToToday` is for a Date") ||
+    (prefix !== undefined && type !== "id" && "`prefix` is for an ID") ||
     (choices && type !== "choice" && type !== "tags" && "`choices` is for a Choice or Tags") ||
     (statuses && type !== "status" && "`statuses` is for a Status") ||
     ((linksTo !== undefined || single !== undefined) &&
@@ -399,6 +407,7 @@ export function propertyGiven(
     ...(look === undefined ? {} : { look }),
     ...(decimals === undefined ? {} : { decimals }),
     ...(bar === undefined ? {} : { bar }),
+    ...(prefix && tidyPrefix(prefix) ? { prefix: tidyPrefix(prefix)! } : {}),
     ...(worked ? { formula: worked.formula } : {}),
     ...(sets ? { sets: setsGiven(sets, beside, reading) } : {}),
     ...(remind?.length ? { remind: tidyReminders(remind) } : {}),
@@ -629,6 +638,9 @@ export function propertyForAgent(
       problem ? `doesn't work now: ${problem}` : `gives a ${typeName(shownType(property))}`,
     );
   }
+  if (type === "id") {
+    about.push(`Loom gives each row the next number, such as ${valueInWords(property, 12)}`);
+  }
   if (type === "button") about.push(setsForAgent(worked.setup, property, seen));
   if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
   if (linksTo !== undefined) {
@@ -758,7 +770,8 @@ function asGiven(property: Property, value: StoredValue | undefined, linkOf: Lin
       .map(({ id, name }) => `[${oneLine(name)}](${attachmentUrl(id, name)})`)
       .join(", ");
   }
-  return hasOptions(property.type) ? valueInWords(property, held) : String(held);
+  const inWords = hasOptions(property.type) || property.type === "id";
+  return inWords ? valueInWords(property, held) : String(held);
 }
 /** A row's value of one Property as it stands in a list; "" for none. */
 export const valueInList = (

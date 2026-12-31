@@ -204,6 +204,7 @@ interface PropertyChange {
   look?: NumberLook | null;
   decimals?: number | null;
   bar?: number | null;
+  prefix?: string | null;
   formula?: string;
   sets?: ButtonSet[];
   remind?: Reminder[];

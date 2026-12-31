@@ -10,6 +10,7 @@ import {
   CircleDot,
   Globe,
   Hash,
+  IdCard,
   History,
   ListPlus,
   MousePointerClick,
@@ -34,6 +35,7 @@ const signs: Record<PropertyType, LucideIcon> = {
   files: Paperclip,
   formula: SquareFunction,
   button: MousePointerClick,
+  id: IdCard,
   created: ListPlus,
   edited: History,
 };

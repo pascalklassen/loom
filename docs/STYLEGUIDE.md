@@ -684,6 +684,11 @@ no Save button and nothing that says "saved".
   to it is in their place. "Move to…" in a block's menu takes the blocks to the end of
   another Page (`send-blocks-dialog.tsx`): the ones changed last first, and rows once they
   are searched for. A line says that either is done, with Undo, which `Ctrl+Z` does too.
+- A Synced block (`synced-view.tsx`) looks like any other blocks. A thin line stands around it
+  only while the pointer or the caret is in there, with a button on the line's end that says in
+  how many Pages it stands: it lists the others, copies the block and stops syncing here.
+  "Copy and sync" in a block's menu makes one of it and puts that on the clipboard; pasted, it
+  is the same block. `Enter` in its empty last line goes on below it.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
   block, bold, italic, strikethrough, highlight, code and link, each with its shortcut in
   its tooltip, and last Ask Claude. It waits until the pointer lets go, goes below
@@ -1298,6 +1303,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   sorted by it once it is; a filter that asks for it says "Working out which rows fit
   this filter…", and a board's columns have no count until then. A list and a card say
   "Hours …", as there nothing would mean an empty value.
+- An ID stands as a name does, "JOB-12", on the left and without commas. It is only read: a
+  press opens its `Panel`, where a short field takes the prefix and an example beside it shows
+  what that makes. The dash is Loom's, so it isn't typed.
 - A Button is an outlined `Button` with its Property's name, where any value stands and,
   on a card, a calendar's day and in a list, over the way to the row (`RowButtons`). Once its
   row holds all it sets it has a check and no line around it, is as wide as before, keeps the

@@ -5,7 +5,7 @@
 
 import type { Node } from "@tiptap/pm/model";
 import type { Page, PageAuthor, PageEdit } from "@loom/contract";
-import { linksIn, pagesLinkedIn } from "@loom/pages";
+import { linksIn, pagesLinkedIn, syncedIn } from "@loom/pages";
 import { pagesHeld, pagesWithValue } from "../databases/database-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
 import { keepTextReminders } from "../reminders/text-reminders.ts";
@@ -84,7 +84,14 @@ function putLinks(
 }
 
 /** What of a Property changes what its rows hold, or the words for it. */
-const changesHeld: ReadonlySet<string> = new Set(["there", "deleted", "type", "look", "decimals"]);
+const changesHeld: ReadonlySet<string> = new Set([
+  "there",
+  "deleted",
+  "type",
+  "look",
+  "decimals",
+  "prefix",
+]);
 
 /** The Pages that hold something else as rows after a change, or show it otherwise. */
 function holdsOther(tx: WriteTransaction, pageId: string, edit: PageEdit): string[] {
@@ -104,6 +111,22 @@ function holdsOther(tx: WriteTransaction, pageId: string, edit: PageEdit): strin
       return [];
   }
 }
+
+/** Keeps which synced blocks its text has. */
+const keepSynced: SaveStep = (tx, { page, doc }) => {
+  if (!doc) return;
+  const now = JSON.stringify([...syncedIn(doc).keys()]);
+  tx.run(
+    "DELETE FROM page_synced WHERE page_id = ? AND id NOT IN (SELECT value FROM json_each(?))",
+    page.id,
+    now,
+  );
+  tx.run(
+    "INSERT OR IGNORE INTO page_synced (id, page_id) SELECT value, ? FROM json_each(?)",
+    page.id,
+    now,
+  );
+};
 
 /** Keeps which of its Dates remind. */
 const keepReminders: SaveStep = (tx, { page, doc }) => {
@@ -135,6 +158,7 @@ const followHeld: SaveStep = (tx, { page, change: { edit } }) => {
 export const saveSteps: readonly SaveStep[] = [
   keepChange,
   keepLinks,
+  keepSynced,
   keepReminders,
   indexText,
   holdCover,

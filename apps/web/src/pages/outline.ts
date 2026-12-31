@@ -31,6 +31,10 @@ export function useOutline(pageId: string): Outline | null {
   return outline && outline.headings.length >= fewest ? outline : null;
 }
 
+/** The text of a Page that is open. */
+export const openText = (pageId: string): Editor | undefined =>
+  useOutlines.getState()[pageId]?.editor;
+
 /** Tells the headings of this text for as long as it is open. */
 export function useToldOutline(editor: Editor, pageId: string, hidden: boolean): void {
   useEffect(() => {

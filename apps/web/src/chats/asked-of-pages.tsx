@@ -359,7 +359,15 @@ const lookInWords = ({
   look,
   decimals,
   bar,
-}: Pick<Given, "look" | "decimals" | "bar"> | PlainLook) => [
+  prefix,
+}: Pick<Given, "look" | "decimals" | "bar" | "prefix"> | PlainLook) => [
+  ...(prefix === undefined
+    ? []
+    : [
+        prefix
+          ? t("chats.asked.prefix", { id: valueInWords({ type: "id", prefix }, 12) })
+          : t("chats.asked.noPrefix"),
+      ]),
   ...(look === undefined
     ? []
     : [
@@ -390,6 +398,7 @@ type PlainLook = {
   look?: NumberLook | null | undefined;
   decimals?: number | null | undefined;
   bar?: number | null | undefined;
+  prefix?: string | null | undefined;
 };
 
 /** What a Page is called that Claude names by its address. */

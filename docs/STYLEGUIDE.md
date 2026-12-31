@@ -1290,6 +1290,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   sorted by it once it is; a filter that asks for it says "Working out which rows fit
   this filter…", and a board's columns have no count until then. A list and a card say
   "Hours …", as there nothing would mean an empty value.
+- An ID stands as a name does, "JOB-12", on the left and without commas. It is only read: a
+  press opens its `Panel`, where a short field takes the prefix and an example beside it shows
+  what that makes. The dash is Loom's, so it isn't typed.
 - A Button is an outlined `Button` with its Property's name, where any value stands and,
   on a card, a calendar's day and in a list, over the way to the row (`RowButtons`). Once its
   row holds all it sets it has a check and no line around it, is as wide as before, keeps the

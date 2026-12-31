@@ -59,6 +59,8 @@ export const ways: Record<PropertyType, ComponentType<ValueProps>> = {
   files: FilesValue,
   formula: FormulaValue,
   button: ButtonValue,
+  // Only read as well: a press shows how it is set up.
+  id: FormulaValue,
   // When a row was made and last changed is only read.
   created: WordsOfValue,
   edited: WordsOfValue,

@@ -84,7 +84,14 @@ function putLinks(
 }
 
 /** What of a Property changes what its rows hold, or the words for it. */
-const changesHeld: ReadonlySet<string> = new Set(["there", "deleted", "type", "look", "decimals"]);
+const changesHeld: ReadonlySet<string> = new Set([
+  "there",
+  "deleted",
+  "type",
+  "look",
+  "decimals",
+  "prefix",
+]);
 
 /** The Pages that hold something else as rows after a change, or show it otherwise. */
 function holdsOther(tx: WriteTransaction, pageId: string, edit: PageEdit): string[] {

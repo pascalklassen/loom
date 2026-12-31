@@ -93,12 +93,16 @@ A Page whose Pages share Properties. The Pages directly in it are its rows, in o
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. Files holds Attachments, one or several. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, an ID, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. Files holds Attachments, one or several. A Page outside a Database has none.
 _Avoid_: field, column, attribute
 
 **Formula**:
 A Property that Loom works out for each row, from the row's other Properties, those of the Pages it links to or that link to it, and all the rows of any Database. It always gives one kind of value, such as a number or a date.
 _Avoid_: rollup, calculated field
+
+**ID**:
+A Property that gives each row of its Database a number of its own, the next one as a row is made or comes in, such as TASK-12 with the prefix TASK. Loom counts; nobody changes one, and no other row gets it again, not even once the first is deleted for good. A Database that is given one counts its rows by their age. Templates have none.
+_Avoid_: key, row number
 
 **Button**:
 A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed, or a day so many days later. It can also add to a Number. Once a row holds all that its Button sets, the Button shows as done there; one that adds never does. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
@@ -284,6 +288,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Row           | die Zeile                  |                                                       |
 | Property      | die Eigenschaft            | never Spalte, which is what a Table View shows one in |
 | Formula       | die Formel                 | its functions keep their English names                |
+| ID            | die ID                     |                                                       |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
 | Rule          | die Regel                  |                                                       |
 | Created, Last edited | Erstellt, Zuletzt bearbeitet | the two types that say when, and what a Property of them is called at first |

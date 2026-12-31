@@ -7,6 +7,7 @@ import {
   pageTitle,
   type DatabaseSetup,
   type Page,
+  type PagePlace,
   type PageStyle,
   type ToolPageChange,
 } from "@loom/contract";
@@ -22,6 +23,7 @@ import {
 import type { Node } from "@tiptap/pm/model";
 import { randomUUID } from "node:crypto";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
+import type { TogetherPages } from "../pages/pages.ts";
 import { linkToPage, neverToTest } from "./content.ts";
 import { coverFrom, coversBrought } from "./cover.ts";
 import { iconIn } from "./icon.ts";
@@ -94,10 +96,9 @@ export function createTool(tools: SessionTools): AgentTool {
       }));
       const { all, done } = inOneGo(tools, (pages) => {
         const views = viewWords(tools, () => []);
+        const positionOf = inTheirOrder(pages, asked.length);
         const made = asked
           .map((each, index) => ({ ...each, about: `Page ${index + 1} of these` }))
-          // Each goes on top, so the first comes last.
-          .toReversed()
           .map((each) =>
             part(each.about, () => {
               const { title, text, icon, cover, in: where, database, block, from, template } = each;
@@ -136,6 +137,7 @@ export function createTool(tools: SessionTools): AgentTool {
               );
               const { from: madeFrom, ...page } = pages.create({
                 ...place,
+                position: positionOf(place),
                 title: asTitle(title),
                 icon: iconIn(icon ?? null) ?? ready?.icon,
                 style: looks,
@@ -168,8 +170,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 around && !madeFrom ? setBesides(around, page.id, Object.keys(held), tools) : "";
               return { page, doc: says, setup, given, knows, from: madeFrom, own, days };
             }),
-          )
-          .toReversed();
+          );
         const seen = sight.pages();
         const now = places();
         return {
@@ -250,10 +251,26 @@ function setBesides(
   const held = databases.values(rowId);
   const byRules = setByRules(around, held);
   const own = propertiesOf(around).filter(
-    ({ id, todayWhen }) =>
-      (todayWhen || byRules.has(id)) && !given.includes(id) && held[id] !== undefined,
+    ({ id, type, todayWhen }) =>
+      (todayWhen || type === "id" || byRules.has(id)) &&
+      !given.includes(id) &&
+      held[id] !== undefined,
   );
   return followsTold(around, Object.fromEntries(own.map(({ id }) => [id, held[id]!])), today());
+}
+
+/**
+ * Has the Pages of one call stand on top of their places, each place's in the order they are
+ * given in. That is also the order they are made in, by which an ID counts them.
+ */
+function inTheirOrder(pages: Pick<TogetherPages, "onTop">, many: number) {
+  const left = new Map<string, number[]>();
+  return (place: PagePlace): number => {
+    const key = JSON.stringify([place.projectId, place.workspaceId, place.parentId]);
+    // Room for all of them: whoever gives a place doesn't know how many follow there.
+    if (!left.has(key)) left.set(key, pages.onTop(place, many));
+    return left.get(key)!.shift()!;
+  };
 }
 
 type Created = Done & { knows: KnownPage };

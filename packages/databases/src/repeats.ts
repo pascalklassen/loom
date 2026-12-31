@@ -14,11 +14,11 @@ import {
 } from "@loom/contract";
 import { dayAsText, dayFrom, dayOf, sameName } from "@loom/formula";
 import { t, listed } from "@loom/language";
+import { isSettable } from "./buttons.ts";
 import { isDaySettable } from "./calendars.ts";
 import type { Gives } from "./formulas.ts";
 import { optionNamed, optionOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
-import { isSettable } from "./buttons.ts";
 import { isStamp, plansDays, shownType } from "./values.ts";
 import { dueDateOf } from "./tasks.ts";
 import { addDays, dayInWords, dayWithoutYear, weekdayNames } from "./days.ts";

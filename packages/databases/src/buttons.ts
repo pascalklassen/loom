@@ -26,9 +26,12 @@ type Button = Pick<Property, "sets">;
 /** What a Page is directly in; undefined for one that isn't there. */
 export type HomeOf = (pageId: string) => string | null | undefined;
 
-/** Whether a row can be given values of this type: not what Loom works out or notes, nor a Button. */
+/** Whether a row can be given values of this type: not what Loom works out, notes or counts, nor a Button. */
 export const isSettable = (property: Pick<Property, "type">): boolean =>
-  property.type !== "formula" && property.type !== "button" && !isStamp(property);
+  property.type !== "formula" &&
+  property.type !== "button" &&
+  property.type !== "id" &&
+  !isStamp(property);
 
 /** Whether a row has something to say for it: a Button only does something. */
 export const holdsValues = ({ type }: Pick<Property, "type">): boolean => type !== "button";

@@ -1,22 +1,32 @@
 // A locked Page: what it says and how it looks stay as they are until the person unlocks it,
 // so that nothing in it is changed by a slip, nor by Claude (`setLocked` on the server). In the
-// top bar a sign says so, and a press on it unlocks; its "…" locks it.
+// top bar a sign says so, and a press on it unlocks; its "…" locks it. A phone's bar and that of a
+// card have no room for it: there it stands beside the icon, where "Add cover" would be.
 
 import type { Page } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
 import { setLocked } from "./pages-query.ts";
 
-export function LockedSign({ page }: { page: Page }) {
+export function LockedSign({
+  page,
+  onPicture = false,
+}: {
+  page: Page;
+  /** It stands on the Page's cover, beside an emoji that does. */
+  onPicture?: boolean;
+}) {
   const queryClient = useQueryClient();
   if (!page.locked) return null;
   return (
     <Button
-      variant="ghost"
+      variant={onPicture ? "on-picture" : "ghost"}
       size="sm"
+      className={cn(onPicture && "-mt-5 self-start")}
       aria-label={t("pages.lock.lockedUnlock")}
       title={t("pages.lock.unlockThis")}
       onClick={async () => {
@@ -29,9 +39,8 @@ export function LockedSign({ page }: { page: Page }) {
         });
       }}
     >
-      <Lock />
-      {/* A short bar, or that of a card, has room for the sign only. */}
-      <span className="hidden @2xl/bar:inline">{t("pages.lock.locked")}</span>
+      <Lock data-icon="inline-start" />
+      {t("pages.lock.locked")}
     </Button>
   );
 }

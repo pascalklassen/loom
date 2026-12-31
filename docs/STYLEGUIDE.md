@@ -638,8 +638,9 @@ no Save button and nothing that says "saved".
   what the Page says, so no Version has it, and an old Version shows in it too. A phone
   has no such line.
 - "Lock" in its "…" has a Page stay as it is, on every device: title, icon, cover, style and
-  text. While it is locked the top bar says "Locked", with the sign alone where the bar is
-  short (`LockedSign`), and a press there unlocks it, with "Lock again" in the line that says so.
+  text. While it is locked the top bar says "Locked" (`LockedSign`), and a press there unlocks
+  it, with "Lock again" in the line that says so. On a phone, and in the card of a row, the sign
+  stands beside the icon, so that the bar keeps its room for the name.
   Nothing that would change it is offered, but for "Style" and a row's "Rename", which are
   withheld with the reason. What isn't the Page's own can still change: the values of a
   row, the rows a View in its text shows, and what a button there adds; how those are set up

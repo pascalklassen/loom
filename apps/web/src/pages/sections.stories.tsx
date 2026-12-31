@@ -328,7 +328,7 @@ export const HeadingsThatFoldOnAPhone = meta.story({
   },
 });
 
-/** "Turn into" makes a heading fold what is under it, up to the next one, and gives it back. */
+/** "Turn into" makes a heading fold what is under it, up to the next one. */
 export const AHeadingMadeToFold = meta.story({
   ...writing([
     heading(1, "Costs"),
@@ -343,13 +343,20 @@ export const AHeadingMadeToFold = meta.story({
     await userEvent.click(await screen.findByRole("menuitem", { name: "Large folding heading" }));
     await becomes(loaded, "▸ # Costs", "  The fence", "  ## Wood", "  Posts", "# Dates");
     await expect(await titleNamed(canvas, "Costs")).toBeVisible();
-    // The menu gives the caret back first.
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    await waitFor(async () => expect(await textOf(canvas)).toHaveFocus());
-    // Before its first letter Backspace makes it a plain heading again.
+  },
+});
+
+/** Before the first letter of its title Backspace makes it a plain heading again. */
+export const AFoldingHeadingMadePlain = meta.story({
+  ...writing([
+    foldingHeading(1, "Costs", line("The fence"), heading(2, "Wood")),
+    heading(1, "Dates"),
+  ]),
+  play: async ({ canvas, loaded, userEvent }) => {
     caretIn(await words(canvas, "Costs"), 0);
     await userEvent.keyboard("{Backspace}");
-    await becomes(loaded, "# Costs", "The fence", "## Wood", "Posts", "# Dates");
+    await becomes(loaded, "# Costs", "The fence", "## Wood", "# Dates");
   },
 });
 

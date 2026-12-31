@@ -125,7 +125,7 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
     >
       <TopBarEnd>
         <ClaudeIsEditing pageId={page.id} />
-        <LockedSign page={page} />
+        {wide && <LockedSign page={page} />}
         {version === undefined && <StartWorkspaceButton page={page} />}
         {/* On a phone a row over the list has its own. */}
         {(wide || !row) && (
@@ -151,6 +151,7 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
               view={view}
               showsCode={showsCode}
               showCode={setShowsCode}
+              saysLocked={!wide}
             />
           </RowsBeside>
         </AskClaude>
@@ -175,15 +176,12 @@ function RowInCard({ page, row }: { page: Page; row: Page }) {
       row={row}
       ask={() => asking.ask()}
       menu={
-        <>
-          <LockedSign page={row} />
-          <PageMenu
-            page={row}
-            isBeside
-            coversEnd
-            code={row.block && { shows: showsCode, show: showCode }}
-          />
-        </>
+        <PageMenu
+          page={row}
+          isBeside
+          coversEnd
+          code={row.block && { shows: showsCode, show: showCode }}
+        />
       }
     >
       {/* Each row starts anew, as a Page does. */}
@@ -195,6 +193,7 @@ function RowInCard({ page, row }: { page: Page; row: Page }) {
             view={undefined}
             showsCode={showsCode}
             showCode={showCode}
+            saysLocked
           />
         </AskClaude>
       </FindInPage>
@@ -214,8 +213,11 @@ function Writing({
   view,
   showsCode,
   showCode,
+  saysLocked,
 }: {
   page: Page;
+  /** Its bar has no room to say that it is locked. */
+  saysLocked: boolean;
   /** Of a Custom block: its text, with its code, in place of what that draws. */
   showsCode: boolean;
   showCode: (shows: boolean) => void;
@@ -330,6 +332,12 @@ function Writing({
               }}
             />
             {stopped === null && cover.add}
+            {saysLocked && (
+              <LockedSign
+                page={page}
+                onPicture={page.style?.cover !== undefined && icon !== null}
+              />
+            )}
           </div>
           <PageTitle
             title={title}

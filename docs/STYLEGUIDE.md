@@ -634,8 +634,10 @@ no Save button and nothing that says "saved".
   card over it, with Ask Claude: that something in it failed, in the code's own words, since
   Claude mends it by them, or that it drew nothing. It wears the Theme by its tokens.
 - A View that a Custom block draws has the block where a layout's rows stand, with Loom's own
-  line of Views, Filter, Sort and New over it. On the block's own Page the first such View's
-  rows show, with a link to it over them.
+  line of Views, Filter, Sort and New over it. What a press in it changes shows at once, as in
+  any layout, and `Mod+Z` takes it back. What Loom doesn't let it change it says in a toast,
+  “Nothing changed: …”, with the reason. On the block's own Page the first such View's rows
+  show, only to look at, with a link to it over them.
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).
@@ -829,6 +831,23 @@ and a Project, and in Settings for everything. All open the shell's one `ExportD
 - A folder that is there already is no failure: the dialog names the new one, and offers
   another place. What didn't work says why in `destructive`, then in grey what is left
   on the disk, and no more than Loom knows of it.
+
+## A Page on paper
+
+- "Print…" and "Save as PDF…" stand after "Export…" in a Page's "…". A browser has one, "Print
+  or save as PDF…", because its own dialog does both. `Mod+P` prints the Page that shows.
+- Paper has the Page alone: its cover, its icon, its title, a row's values that aren't empty, and its text
+  or the View that shows. It is drawn once more for this, as wide as a sheet
+  (`apps/web/src/print/printed-page.tsx`), and always on the Theme's light side.
+- Nothing is left out because it would have to be pressed for: every row shows, sections are
+  open, long words and code go on to the next line, and what is wider than the sheet is made
+  smaller. A View's groups and columns that are folded stay folded.
+- Nothing to press is on it. A kit `Button` is left out by itself; one that says something, as
+  "2 rows without a day" does, stays with `data-on-paper`, and what else is only for the screen
+  goes with `data-on-screen`. The variant `paper:` is for a class that holds there alone.
+- A day is written whole there, never "Today": paper is read on another one.
+- What a new block or View layout looks like on paper is part of building it:
+  `print/printing.stories.tsx` shows sheets, and a browser's print preview how they break.
 
 ## An import
 

@@ -148,6 +148,8 @@ export interface WorkedOut<Setup = Pick<DatabaseSetup, "properties">> {
    * whether what is wrong with it could: that can be about any Formula it goes on to read.
    */
   namesUnseen: (propertyId: string) => { line: boolean; problem: boolean };
+  /** The same for whoever sees these Pages alone. */
+  seenBy: (sees: (pageId: string) => boolean) => WorkedOut<Setup>;
   /** What any line gives for a row, one that isn't kept as well. */
   give: (formula: Formula, rowId: string) => { value: StoredValue | null } | Failure;
 }
@@ -225,6 +227,7 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
     setup,
     formulas,
     give,
+    seenBy: (alone) => workedOut({ ...looked, sees: alone }),
     namesUnseen,
     waits: (propertyId) => {
       const formula = own.some((each) => each.id === propertyId) && formulas.of(propertyId).formula;

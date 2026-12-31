@@ -27,6 +27,8 @@ export interface ViewTabs {
   pills: ReactNode;
   /** For its "…": its name, its place, and Delete. */
   items: TreeMenuItem[];
+  /** The name of the one that shows, where there are others: on paper it stands for the pills. */
+  shownName: string | null;
 }
 
 /** The Views that stand beside each other, wherever they are kept, and what the person does with them. */
@@ -111,6 +113,7 @@ export function useViewTabs({
   const closeRenaming = () => setRenaming(undefined);
 
   return {
+    shownName: views.length > 1 ? (views.find(({ id }) => id === shown)?.name ?? null) : null,
     pills: (
       <div ref={pills} className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1.5">
         <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="contents">

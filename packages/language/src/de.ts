@@ -94,6 +94,7 @@ export const de = {
       treeMoveUp: "Fokussierte Zeile der Seitenleiste nach oben",
       treeMoveDown: "Fokussierte Zeile der Seitenleiste nach unten",
       pageMove: "Seite verschieben nach …",
+      pagePrint: "Seite drucken",
       viewFiles: "Dateien anzeigen",
       viewChanges: "Änderungen anzeigen",
       viewSearch: "Im Code suchen",
@@ -174,6 +175,7 @@ export const de = {
       goBack: "verlauf vorheriger ort",
       goForward: "verlauf nächster ort",
       pageMove: "anderes projekt workspace hinein reihenfolge",
+      pagePrint: "Papier PDF Drucker speichern",
       viewFiles: "explorer baum ordner code",
       viewChanges: "git staged unstaged diff commit status code",
       viewSearch: "finden text dateien grep inhalt",
@@ -3401,6 +3403,13 @@ export const de = {
     rowsOf: "{{view}} in {{database}}",
     trouble: "In diesem Block ist etwas schiefgegangen:",
     atLine: "{{words}} (Zeile {{line}})",
+    notPressed:
+      "Nichts geändert: Ein eigener Block ändert Zeilen nur in den ersten Sekunden, nachdem du in ihm etwas gedrückt hast.",
+    onlyShows: "Nichts geändert: Hier zeigt dieser eigene Block die Zeilen nur.",
+    otherProject:
+      "Nichts geändert: Dieser eigene Block zeigt etwas aus einem anderen Projekt, deshalb zeigt er die Zeilen nur.",
+    noNewRows: "Nichts geändert: Diese Datenbank nimmt hier keine neuen Zeilen auf.",
+    notChanged: "{{block}} konnte seine Zeilen nicht ändern",
   },
   pages: {
     title: "Seiten",
@@ -4411,9 +4420,17 @@ export const de = {
     dataInUseAt:
       "Ein anderer Loom-Server (Prozess {{process}}, auf {{address}}) benutzt den Datenordner {{path}}. Beende ihn erst, oder gib diesem einen anderen Datenordner.",
   },
+  print: {
+    menu: "Drucken …",
+    asPdf: "Als PDF speichern …",
+    orPdf: "Drucken oder als PDF speichern …",
+    saved: "Als PDF gespeichert",
+    failed: "Die Seite konnte nicht gedruckt werden",
+  },
   desktop: {
     cantStart: "Loom kann nicht starten",
     pickFolder: "Ordner wählen",
+    savePdf: "Als PDF speichern",
     file: "&Datei",
     newWindow: "Neues Fenster",
     openInBrowser: "Im Browser öffnen",

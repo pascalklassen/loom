@@ -48,6 +48,8 @@ export interface PageTextHandle {
   enter: () => void;
   /** Says that the person has the server write in the text, or that it won't after all. */
   askedFor: (asked: boolean) => void;
+  /** What it says now. */
+  doc: () => Node;
 }
 
 export function PageText({
@@ -125,6 +127,7 @@ export function PageText({
     () => ({
       enter: () => enterText(editor),
       askedFor: (asked) => askedFor(editor.view, asked),
+      doc: () => editor.state.doc,
     }),
     [editor],
   );

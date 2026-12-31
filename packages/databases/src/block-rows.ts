@@ -25,6 +25,8 @@ export function blockRows({
   colourOf,
   titleOf,
   today,
+  mayChange,
+  mayAdd,
 }: {
   setup: Pick<DatabaseSetup, "properties">;
   /** Those the View shows, in its order. */
@@ -35,11 +37,13 @@ export function blockRows({
   /** What a Page is called that a row links to. */
   titleOf: (pageId: string) => string;
   today: Day;
-}): BlockRows {
+} & Pick<BlockRows, "mayChange" | "mayAdd">): BlockRows {
   const properties = propertiesOf(setup).filter(({ type }) => type !== "button");
   const inWords = { today, titleOf };
   return {
     today,
+    mayChange,
+    mayAdd,
     properties: Object.fromEntries(
       properties.map((property) => [
         property.name,
@@ -69,6 +73,11 @@ export function blockRows({
             property.name,
             valueInWords(property, value, inWords),
           ]),
+        ),
+        links: Object.fromEntries(
+          there.flatMap(({ property, value }) =>
+            shownType(property) === "pages" ? [[property.name, [...listIn(value)]]] : [],
+          ),
         ),
       };
     }),

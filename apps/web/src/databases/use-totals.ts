@@ -18,6 +18,7 @@ import { t } from "@loom/language";
 import { useMemo } from "react";
 import type { MenuOfChoices } from "../shell/tree-menu.tsx";
 import type { OpenDatabase } from "./database-query.ts";
+import { useSaidFrom } from "./shown-rows.ts";
 import type { ViewHandle } from "./view-changes.ts";
 
 export interface ShownTotal extends CountingTotal {
@@ -58,6 +59,7 @@ export function useTotals({
   unsure: boolean;
   today: Day;
 }): Totals {
+  const from = useSaidFrom(today);
   return useMemo(() => {
     const counting = totalsShown(database.setup, view);
     const of = (rows: readonly Page[]) =>
@@ -71,7 +73,7 @@ export function useTotals({
         };
         if (unsure) return { ...shown, words: waits };
         const worked = workTotal(rows, total, database);
-        const words = totalInWords(worked, today);
+        const words = totalInWords(worked, from);
         if (!("failure" in worked)) {
           const colour = colourOfTotal(worked, { setup: database.setup, view, today });
           return { ...shown, words, came: worked, colour };
@@ -81,7 +83,7 @@ export function useTotals({
         return { ...shown, words, came: worked, why: row ? `“${pageTitle(row)}”: ${why}` : why };
       });
     return { all: of(fitting), of };
-  }, [view, database, fitting, unsure, today]);
+  }, [view, database, fitting, unsure, today, from]);
 }
 
 /** The totals a column can have, to pick one of or none. Null where it can have none. */

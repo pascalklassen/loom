@@ -5,6 +5,7 @@
 // How far down its page was scrolled, the frame keeps (`shell/same-place.ts`).
 
 import type { Day } from "@loom/contract";
+import { createContext, use } from "react";
 import { create } from "zustand";
 
 interface Shown {
@@ -42,3 +43,16 @@ export const useShownRows = create<Shown>()((set) => ({
   type: (viewId, words) => set((state) => ({ typed: { ...state.typed, [viewId]: words } })),
   turnTo: (block, tab) => set((state) => ({ tab: { ...state.tab, [block]: tab } })),
 }));
+
+/** On paper nobody can ask for more, so all of them show (`print/printed-page.tsx`). */
+export const OnPaper = createContext(false);
+
+/** What a day is said by: paper is read on another one, where "Tomorrow" is wrong. */
+export const useSaidFrom = (today: Day): Day | undefined => (use(OnPaper) ? undefined : today);
+
+/** How many the person asked to see of each; undefined for as many as show at first. */
+export function useAskedRows(): (of: string) => number | undefined {
+  const onPaper = use(OnPaper);
+  const most = useShownRows((state) => state.most);
+  return (of) => (onPaper ? Infinity : most[of]);
+}

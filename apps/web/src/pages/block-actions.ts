@@ -73,6 +73,7 @@ import {
   turnInto,
   type Held,
 } from "./blocks.ts";
+import { glideWidths } from "./columns-view.ts";
 import { areBeside, columnOf } from "./drawn-blocks.ts";
 import { StyleAround } from "./page-look.tsx";
 import { CopyPartLinkContext } from "./part-links.ts";
@@ -405,7 +406,9 @@ function widthAction(
           run: () => {
             if (isNow) return;
             const own = widthsLike(withWidth(widths, index, width));
-            act(view, (tr) => tr.setNodeAttribute(columns, "widths", own));
+            glideWidths(view.nodeDOM(columns) as HTMLElement, () =>
+              act(view, (tr) => tr.setNodeAttribute(columns, "widths", own)),
+            );
           },
         };
       }),

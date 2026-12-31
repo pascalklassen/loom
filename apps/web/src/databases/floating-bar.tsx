@@ -4,13 +4,15 @@
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { X } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { useImperativeHandle, useRef, type ComponentProps, type ReactNode } from "react";
+import { useViewWidths } from "./use-room.ts";
 
 export function FloatingBar({
   label,
   count,
   clear,
   children,
+  ref,
   ...props
 }: Pick<ComponentProps<"div">, "ref" | "onMouseDown"> & {
   label: string;
@@ -19,9 +21,13 @@ export function FloatingBar({
   clear: () => void;
   children: ReactNode;
 }) {
+  const own = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => own.current!, []);
+  useViewWidths(own);
   return (
     <div
       {...props}
+      ref={own}
       role="group"
       data-selection-bar=""
       tabIndex={-1}

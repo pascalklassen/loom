@@ -75,6 +75,18 @@ export function resize(
   return element.animate([at(from), at(to)], { ...glides, id: gliding });
 }
 
+/** Lets the columns of a grid go from these widths to those they have now. */
+export function resizeTracks(
+  grid: HTMLElement,
+  [from, to]: readonly [readonly number[], readonly number[]],
+): void {
+  if (isStill() || from.every((width, index) => Math.abs(width - to[index]!) < 1)) return;
+  const gridTemplateColumns = [from, to].map((widths) =>
+    widths.map((width) => `${width}px`).join(" "),
+  );
+  grid.animate({ gridTemplateColumns }, { ...glides, id: gliding });
+}
+
 /**
  * For what is about to be taken off the page, while it is still there: once it is gone a
  * copy fades where it was. Nothing can press it, and nothing finds it.

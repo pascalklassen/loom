@@ -3,7 +3,16 @@
 // its Page (`pages/stays-put.tsx`), so part of it can go on under that. The line over the rows
 // then is as wide as what is seen, and so is what scrolls sideways by itself.
 
-import { createContext, useCallback, useState, type RefCallback } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefCallback,
+  type RefObject,
+} from "react";
 
 /** Under this many pixels a View is narrow. */
 export const narrowUnder = 560;
@@ -21,8 +30,25 @@ export interface Room {
   tight: boolean;
 }
 
+/** Keeps `--view-seen`, `--view-to-panel` and `--view-whole` on an element, until it is let go of. */
+type Tell = RefCallback<HTMLElement>;
+
 /** The room of the View around it. */
-export const RoomContext = createContext<Pick<Room, "cut" | "tight">>({ cut: false, tight: false });
+export const RoomContext = createContext<Pick<Room, "cut" | "tight"> & { tell: Tell }>({
+  cut: false,
+  tight: false,
+  tell: () => {},
+});
+
+/**
+ * For an element that is as wide as what is seen of its View, or as all of it. Each has the
+ * widths itself, and nothing in it does (`@property` in globals.css): on the View they would
+ * have everything in it styled anew whenever one changes, at each move of an edge that is dragged.
+ */
+export function useViewWidths(of: RefObject<HTMLElement | null>): void {
+  const { tell } = use(RoomContext);
+  useLayoutEffect(() => tell(of.current), [tell, of]);
+}
 
 /** The line over the rows: it stays as the Page is scrolled sideways, and ends before the panel. */
 export const inSight = "sticky left-14 w-(--view-seen)";
@@ -32,12 +58,20 @@ export const upToPanel = "sticky left-14 w-(--view-to-panel)";
 export const upToPanelWithRing = "sticky left-13 w-[calc(var(--view-to-panel)+0.25rem)]";
 
 /** `ref` goes on the element whose width it is. A tile goes along with its dashboard. */
-export function useRoom(isTile = false): Room & { ref: RefCallback<HTMLElement> } {
+export function useRoom(isTile = false): Room & { ref: RefCallback<HTMLElement>; tell: Tell } {
   const [room, setRoom] = useState<Room>(() => ({
     narrow: window.innerWidth < narrowUnder,
     cut: false,
     tight: false,
   }));
+  const told = useRef(new Set<HTMLElement>());
+  const widths = useRef<Readonly<Record<string, string>>>({});
+  const tell = useCallback<Tell>((element) => {
+    if (!element) return;
+    told.current.add(element);
+    write(element, widths.current);
+    return () => void told.current.delete(element);
+  }, []);
   const ref = useCallback(
     (element: HTMLElement) => {
       const page = isTile ? null : element.closest<HTMLElement>("[data-page-column], main");
@@ -47,9 +81,18 @@ export function useRoom(isTile = false): Room & { ref: RefCallback<HTMLElement> 
         if (whole === 0) return;
         const seen = page ? seenOf(element, page) : whole;
         const cut = seen < whole && seen >= leastSeen;
-        element.style.setProperty("--view-seen", cut ? `${seen}px` : "initial");
-        element.style.setProperty("--view-to-panel", cut ? `${seen + beforePanel}px` : "initial");
-        element.style.setProperty("--view-whole", cut ? `${whole}px` : "initial");
+        // By the frame's own width: while the panel is dragged these stay as they are.
+        const before = page ? page.offsetWidth - seen : 0;
+        // Columns in a text are what "cqw" goes by in them, and those stay as wide as they are.
+        const inColumns = element.closest("[data-columns]") !== null;
+        const upTo = (free: number) =>
+          inColumns ? `${page!.offsetWidth - free}px` : `calc(100cqw - ${free}px)`;
+        widths.current = {
+          "--view-seen": cut ? upTo(before) : "",
+          "--view-to-panel": cut ? upTo(before - beforePanel) : "",
+          "--view-whole": cut ? `${whole}px` : "",
+        };
+        for (const each of told.current) write(each, widths.current);
         const next = { narrow: whole < narrowUnder, cut, tight: cut && seen < narrowUnder };
         setRoom((now) =>
           now.narrow === next.narrow && now.cut === next.cut && now.tight === next.tight
@@ -66,7 +109,14 @@ export function useRoom(isTile = false): Room & { ref: RefCallback<HTMLElement> 
     },
     [isTile],
   );
-  return { ref, ...room };
+  return { ref, tell, ...room };
+}
+
+/** Without a width an element has none of that name. */
+function write({ style }: HTMLElement, widths: Readonly<Record<string, string>>): void {
+  for (const [name, width] of Object.entries(widths)) {
+    if (style.getPropertyValue(name) !== width) style.setProperty(name, width);
+  }
 }
 
 /** How much of its width shows while the page isn't scrolled sideways. */

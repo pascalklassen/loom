@@ -41,7 +41,7 @@ import { TotalCell, TotalWords } from "./table-totals.tsx";
 import { cardsOf } from "./use-board-columns.ts";
 import { useCells } from "./use-cells.tsx";
 import { useDragOrder, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
-import { upToPanel, RoomContext } from "./use-room.ts";
+import { upToPanel, RoomContext, useViewWidths } from "./use-room.ts";
 import { groupRowsAtOnce, type RowGroup } from "./use-row-groups.ts";
 import { rowMark } from "./use-staying-row.ts";
 import { RowValue } from "./values/row-value.tsx";
@@ -106,11 +106,12 @@ export function ViewTable({
   const stays = useSetupStays();
   const onPaper = use(OnPaper);
   const pickedRows = use(RowsPicked);
-  const { cut } = use(RoomContext);
+  const { cut, tell } = use(RoomContext);
   const names = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
+  useViewWidths(frame);
   const panels = usePropertyPanel({
     databaseId,
     database,
@@ -362,6 +363,7 @@ export function ViewTable({
           >
             {/* Without rows it would have no height, and what has none can't be scrolled sideways. */}
             <table
+              ref={tell}
               // What needs one line stands beside the first one of what needs several.
               data-tops={wrapped.size > 0 || undefined}
               className="group/lines h-px w-full min-w-(--view-whole) border-separate border-spacing-0 text-left text-row"

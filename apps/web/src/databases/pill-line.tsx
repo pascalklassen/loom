@@ -45,20 +45,25 @@ export function PillLine({
   useLayoutEffect(() => {
     const element = line.current!;
     const pills = [...element.querySelectorAll<HTMLElement>("[data-pill]")];
-    const fit = () => {
-      for (const pill of pills) pill.hidden = false;
-      const left = cut ? pillsLeft(pills, shown, element.clientWidth) : [];
+    for (const pill of pills) pill.hidden = false;
+    // Measured once, all of them drawn: as the panel is dragged only the line gets narrower.
+    const widths = cut ? pills.map(widthOf) : [];
+    let last: string | null = null;
+    const fit = (room: number) => {
+      const left = cut ? pillsLeft(widths, shown, room) : [];
+      if (left.join() === last) return;
+      last = left.join();
       for (const pill of pills) pill.hidden = left.includes(pill.dataset["pill"]!);
-      setHidden((now) => (now.join() === left.join() ? now : left));
+      setHidden((now) => (now.join() === last ? now : left));
       const next = pills.find((pill) => pill.dataset["pill"] === toFocus.current);
       if (next && !next.hidden) {
         next.querySelector("button")?.focus();
         toFocus.current = null;
       }
     };
-    fit();
+    fit(element.clientWidth);
     if (!cut) return;
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(([entry]) => fit(entry!.contentRect.width));
     observer.observe(element);
     return () => observer.disconnect();
   }, [line, cut, names, shown, toFocus]);
@@ -92,9 +97,13 @@ export function PillLine({
   );
 }
 
+interface Pill {
+  id: string;
+  width: number;
+}
+
 /** The ids of those a line of this width has no room for, beside the one that shows. */
-function pillsLeft(pills: readonly HTMLElement[], shown: string, width: number): string[] {
-  const all = pills.map((pill) => ({ id: pill.dataset["pill"]!, width: wholeWidth(pill) + gap }));
+function pillsLeft(all: readonly Pill[], shown: string, width: number): string[] {
   const sum = all.reduce((total, pill) => total + pill.width, addRoom);
   if (sum <= width) return [];
   let room = width - addRoom - menuRoom - (all.find(({ id }) => id === shown)?.width ?? 0);
@@ -108,8 +117,9 @@ function pillsLeft(pills: readonly HTMLElement[], shown: string, width: number):
   return left;
 }
 
-/** Also of one whose name is cut off. */
-function wholeWidth(pill: HTMLElement): number {
+/** How wide it is with the room after it, also of one whose name is cut off. */
+function widthOf(pill: HTMLElement): Pill {
   const name = pill.querySelector<HTMLElement>(".truncate");
-  return pill.offsetWidth + (name ? name.scrollWidth - name.clientWidth : 0);
+  const whole = pill.offsetWidth + (name ? name.scrollWidth - name.clientWidth : 0);
+  return { id: pill.dataset["pill"]!, width: whole + gap };
 }

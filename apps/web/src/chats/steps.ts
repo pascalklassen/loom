@@ -106,6 +106,7 @@ const agentTools: Record<string, Counted> = {
 
 const loomTools: Record<LoomToolName, Counted> = {
   find: "searchedPages",
+  find_photos: "searched",
   read: "readPages",
   create: "changedPages",
   edit: "changedPages",

@@ -1712,6 +1712,28 @@ export const AskedForACover = meta.story({
   },
 });
 
+/** The words for a photo leave this computer, so it asks as before a search of the web. */
+export const AskedForPhotos = meta.story({
+  ...withPages,
+  args: { chatId: wrote.askedForPhotos.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Look for photos on Pexels\?“calm sea at dawn”/);
+  },
+});
+
+/** Once it looked, a quiet line says for what. */
+export const LookedForPhotos = meta.story({
+  ...withPages,
+  args: { chatId: wrote.photoTaken.session.id },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("“calm sea at dawn”")).toBeVisible();
+    await expect(canvas.getByRole("main")).toHaveTextContent(
+      /Looked for photos of\s*“calm sea at dawn”/,
+    );
+  },
+});
+
 /** What Claude did to a cover stands with its other changes. */
 export const ACoverAdded = meta.story({
   ...withPages,

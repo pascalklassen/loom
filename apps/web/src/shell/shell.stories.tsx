@@ -383,6 +383,7 @@ export const TheSettingsPage = meta.story({
       "Numbers and dates",
       "Keyboard",
       "Worktrees",
+      "Photos",
       "Backups",
       "Export",
       "Devices",

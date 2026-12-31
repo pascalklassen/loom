@@ -1,13 +1,14 @@
-// The panel a cover is picked in: a picture of the person's own or one of a few gradients,
+// The panel a cover is picked in: a photo from Pexels, a picture of the person's own or one of a few gradients,
 // and for one that is there how high it stands, which part shows, and the way back to none.
 // It stays open, so that the person can try a few.
 
-import { coverHeight, type PageCover } from "@loom/contract";
+import { coverHeight, type PageCover, type Photo } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { ImageUp } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { PhotoSearch } from "../photos/photo-search.tsx";
 import { coverGradients, gradientImage, isSameGradient } from "./cover-gradients.ts";
 
 /** The parts of a picture that are picked without a mouse; anything between them is dragged. */
@@ -23,6 +24,7 @@ export function CoverPanel({
   cover,
   onPick,
   onPicture,
+  onPhoto,
   onClose,
 }: {
   open: boolean;
@@ -32,10 +34,14 @@ export function CoverPanel({
   onPick: (cover: PageCover | null) => void;
   /** A file of this device to make it of. */
   onPicture: (file: File) => void;
+  /** One that was found, to make it of; settles once that is done. */
+  onPhoto: (photo: Photo) => Promise<void>;
   onClose: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const height = cover?.height ?? "medium";
+  /** What photos are looked for, whose results take the place of the other pictures. */
+  const [words, setWords] = useState<string | null>(null);
   return (
     <Panel open={open} anchor={anchor} title={t("pages.cover.name")} onClose={onClose}>
       <input
@@ -51,29 +57,37 @@ export function CoverPanel({
           if (file) onPicture(file);
         }}
       />
-      <Button variant="outline" onClick={() => input.current?.click()}>
-        <ImageUp data-icon="inline-start" />
-        {t("pages.cover.ownPicture")}
-      </Button>
-      <div
-        role="group"
-        aria-label={t("pages.cover.gradient")}
-        className="-mx-1 grid grid-cols-5 gap-0.5"
-      >
-        {coverGradients.map(({ name, of }) => (
-          <Button
-            key={name}
-            variant="choice"
-            size="swatch"
-            aria-label={t(`pages.cover.gradients.${name}`)}
-            title={t(`pages.cover.gradients.${name}`)}
-            aria-pressed={isSameGradient(of, cover?.of)}
-            onClick={() => onPick({ of, height, at: 50 })}
-          >
-            <span className="size-full rounded-md" style={{ backgroundImage: gradientImage(of) }} />
+      <PhotoSearch words={words} onLook={setWords} onPick={onPhoto} />
+      {words === null && (
+        <>
+          <Button variant="outline" onClick={() => input.current?.click()}>
+            <ImageUp data-icon="inline-start" />
+            {t("pages.cover.ownPicture")}
           </Button>
-        ))}
-      </div>
+          <div
+            role="group"
+            aria-label={t("pages.cover.gradient")}
+            className="-mx-1 grid grid-cols-5 gap-0.5"
+          >
+            {coverGradients.map(({ name, of }) => (
+              <Button
+                key={name}
+                variant="choice"
+                size="swatch"
+                aria-label={t(`pages.cover.gradients.${name}`)}
+                title={t(`pages.cover.gradients.${name}`)}
+                aria-pressed={isSameGradient(of, cover?.of)}
+                onClick={() => onPick({ of, height, at: 50 })}
+              >
+                <span
+                  className="size-full rounded-md"
+                  style={{ backgroundImage: gradientImage(of) }}
+                />
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
       {cover && (
         <>
           <Choices name={t("pages.cover.height")}>

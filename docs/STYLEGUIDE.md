@@ -766,9 +766,11 @@ no Save button and nothing that says "saved".
   line above the title stay below it. Without one, "Add cover" stands beside the icon when
   the pointer or the focus is on the head, and always under touch. "Change cover" and
   "Reposition" stand on it in the same way. "Add cover" and "Change cover" open
-  `CoverPanel`: the gradients, an own picture and the height. A picture is
-  moved with the pointer or the arrow keys, saved with "Done". No words of the Page
-  ever stand on a cover.
+  `CoverPanel`: photos from Pexels, the gradients, an own picture and the height. A search for photos
+  goes out with Enter only, as each counts against the person's key, and what it finds stands in the
+  place of the gradients until it is cleared (`PhotoSearch`). A picture is
+  moved with the pointer or the arrow keys, saved with "Save position". No words of the Page
+  ever stand on a cover, but for who took a photo from Pexels, on a ground of its own (`CoverCredit`).
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".

@@ -31,6 +31,8 @@ export interface AgentTool {
   input: z.ZodObject;
   /** It changes nothing, so calls of it may run side by side. */
   readOnly: boolean;
+  /** It asks another website, so the permission mode decides about it, as about the agent's own search of the web. */
+  asks?: true;
   /** Takes what `input` has checked. Throws `ToolRefusal` for what it won't do. */
   run(input: Record<string, unknown>): ToolAnswer | Promise<ToolAnswer>;
 }
@@ -50,7 +52,7 @@ export class ToolRefusal extends Error {
 /** Defines one of Loom's tools; its name and its input are the contract's. */
 export function loomTool<Name extends LoomToolName>(
   name: Name,
-  tool: Pick<AgentTool, "description" | "readOnly"> & {
+  tool: Pick<AgentTool, "description" | "readOnly" | "asks"> & {
     run(input: LoomToolInput<Name>): ToolAnswer | Promise<ToolAnswer>;
   },
 ): AgentTool {

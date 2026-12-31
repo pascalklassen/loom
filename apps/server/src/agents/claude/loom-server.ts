@@ -3,7 +3,7 @@
 // resumed one too, brings it.
 //
 // Its tools are allowed by their exact names (`allowed`), so none asks, in any
-// permission mode. `mcp__loom__*` would also allow whatever a repository's
+// permission mode, but for one that asks another website (`AgentTool.asks`). `mcp__loom__*` would also allow whatever a repository's
 // `.mcp.json` offers under the name "loom": Claude Code puts the tools of both
 // under it (tried on CLI 2.1.358).
 
@@ -20,7 +20,7 @@ import { inputAsJson } from "../wrong-input.ts";
 
 /** The rules that let Loom's tools run without asking. */
 export const allowed = ({ tools }: AgentTools): string[] =>
-  tools.map(({ name }) => loomToolId(name));
+  tools.filter(({ asks }) => !asks).map(({ name }) => loomToolId(name));
 
 /** Under these an answer tells the adapter which Pages it is about; the model isn't shown them. */
 const pagesKey = "loom/pages";

@@ -14,6 +14,7 @@ import { keyboardUp } from "../../.storybook/touch.ts";
 import {
   bullets,
   checklist,
+  columns,
   divider,
   docOf,
   heading,
@@ -513,6 +514,146 @@ export const TheGripStays = meta.story({
     await expect(button).toBeInTheDocument();
     await waitFor(() => expect(landing()).toBeVisible());
     await fireEvent.pointerUp(button, mouse);
+  },
+});
+
+// ---------------------------------------------------------------- with the mouse
+
+/** Presses beside the text, as high as one line, and drags to another; `right` is from the text's left edge. */
+async function dragBeside(
+  canvas: Canvas,
+  from: string,
+  to: string,
+  right = 80,
+): Promise<{ main: HTMLElement; letGo: () => Promise<void> }> {
+  const main = canvas.getByRole("main");
+  const { left } = (await textOf(canvas)).getBoundingClientRect();
+  const middle = async (text: string) => middleOf(await words(canvas, text)).clientY;
+  const [start, end] = [await middle(from), await middle(to)];
+  await fireEvent.pointerDown(main, { ...mouse, clientX: left - 70, clientY: start });
+  for (const part of [0.1, 0.5, 1]) {
+    await fireEvent.pointerMove(main, {
+      ...mouse,
+      clientX: left - 70 + (70 + right) * part,
+      clientY: start + (end - start) * part,
+    });
+  }
+  return { main, letGo: async () => void (await fireEvent.pointerUp(main, mouse)) };
+}
+const marking = () => document.querySelector("[data-slot=marking]");
+const squash = "Squash at the end, where the compost was";
+
+/** Pressed beside the text and dragged, the mouse marks every block that its box touches. */
+export const MarkedWithTheMouse = meta.story({
+  ...writingOn(page, beds),
+  play: async ({ canvas }) => {
+    await dragBeside(canvas, "Peas, the early ones", squash);
+    await waitFor(async () =>
+      expect(await marked(canvas)).toEqual(["Peas, the early ones", squash]),
+    );
+    await expect(marking()).toBeVisible();
+  },
+});
+
+/** Let go, they stay marked, and the keys and the grip go on with them. */
+export const TheMouseThenTheKeys = meta.story({
+  ...writingOn(page, beds),
+  play: async ({ canvas, loaded, userEvent }) => {
+    // Upwards, and so Shift and an arrow go on at the upper end.
+    const { main, letGo } = await dragBeside(canvas, squash, "Peas, the early ones");
+    await letGo();
+    await waitFor(() => expect(marking()).toBeNull());
+    await expect(await marked(canvas)).toEqual(["Peas, the early ones", squash]);
+    await expect(await textOf(canvas)).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    await waitFor(async () => expect(await marked(canvas)).toEqual([squash]));
+    // A click beside the text lets go of them.
+    await fireEvent.pointerDown(main, { ...mouse, clientX: 400, clientY: 700 });
+    await fireEvent.pointerUp(main, { ...mouse, clientX: 400, clientY: 700 });
+    await waitFor(async () => expect(await marked(canvas)).toEqual([]));
+    // From inside an item on, it is what is in the item, and then the item.
+    const inner = await dragBeside(canvas, "Two rows", "Sown in May");
+    await waitFor(async () => expect(await marked(canvas)).toEqual(["Two rows", "Sown in May"]));
+    await inner.letGo();
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() =>
+      expect(outline(serverOf(loaded, page.id).doc)).not.toMatch(/Two rows|Sown/),
+    );
+  },
+});
+
+/** Esc on the way gives back what was selected before. */
+export const MarkingCancelled = meta.story({
+  ...writingOn(page, beds),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretAfter(canvas, "Peas");
+    const { letGo } = await dragBeside(canvas, "Along the fence", squash);
+    await waitFor(async () => expect(await marked(canvas)).toHaveLength(3));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(marking()).toBeNull());
+    await letGo();
+    await expect(await marked(canvas)).toEqual([]);
+    await userEvent.keyboard("!");
+    await waitFor(() => expect(outline(serverOf(loaded, page.id).doc)).toContain("- Peas!, the"));
+  },
+});
+
+/** Shift and a click mark on to that block, on its words once one is marked, and on its grip always. */
+export const MarkedWithShift = meta.story({
+  ...writingOn(page, beds),
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "Peas");
+    const button = await gripOf(canvas, squash);
+    await fireEvent.pointerDown(button, { ...mouse, ...middleOf(button), shiftKey: true });
+    await fireEvent.pointerUp(button, { ...mouse, ...middleOf(button), shiftKey: true });
+    await waitFor(async () =>
+      expect(await marked(canvas)).toEqual(["Peas, the early ones", squash]),
+    );
+    await expect(screen.queryByRole("menu")).toBeNull();
+    const row = await words(canvas, /^The row nearest/);
+    await fireEvent.mouseDown(row, { button: 0, shiftKey: true, ...middleOf(row) });
+    // Past the end of the list it takes all of it.
+    await waitFor(async () => expect((await marked(canvas))[1]).toMatch(/^The row nearest/));
+    await expect(await marked(canvas)).toHaveLength(2);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(async () => expect(await marked(canvas)).toEqual([]));
+  },
+});
+
+/** With words selected in several blocks, the grip of any of them is about them all. */
+export const TheGripOfSelectedWords = meta.story({
+  ...writingOn(page, docOf(line("One"), line("Two"), line("Three"), line("Four"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const [two, three] = [await words(canvas, "Two"), await words(canvas, "Three")];
+    (await textOf(canvas)).focus();
+    document.getSelection()!.setBaseAndExtent(two.firstChild!, 1, three.firstChild!, 3);
+    const under = (await words(canvas, "Four")).getBoundingClientRect().bottom;
+    const button = await drag(canvas, "Three", { y: under });
+    await waitFor(() => expect(landing()).toBeVisible());
+    await expect(await marked(canvas)).toEqual(["Two", "Three"]);
+    await fireEvent.pointerUp(button, mouse);
+    await becomes(loaded, ["One", "Four", "Two", "Three"]);
+    // One that has none of the words is still by itself.
+    await openMenu(canvas, "One");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await becomes(loaded, ["Four", "Two", "Three"]);
+  },
+});
+
+const inColumns = docOf(
+  line("Over"),
+  columns([line("Left"), line("Left too")], [line("Right"), line("Right too")]),
+  line("Under"),
+);
+/** In columns only those are marked that the box reaches; across several it is all of them. */
+export const MarkedInColumns = meta.story({
+  ...writingOn(page, inColumns),
+  play: async ({ canvas }) => {
+    const left = await dragBeside(canvas, "Left", "Left too");
+    await waitFor(async () => expect(await marked(canvas)).toEqual(["Left", "Left too"]));
+    await left.letGo();
+    await dragBeside(canvas, "Left", "Left too", 600);
+    await waitFor(async () => expect(await marked(canvas)).toEqual(["LeftLeft tooRightRight too"]));
   },
 });
 

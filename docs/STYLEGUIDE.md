@@ -714,6 +714,9 @@ no Save button and nothing that says "saved".
 - "+" and the grip stand in the room beside the block under the pointer, and
   never under touch. What the grip's menu and drag do, the keys do too: Esc marks
   the block, arrows go on, `Alt` with an arrow moves it.
+- A press beside the text that is dragged marks every block its box touches (`mark-by-mouse.tsx`).
+  Shift and a click mark on to that block, and with words selected in several blocks the grip of
+  any of them is about all of them.
 - Marked blocks have the chosen fill, and what is marked is what an action is
   about. A drag shows where it lands as a line in ink, as far in as the list.
 - A section that folds is its title in the text's size, `font-semibold`, with a chevron before

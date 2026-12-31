@@ -35,6 +35,7 @@ import { addressingIn, linkingIn } from "./link-editing.ts";
 import { LinkList } from "./link-list.tsx";
 import { PageOfTextContext } from "./linked.ts";
 import { pagesAround } from "./linked-pages.ts";
+import { MarkByMouse } from "./mark-by-mouse.tsx";
 import { useToldOutline } from "./outline.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
@@ -220,6 +221,7 @@ export function PageText({
             )}
             <LinkCard editor={editor} frame={frame} around={around} />
             <BlockGrip editor={editor} frame={frame} />
+            {!hidden && <MarkByMouse editor={editor} frame={frame} />}
             <SendBlocksDialog editor={editor} pageId={pageId} />
           </>
         )}

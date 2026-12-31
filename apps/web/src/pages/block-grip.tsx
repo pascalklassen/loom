@@ -10,7 +10,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
-import { isCard } from "@loom/pages";
 import { settling, type Lifted } from "@loom/ui/lib/motion";
 import { Selection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -22,36 +21,35 @@ import { BlockMenuItems } from "./block-menu.tsx";
 import { glideBlocks, liftBlocks } from "./block-motion.ts";
 import { columnAt, columnOf, rectAt, tabUnder } from "./drawn-blocks.ts";
 import { scrollerOf, scrollNearEdges } from "./edge-scroll.ts";
-import { blocksOf, held, landings, markAround, markTo, moveTo } from "./blocks.ts";
+import {
+  blocksOf,
+  boxesAround,
+  held,
+  isColumn,
+  landings,
+  markAround,
+  markTo,
+  moveTo,
+} from "./blocks.ts";
 import { caretIntoSight, showTab } from "./shown-tabs.ts";
 
 /** How far a press may stray and still be a click. */
 const click = 5;
 /** How far from a block the pointer can be to mean it, in the room between two. */
 const near = 24;
+/** How high "+" and the grip are, in px. */
+const gripHeight = 24;
 /** How long a drag rests on the name of a tab before that one shows, in ms. */
 const rest = 500;
 
-/** How far left of a card the pointer can be to mean the card: as far as its "+" and its grip go. */
-const besideCard = { inText: 56, inColumn: 32 };
-
-/** The card that the pointer is right beside. In it the pointer means one of its blocks, whose grip is in its padding. */
-function cardBeside(view: EditorView, x: number, y: number): number | null {
-  const { doc } = view.state;
-  const found = blocksOf(doc).find((pos) => {
-    if (!isCard(doc.nodeAt(pos))) return false;
-    const rect = rectAt(view, pos);
-    if (!rect || y < rect.top || y > rect.bottom) return false;
-    const away = rect.left - x;
-    return away > 0 && away <= besideCard[columnOf(doc, pos) === null ? "inText" : "inColumn"];
-  });
-  return found ?? null;
-}
+/** How far in a block is at least in a box with room of its own, in px. Others are as far out as their first block. */
+const inset = 8;
+/** What "+" and the grip take beside a block, and the grip alone, with their distance from it, in px. */
+const wide = { both: 48, grip: 18, off: 4 };
 
 /** The block at this height, in the column under the pointer: the innermost, or the nearest between two. */
-function blockUnder(view: EditorView, x: number, y: number): number | null {
-  let found = cardBeside(view, x, y);
-  if (found !== null) return found;
+function blockAtHeight(view: EditorView, x: number, y: number): number | null {
+  let found: number | null = null;
   let distance = near;
   const column = columnAt(view, x, y);
   for (const pos of blocksOf(view.state.doc)) {
@@ -66,25 +64,73 @@ function blockUnder(view: EditorView, x: number, y: number): number | null {
   return found;
 }
 
-/** Beside the middle of the block's first line, and as far in as its list or what else it is in. */
-function placeBeside(view: EditorView, pos: number, frame: HTMLElement): React.CSSProperties {
+/**
+ * The block that the pointer means. Left of a box, such as a card, that is the box, and never
+ * what is in it. So of boxes in one another each has the room up to its own edge.
+ */
+function blockUnder(view: EditorView, x: number, y: number): number | null {
+  const { doc } = view.state;
+  let found = blockAtHeight(view, x, y);
+  let left = found === null ? undefined : rectAt(view, found)?.left;
+  if (found === null || left === undefined) return found;
+  for (const box of boxesAround(doc, found)) {
+    const edge = rectAt(view, box)?.left;
+    if (isColumn(doc.nodeAt(box)!) || edge === undefined || left - edge < inset) continue;
+    if (x >= edge) break;
+    found = box;
+    left = edge;
+  }
+  return found;
+}
+
+/** Where "+" and the grip stand. */
+interface Place {
+  /** From the block's first line to its end. */
+  style: React.CSSProperties;
+  /** How wide the grip is where a box leaves room for it alone; null where "+" has room too. */
+  grip: number | null;
+}
+
+/**
+ * Beside the block's first line, and as far in as its list or what else it is in. A box with room
+ * of its own has them at its upper corner: its first line may be one of many boxes in it.
+ */
+function placeBeside(view: EditorView, pos: number, frame: HTMLElement): Place {
   const block = view.nodeDOM(pos) as HTMLElement;
   const line = block.matches("p, h1, h2, h3")
     ? block
     : (block.querySelector<HTMLElement>(
         block.matches(".card-block") ? "[data-first-line], p, h1, h2, h3" : "[data-first-line], p",
       ) ?? block);
-  const { top, height } = line.getBoundingClientRect();
+  const drawn = block.getBoundingClientRect();
+  const first = line.getBoundingClientRect();
   // What is marked as one is a line whole, however high it is.
   const isLine = "firstLine" in line.dataset;
-  const lineHeight = (!isLine && Number.parseFloat(getComputedStyle(line).lineHeight)) || height;
+  const lineHeight =
+    (!isLine && Number.parseFloat(getComputedStyle(line).lineHeight)) || first.height;
+  const isCorner =
+    block.matches(".card-block, .tabs-block, .styled, [data-columns]") &&
+    first.left - drawn.left >= inset;
+  const middle = isCorner
+    ? drawn.top + gripHeight / 2
+    : first.top + Math.min(first.height, lineHeight) / 2;
+  const top = middle - gripHeight / 2;
   const around = frame.getBoundingClientRect();
-  const isItem = block.localName === "li";
-  const { left } = (isItem ? block.parentElement! : block).getBoundingClientRect();
+  const { left } = block.localName === "li" ? block.parentElement!.getBoundingClientRect() : drawn;
+  const room = boxesAround(view.state.doc, pos)
+    .map((box) => left - (rectAt(view, box)?.left ?? left))
+    .find((each) => each >= inset);
+  const isNarrow = room !== undefined && room < wide.both + wide.off;
+  // Clear of the box's edge.
+  const width = isNarrow ? Math.min(wide.grip, room - 1) : null;
+  const off = width === null ? wide.off : Math.min(wide.off, room! - 1 - width);
   return {
-    top: top + Math.min(height, lineHeight) / 2 - around.top,
-    // A little off it.
-    right: `calc(${around.right - left}px + 0.25rem)`,
+    style: {
+      top: top - around.top,
+      height: Math.max(gripHeight, drawn.bottom - top),
+      right: around.right - left + off,
+    },
+    grip: width,
   };
 }
 
@@ -153,7 +199,7 @@ export function BlockGrip({
     equalityFn: (a, b) => a.doc === b?.doc && a.gripped === b.gripped,
   });
   const [over, setOver] = useState<number | null>(null);
-  const [place, setPlace] = useState<React.CSSProperties>({});
+  const [place, setPlace] = useState<Place>({ style: {}, grip: null });
   const [landing, setLanding] = useState<Landing | null>(null);
   const buttons = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
@@ -320,88 +366,91 @@ export function BlockGrip({
   };
 
   if (!isThere) return null;
-  // Between two columns there is room for the grip alone.
+  // Between two columns there is room for the grip alone, and in most boxes too.
   const column = columnOf(doc, at);
-  const isBetween = column !== null && doc.resolve(column).index() > 0;
+  const isAlone = place.grip !== null || (column !== null && doc.resolve(column).index() > 0);
   const frameRect = landing && frame.current!.getBoundingClientRect();
   return (
     <>
-      <div
-        ref={buttons}
-        className="absolute z-10 flex -translate-y-1/2 text-muted-foreground max-sm:invisible"
-        style={place}
-      >
-        {!isBetween && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            tabIndex={-1}
-            aria-label={t("pages.block.addBelow")}
-            title={t("pages.block.addBelow")}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => addAt(view, at)}
-          >
-            <Plus />
-          </Button>
-        )}
-        <DropdownMenu
-          modal={false}
-          open={isMenuOpen}
-          onOpenChange={(open) => {
-            if (!open) shutMenu();
-          }}
-        >
-          <DropdownMenuTrigger asChild>
-            <DragHandle
-              aria-label={t("pages.block.moveOrChange")}
-              title={t("pages.block.gripHelp")}
-              onPointerDown={(event) => {
-                // It may become a drag, so the menu waits for the release.
-                event.preventDefault();
-                if (event.button !== 0 || gripped) return;
-                focused.current = document.activeElement;
-                event.currentTarget.setPointerCapture(event.pointerId);
-                const { clientX: x, clientY: y } = event;
-                const left = rectAt(view, at)!.left;
-                press.current = { x, y, at, left, pointerX: x, pointerY: y };
-              }}
-              // The focus stays where it is.
+      <div className="pointer-events-none absolute z-10 max-sm:invisible" style={place.style}>
+        {/* In sight beside a block that is higher than the page. */}
+        <div ref={buttons} className="pointer-events-auto sticky top-2 flex text-muted-foreground">
+          {!isAlone && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              tabIndex={-1}
+              aria-label={t("pages.block.addBelow")}
+              title={t("pages.block.addBelow")}
               onMouseDown={(event) => event.preventDefault()}
-              onPointerMove={({ clientX, clientY }) => {
-                const now = press.current;
-                if (!now) return;
-                now.pointerX = clientX;
-                now.pointerY = clientY;
-                if (!isDragged) {
-                  if (Math.hypot(clientX - now.x, clientY - now.y) < click) return;
-                  startDrag(now);
-                }
-                copy.current?.follow({ x: clientX, y: clientY });
-                showLanding();
-              }}
-              onPointerUp={({ shiftKey }) => {
-                const now = press.current;
-                const lands = landing;
-                if (now && !isDragged && shiftKey) markUpTo(now.at);
-                else if (now && !isDragged) openMenu(now.at);
-                else if (now && lands) drop(lands);
-                letGo();
-              }}
-              onPointerCancel={letGo}
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            className="min-w-52"
-            // The focus is back already, unless the block went away under the menu.
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              shutMenu();
+              onClick={() => addAt(view, at)}
+            >
+              <Plus />
+            </Button>
+          )}
+          <DropdownMenu
+            modal={false}
+            open={isMenuOpen}
+            onOpenChange={(open) => {
+              if (!open) shutMenu();
             }}
           >
-            <BlockMenuItems editor={editor} />
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <DragHandle
+                aria-label={t("pages.block.moveOrChange")}
+                title={t("pages.block.gripHelp")}
+                style={place.grip === null ? undefined : { width: place.grip }}
+                onPointerDown={(event) => {
+                  // It may become a drag, so the menu waits for the release.
+                  event.preventDefault();
+                  if (event.button !== 0 || gripped) return;
+                  focused.current = document.activeElement;
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  const { clientX: x, clientY: y } = event;
+                  const left = rectAt(view, at)!.left;
+                  press.current = { x, y, at, left, pointerX: x, pointerY: y };
+                }}
+                // The focus stays where it is.
+                onMouseDown={(event) => event.preventDefault()}
+                onPointerMove={({ clientX, clientY }) => {
+                  const now = press.current;
+                  if (!now) return;
+                  now.pointerX = clientX;
+                  now.pointerY = clientY;
+                  if (!isDragged) {
+                    if (Math.hypot(clientX - now.x, clientY - now.y) < click) return;
+                    startDrag(now);
+                  }
+                  copy.current?.follow({ x: clientX, y: clientY });
+                  showLanding();
+                }}
+                onPointerUp={({ shiftKey }) => {
+                  const now = press.current;
+                  const lands = landing;
+                  if (now && !isDragged && shiftKey) markUpTo(now.at);
+                  else if (now && !isDragged) openMenu(now.at);
+                  else if (now && lands) drop(lands);
+                  letGo();
+                }}
+                onPointerCancel={letGo}
+              />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="min-w-52"
+              // The focus is back already, unless the block went away under the menu.
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                shutMenu();
+              }}
+            >
+              <BlockMenuItems
+                editor={editor}
+                addBelow={isAlone ? () => addAt(view, at) : undefined}
+              />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
       {landing && frameRect && (
         <div

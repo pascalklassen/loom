@@ -745,8 +745,7 @@ no Save button and nothing that says "saved".
   filled softly with one of Loom's colors or gray, and then without a line. Where the Page's style
   has cards it has their fill, line, corners and room. "/" has "Card"; "Put in a card" in a block's menu
   puts one around it, and in one the menu has "Card color" and "Remove only the card", which leaves
-  its blocks. Left of a card "+" and the grip are its own, and in it those of the block under the
-  pointer, in its padding. Alone in a column it is as high as the column beside it. `Enter` in its empty last
+  its blocks. Alone in a column it is as high as the column beside it. `Enter` in its empty last
   line goes on below it. All tokens in a colored one are its own (`cardStyle`).
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
   block, bold, italic, strikethrough, highlight, code and link, each with its shortcut in
@@ -819,7 +818,11 @@ no Save button and nothing that says "saved".
   that are selected have the bar, and no card.
 - "+" and the grip stand in the room beside the block under the pointer, and
   never under touch: beside its first line, or at the upper edge of rows that stand there alone
-  ("Hide controls"), whose own dots and ticks are beside that line. What the grip's menu and drag do, the keys do too: Esc marks
+  ("Hide controls"), whose own dots and ticks are beside that line. Left of a box (a card, tabs, a
+  callout) they are the box's own, never those of what is in it, so of boxes in one another each has
+  the room up to its own edge. A box with padding has them at its upper corner. In a box the grip
+  stands in its padding, clear of its edge; where "+" doesn't fit beside it, the grip's menu has "Add a
+  block below". Beside a block higher than the page they stay in sight. What the grip's menu and drag do, the keys do too: Esc marks
   the block, arrows go on, `Alt` with an arrow moves it.
 - A press beside the text that is dragged marks every block its box touches (`mark-by-mouse.tsx`).
   Shift and a click mark on to that block, and with words selected in several blocks the grip of

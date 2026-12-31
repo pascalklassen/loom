@@ -1,6 +1,7 @@
 // Putting the things of a list in order by dragging them, the same for a Database's
 // Views, its columns, its rows and the list of its Properties. What is dragged goes in
-// front of another one or last, and a line shows where before it is dropped
+// front of another one or last, and the others make room for it before it is dropped. Where
+// that can't be shown, as they go on in a next line in several sizes, a line says where
 // (dragging/use-dragging.ts).
 
 import { cn } from "@loom/ui/lib/class-names";
@@ -25,6 +26,7 @@ export function useDragOrder({
   across = false,
   withheld = false,
   stays,
+  within,
   place,
   drawn,
 }: {
@@ -35,6 +37,11 @@ export function useDragOrder({
   withheld?: boolean;
   /** Whether a drop there would do nothing, where that isn't for the order alone to say. */
   stays?: ((id: string, before: string | null) => boolean) | undefined;
+  /**
+   * Whether one stands under the other and goes with it. Then a line says too how deep a drop
+   * would stand.
+   */
+  within?: ((id: string, over: string) => boolean) | undefined;
   /** Puts one in front of another, or with null last. */
   place: (id: string, before: string | null) => void;
   /** What else of each glides, besides what it is dropped on. */
@@ -42,9 +49,18 @@ export function useDragOrder({
 }): DragOrder {
   const onlyToRead = use(OnlyToRead);
   const after = (id: string) => ids[ids.indexOf(id) + 1] ?? null;
-  const { aim, isDragged, source, target, glides, ...dragging } = useDragging<Aim>({
+  const { aim, isDragged, makesRoom, source, target, glides, ...dragging } = useDragging<Aim>({
     withheld: onlyToRead || withheld,
     drop: (id, { before }) => place(id, before),
+    inOrder: {
+      ids,
+      after: (id, { before }) => {
+        const goes = ids.filter((each) => each === id || within?.(each, id));
+        const others = ids.filter((each) => !goes.includes(each));
+        const at = before === null ? -1 : others.indexOf(before);
+        return others.toSpliced(at === -1 ? others.length : at, 0, ...goes);
+      },
+    },
     ...(drawn && { drawn }),
   });
   return {
@@ -52,19 +68,20 @@ export function useDragOrder({
     source,
     glides,
     lineAt: (id) => {
-      if (!aim) return null;
+      if (!aim || (makesRoom && !within)) return null;
       if (aim.before === id) return "start";
       return aim.before === null && ids.at(-1) === id ? "end" : null;
     },
     target: (id) => ({
       ...dragging.place(id),
-      ...target((dragged, { currentTarget, clientX, clientY }) => {
+      ...target((dragged, { currentTarget, clientX, clientY }, now) => {
+        // Over the gap that they made for it, that stays where it is.
+        if (makesRoom && (dragged === id || within?.(id, dragged))) return now ?? null;
         const { left, top, width, height } = currentTarget.getBoundingClientRect();
         const isFirstHalf = across ? clientX < left + width / 2 : clientY < top + height / 2;
         const before = isFirstHalf ? id : after(id);
-        // It says nothing where a drop would do nothing.
         const isThere = stays?.(dragged, before) ?? [dragged, after(dragged)].includes(before);
-        return isThere ? undefined : { before };
+        return isThere ? null : { before };
       }),
     }),
   };

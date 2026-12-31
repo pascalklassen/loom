@@ -1005,7 +1005,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - A gallery is a card for each row, side by side in as many columns as have room. Over the
   title is a glance at its Page: the picture of its cover or else the first one in its text, which fills its place, or else the first words in
   secondary text on `sidebar`, or nothing. "Card size" and "Preview of the page" stand in
-  the View's "…". A dragged card goes in front of another, with a line at its side. On a narrow
+  the View's "…". A dragged card goes in front of another, and the others make room. On a narrow
   screen two cards stand side by side, and of the large ones one.
 - A timeline is a week, a month, a quarter or a year ("Time shown") across all of its width, so
   nothing scrolls sideways. Each row with a day in it has a line with a bar from "Starts on" to "Ends on",
@@ -1473,16 +1473,22 @@ so its keys show in Settings and in the row's menu.
 
 - A drag shows what a drop will do before the drop: a group's edge lights the
   half it would split into, its centre lights the whole group, and a gap
-  between tabs shows a line, all in ink. Everything else shows its
-  place by a line in `landing` (`DropLine`), 4 px wide, and the row of the tree that a Page
-  goes into is filled in `selected`.
+  between tabs shows a line, all in ink.
+- In what has one order, the others make room while something is dragged (`room.ts`): they glide
+  aside and leave a gap where it would land. So it is in a panel's list, among rows, columns, View
+  tabs and cards of a gallery, and in a plain table on a Page. Where rows have sub-items a line
+  in the gap says how deep it will stand.
+- Blocks on a Page and the rows of the tree stay where they are, as the words around them are to
+  be read meanwhile. They show the place by a line in `landing` (`DropLine`), 4 px wide, and the row
+  of the tree that a Page goes into is filled in `selected`. A line shows too where nothing can
+  make room beforehand: tiles of several widths, tabs that go on in a next line, merged cells.
 - What stands one under the other is taken hold of by its six dots, `DragHandle` in the kit, at
   its left: always there in a panel's list, and under the pointer beside a block and a row
   (`RowHandle`), in the room beside them. What stands side by side, and a card, is dragged as a
   whole: View tabs, columns, tiles. So is a row of the tree, which has its fold at its left.
-- What is dragged stays where it is, faint, while a copy of it follows the pointer
-  (`lift` in `packages/ui/src/lib/motion.ts`). Let go, it glides from there to its place, and
-  what makes room for it glides too (`glide`); so it does when a key moves it. Esc sends the
+- What is dragged stays where it is, faint, or leaves its gap, while a copy of it follows the
+  pointer (`lift` in `packages/ui/src/lib/motion.ts`). Let go, it glides from there to its place,
+  and what hasn't made room yet glides too (`glide`); so it does when a key moves it. Esc sends the
   copy back. For someone who asked for less motion all of it is there at once.
 - Whatever has an order gets all of that from `useDragging` (`apps/web/src/dragging`), a list
   from `useDragOrder`. The browser's own dragging is for what leaves Loom's page or comes to

@@ -1,7 +1,14 @@
 import type { PageGlance, View } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
-import { body, dragging, gardenJobs, known, phone } from "../../.storybook/database-story.ts";
+import {
+  body,
+  dragging,
+  hasMadeRoom,
+  gardenJobs,
+  known,
+  phone,
+} from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -140,7 +147,7 @@ export const Dragged = meta.story({
     const title = third!.querySelector("a")!.textContent;
     const drag = dragging(third!, first!, { x: 4, y: 20 });
     await drag.over();
-    await waitFor(() => expect(first!.querySelector("[data-slot=landing]")).toBeInTheDocument());
+    await hasMadeRoom(first!);
     drag.drop();
     await waitFor(async () =>
       expect(within(await gallery(canvas)).getAllByRole("link")[0]).toHaveTextContent(title),

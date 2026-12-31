@@ -24,6 +24,7 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { Kbd } from "@loom/ui/components/kbd";
 import { Withheld } from "@loom/ui/components/withheld";
+import { cn } from "@loom/ui/lib/class-names";
 import { Check } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
@@ -48,6 +49,8 @@ export interface MenuChoice {
   icon?: ReactNode;
   /** It is the one that counts now, and has a tick. */
   picked?: boolean;
+  /** How many steps in it stands, for one that is under another. */
+  depth?: number;
   run: () => void;
 }
 /** What leads to a menu of its own. */
@@ -61,6 +64,10 @@ export interface MenuOfChoices {
 
 /** A line of a menu. */
 export type TreeMenuLine = TreeMenuItem | MenuOfChoices;
+
+const Indent = ({ depth }: { depth: number }) => (
+  <span aria-hidden className={cn("shrink-0", depth === 1 ? "w-2.5" : "w-6")} />
+);
 
 const Now = () => <Check aria-label={t("shell.now")} className="ml-auto" />;
 
@@ -100,8 +107,8 @@ export function TreeContextMenu({
               <ContextMenuSub>
                 <ContextMenuSubTrigger>{item.label}</ContextMenuSubTrigger>
                 <ContextMenuSubContent>
-                  {item.choices.map((choice) => (
-                    <ContextMenuItem key={choice.label} onSelect={choice.run}>
+                  {item.choices.map((choice, nth) => (
+                    <ContextMenuItem key={`${nth} ${choice.label}`} onSelect={choice.run}>
                       <ChoiceLabel {...choice} />
                     </ContextMenuItem>
                   ))}
@@ -175,14 +182,16 @@ export function TreeDropdownItems({
 }
 
 export const MenuChoices = ({ choices }: { choices: readonly MenuChoice[] }) =>
-  choices.map((choice) => (
-    <DropdownMenuItem key={choice.label} onSelect={choice.run}>
+  // Two may have the same name.
+  choices.map((choice, nth) => (
+    <DropdownMenuItem key={`${nth} ${choice.label}`} onSelect={choice.run}>
       <ChoiceLabel {...choice} />
     </DropdownMenuItem>
   ));
 
-const ChoiceLabel = ({ icon, label, picked }: MenuChoice) => (
+const ChoiceLabel = ({ icon, label, picked, depth = 0 }: MenuChoice) => (
   <>
+    {depth > 0 && <Indent depth={depth} />}
     {icon}
     {label}
     {picked && <Now />}

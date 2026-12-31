@@ -38,6 +38,7 @@ import { PageHistory } from "./page-history.tsx";
 import { FindInPage } from "./page-find.tsx";
 import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { MadeByItself } from "../repeats/repeat-lines.tsx";
+import { OutlineLines } from "./outline-lines.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
@@ -107,10 +108,12 @@ function WithWhatIsBeside({ page, history, view, chat }: { page: Page } & PageSe
         <PageMenu
           page={page}
           historyShows={history !== undefined}
+          chatShows={chatShows}
           code={page.block && { shows: showsCode, show: setShowsCode }}
         />
       </TopBarEnd>
       <FindInPage pageId={page.id}>
+        {!chatShows && <OutlineLines pageId={page.id} />}
         <AskClaude value={asking.ask}>
           {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
           <Writing

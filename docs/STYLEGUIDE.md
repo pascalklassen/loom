@@ -675,6 +675,11 @@ no Save button and nothing that says "saved".
   written as; it never waits.
 - "Copy link" is in the "…" of whatever opens as a page, and in Code in the menu of a
   file and of the selected lines. Pasted into a Page, the address becomes such a link.
+- From two headings on, a Page has an outline (`outline-lines.tsx`): thin lines at its right
+  edge, in the middle of what is in sight, longer for larger headings, and in ink for the one
+  the person is reading under. Resting on them opens the headings without taking the caret;
+  a press on one goes there and puts the caret in it, and opens the sections around it. A
+  phone has the same list under "Outline" in the "…", and so has a Page with a chat over it.
 - "Copy as Markdown" stands under "Copy link" for a Page (`copy-page.ts`): what its file in
   an export says, with links and pictures that lead into Loom. The text comes from the
   server, so the toast says "Copying…" first, and why when nothing was copied.

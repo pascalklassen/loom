@@ -3386,6 +3386,7 @@ export const de = {
     linkedFrom_one: "Verlinkt auf {{count}} Seite",
     linkedFrom_other: "Verlinkt auf {{count}} Seiten",
     openNamed: "„{{title}}“ öffnen",
+    outline: "Gliederung",
     claudeIsEditing: "Claude bearbeitet gerade",
     inClosedWorkspace: "Diese Seite ist in „{{workspace}}“, einem geschlossenen Workspace.",
     moveToProject: "Nach {{project}} verschieben",

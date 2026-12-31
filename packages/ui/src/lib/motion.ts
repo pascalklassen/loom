@@ -185,7 +185,8 @@ function rowOf(row: HTMLTableRowElement): HTMLElement {
     const { left, width } = cell.getBoundingClientRect();
     const own = copy.children[index] as HTMLElement;
     const sizes = { width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` };
-    Object.assign(own.style, { ...sizes, boxSizing: "border-box" });
+    // What stays in sight has a ground of its own, which would lie over the line where it lands.
+    Object.assign(own.style, { ...sizes, boxSizing: "border-box", backgroundColor: "transparent" });
     const aside = left - start - across;
     if (Math.abs(aside) >= 1)
       Object.assign(own.style, { position: "relative", left: `${aside}px` });

@@ -5,6 +5,7 @@ import { expect, waitFor, within } from "storybook/test";
 import {
   body,
   dragging,
+  pointer,
   editColumn,
   gardenJobs,
   known,
@@ -848,6 +849,55 @@ export const RowMovedToTheLastThatShows = meta.story({
     await waitFor(() => expect(canvas.getByRole("link", { name: "Bed 49" })).toHaveFocus());
     await userEvent.click(canvas.getByRole("button", { name: "More for Bed 49" }));
     await expect(await item(/^Move down/)).toHaveTextContent("It is the last one that shows.");
+  },
+});
+
+const middle = (element: Element) => {
+  const { left, width, top, height } = element.getBoundingClientRect();
+  return { clientX: left + width / 2, clientY: top + height / 2 };
+};
+
+/** Under the pointer a row has six dots at its left. They stand beside the table, and so does the pointer that drags them. */
+export const RowDraggedByItsDots = meta.story({
+  ...inViews(three),
+  play: async ({ canvas }) => {
+    await canvas.findByRole("table");
+    const row = (name: string) => canvas.getByRole("row", { name: new RegExp(`^${name}`) });
+    const mended = row("Mend the fence");
+    pointer("pointermove", mended.querySelector("th")!, middle(mended));
+    const found = () => canvas.getByRole("main").querySelector("[data-row-handle] > *");
+    await waitFor(() => expect(found()).toBeInTheDocument());
+    const dots = found()!;
+    const start = middle(dots);
+    await expect(start.clientX).toBeLessThan(mended.getBoundingClientRect().left);
+    await expect(Math.abs(start.clientY - middle(mended).clientY)).toBeLessThan(2);
+    pointer("pointerdown", dots, start);
+    const { top } = row("Prune the apple trees").getBoundingClientRect();
+    const to = { ...start, clientY: top + 4 };
+    pointer("pointermove", canvas.getByRole("main"), to);
+    await waitFor(() => expect(row("Prune the apple trees")).toHaveAttribute("data-line", "start"));
+    pointer("pointerup", canvas.getByRole("main"), to);
+    await waitFor(() => expect(rowTitles(canvas)[0]).toBe("Mend the fence"));
+  },
+});
+
+/** `Esc` lets go of it: nothing has moved. */
+export const RowLetGo = meta.story({
+  ...inViews(three),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("table");
+    const before = rowTitles(canvas);
+    const row = (name: string) => canvas.getByRole("row", { name: new RegExp(`^${name}`) });
+    const drag = dragging(row("Turn the compost"), row("Mend the fence"), { y: 3 });
+    await drag.over();
+    await expect(document.querySelector("[data-slot=lifted]")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    drag.drop();
+    await waitFor(() =>
+      expect(document.querySelector("[data-slot=lifted]")).not.toBeInTheDocument(),
+    );
+    await expect(row("Turn the compost")).not.toHaveClass("opacity-50");
+    await expect(rowTitles(canvas)).toEqual(before);
   },
 });
 

@@ -12,6 +12,8 @@ const click = 5;
 /** How close to the edge of what scrolls it scrolls on, and how much each frame. */
 const edge = 48;
 const step = 8;
+/** So far beside what is held the pointer still means what is level with it: the dots stand there. */
+const aside = 64;
 
 /** One pointer holds one thing. */
 let isHolding = false;
@@ -21,6 +23,8 @@ export interface HoldActs {
   lifted: () => HTMLElement;
   /** It is dragged from now on, no click any more. */
   started: () => void;
+  /** Whether something under the pointer would take it, as far as it has heard by now. */
+  isTaken: () => boolean;
   /** The pointer moved, or what is under it did; everything under it has heard of that. */
   moved: () => void;
   /** It was let go. The copy is there until it is dropped or put back. */
@@ -74,6 +78,9 @@ export function hold(
   let copy: Lifted | null = null;
   let scrollers: Element[] = [];
   let next = 0;
+  /** From where to where it is held, across. */
+  let across = { left: 0, right: 0 };
+  let isTelling = false;
 
   const end = () => {
     isHolding = false;
@@ -87,11 +94,20 @@ export function hold(
     if (copy) acts.cancelled();
   };
 
-  /** Tells what is under the pointer now, which may rest while the page moves. */
-  const tell = () => {
-    const { x, y } = now;
+  /** Tells what is at this place that the pointer is over it. */
+  const tell = ({ x, y }: Point) => {
+    isTelling = true;
     const init = { bubbles: true, clientX: x, clientY: y, pointerId, buttons: 1 };
     document.elementFromPoint(x, y)?.dispatchEvent(new PointerEvent("pointermove", init));
+    isTelling = false;
+  };
+  const told = () => {
+    const { left, right } = across;
+    if (!acts.isTaken() && now.x > left - aside && now.x < right + aside) {
+      const x = Math.min(Math.max(now.x, left + 1), right - 1);
+      if (x !== now.x) tell({ x, y: now.y });
+    }
+    acts.moved();
   };
   const scroll = () => {
     next = requestAnimationFrame(scroll);
@@ -114,12 +130,13 @@ export function hold(
 
   // Before anything else hears it, so that all of it knows what is dragged.
   on("pointermove", (event) => {
-    if (event.pointerId !== pointerId) return;
+    if (event.pointerId !== pointerId || isTelling) return;
     now = { x: event.clientX, y: event.clientY };
     if (!copy) {
       if (Math.hypot(now.x - start.x, now.y - start.y) < click) return;
       const element = acts.lifted();
       scrollers = scrollersAround(element);
+      across = element.getBoundingClientRect();
       let within = element.parentElement!;
       while (within.matches(isOfItsOwn)) within = within.parentElement!;
       copy = lift([element], { within, pointer: start });
@@ -129,8 +146,19 @@ export function hold(
     }
     copy.follow(now);
   });
-  on("pointermove", (event) => copy && event.pointerId === pointerId && acts.moved(), false);
-  on("scroll", () => copy && tell());
+  on(
+    "pointermove",
+    (event) => {
+      if (copy && event.pointerId === pointerId && !isTelling) told();
+    },
+    false,
+  );
+  // The pointer may rest while the page moves under it.
+  on("scroll", () => {
+    if (!copy) return;
+    tell(now);
+    told();
+  });
   on("pointerup", (event) => {
     if (event.pointerId !== pointerId) return;
     end();

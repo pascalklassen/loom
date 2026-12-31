@@ -180,6 +180,7 @@ export function useDragging<Aim>({
                   // What is under the pointer hears of this very move next.
                   flushSync(() => setDrag({ id }));
                 },
+                isTaken: () => now.current?.isHeard ?? false,
                 moved: () => {
                   if (!now.current) return;
                   if (!now.current.isHeard) aimed(undefined);

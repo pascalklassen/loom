@@ -252,7 +252,7 @@
     position: absolute;
     inset: 0 0 -1px;
     pointer-events: none;
-    border: 0 solid var(--link);
+    border: 0 solid var(--landing);
   }
   &[data-picked~="top"]::before {
     border-top-width: var(--picked-line);

@@ -7,7 +7,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useEffect, useState, type RefObject } from "react";
 import type { DragOrder } from "./use-drag-order.tsx";
 
-const beside = "absolute -left-5 z-20";
+const beside = "absolute -left-5 z-20 in-data-dragging:invisible";
 
 /** Of a row that stands in a list, which is dragged as a whole: a press on them is one on it. */
 export const RowHandle = ({ className }: { className?: string }) => (

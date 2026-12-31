@@ -1,6 +1,7 @@
 // What blocks are as a Page of their own: its title and its text.
 
 import { Fragment, type Node } from "@tiptap/pm/model";
+import { fitsInBox, isBox } from "./blocks.ts";
 
 /** A longer first line is a paragraph, which no title should be. */
 const longestTitle = 200;
@@ -34,15 +35,13 @@ function withoutFirstLine(block: Node): { line: Node; left: Node[] } | null {
     const items = rest.length > 0 ? [block.copy(Fragment.from(rest))] : [];
     return { line: line!, left: [...inside, ...items] };
   }
-  switch (block.type.name) {
-    case "fold":
-      return { line: first!, left: rest };
-    case "callout":
-    case "blockquote":
-      return { line: first!, left: rest.length > 0 ? [block.copy(Fragment.from(rest))] : [] };
-    default:
-      return null;
-  }
+  if (block.type.name === "fold") return { line: first!, left: rest };
+  if (!isBox(block)) return null;
+  // It may start with a list.
+  const { line, left } = withoutFirstLine(first!)!;
+  const inside = [...left, ...rest];
+  if (!inside.every(fitsInBox)) return { line, left: inside };
+  return { line, left: inside.length > 0 ? [block.copy(Fragment.from(inside))] : [] };
 }
 
 /** Whether a line is words alone, whatever their look: a title has none. */

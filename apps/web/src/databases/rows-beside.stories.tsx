@@ -1,7 +1,7 @@
 import type { Page } from "@loom/contract";
 import { newView } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within, type UserEventObject } from "storybook/test";
 import { gardenJobs, phone, rowTitles, table } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { textOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
@@ -22,6 +22,7 @@ import {
   sixtyRows,
   tenRows,
   tenTasks,
+  type SampleView,
 } from "./database-samples.ts";
 
 // A row beside its list: opened there, gone on from to the next one, and closed again.
@@ -85,24 +86,42 @@ export const BesideATable = meta.story({
       await userEvent.keyboard("{Alt>}j{/Alt}");
       await shows(beside, last, "10 of 10");
     });
-    await part("Esc closes it, at its place in the list", async () => {
-      await pressEsc();
-      await isClosed(canvas);
-      await waitFor(async () => expect(await rowOf(canvas, last)).toHaveFocus());
-    });
   },
+});
+
+/** Esc closes it, at its place in the list. */
+export const ClosedAgain = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await rowOf(canvas, mended));
+    await userEvent.click(step(await card(canvas), "Next row"));
+    await shows(await card(canvas), ordered);
+    await pressEsc();
+    await isClosed(canvas);
+    await waitFor(async () => expect(await rowOf(canvas, ordered)).toHaveFocus());
+  },
+});
+
+/** The list goes on at the next one. */
+export const DeletedThere = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await rowOf(canvas, mended));
+    const beside = await card(canvas);
+    await userEvent.click(within(beside).getByRole("button", { name: `More for ${mended}` }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await isClosed(canvas);
+    await waitFor(async () => expect(await rowOf(canvas, ordered)).toHaveFocus());
+  },
+});
+
+const onlyOpen = gardenJobs({
+  views: [{ name: "Open", filters: [{ property: jobs.done.id, test: "unticked" }] }],
 });
 
 /** One that fits the View no more stays until the person goes on, and the next one is the next. */
 export const GoneThroughAFilter = meta.story({
-  ...gardenJobs({
-    views: [
-      {
-        name: "Open",
-        filters: [{ property: jobs.done.id, test: "unticked" }],
-      },
-    ],
-  }),
+  ...onlyOpen,
   play: async ({ canvas, userEvent }) => {
     const open = titles.filter((title) => title !== pruned && title !== "Turn the compost");
     await userEvent.click(await rowOf(canvas, mended));
@@ -113,11 +132,25 @@ export const GoneThroughAFilter = meta.story({
       expect(within(beside).getByRole("checkbox", { name: `Done of ${mended}` })).toBeChecked(),
     );
     await expect(rowTitles(canvas)).toEqual(open);
+    await shows(beside, mended, "1 of 8");
     await userEvent.click(step(beside, "Next row"));
     await shows(beside, ordered);
     await userEvent.click(within(beside).getByRole("textbox", { name: "Page title" }));
     await waitFor(() => expect(rowTitles(canvas)).toEqual(open.slice(1)));
     await shows(beside, ordered, "1 of 7");
+  },
+});
+
+/** The person has gone on elsewhere, and the row stays open though its View has it no more. */
+export const FitsNoMore = meta.story({
+  ...onlyOpen,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await rowOf(canvas, mended));
+    const beside = await card(canvas);
+    await userEvent.click(within(beside).getByRole("checkbox", { name: `Done of ${mended}` }));
+    await userEvent.click(canvas.getAllByRole("textbox", { name: "Page title" })[0]!);
+    await waitFor(() => shows(beside, mended, "Not in this View"));
+    await expect(step(beside, "Next row")).toBeEnabled();
   },
 });
 
@@ -136,6 +169,94 @@ export const BesideABoard = meta.story({
     await expect(within(beside).getByRole("heading", { level: 2 })).toHaveTextContent("1 of 10");
     await userEvent.click(step(beside, "Next row"));
     await waitFor(() => expect(inBoard[1]).toHaveAttribute("aria-current", "true"));
+  },
+});
+
+const inLayout = (view: Omit<SampleView, "name">) =>
+  gardenJobs({ rows: tenTasks, properties: eachPicked, views: [{ name: "Jobs", ...view }] });
+
+/** Opens the first two rows there one after the other, and answers with how far the Page went sideways by each. */
+async function goThrough(
+  canvas: Canvas,
+  userEvent: Pick<UserEventObject, "click">,
+): Promise<number[]> {
+  const title = await canvas.findByRole("textbox", { name: "Page title" });
+  const { left } = title.getBoundingClientRect();
+  const wentBy = async () => {
+    // It would go there with the next frame.
+    await new Promise((drawn) => requestAnimationFrame(drawn));
+    return left - title.getBoundingClientRect().left;
+  };
+  const [first, second] = await waitFor(() => {
+    const all = titlesIn(canvas);
+    expect(all.length).toBeGreaterThan(1);
+    return all;
+  });
+  await userEvent.click(first!);
+  const beside = await card(canvas);
+  await waitFor(() => expect(first).toHaveAttribute("aria-current", "true"));
+  const byFirst = await wentBy();
+  await userEvent.click(step(beside, "Next row"));
+  await waitFor(() => expect(second).toHaveAttribute("aria-current", "true"));
+  return [byFirst, await wentBy()];
+}
+const titlesIn = (canvas: Canvas) =>
+  [...canvas.getByRole("tabpanel").querySelectorAll("a[data-row-title]")] as HTMLElement[];
+const fill = (element: Element) => getComputedStyle(element).backgroundColor;
+
+export const BesideAList = meta.story({
+  ...inLayout({ layout: "list", shown: [picked.state.id] }),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await goThrough(canvas, userEvent)).toEqual([0, 0]);
+  },
+});
+
+/** Its bar stands out on the filled line. */
+export const BesideATimeline = meta.story({
+  ...gardenJobs({
+    views: [{ name: "Jobs", layout: "timeline", on: jobs.due.id }],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await goThrough(canvas, userEvent)).toEqual([0, 0]);
+    const chosen = titlesIn(canvas)[1]!;
+    await expect(fill(chosen.querySelector("[data-bar]")!)).not.toBe(fill(chosen));
+  },
+});
+
+export const BesideACalendar = meta.story({
+  ...gardenJobs({ views: [{ name: "Jobs", layout: "calendar", on: jobs.due.id }] }),
+  play: async ({ canvas, userEvent }) => {
+    await goThrough(canvas, userEvent);
+  },
+});
+
+/** Only for a card that starts under the row does the Page go sideways. */
+export const BesideAGallery = meta.story({
+  ...inLayout({ layout: "gallery", shown: [picked.state.id] }),
+  play: async ({ canvas, userEvent }) => {
+    const [byFirst, bySecond] = await goThrough(canvas, userEvent);
+    await expect(byFirst).toBe(0);
+    await expect(bySecond).toBeGreaterThan(0);
+  },
+});
+
+export const BesideAFeed = meta.story({
+  ...inLayout({ layout: "feed", shown: [picked.state.id] }),
+  play: async ({ canvas, userEvent }) => {
+    await expect(await goThrough(canvas, userEvent)).toEqual([0, 0]);
+  },
+});
+
+/** As narrow as it goes: the empty Page's words stay on their line. */
+export const AtItsNarrowest = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    useSideWidth.setState({ row: 360 });
+    await userEvent.click(await rowOf(canvas, mended));
+    const beside = await card(canvas);
+    await shows(beside, mended, "2 of 10");
+    await expect(beside.getBoundingClientRect().width).toBe(360);
+    await within(beside).findByRole("button", { name: "Ask Claude to write it" });
   },
 });
 

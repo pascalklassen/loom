@@ -25,7 +25,7 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { weekdays } from "@loom/ui/lib/month";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { useRef, type DragEvent } from "react";
+import { useRef, type PointerEvent } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import { TodayButton, WithoutDay, type CalendarProps } from "./month-parts.tsx";
 import { RowButtons } from "./row-buttons.tsx";
@@ -96,7 +96,7 @@ export function ViewTimeline({
   };
   const most = useMost(viewId, linesAtOnce);
   const lines = useRef<HTMLDivElement>(null);
-  const dayUnder = ({ clientX }: DragEvent): Day => {
+  const dayUnder = ({ clientX }: PointerEvent): Day => {
     const { left, width } = lines.current!.getBoundingClientRect();
     const days = daysIn(stretch);
     const nth = Math.floor(((clientX - left) / width) * days);

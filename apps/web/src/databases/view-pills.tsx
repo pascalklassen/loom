@@ -96,6 +96,7 @@ export function useViewTabs({
     const before = stepped(ids, shown, by);
     if (before === undefined) return;
     focusAfter(pillThatShows);
+    order.glides();
     place(shown, before);
   };
   const order = useDragOrder({ ids, across: true, place });

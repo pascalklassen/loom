@@ -12,6 +12,7 @@ import {
   table,
   value,
   valueOf,
+  dragging,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { titleOf, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
@@ -563,30 +564,12 @@ export const PutInOrder = meta.story({
 async function dragOver(canvas: Canvas, userEvent: UserEvent) {
   const panel = await editColumn(canvas, userEvent, "State");
   const itemOf = (name: string) => panel.getByRole("textbox", { name }).closest("li")!;
-  const grip = itemOf("Name of Waiting for parts").querySelector("[draggable=true]")!;
+  const grip = itemOf("Name of Waiting for parts").querySelector("[data-drag-source]")!;
   const onto = itemOf("Name of Under way");
-  const { left, top } = onto.getBoundingClientRect();
-  const dataTransfer = new DataTransfer();
-  const say = (type: string, at: Element) =>
-    at.dispatchEvent(
-      new DragEvent(type, {
-        bubbles: true,
-        cancelable: true,
-        dataTransfer,
-        clientX: left + 20,
-        clientY: top + 4,
-      }),
-    );
-  say("dragstart", grip);
-  await waitFor(() => expect(itemOf("Name of Waiting for parts")).toHaveClass("opacity-50"));
-  say("dragover", onto);
-  await waitFor(() => expect(onto.querySelector(".bg-strong")).toBeInTheDocument());
-  return {
-    drop: () => {
-      say("drop", onto);
-      say("dragend", grip);
-    },
-  };
+  const drag = dragging(grip, onto, { x: 20 });
+  await drag.over();
+  await waitFor(() => expect(onto.querySelector("[data-slot=landing]")).toBeInTheDocument());
+  return drag;
 }
 
 const atRest = gardenTasks();

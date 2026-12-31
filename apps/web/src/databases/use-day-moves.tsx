@@ -24,7 +24,14 @@ import {
   type Span,
 } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
-import { use, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import {
+  use,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
 import { t } from "@loom/language";
 import { formatChord } from "../keyboard/chords.ts";
@@ -33,8 +40,8 @@ import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { inView, partWithFocus } from "./at-view.ts";
 import { setValues } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
-import { useFocusAfter, type DragOrder } from "./use-drag-order.tsx";
-import { useRowDrag } from "./use-row-drag.ts";
+import { useFocusAfter } from "./use-drag-order.tsx";
+import { useRowDrag, type RowDrag } from "./use-row-drag.ts";
 import { DayPanel } from "./values/date-value.tsx";
 
 const platform = detectPlatform();
@@ -45,6 +52,8 @@ export const markOf = (day: Day | null) => inView(`[data-calendar-day="${day ?? 
 
 /** Its "…". */
 const rowMenu = "[data-row-more]";
+
+const isEnd = ({ currentTarget }: PointerEvent<HTMLElement>) => "rowEnd" in currentTarget.dataset;
 
 /** What each key does, in the order a row's "…" has them. */
 const steps = [
@@ -57,20 +66,25 @@ const steps = [
 export interface DayMoves {
   isDragged: (id: string) => boolean;
   /** `grabbedAt` says at which of its days a row over several was taken. */
-  source: (id: string, grabbedAt?: (event: DragEvent) => Day) => ReturnType<DragOrder["source"]>;
+  source: (
+    id: string,
+    grabbedAt?: (event: PointerEvent<HTMLElement>) => Day,
+  ) => ReturnType<RowDrag<Aim>["source"]>;
   /** For the end of a row, which goes to another day by itself. */
-  endSource: (id: string) => ReturnType<DragOrder["source"]>;
+  endSource: (id: string) => ReturnType<RowDrag<Aim>["source"]>;
   /** For all that takes a row for a day, or with null for none. */
   target: (
     day: Day | null,
     /** The day right under the pointer, where something lies over this one. */
-    dayUnder?: (event: DragEvent) => Day,
-  ) => ReturnType<DragOrder["target"]> & { "data-over"?: true | undefined };
+    dayUnder?: (event: PointerEvent<HTMLElement>) => Day,
+  ) => ReturnType<RowDrag<Aim>["target"]> & { "data-over"?: true | undefined };
   onKeyDown: (id: string) => (event: KeyboardEvent) => void;
   /** What a Button gave this row: another day may be among it. */
   onPressed: (id: string) => (values: Record<string, StoredValue | null>) => void;
   /** For what days lie across, as `dayAt` says: a row that is dropped there gets that one. */
-  targetAt: (dayAt: (event: DragEvent) => Day) => ReturnType<DragOrder["target"]>;
+  targetAt: (
+    dayAt: (event: PointerEvent<HTMLElement>) => Day,
+  ) => ReturnType<RowDrag<Aim>["target"]>;
   /** The day a dragged row would get now. */
   aimed: Day | null | undefined;
   /** Gives a row other days, as where its bar was dragged to. */
@@ -177,6 +191,7 @@ export function useDayMoves({
   };
   /** It is shown where it goes, and has the focus there. */
   const goes = (id: string, day: Day | null, had = partWithFocus()) => {
+    drag.glides();
     focusAfter(() => inView(`[data-row="${id}"]`)?.querySelector<HTMLElement>(had) ?? markOf(day));
     if (day) follow(day);
   };
@@ -193,12 +208,20 @@ export function useDayMoves({
   });
   /** What of a row was taken: its end, or a day so many after its first one. */
   const taken = useRef(asAWhole);
-  const taking = (source: ReturnType<DragOrder["source"]>, how: (event: DragEvent) => Taken) => ({
+  const taking = (
+    { onPointerDown, ...source }: ReturnType<RowDrag<Aim>["source"]>,
+    how: (event: PointerEvent<HTMLElement>) => Taken,
+  ) => ({
     ...source,
-    onDragStart: (event: DragEvent<HTMLElement>) => {
-      if (event.target === event.currentTarget) taken.current = how(event);
-      source.onDragStart(event);
-    },
+    ...(onPointerDown && {
+      onPointerDown: (event: PointerEvent<HTMLElement>) => {
+        // Its end is in the row, which hears of a press there after it.
+        if (!(event.target as Element).closest("[data-row-end]") || isEnd(event)) {
+          taken.current = how(event);
+        }
+        onPointerDown(event);
+      },
+    }),
   });
   const aimAt = (id: string, day: Day | null): Aim | undefined => {
     const was = places.get(id)?.day ?? null;
@@ -226,18 +249,18 @@ export function useDayMoves({
   return {
     isDragged: drag.isDragged,
     source: (id, grabbedAt) => {
-      const source = drag.source(id);
-      const of = taking(source, (event) => {
+      if (!isSettable) return drag.place(id);
+      return taking(drag.source(id), (event) => {
         const was = places.get(id)?.day;
         const after = was && grabbedAt ? daysIn({ from: was, to: grabbedAt(event) }) - 1 : 0;
         return { end: false, after };
       });
-      return { ...of, draggable: source.draggable && isSettable };
     },
     endSource: (id) => {
-      const source = drag.source(id);
-      const of = taking(source, () => ({ end: true, after: 0 }));
-      return { ...of, draggable: source.draggable && endsSettable };
+      // It is dragged by itself: the row is drawn out to where it is let go.
+      const itself = drag.place(`${id} end`);
+      if (!endsSettable) return itself;
+      return { ...taking(drag.source(id), () => ({ end: true, after: 0 })), ...itself };
     },
     target: (day, dayUnder) => ({
       ...drag.target((id, event) => aimAt(id, dayUnder ? dayUnder(event) : day)),

@@ -20,19 +20,22 @@ import {
 } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { DragHandle } from "@loom/ui/components/drag-handle";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { ColourSwatch } from "@loom/ui/components/status";
 import { cn } from "@loom/ui/lib/class-names";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
-import { Ellipsis, GripVertical, Plus } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { Ellipsis, Plus } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useDragging } from "../dragging/use-dragging.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { NameField, OtherName } from "./name-field.tsx";
 import { Picker } from "./picker.tsx";
 import { addOption, changeOption, removeOption } from "./property-changes.ts";
+import { DropLine } from "./use-drag-order.tsx";
 import { OptionTag } from "./values/option-tag.tsx";
 
 const platform = detectPlatform();
@@ -63,8 +66,6 @@ export function PropertyOptions({
 }) {
   const queryClient = useQueryClient();
   const lists = useRef<HTMLDivElement>(null);
-  const [dragged, setDragged] = useState<Option | null>(null);
-  const [spot, setSpot] = useState<Spot | null>(null);
   /** What has the focus once the lists are drawn again: moving it there takes it away. */
   const toFocus = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -79,23 +80,28 @@ export function PropertyOptions({
     const at = among.indexOf(option);
     if (!among[at + by]) return;
     toFocus.current = focus ?? null;
+    drag.glides();
     move(option, { before: among[by === 1 ? at + 2 : at - 1]?.id ?? null });
   };
 
-  const drop = (event: DragEvent) => {
-    event.preventDefault();
-    if (dragged && spot)
-      move(dragged, { ...(spot.part ? { part: spot.part } : {}), before: spot.before });
-    setDragged(null);
-    setSpot(null);
-  };
-  const over = (event: DragEvent, { part, before }: Spot) => {
-    // It says nothing where a drop would do nothing.
-    if (!dragged || (part !== dragged.part && isLastOfPart(property, dragged))) return;
-    event.preventDefault();
-    event.stopPropagation();
-    event.dataTransfer.dropEffect = "move";
-    if (spot?.part !== part || spot?.before !== before) setSpot({ part, before });
+  const drag = useDragging<Spot>({
+    drop: (id, { part, before }) => {
+      const dragged = optionsOf(property).find((option) => option.id === id);
+      if (dragged) move(dragged, { ...(part ? { part } : {}), before });
+    },
+  });
+  const line = (part: StatusPart | undefined, before: string | null) => (
+    <DropLine edge={drag.aim?.part === part && drag.aim?.before === before ? "start" : null} />
+  );
+  /** It says nothing where a drop would do nothing. */
+  const aimAt = (id: string, part: StatusPart | undefined, before: string | null) => {
+    const dragged = optionsOf(property).find((option) => option.id === id);
+    if (!dragged) return undefined;
+    if (part !== dragged.part)
+      return isLastOfPart(property, dragged) ? undefined : { part, before };
+    const among = optionsOf(property).filter((option) => option.part === part);
+    const next = among[among.indexOf(dragged) + 1]?.id ?? null;
+    return [id, next].includes(before) ? undefined : { part, before };
   };
 
   const listOf = (part: StatusPart | undefined, name: string) => {
@@ -105,8 +111,7 @@ export function PropertyOptions({
         key={name}
         aria-label={name}
         className="flex flex-col gap-0.5"
-        onDragOver={(event) => over(event, { part, before: null })}
-        onDrop={drop}
+        {...drag.target((id) => aimAt(id, part, null))}
       >
         <h3 className="flex min-h-7 items-center px-1 text-xs text-muted-foreground">
           {part ? <OptionTag option={{ name, part }} /> : name}
@@ -135,6 +140,7 @@ export function PropertyOptions({
                 withheld: stays,
                 run: () => {
                   toFocus.current = `more ${option.id}`;
+                  drag.glides();
                   move(option, { part: to });
                 },
               })),
@@ -154,15 +160,13 @@ export function PropertyOptions({
                 key={option.id}
                 className={cn(
                   "relative flex items-start",
-                  dragged?.id === option.id && "opacity-50",
+                  drag.isDragged(option.id) && "opacity-50",
                 )}
-                onDragOver={(event) => {
+                {...drag.place(option.id)}
+                {...drag.target((id, event) => {
                   const { top, height } = event.currentTarget.getBoundingClientRect();
-                  over(event, {
-                    part,
-                    before: event.clientY < top + height / 2 ? option.id : next,
-                  });
-                }}
+                  return aimAt(id, part, event.clientY < top + height / 2 ? option.id : next);
+                })}
                 onKeyDown={(event) => {
                   const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
                   if (!event.altKey || !by) return;
@@ -170,24 +174,8 @@ export function PropertyOptions({
                   step(option, options, by, `name ${option.id}`);
                 }}
               >
-                {spot && spot.part === part && spot.before === option.id && <DropLine />}
-                <span
-                  aria-hidden
-                  draggable={!touchSized()}
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("application/x-loom-option", option.id);
-                    event.dataTransfer.setDragImage(event.currentTarget.parentElement!, 8, 16);
-                    setDragged(option);
-                  }}
-                  onDragEnd={() => {
-                    setDragged(null);
-                    setSpot(null);
-                  }}
-                  className="flex h-control w-5 shrink-0 cursor-grab items-center justify-center text-muted-foreground touch:hidden"
-                >
-                  <GripVertical className="size-3.5" />
-                </span>
+                {line(part, option.id)}
+                <DragHandle {...drag.source(option.id)} className="h-control w-5" />
                 <OtherName
                   listed
                   autoFocus={false}
@@ -227,7 +215,7 @@ export function PropertyOptions({
             );
           })}
           <li className="relative flex items-start">
-            {spot && spot.part === part && spot.before === null && <DropLine />}
+            {line(part, null)}
             <span
               aria-hidden
               className="flex h-control w-5 shrink-0 items-center justify-center text-muted-foreground touch:hidden"
@@ -255,15 +243,6 @@ export function PropertyOptions({
         ? statusParts.map((part) => listOf(part, partName(part)))
         : listOf(undefined, t("databases.setup.options"))}
     </div>
-  );
-}
-
-function DropLine() {
-  return (
-    <span
-      aria-hidden
-      className="pointer-events-none absolute inset-x-1 -top-px z-20 h-0.5 rounded-full bg-strong"
-    />
   );
 }
 

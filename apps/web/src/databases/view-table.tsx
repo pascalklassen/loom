@@ -38,7 +38,6 @@ import { TotalCell, TotalWords } from "./table-totals.tsx";
 import { cardsOf } from "./use-board-columns.ts";
 import { useDragOrder, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
 import { groupRowsAtOnce, type RowGroup } from "./use-row-groups.ts";
-import { notFromFields } from "./use-row-order.ts";
 import { rowMark } from "./use-staying-row.ts";
 import { RowValue } from "./values/row-value.tsx";
 import type { SubItems } from "./use-sub-items.ts";
@@ -112,7 +111,20 @@ export function ViewTable({
   useNamesOverTable(table, foot, `${ids.join(" ")} ${hasFoot}`);
   const focusAfter = useFocusAfter(ids);
   const place = (id: string, before: string | null) => change({ column: { id, before } });
-  const columns = useDragOrder({ ids, across: true, place });
+  const columns = useDragOrder({
+    ids,
+    across: true,
+    place,
+    // With its name goes all that is under it.
+    drawn: (id) => {
+      const at = ids.indexOf(id) + 1;
+      const lines = table.current?.querySelectorAll("tr") ?? [];
+      return [
+        ...[...lines].map((line) => line.cells[at]),
+        foot.current?.firstElementChild?.children[at],
+      ];
+    },
+  });
 
   /** The column whose edge is held: its width is on its own cell until it is let go. */
   const [resized, setResized] = useState<string | null>(null);
@@ -171,9 +183,10 @@ export function ViewTable({
           {sub && line && (
             <span
               aria-hidden
+              data-slot="landing"
               style={{ left: `${startOf(depth)}rem` }}
               className={cn(
-                "pointer-events-none absolute right-0 h-0.5 bg-strong",
+                "pointer-events-none absolute right-0 h-0.75 bg-landing",
                 line === "start" ? "top-0" : "bottom-0",
               )}
             />
@@ -339,7 +352,7 @@ export function ViewTable({
                         newHere,
                         (row) =>
                           drawn(row, {
-                            ...notFromFields(moves.source(row.id)),
+                            ...moves.source(row.id),
                             onKeyDown: moves.onKeyDown(row.id),
                             line: moves.lineAt(row.id),
                             depth: moves.depthAt(row.id),
@@ -459,7 +472,7 @@ const cell = cn(
 );
 
 /** What has a row move, and its "…". */
-type Moving = Pick<ComponentProps<"tr">, "onKeyDown" | "onPointerDown"> &
+type Moving = Pick<ComponentProps<"tr">, "onKeyDown"> &
   ReturnType<DragOrder["source"]> &
   Partial<ReturnType<DragOrder["target"]>> & {
     line: Edge | null;

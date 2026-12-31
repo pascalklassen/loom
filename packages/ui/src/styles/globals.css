@@ -30,6 +30,15 @@
   transition: none !important;
 }
 
+/* While something is dragged (dragging/hold.ts in the web app) the hand holds it, whatever it is over. */
+:root[data-dragging] * {
+  cursor: grabbing !important;
+}
+/* What is in a frame would keep the pointer to itself, and nothing here is to be pressed now. */
+:root[data-dragging] :is(iframe, a, button, input, textarea) {
+  pointer-events: none;
+}
+
 /*
  * A touch screen, on which the kit's controls grow to a thumb's 44 px
  * (docs/STYLEGUIDE.md, Small screens): any screen that can be touched, so a
@@ -151,9 +160,9 @@
   --shadow-card: var(--shadow-of-card);
   --shadow-float: var(--shadow-of-float);
   /* The line that marks what shows among its neighbours, inside its edge. */
-  --shadow-mark-below: inset 0 -2px 0 var(--strong);
+  --shadow-mark-below: inset 0 -3px 0 var(--landing);
   /* The same at its upper edge. */
-  --shadow-mark-above: inset 0 2px 0 var(--strong);
+  --shadow-mark-above: inset 0 3px 0 var(--landing);
 
   /* Density: `h-row` in a side area, `h-list-row` in a list on a page; a thumb's height under touch. */
   --spacing-row: max(var(--row-height), var(--thumb));

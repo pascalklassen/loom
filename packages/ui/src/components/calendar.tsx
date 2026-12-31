@@ -15,7 +15,7 @@ interface CalendarHandle {
   enter: () => void;
 }
 
-type DropTarget = Pick<React.ComponentProps<"td">, "onDragOver" | "onDragLeave" | "onDrop"> & {
+type DropTarget = Pick<React.ComponentProps<"td">, "onPointerMove"> & {
   "data-over"?: true | undefined;
 };
 

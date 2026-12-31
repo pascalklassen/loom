@@ -174,7 +174,7 @@ export const ViewHeldOverAnother = meta.story({
   play: async ({ canvas }) => {
     const first = (await pill(canvas, "All jobs")).parentElement!;
     await dragging(await pill(canvas, "Small ones"), first, { x: 3 }).over();
-    await waitFor(() => expect(first.querySelector(".bg-strong")).toBeInTheDocument());
+    await waitFor(() => expect(first.querySelector("[data-slot=landing]")).toBeInTheDocument());
   },
 });
 
@@ -186,7 +186,7 @@ export const ViewDragged = meta.story({
     const drag = dragging(last, first.parentElement!, { x: 3 });
     await drag.over();
     await waitFor(() =>
-      expect(first.parentElement!.querySelector(".bg-strong")).toBeInTheDocument(),
+      expect(first.parentElement!.querySelector("[data-slot=landing]")).toBeInTheDocument(),
     );
     drag.drop();
     await waitFor(() =>
@@ -693,10 +693,12 @@ export const ColumnDragged = meta.story({
   play: async ({ canvas }) => {
     await table(canvas);
     const [hours, who] = [await nameIn(canvas, "Hours"), await nameIn(canvas, "Who")];
-    await expect(hours).toHaveAttribute("draggable", "true");
+    await expect(hours).toHaveAttribute("data-drag-source");
     const drag = dragging(hours, who.parentElement!, { x: 3 });
     await drag.over();
-    await waitFor(() => expect(who.parentElement!.querySelector(".bg-strong")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(who.parentElement!.querySelector("[data-slot=landing]")).toBeInTheDocument(),
+    );
     drag.drop();
     await waitFor(async () =>
       expect(
@@ -857,9 +859,8 @@ export const RowInASortedView = meta.story({
     const up = await item(/^Move up/);
     await waitFor(() => expect(up).toBeVisible());
     await expect(up).toHaveTextContent("This View is sorted.");
-    await expect(canvas.getByRole("row", { name: /^Mend the fence/ })).toHaveAttribute(
-      "draggable",
-      "false",
+    await expect(canvas.getByRole("row", { name: /^Mend the fence/ })).not.toHaveAttribute(
+      "data-drag-source",
     );
   },
 });

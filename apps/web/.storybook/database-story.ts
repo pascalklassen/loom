@@ -144,28 +144,33 @@ export function dragging(
   onto: Element,
   { x = 4, y = 4 }: { x?: number; y?: number },
 ) {
-  const dataTransfer = new DataTransfer();
   const { left, top } = onto.getBoundingClientRect();
-  const say = (type: string, at: Element) =>
-    at.dispatchEvent(
-      new DragEvent(type, {
-        bubbles: true,
-        cancelable: true,
-        dataTransfer,
-        clientX: left + x,
-        clientY: top + y,
-      }),
-    );
+  const at = { clientX: left + x, clientY: top + y };
   return {
     over: async () => {
-      say("dragstart", from);
+      const box = from.getBoundingClientRect();
+      const start = { clientX: box.left + 4, clientY: box.top + 4 };
+      pointer("pointerdown", from, start);
+      pointer("pointermove", from, { ...start, clientY: start.clientY + 8 });
       // What is dragged shows before anything can be under it.
       await waitFor(() => expect(from.closest(".opacity-50")).toBeInTheDocument());
-      say("dragover", onto);
+      pointer("pointermove", onto, at);
     },
-    drop: () => {
-      say("drop", onto);
-      say("dragend", from);
-    },
+    drop: () => pointer("pointerup", onto, at),
   };
 }
+/** The mouse, as far as a drag hears it. */
+export const pointer = (
+  type: "pointerdown" | "pointermove" | "pointerup",
+  on: Element,
+  at: { clientX: number; clientY: number },
+) =>
+  on.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 1,
+      pointerType: "mouse",
+      ...at,
+    }),
+  );

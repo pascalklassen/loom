@@ -118,6 +118,7 @@ export {
   type WorkedOut,
 } from "./formulas.ts";
 export { addsUp, hasDays, hasGroups, hasTotals, isInLines } from "./layout-kinds.ts";
+export { tilesOf, viewsForTiles } from "./dashboards.ts";
 export { layoutSet, rowsAsDrawn, toldIn } from "./layouts.ts";
 export { fromLooms, loomTemplateNamed, loomTemplates } from "./loom-templates.ts";
 export {

@@ -19,6 +19,7 @@ import {
   type Property,
   type RowColour,
   type RowValues,
+  type View,
 } from "@loom/contract";
 import {
   chartName,
@@ -108,6 +109,7 @@ import { ViewBoard } from "./view-board.tsx";
 import { dayAt, dayOfNew, ViewCalendar } from "./view-calendar.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 import { ViewChart } from "./view-chart.tsx";
+import { ViewDashboard, type DrawnTile } from "./view-dashboard.tsx";
 import { ViewFeed } from "./view-feed.tsx";
 import { ViewFigures } from "./view-figures.tsx";
 import { ViewGalleryCards } from "./view-gallery.tsx";
@@ -131,6 +133,18 @@ export interface InPage {
   said?: ReactNode;
   /** What else its "…" has. */
   items: readonly TreeMenuItem[];
+}
+
+/** What a View has of its own as a tile of a dashboard. */
+interface OnDashboard extends Pick<DrawnTile, "name" | "items"> {
+  /** The dashboard, whose filter counts here too. */
+  view: View;
+  /** The rows that fit that one. */
+  rows: readonly Page[];
+  /** Which those are isn't known yet. */
+  unsure: boolean;
+  /** The Page in whose text the dashboard stands. */
+  page: ThisPage | undefined;
 }
 
 /** What a table and a list draw. */
@@ -162,6 +176,7 @@ export function ViewFrame({
   mayAdd,
   tabs,
   inPage,
+  tile,
 }: ViewHandle & {
   /** The Database's Page. */
   page: Page;
@@ -169,15 +184,17 @@ export function ViewFrame({
   today: Day;
   /** Whether it takes new rows. */
   mayAdd: boolean;
-  /** The Views it is one of, to go to another. */
-  tabs: ViewTabs;
+  /** The Views it is one of, to go to another. A tile has none. */
+  tabs?: ViewTabs;
   /** In a Page's text. */
   inPage?: InPage;
+  /** On a dashboard. */
+  tile?: OnDashboard;
 }) {
   const onlyToRead = use(OnlyToRead);
   const thisPage = inPage?.page;
   // Each row of a feed has a text of its own to draw.
-  const atOnce = inPage || view.layout === "feed" ? rowsAtOnceInPage : rowsAtOnce;
+  const atOnce = inPage || tile || view.layout === "feed" ? rowsAtOnceInPage : rowsAtOnce;
   const queryClient = useQueryClient();
   const router = useRouter();
   const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
@@ -193,6 +210,7 @@ export function ViewFrame({
   const isTimeline = view.layout === "timeline";
   const isGallery = view.layout === "gallery";
   const isFeed = view.layout === "feed";
+  const isDashboard = view.layout === "dashboard";
   const isTable = view.layout === "table";
   /** One row under the other. Where a table has no room it is a list too. */
   const inLines = isInLines(view.layout);
@@ -200,13 +218,16 @@ export function ViewFrame({
   const grouped = useMemo(() => groupsFrom(setup, view), [setup, view]);
   const groupedBy = inLines && grouped.by ? grouped : null;
   const unsure =
+    tile?.unsure ||
     conditionsOf(setup, view).some(({ property }) => waits(property)) ||
     (hasGroups(view.layout) && grouped.by !== null && waits(grouped.by.id));
+  const tileRows = tile?.rows;
   const fitting = useMemo(() => {
     if (unsure) return [];
     const sorts = view.sorts.filter(({ property }) => !waits(property));
-    return rowsOf(all, { setup, view: { ...view, sorts }, valuesOf, today, page: thisPage });
-  }, [all, setup, view, valuesOf, waits, unsure, today, thisPage]);
+    const among = tileRows ?? all;
+    return rowsOf(among, { setup, view: { ...view, sorts }, valuesOf, today, page: thisPage });
+  }, [all, tileRows, setup, view, valuesOf, waits, unsure, today, thisPage]);
   const slow = useAfter(unsure, spinnerAfterMs);
   const daysWait = hasDays(view.layout) && view.on !== null && waits(view.on);
   const slowDays = useAfter(daysWait, spinnerAfterMs);
@@ -263,8 +284,10 @@ export function ViewFrame({
   const every = everyTemplateOf(templates, page.id, setup);
   const heldBy = (template: Page | null) => (template ? valuesOf(template.id) : {});
   /** What a new row holds besides what its Template does. */
-  const newValues = (template: Page | null) =>
-    valuesOverTemplate(setup, view, today, heldBy(template), thisPage);
+  const newValues = (template: Page | null) => ({
+    ...(tile && valuesOverTemplate(setup, tile.view, today, heldBy(template), tile.page)),
+    ...valuesOverTemplate(setup, view, today, heldBy(template), thisPage),
+  });
   /** What a new row holds so that it stands in this column or group. */
   const heldIn = (id: string): GivenValues => {
     if (by) return { [by.id]: valueInColumn(id) };
@@ -309,7 +332,7 @@ export function ViewFrame({
     fitting,
     valuesOf,
     today,
-    atOnce: inPage ? rowsAtOnceInPage : groupRowsAtOnce,
+    atOnce: inPage || tile ? rowsAtOnceInPage : groupRowsAtOnce,
     staying,
     newIn: naming?.column,
   });
@@ -339,7 +362,8 @@ export function ViewFrame({
     return (rowId: string) => colourWith(withTitle(valuesOf(rowId), titles.get(rowId) ?? ""));
   }, [all, setup, view, waits, today, thisPage, valuesOf]);
 
-  const filtered = all.length > 0 && conditionsOf(setup, view).length > 0;
+  const asksIn = (one: View) => conditionsOf(setup, one).length > 0;
+  const filtered = all.length > 0 && (asksIn(view) || (tile !== undefined && asksIn(tile.view)));
   const working =
     slow && t(filtered ? "databases.view.workingFilter" : "databases.view.workingView");
   const noRows = unsure
@@ -489,6 +513,30 @@ export function ViewFrame({
       })),
     },
   ];
+  /** Starts one where the View has its place for it; `template` as `NewRowButton` gives it. */
+  const startNew = (at: HTMLElement, template?: Page | null) => {
+    // A day has at most one note.
+    if (keepsDailyNotes && template === undefined) return void openToday(router);
+    const used = template === undefined ? (every ?? null) : template;
+    const values = { ...heldBy(used), ...newValues(used) };
+    if (groupedBy) {
+      return startIn(groupOf(groupedBy, values[groupedBy.by.id]), at, template);
+    }
+    if (on) {
+      if (!isDaySettable(on)) return start(at, { day: null, template });
+      const held = values[on.id];
+      const given = typeof held === "string" ? held : null;
+      const shows = { at: dayAt(view.id, today), today };
+      const day = isTimeline
+        ? dayOfNewIn(given, { ...shows, step: timeline.step })
+        : dayOfNew(given, { ...shows, narrow });
+      useShownRows.getState().goTo(view.id, day);
+      return start(at, { day, template });
+    }
+    if (!by) return start(at, { template });
+    const column = narrow ? columns.picked?.id : undefined;
+    startIn(column ?? columnOfNew(by, values), at, template);
+  };
   const tools = (
     <div className="ml-auto flex items-center gap-0.5">
       {/* The panel of a View that goes meanwhile isn't the next one's. */}
@@ -500,8 +548,8 @@ export function ViewFrame({
         inPage={inPage !== undefined}
         narrow={narrow}
       />
-      {/* What a figure adds up has no order, and a chart has that of its groups. */}
-      {!isFigures && !isChart && (
+      {/* What a figure adds up has no order, a chart has that of its groups, and each tile its own. */}
+      {!isFigures && !isChart && !isDashboard && (
         <SortButton
           key={`sort ${view.id}`}
           setup={setup}
@@ -543,8 +591,11 @@ export function ViewFrame({
                     run: () => setAsTable(!asTable),
                   },
                 ]
-              : // Its rules are for rows, and it shows none.
-                [{ label: t("databases.view.colors"), run: () => setColoursAt(more.current) }]),
+              : []),
+            // Its rules are for rows, and neither of these has any of its own.
+            ...(isChart || isDashboard
+              ? []
+              : [{ label: t("databases.view.colors"), run: () => setColoursAt(more.current) }]),
             ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
             // A quick note for a day goes into that day's note.
             ...(keepsDailyNotes
@@ -552,7 +603,7 @@ export function ViewFrame({
               : [
                   { label: t("actions.titles.quickNoteOpen"), run: () => setQuickAt(more.current) },
                 ]),
-            ...tabs.items,
+            ...(tabs?.items ?? []),
             ...(narrow && inPage ? [{ ...inPage.open.item, separated: true }] : []),
             ...(inPage?.items ?? []),
           ]}
@@ -560,42 +611,46 @@ export function ViewFrame({
       </DropdownMenu>
       {/* A board without columns has no place for a card, nor a calendar without days. */}
       {mayAdd && isLaidOut && (
-        <NewRowButton
-          database={page}
-          templates={templates}
-          every={every}
-          start={(at, template) => {
-            // A day has at most one note.
-            if (keepsDailyNotes && template === undefined) return void openToday(router);
-            const used = template === undefined ? (every ?? null) : template;
-            const values = { ...heldBy(used), ...newValues(used) };
-            if (groupedBy) {
-              return startIn(groupOf(groupedBy, values[groupedBy.by.id]), at, template);
-            }
-            if (on) {
-              if (!isDaySettable(on)) return start(at, { day: null, template });
-              const held = values[on.id];
-              const given = typeof held === "string" ? held : null;
-              const shows = { at: dayAt(view.id, today), today };
-              const day = isTimeline
-                ? dayOfNewIn(given, { ...shows, step: timeline.step })
-                : dayOfNew(given, { ...shows, narrow });
-              useShownRows.getState().goTo(view.id, day);
-              return start(at, { day, template });
-            }
-            if (!by) return start(at, { template });
-            const column = narrow ? columns.picked?.id : undefined;
-            startIn(column ?? columnOfNew(by, values), at, template);
-          }}
-        />
+        <NewRowButton database={page} templates={templates} every={every} start={startNew} />
       )}
+    </div>
+  );
+  const tileTools = tile && (
+    <div className="ml-auto flex items-center gap-0.5">
+      {mayAdd && isLaidOut && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("databases.view.tiles.newRow", { view: view.name })}
+          title={t("databases.view.newRow")}
+          onClick={({ currentTarget }) => startNew(currentTarget)}
+        >
+          <Plus />
+        </Button>
+      )}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={more}
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("databases.view.more", { view: view.name })}
+          >
+            <Ellipsis />
+          </Button>
+        </DropdownMenuTrigger>
+        <TreeDropdownItems items={tile.items} />
+      </DropdownMenu>
     </div>
   );
   return (
     <div ref={ref} {...viewMark(view.id)} {...tellsWhereOneIs} className="flex flex-col">
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
-        {tabs.pills}
-        {onlyToRead ? <div className="ml-auto">{inPage?.open.button}</div> : tools}
+        {tabs?.pills}
+        {tile?.name}
+        {onlyToRead
+          ? !tile && <div className="ml-auto">{inPage?.open.button}</div>
+          : (tileTools ?? tools)}
         {inPage?.said && <div className="basis-full">{inPage.said}</div>}
       </div>
       {panels.panel}
@@ -628,13 +683,27 @@ export function ViewFrame({
             open={(property, at) => panels.open(property, at)}
           />
         )}
-        {isFigures ? (
+        {isDashboard ? (
+          <ViewDashboard
+            {...{ page, setup, view, change, narrow }}
+            inPage={inPage !== undefined}
+            draw={({ view: other, change: changeOther, ...own }) => (
+              <ViewFrame
+                {...{ page, database, today, mayAdd }}
+                view={other}
+                change={changeOther}
+                tile={{ ...own, view, rows: fitting, unsure, page: thisPage }}
+              />
+            )}
+          />
+        ) : isFigures ? (
           <ViewFigures
             key={view.id}
             label={view.name}
             view={view}
             database={database}
             figures={totals.all}
+            isTile={tile !== undefined}
             rows={fitting}
             today={today}
             change={change}
@@ -655,6 +724,7 @@ export function ViewFrame({
             today={today}
             narrow={narrow}
             asTable={asTable}
+            isTile={tile !== undefined}
             change={change}
           />
         ) : isBoard && !from.by ? (
@@ -756,7 +826,7 @@ export function ViewFrame({
             </p>
           )}
         {/* A table has "+" after its last column; a list has no columns. */}
-        {isList && !onlyToRead && propertiesOf(setup).length === 0 && (
+        {isList && !onlyToRead && !tile && propertiesOf(setup).length === 0 && (
           <Button
             variant="ghost"
             size="sm"

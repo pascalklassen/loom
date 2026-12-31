@@ -4,6 +4,7 @@ import { fileMenu, trayMenu } from "./menus.ts";
 
 const actions = {
   showWindow: vi.fn<() => void>(),
+  newWindow: vi.fn<() => void>(),
   openInBrowser: vi.fn<() => void>(),
   restartToUpdate: vi.fn<() => void>(),
 };
@@ -15,7 +16,7 @@ test("the tray's menu opens Loom and quits it; so does the File menu quit it", (
   expect(labels(tray)).toEqual(["Open Loom", "Open in Browser", "separator", "Quit"]);
   expect(tray.at(-1)).toMatchObject({ role: "quit" });
   const file = fileMenu(actions, null);
-  expect(labels(file)).toEqual(["Open in Browser", "separator", "Quit"]);
+  expect(labels(file)).toEqual(["New Window", "Open in Browser", "separator", "Quit"]);
   expect(file.at(-1)).toMatchObject({ role: "quit" });
 });
 
@@ -36,5 +37,5 @@ test("the menus speak the language that is spoken as they are made", () => {
     "separator",
     "Beenden",
   ]);
-  expect(labels(file!)).toEqual(["Im Browser öffnen", "separator", "Beenden"]);
+  expect(labels(file!)).toEqual(["Neues Fenster", "Im Browser öffnen", "separator", "Beenden"]);
 });

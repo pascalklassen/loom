@@ -14,6 +14,7 @@ import {
   type FileAttrs,
   type PictureAttrs,
 } from "./attachment-blocks.ts";
+import { saysBreak } from "./line-break.ts";
 import { linkTargetOf } from "./links.ts";
 import { textMarkdown } from "./markdown.ts";
 import { newRowIn } from "./new-row-block.ts";
@@ -124,6 +125,7 @@ const titleWritten = (title: Node, how: WrittenOut): Block => ({
   type: title.type.name,
   attrs: { plain: true },
   content: title.children.map((node): Block => {
+    if (saysBreak(node)) return node.toJSON() as Block;
     const to = linkTargetOf(node);
     const said = (node.attrs["words"] as LinesSaid | null | undefined) ?? null;
     return { type: "text", text: to ? how.link(to, said).text : (node.text ?? "") };

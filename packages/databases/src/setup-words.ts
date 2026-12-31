@@ -16,6 +16,7 @@ import { t } from "@loom/language";
 import { columnName, columnsFrom, foldedOf } from "./boards.ts";
 import { setInWords, setsInWords } from "./buttons.ts";
 import { daysFrom } from "./calendars.ts";
+import { tilesOf } from "./dashboards.ts";
 import { colourName, coloursOf } from "./colours.ts";
 import { lineOf } from "./formulas.ts";
 import { groupsFrom } from "./groups.ts";
@@ -127,6 +128,8 @@ export function setupInWords(
           return t("databases.did.gallery", { view });
         case "timeline":
           return t("databases.did.timeline", { view });
+        case "tiles":
+          return t("databases.did.tiles", { view });
         case "totals":
           return t("databases.did.totals", { view });
         case "colours":
@@ -431,11 +434,18 @@ export function viewInALine(setup: DatabaseSetup, view: ViewSettings): string {
 const columnsBy = (setup: DatabaseSetup, view: ViewSettings) =>
   view.layout === "board" ? columnsFrom(setup, view).by : null;
 
-/** "Table", "Table grouped by State", "Board by State", "Calendar by Due" */
+/** "Table", "Dashboard of Open and Hours", "Table grouped by State", "Board by State", "Calendar by Due" */
 function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
   const by = hasDays(view.layout) ? daysFrom(setup, view).on : columnsBy(setup, view);
   if (by)
     return t("databases.holds.layoutBy", { layout: layoutName(view.layout), property: by.name });
+  if (view.layout === "dashboard") {
+    const names = tilesOf(setup, view).map((each) => each.view.name);
+    const layout = layoutName(view.layout);
+    return names.length > 0
+      ? t("databases.holds.dashboardOf", { layout, views: names.join(", ") })
+      : layout;
+  }
   const groups = groupsInWords(setup, view);
   if (view.layout === "chart") {
     const { kind, running } = view.chart;

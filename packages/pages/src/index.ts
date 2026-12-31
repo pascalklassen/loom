@@ -16,6 +16,7 @@ export {
 } from "./column-widths.ts";
 export * from "./format.ts";
 export { glanceAt } from "./glance.ts";
+export { lineBreakAttribute, saysBreak } from "./line-break.ts";
 export { openingOf } from "./opening.ts";
 export * from "./lines-said.ts";
 export * from "./links.ts";

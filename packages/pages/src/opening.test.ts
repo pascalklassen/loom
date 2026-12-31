@@ -18,6 +18,7 @@ test("a short text is all there, and one without words is none", () => {
     goesOn: false,
   });
   expect(begins(line(""), line(""))).toEqual({ blocks: null, goesOn: false });
+  expect(begins({ type: "paragraph", content: [{ type: "hardBreak" }] }).blocks).toBeNull();
   expect(begins({ type: "horizontalRule" }).blocks).toEqual([""]);
 });
 

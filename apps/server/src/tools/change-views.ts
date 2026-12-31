@@ -45,6 +45,7 @@ import {
   viewFault,
   viewNamed,
   viewNameTrouble,
+  viewsForTiles,
   hasDays,
   hasGroups,
   hasTotals,
@@ -188,6 +189,7 @@ export function settingsGiven(
     | "chart"
     | "gallery"
     | "timeline"
+    | "tiles"
     | "totals"
     | "colours"
   >,
@@ -280,6 +282,9 @@ export function settingsGiven(
   if (drawn !== "timeline" && asked.timeline) {
     throw new ToolRefusal("`timeline` is for a View whose `layout` is “timeline”.");
   }
+  if (drawn !== "dashboard" && asked.tiles) {
+    throw new ToolRefusal("`tiles` is for a View whose `layout` is “dashboard”.");
+  }
   if (folded?.length && nothingToFold[drawn]) {
     throw new ToolRefusal(`${nothingToFold[drawn]} nothing to fold.`);
   }
@@ -308,6 +313,19 @@ export function settingsGiven(
   }
   if (isFigures) return { ...given, ...totalsGiven(asked, { columnOf, refuseFault }) };
   if (drawn === "calendar" || drawn === "feed") return given;
+  if (drawn === "dashboard") {
+    if (!asked.tiles) return given;
+    given.tiles = asked.tiles.map(({ view: name, wide = false }) => {
+      const tile = viewNamed(name, setup);
+      if (tile && tile.layout !== "dashboard") return { view: tile.id, wide };
+      const names = viewsForTiles(setup).map((each) => `- ${each.name}`);
+      throw new ToolRefusal(
+        `A dashboard can show these Views of its Database:\n${asContent(names.join("\n"))}`,
+      );
+    });
+    refuseFault({ tiles: given.tiles });
+    return given;
+  }
   if (drawn === "timeline") {
     if (!asked.timeline) return given;
     const { until, step = view.timeline.step } = asked.timeline;
@@ -354,6 +372,7 @@ const nothingToFold: Partial<Record<ViewLayout, string>> = {
   feed: "A feed has",
   figures: "Figures have",
   chart: "A chart has",
+  dashboard: "A dashboard has",
 };
 
 const withoutLeftOut = <Of extends object>(given: Of) =>
@@ -515,6 +534,8 @@ function faulty(fault: ViewFault): ToolRefusal {
     }
     case "total-of-titles":
       return new ToolRefusal("“Title” has only the total “count”.");
+    case "tiles":
+      return new ToolRefusal("A dashboard shows each of its Views once.");
     case "total-twice":
       return new ToolRefusal("`totals` names each Property once.");
   }

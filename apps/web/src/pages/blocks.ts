@@ -4,7 +4,7 @@
 // or one item of a list with all that is in it. Every change is made on a transaction, and leaves the selection
 // on the words it was on.
 
-import { columnParts, ownWidths, widthsLike } from "@loom/pages";
+import { columnParts, ownWidths, saysBreak, widthsLike } from "@loom/pages";
 import { Fragment, Slice, type Node, type ResolvedPos, type Schema } from "@tiptap/pm/model";
 import {
   NodeSelection,
@@ -584,15 +584,16 @@ function replaceChildren(
   tr.replaceWith(from, to, children.slice(same, children.length - sameEnd));
 }
 
-/** Where each line of text starts and ends; code has several in one block. */
+/** Where each line of text starts and ends; a block has several where it has breaks, or is code. */
 function textLines(doc: Node): Held[] {
   const found: Held[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     let from = pos + 1;
-    const lengths = node.type.spec.code
-      ? node.textContent.split("\n").map(({ length }) => length)
-      : [node.content.size];
+    const lengths = node
+      .textBetween(0, node.content.size, "", (leaf) => saysBreak(leaf) || "\ufffc")
+      .split("\n")
+      .map(({ length }) => length);
     for (const length of lengths) {
       found.push({ from, to: from + length });
       from += length + 1;

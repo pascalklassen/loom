@@ -6,6 +6,7 @@ import {
   ChartColumn,
   ChartNoAxesGantt,
   Hash,
+  LayoutDashboard,
   LayoutGrid,
   List,
   Newspaper,
@@ -23,6 +24,7 @@ const signs: Record<ViewLayout, typeof Table2> = {
   feed: Newspaper,
   figures: Hash,
   chart: ChartColumn,
+  dashboard: LayoutDashboard,
 };
 
 export function LayoutSign({ layout }: { layout: ViewLayout }) {

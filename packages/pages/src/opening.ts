@@ -4,6 +4,7 @@
 // they are there to be used, not read.
 
 import { Fragment, type Node } from "@tiptap/pm/model";
+import { saysBreak } from "./line-break.ts";
 
 const mostLetters = 700;
 /** What a block takes besides its letters, so that many short lines end too. */
@@ -48,7 +49,7 @@ export function openingOf(doc: Node): { doc: Node | null; goesOn: boolean } {
 const saysSomething = (doc: Node): boolean => {
   let does = false;
   doc.descendants((node) => {
-    does ||= node.isText || (node.isLeaf && !node.isTextblock);
+    does ||= node.isText || (node.isLeaf && !node.isTextblock && !saysBreak(node));
     return !does;
   });
   return does;

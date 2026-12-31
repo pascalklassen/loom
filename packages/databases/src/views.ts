@@ -153,7 +153,9 @@ export type ViewFault =
   /** It compares with no number, looks for no words, its rows can't be grouped by it, or it has no such total. */
   | { is: "number" | "words" | "groups" | "total"; property: Property }
   /** Only a Date has days that go together, titles are only counted, and a Property has one total. */
-  | { is: "step" | "total-of-titles" | "total-twice"; property?: undefined };
+  | { is: "step" | "total-of-titles" | "total-twice"; property?: undefined }
+  /** A dashboard would show a View that isn't there, or one of them twice. */
+  | { is: "tiles"; property?: undefined };
 
 function conditionFault(
   property: Property | undefined,
@@ -214,6 +216,8 @@ function faultInWords(fault: ViewFault): string {
       return t("databases.faults.totalOfTitles");
     case "total-twice":
       return t("databases.faults.totalTwice");
+    case "tiles":
+      return t("databases.faults.tiles");
   }
 }
 
@@ -560,6 +564,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   chart: { kind: "bars", running: false },
   gallery: { size: "medium", preview: true },
   timeline: { until: null, step: "month" },
+  tiles: [],
   totals: [],
   colours: [],
 };
@@ -640,14 +645,14 @@ const isKept = (all: readonly unknown[], asked: object) =>
   all.some((each) => JSON.stringify(each) === JSON.stringify(asked));
 
 type Settings = Pick<View, "filters" | "sorts"> &
-  Partial<Pick<View, "by" | "on" | "groups" | "timeline" | "totals" | "colours">>;
+  Partial<Pick<View, "by" | "on" | "groups" | "timeline" | "tiles" | "totals" | "colours">>;
 
 /**
  * What is wrong with what a View is to be set to, or null. What stands in it already may
  * stay, whatever became of its Property since. `inPage` is for one in a Page's text.
  */
 export function viewFault(
-  setup: Properties,
+  setup: Properties & Partial<Views>,
   was: Settings,
   to: Partial<Settings>,
   inPage = false,
@@ -683,6 +688,14 @@ export function viewFault(
     if (!makesGroups(property)) return { is: "groups", property };
     if (to.groups.step && shownType(property) !== "date") return { is: "step" };
   }
+  const tiled = (to.tiles ?? []).map(({ view }) => view);
+  if (new Set(tiled).size < tiled.length) return { is: "tiles" };
+  for (const tile of to.tiles ?? []) {
+    const isThere = setup.views?.some(({ id }) => id === tile.view);
+    if (!isThere && !(was.tiles ?? []).some(({ view }) => view === tile.view)) {
+      return { is: "tiles" };
+    }
+  }
   const totalled = (to.totals ?? []).map(({ property }) => property);
   if (new Set(totalled).size < totalled.length) return { is: "total-twice" };
   for (const each of to.totals ?? []) {
@@ -703,7 +716,7 @@ export function viewFault(
 
 /** Why a View that is kept with its Database can't be set to this, in a sentence, or null. */
 export function viewTrouble(
-  setup: Properties,
+  setup: Properties & Partial<Views>,
   was: Settings,
   to: Partial<Settings>,
 ): string | null {

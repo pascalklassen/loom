@@ -30,6 +30,7 @@ import { QuickNoteDialog } from "../quick-note/quick-note-dialog.tsx";
 import { useQuickNote } from "../quick-note/quick-note-store.ts";
 import { WaitingInLoom } from "../quick-note/waiting/waiting-in-loom.tsx";
 import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
+import { BesideContext } from "./beside.tsx";
 import { FootContext } from "./foot.tsx";
 import { NewDialogs } from "./new-dialogs.tsx";
 import { useNew } from "./new-store.ts";
@@ -47,6 +48,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const drawer = useSidebar((state) => state.drawer);
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const [corner, setCorner] = useState<HTMLElement | null>(null);
+  const [beside, setBeside] = useState<HTMLElement | null>(null);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const ends = useMemo(() => ({ end, corner }), [end, corner]);
   const main = useRef<HTMLElement>(null);
@@ -71,28 +73,33 @@ export function Shell({ children }: { children: ReactNode }) {
           </DrawerContent>
         </Drawer>
       )}
-      <div data-frame className="@container/frame flex min-w-0 flex-1 flex-col">
-        <TopBar
-          sidebarShown={docked}
-          toggleSidebar={toggleSidebar}
-          setEnd={setEnd}
-          setCorner={setCorner}
-        />
-        <SomethingMissing />
-        <KeepingTrouble main={main} />
-        <TopBarEndContext value={ends}>
-          <FootContext value={foot}>
-            {/* What is as high as the frame scrolls in itself, and has no use for the room. */}
-            <main
-              ref={main}
-              className="min-h-0 flex-1 scroll-room-0 overflow-auto has-[>.h-full]:[scrollbar-gutter:auto] print:overflow-visible"
-            >
-              {children}
-            </main>
-          </FootContext>
-        </TopBarEndContext>
-        {/* Last too, as what KeepingTrouble says may be: that stands over it. */}
-        <div ref={setFoot} className="order-last flex shrink-0 flex-col empty:hidden" />
+      <div data-page-and-beside className="@container/both flex min-w-0 flex-1">
+        <div data-frame className="@container/frame flex min-w-0 flex-1 flex-col">
+          <TopBar
+            sidebarShown={docked}
+            toggleSidebar={toggleSidebar}
+            setEnd={setEnd}
+            setCorner={setCorner}
+          />
+          <SomethingMissing />
+          <KeepingTrouble main={main} />
+          <TopBarEndContext value={ends}>
+            <FootContext value={foot}>
+              <BesideContext value={beside}>
+                {/* What is as high as the frame scrolls in itself, and has no use for the room. */}
+                <main
+                  ref={main}
+                  className="min-h-0 flex-1 scroll-room-0 overflow-auto has-[>.h-full]:[scrollbar-gutter:auto] print:overflow-visible"
+                >
+                  {children}
+                </main>
+              </BesideContext>
+            </FootContext>
+          </TopBarEndContext>
+          {/* Last too, as what KeepingTrouble says may be: that stands over it. */}
+          <div ref={setFoot} className="order-last flex shrink-0 flex-col empty:hidden" />
+        </div>
+        <div ref={setBeside} className="contents print:hidden" />
       </div>
       <WaitingAnnouncement />
       <CommandPalette />

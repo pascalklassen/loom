@@ -100,7 +100,6 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
   const version = typeof history === "number" ? history : undefined;
   return (
     <WithSide
-      floats={row ? "row" : chatShows ? "chat" : undefined}
       widest={pageWidest(page)}
       over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
       // On a phone the list is a step of its own, before the Version.
@@ -114,7 +113,6 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
               chat={chat}
               turnTo={asking.turnTo}
               started={asking.show}
-              floats
               close={asking.close}
             />
           )

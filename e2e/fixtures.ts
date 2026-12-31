@@ -261,7 +261,7 @@ export async function openSettings(page: Page): Promise<void> {
 
 /** The right sidebar of a wide Code. */
 export const rightSidebar = (page: Page): Locator =>
-  page.getByRole("main").getByRole("region", { name: "Right sidebar", exact: true });
+  page.getByRole("region", { name: "Right sidebar", exact: true });
 
 /**
  * Shows Files or Changes beside the code of the Project, Workspace or chat the
@@ -269,7 +269,8 @@ export const rightSidebar = (page: Page): Locator =>
  */
 export async function openCode(page: Page, section: "Files" | "Changes"): Promise<void> {
   const show = topBar(page).getByRole("button", { name: "Show the right sidebar" });
-  const inCode = show.or(topBar(page).getByRole("button", { name: "Hide the right sidebar" }));
+  // While it shows, the button that hides it is its own.
+  const inCode = show.or(rightSidebar(page));
   const code = topBar(page).getByRole("link", { name: "Code", exact: true });
   await inCode.or(code).first().waitFor();
   if (!(await inCode.isVisible())) await code.click();

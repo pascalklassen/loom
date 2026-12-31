@@ -6,7 +6,7 @@ import { optionNamed, valueInWords, type CsvPlan } from "@loom/databases";
 import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import { OptionTag } from "../databases/values/option-tag.tsx";
-import { useNarrow } from "../databases/use-narrow.ts";
+import { useRoom } from "../databases/use-room.ts";
 
 const shownAtFirst = 5;
 
@@ -40,7 +40,7 @@ export function ImportPreview({
   titleName: string;
   today: Day;
 }) {
-  const { ref, narrow } = useNarrow();
+  const { ref, narrow } = useRoom();
   const { shown } = plan;
   const rows = plan.rows.slice(0, shownAtFirst);
   return (

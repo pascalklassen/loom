@@ -1907,6 +1907,9 @@ export const en = {
       newShort: "New",
       brokenFormulas: "Formulas that don't work",
       views: "Views",
+      /** The Views a short line has no room for, on a button. */
+      moreViews_one: "{{count}} more",
+      moreViews_other: "{{count}} more",
       countOfRows_one: "row",
       countOfRows_other: "rows",
       nothingIn: "Nothing in {{group}}.",

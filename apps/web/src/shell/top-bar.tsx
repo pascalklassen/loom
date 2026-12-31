@@ -235,7 +235,7 @@ function Breadcrumb() {
                   aria-hidden
                   className={cn(
                     "text-muted-foreground max-md:hidden",
-                    leavesEarly(index - 1) && "@max-3xl/bar:hidden",
+                    leavesEarly(index - 1) && "@max-xl/bar:hidden",
                   )}
                 >
                   /
@@ -245,7 +245,7 @@ function Breadcrumb() {
                 className={cn(
                   "truncate",
                   last ? "min-w-10" : "min-w-0 max-md:hidden",
-                  leavesEarly(index) && "@max-3xl/bar:hidden",
+                  leavesEarly(index) && "@max-xl/bar:hidden",
                 )}
               >
                 {last ? (

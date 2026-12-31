@@ -110,12 +110,17 @@ const setups: SampleVersion[] = [
   { at: at(14, 21, 30), content: said(wide) },
   { at: at(15, 8, 15), content: said(without) },
 ];
+/** Size takes several since, so each row's one is in a list. */
+const rowsSince = tenTasks.map(({ page, values: { [size.id]: one, ...others } }) => ({
+  page,
+  values: one ? { ...others, [size.id]: [one as string] } : others,
+}));
 const atSetups = (address = "", restore?: (queryClient: QueryClient) => SampleRestore) =>
   withHistory(
     {
       page: databasePage,
       address,
-      rows: tenTasks,
+      rows: rowsSince,
       properties: without.properties,
       views: [{ name: "Table" }],
       others: [people],
@@ -337,10 +342,8 @@ export const AFormulaRestored = meta.story({
     ]);
     await userEvent.click(await restoreIt(version));
     await body().findByText(/^Restored the Version of .*09:00\.$/);
-    // Beside the history the rows are a list.
-    await expect(await canvas.findByRole("link", { name: /Gravel/ })).toHaveTextContent(
-      "Total 168,00 €",
-    );
+    // Beside the history the table stays one.
+    await expect(await canvas.findByRole("row", { name: /Gravel/ })).toHaveTextContent("168,00 €");
   },
 });
 
@@ -398,7 +401,7 @@ export const ASetupByLoom = meta.story({
 /** Restored: the Database is set up like that again, and a line says so and offers Undo. */
 export const ARestoredSetup = meta.story({
   ...atSetups("?history=2", (queryClient) => ({
-    after: ({ setup }) => seedDatabase(queryClient, databasePage.id, setup!, tenTasks),
+    after: ({ setup }) => seedDatabase(queryClient, databasePage.id, setup!, rowsSince),
   })),
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await restoreIt(await oldVersion(canvas)));
@@ -431,7 +434,7 @@ export const NotAllOfItIsBack = meta.story({
   ...atSetups("?history=3", (queryClient) => ({
     left: [{ what: "property", property: "Who" }],
     becomes: said(withoutWho),
-    after: ({ setup }) => seedDatabase(queryClient, databasePage.id, setup!, tenTasks),
+    after: ({ setup }) => seedDatabase(queryClient, databasePage.id, setup!, rowsSince),
   })),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await restoreIt(await oldVersion(canvas)));
@@ -540,7 +543,10 @@ async function expectInLine(version: HTMLElement, question: HTMLElement) {
   const words = question.firstElementChild!;
   await expect(startOf(words)).toBe(startOf(bar.querySelector("p")!));
   await expect(endOf(question)).toBe(endOf(bar));
-  await expect(version.scrollWidth).toBe(version.clientWidth);
+  // All of it is in sight, though what stood on the Page goes on under the history.
+  await expect(bar.getBoundingClientRect().right).toBeLessThanOrEqual(
+    version.getBoundingClientRect().left + version.clientWidth,
+  );
 }
 
 /** Values that don't fit are asked for first; Cancel leaves all as it is. */

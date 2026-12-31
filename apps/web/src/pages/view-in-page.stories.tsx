@@ -1190,8 +1190,8 @@ async function openVersion(
   return canvas.findByRole("region", { name: "An old Version" });
 }
 
-/** Where there is room it is a table, in which what was picked is there to be read. */
-export const InAnOldVersionThatIsWide = meta.story({
+/** It is the table it was, in which what was picked is there to be read. */
+export const InAnOldVersion = meta.story({
   ...history,
   globals: { viewport: { value: "wide" } },
   play: async ({ canvas, userEvent }) => {
@@ -1205,15 +1205,15 @@ export const InAnOldVersionThatIsWide = meta.story({
 });
 
 /** The View as it was set then, with the rows there are today, and nothing in it to change. */
-export const InAnOldVersion = meta.story({
+export const InAnOldVersionOnAPhone = meta.story({
   ...history,
+  globals: phone,
   play: async ({ canvas, userEvent }) => {
-    await table(canvas);
+    await textOf(canvas);
     const version = within(await openVersion(canvas, userEvent, "Sat, 12 Dec"));
     await expect(
       await version.findByText("Table, rows where State is any under Done"),
     ).toBeVisible();
-    // Beside the history it is as narrow as on a phone, and its rows are a list.
     await waitFor(() => expect(version.getAllByRole("listitem")).toHaveLength(3));
     await expect(version.queryByRole("button", { name: "New row" })).toBeNull();
     await expect(
@@ -1235,13 +1235,15 @@ export const TabsInAnOldVersion = meta.story({
     await table(canvas);
     const version = within(await openVersion(canvas, userEvent, "Sat, 12 Dec"));
     await userEvent.click(await version.findByRole("tab", { name: "Done" }));
-    await waitFor(() => expect(version.getAllByRole("listitem")).toHaveLength(3));
+    // Beside the history it stays a table: the names of its columns, and three rows.
+    await waitFor(() => expect(version.getAllByRole("row")).toHaveLength(4));
     await expect(version.queryByRole("button", { name: "Add a View" })).toBeNull();
   },
 });
 
 /** What a Formula gives stands there too, and why where one doesn't work any more. */
-export const FormulasInAnOldVersion = meta.story({
+export const FormulasInAnOldVersionOnAPhone = meta.story({
+  globals: phone,
   ...planning(around(specsShown), {
     more: (queryClient, loaded) => {
       seedPlans(queryClient, { deleted: true });
@@ -1253,14 +1255,14 @@ export const FormulasInAnOldVersion = meta.story({
     },
   }),
   play: async ({ canvas, userEvent }) => {
-    await table(canvas);
+    await textOf(canvas);
     const version = within(await openVersion(canvas, userEvent, "Sat, 12 Dec"));
     const lines = within(await version.findByRole("list", { name: "Formulas that don't work" }));
     await expect(lines.getByText("Hours of Tasks was deleted.")).toBeVisible();
     await expect(lines.queryByRole("button")).toBeNull();
   },
 });
-export const FormulasInAnOldVersionThatIsWide = FormulasInAnOldVersion.extend({
+export const FormulasInAnOldVersion = FormulasInAnOldVersionOnAPhone.extend({
   globals: { viewport: { value: "wide" } },
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
@@ -1310,7 +1312,7 @@ export const TakenOutSince = meta.story({
     const removed = await version.findByRole("link", { name: garden.title });
     await expect(removed.closest("[data-change=removed], del")).not.toBeNull();
     await expect(version.getByRole("link", { name: `Open ${garden.title}` })).toBeVisible();
-    await expect(version.getAllByRole("listitem")).toHaveLength(10);
+    await expect(version.getAllByRole("row")).toHaveLength(11);
   },
 });
 

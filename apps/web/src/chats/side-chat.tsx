@@ -25,7 +25,6 @@ export function SideChat({
   chat,
   turnTo,
   started,
-  floats,
   close,
 }: {
   checkout: Checkout;
@@ -35,8 +34,6 @@ export function SideChat({
   turnTo: (chat: string) => void;
   /** The new chat got its first message, and is this Session now. */
   started: (chatId: string) => void;
-  /** Over the page instead of beside it. */
-  floats?: boolean;
   close: () => void;
 }) {
   const sessions = useSessions();
@@ -67,7 +64,6 @@ export function SideChat({
           <ChatSwitcher title={title} chat={chat} chats={chats} turnTo={turnTo} />
         ) : undefined
       }
-      floats={floats}
       close={close}
       actions={
         <>

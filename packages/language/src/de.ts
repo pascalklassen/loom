@@ -1912,6 +1912,8 @@ export const de = {
       newShort: "Neu",
       brokenFormulas: "Formeln, die nicht funktionieren",
       views: "Ansichten",
+      moreViews_one: "{{count}} weitere",
+      moreViews_other: "{{count}} weitere",
       countOfRows_one: "Zeile",
       countOfRows_other: "Zeilen",
       nothingIn: "Nichts in {{group}}.",

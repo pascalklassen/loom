@@ -124,15 +124,21 @@ export const ViewBesideAChat = meta.story({
       expect(await canvas.findByRole("tab", { name: "Small ones", selected: true })).toBeVisible();
     await stillShows();
     await userEvent.click(await canvas.findByRole("button", { name: "Ask Claude" }));
-    const card = await canvas.findByRole("complementary", { name: "Chat" });
-    const chat = within(card);
-    // Its upper edge is in view, not under the top bar.
-    await expect(card.getBoundingClientRect().top).toBeGreaterThan(
-      canvas.getByRole("main").getBoundingClientRect().top,
-    );
+    const panel = await canvas.findByRole("complementary", { name: "Chat" });
+    const chat = within(panel);
+    // It is as high as the window, and the top bar ends where it starts.
+    const { top, left, height } = panel.getBoundingClientRect();
+    await expect([top, height]).toEqual([0, window.innerHeight]);
+    await expect(canvas.getAllByRole("banner")[0]!.getBoundingClientRect().right).toBe(left);
     await stillShows();
-    await userEvent.click(await pill(canvas, "Still to do"));
-    await userEvent.click(await pill(canvas, "Small ones"));
+    // The pills keep to their one line, so another View may be in the menu after them.
+    for (const name of ["Still to do", "Small ones"]) {
+      await userEvent.click(await canvas.findByRole("button", { name: /^\d more$/ }));
+      await userEvent.click(await body().findByRole("menuitem", { name }));
+      await waitFor(async () =>
+        expect(await pill(canvas, name)).toHaveAttribute("aria-selected", "true"),
+      );
+    }
     await userEvent.click(chat.getByRole("button", { name: "Close the chat" }));
     await waitFor(() => expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull());
     await stillShows();

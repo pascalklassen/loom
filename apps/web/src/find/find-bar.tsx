@@ -34,8 +34,8 @@ function Bar({ finding, field, close }: Pick<Find, "field" | "close"> & { findin
       ref={bar}
       role="search"
       aria-label={t("find.inPage")}
-      // Beside what floats over the Page (pages/with-side.tsx), which is nothing in most places.
-      className="pointer-events-auto mr-(--floats) flex w-88 max-w-full items-center gap-0.5 rounded-xl bg-popover p-1 text-popover-foreground shadow-float animate-in duration-150 fade-in-0 slide-in-from-top-2"
+      // In sight also where the Page goes on under what is beside it (pages/stays-put.tsx).
+      className="pointer-events-auto sticky right-3 flex w-88 max-w-[min(100%,100cqw-1.5rem)] items-center gap-0.5 rounded-xl bg-popover p-1 text-popover-foreground shadow-float animate-in duration-150 fade-in-0 slide-in-from-top-2"
     >
       <Leaving of={bar} to={{ transform: "translateY(-0.5rem)" }} />
       <InputGroup className="mr-1 min-w-0 flex-1">

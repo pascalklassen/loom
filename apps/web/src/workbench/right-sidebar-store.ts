@@ -53,6 +53,13 @@ export const useRightSidebar = create<RightSidebarState>()(
   ),
 );
 
+/** Puts the keyboard on the button that shows the sidebar again. */
+export function focusItsButton(): void {
+  requestAnimationFrame(() =>
+    document.querySelector<HTMLElement>("[data-show-right-sidebar]")?.focus(),
+  );
+}
+
 /** Puts the keyboard on the section that shows, from where Tab goes on into it. */
 export function focusRightSidebar(): void {
   // Once it is on the page.

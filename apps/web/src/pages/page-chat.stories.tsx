@@ -40,7 +40,7 @@ import {
   samplePage,
 } from "./page-samples.ts";
 
-// "Ask Claude" on a Page: a chat over its right part, with the Page on its message box, and the
+// "Ask Claude" on a Page: a chat beside it, as high as the window, with the Page on its message box, and the
 // words or blocks it was asked about.
 
 const page = specPage;
@@ -142,19 +142,18 @@ export const FromTheTopBar = meta.story({
 function placesOf(canvas: Canvas, chat: HTMLElement) {
   const main: HTMLElement = canvas.getByRole("main");
   const article = main.querySelector("article")!;
-  const column = article.closest<HTMLElement>("[data-page-column]")!;
   return {
-    column,
+    column: main,
     article,
-    sideways: column.scrollWidth - column.clientWidth,
+    sideways: main.scrollWidth - main.clientWidth,
     chatStart: () => chat.getBoundingClientRect().left,
     /** Where the words end: the column has 3.5rem free after them. */
     wordsEnd: () => article.getBoundingClientRect().right - 56,
   };
 }
 
-/** The chat floats: a Page with "Full width" keeps its width, and scrolls to what is under it. */
-export const OverAWidePage = meta.story({
+/** The chat stands beside the Page: one with "Full width" keeps its width, and scrolls to what is under it. */
+export const BesideAWidePage = meta.story({
   ...asking({ ...page, wide: true }, text),
   globals: { viewport: { value: "wide" } },
   play: async ({ canvas, userEvent }) => {
@@ -176,7 +175,7 @@ const longLine =
 
 const caretEnd = () => document.getSelection()!.getRangeAt(0).getBoundingClientRect().right;
 
-/** What is typed under the chat comes out from under it. */
+/** What is typed where the chat stands comes into sight. */
 export const TypingUnderTheChat = meta.story({
   ...asking(page, docOf(line(longLine))),
   play: async ({ canvas, userEvent }) => {
@@ -212,6 +211,7 @@ export const InTheMargin = meta.story({
 /** Its edge is dragged to size, and moves with the arrow keys; a double-click resets it. */
 export const DraggedWider = meta.story({
   ...asking(page, text),
+  globals: { viewport: { value: "wide" } },
   play: async ({ canvas, userEvent }) => {
     await textOf(canvas);
     await userEvent.click(await inTopBar(canvas));

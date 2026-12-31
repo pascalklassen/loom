@@ -239,9 +239,11 @@ export const BesideACalendar = meta.story({
 export const BesideAGallery = meta.story({
   ...inLayout({ layout: "gallery", shown: [picked.state.id] }),
   play: async ({ canvas, userEvent }) => {
-    const [byFirst, bySecond] = await goThrough(canvas, userEvent);
-    await expect(byFirst).toBe(0);
-    await expect(bySecond).toBeGreaterThan(0);
+    await expect(await goThrough(canvas, userEvent)).toEqual([0, 0]);
+    await userEvent.click(step(await card(canvas), "Next row"));
+    const third = titlesIn(canvas)[2]!;
+    await waitFor(() => expect(third).toHaveAttribute("aria-current", "true"));
+    await waitFor(() => expect(canvas.getAllByRole("main")[0]!.scrollLeft).toBeGreaterThan(0));
   },
 });
 
@@ -397,5 +399,115 @@ export const ItsOwnAddress = meta.story({
   ...gardenJobs(),
   play: async ({ canvas }) => {
     await expect(await rowOf(canvas, mended)).toHaveAttribute("href", `/pages/${idOf("ba", 2)}`);
+  },
+});
+
+/** Where each of these stands in the window. */
+const placesIn = (all: Iterable<Element>) =>
+  [...all].map((each) => {
+    const { left, top, width } = each.getBoundingClientRect();
+    return [left, top, width].map(Math.round);
+  });
+
+/**
+ * As in Notion: no row, no column and no title moves as the row opens. The table goes on under
+ * the panel and scrolls sideways by itself, and only what is pressed over it comes into sight:
+ * on one line, with the Views it has no room for in a menu.
+ */
+export const OnlyTheControlsMove = meta.story({
+  ...gardenJobs({
+    views: ["Everything", "This week", "Kim's jobs", "Not done yet", "By the bed"].map((name) => ({
+      name,
+    })),
+  }),
+  play: async ({ canvas, userEvent, step: part }) => {
+    await table(canvas);
+    const stays = () => [
+      canvas.getAllByRole("textbox", { name: "Page title" })[0]!,
+      // The last one of a line is the "+" for a property, which stays in sight.
+      ...canvas.getByRole("table").querySelectorAll("tr > :not(:last-child)"),
+    ];
+    const before = placesIn(stays());
+    const pills = () =>
+      within(canvas.getByRole("tablist", { name: "Views" })).getAllByRole("tab").length;
+    await expect(pills()).toBe(5);
+    await openFromTable(canvas, userEvent, mended);
+    const beside = await card(canvas);
+    const edge = beside.getBoundingClientRect().left;
+    await waitFor(() => expect(pills()).toBeLessThan(5));
+    await expect(placesIn(stays())).toEqual(before);
+    await part("What is pressed over the rows is in sight, on one line", async () => {
+      const add = within(canvas.getAllByRole("main")[0]!).getAllByRole("button", {
+        name: "New row",
+      })[0]!;
+      const first = canvas.getByRole("tab", { name: "Everything" });
+      await expect(add.getBoundingClientRect().right).toBeLessThan(edge);
+      await expect(canvas.getByRole("button", { name: "Filter" })).toBeVisible();
+      const [one, other] = [add, first].map((each) => each.getBoundingClientRect());
+      await expect(Math.abs(one!.top + one!.bottom - other!.top - other!.bottom)).toBeLessThan(4);
+    });
+    await part("The table is scrolled by itself, up to its last column", async () => {
+      const region = canvas.getByRole("region", { name: "Everything" });
+      await expect(Math.round(region.getBoundingClientRect().right)).toBe(Math.round(edge));
+      await expect(region.scrollWidth).toBeGreaterThan(region.clientWidth);
+    });
+    await part("A View from the menu takes its place among the pills", async () => {
+      await userEvent.click(canvas.getByRole("button", { name: /^\d more$/ }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: "By the bed" }));
+      await expect(
+        await canvas.findByRole("tab", { name: "By the bed", selected: true }),
+      ).toBeVisible();
+    });
+    await part("Closed, all of it is as it was", async () => {
+      await userEvent.click(canvas.getByRole("button", { name: "Close the row" }));
+      await isClosed(canvas);
+      await waitFor(() => expect(pills()).toBe(5));
+      await userEvent.click(canvas.getByRole("tab", { name: "Everything" }));
+      await expect(placesIn(stays())).toEqual(before);
+    });
+    await openFromTable(canvas, userEvent, mended);
+    await card(canvas);
+  },
+});
+
+/** The columns of a board are as wide as before too, and it scrolls by itself. */
+export const NoColumnOfABoardMoves = meta.story({
+  ...gardenJobs({
+    rows: tenTasks,
+    properties: eachPicked,
+    views: [{ name: "Board", layout: "board", by: picked.state.id }],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const board = await canvas.findByRole("region", { name: "Board" });
+    const columns = () => placesIn(within(board).getAllByRole("list"));
+    const before = columns();
+    await userEvent.click(within(board).getAllByRole("link")[0]!);
+    const beside = await card(canvas);
+    await expect(columns()).toEqual(before);
+    await expect(Math.round(board.getBoundingClientRect().right)).toBe(
+      Math.round(beside.getBoundingClientRect().left),
+    );
+    await expect(board.scrollWidth).toBeGreaterThan(board.clientWidth);
+  },
+});
+
+/** In a small window with the sidebar the list keeps what it takes to go through it. */
+export const InASmallWindow = meta.story({
+  ...gardenJobs(),
+  globals: { viewport: { value: "small-window" } },
+  play: async ({ canvas, userEvent }) => {
+    await openFromTable(canvas, userEvent, mended);
+    const beside = await card(canvas);
+    await shows(beside, mended, "2 of 10");
+    const filter = canvas.getByRole("button", { name: "Filter" });
+    await expect(filter.getBoundingClientRect().right).toBeLessThan(
+      beside.getBoundingClientRect().left,
+    );
+    const more = within(canvas.getAllByRole("banner")[0]!).getByRole("button", {
+      name: "More for Jobs in the garden",
+    });
+    await expect(more.getBoundingClientRect().right).toBeLessThan(
+      beside.getBoundingClientRect().left,
+    );
   },
 });

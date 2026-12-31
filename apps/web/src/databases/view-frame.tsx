@@ -110,7 +110,7 @@ import { sprintItems } from "./sprints.ts";
 import { useCardMoves } from "./use-card-moves.ts";
 import { pageLink } from "../shell/links.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
-import { useNarrow } from "./use-narrow.ts";
+import { inSight, RoomContext, useRoom } from "./use-room.ts";
 import { useRowOrder, type RowOrder } from "./use-row-order.ts";
 import { groupRowsAtOnce, useRowGroups, type RowGroup } from "./use-row-groups.ts";
 import { useRowsInOrder } from "./use-rows-in-order.ts";
@@ -229,7 +229,8 @@ export function ViewFrame({
   const queryClient = useQueryClient();
   const router = useRouter();
   const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
-  const { ref, narrow } = useNarrow();
+  const { ref, narrow, cut, tight } = useRoom(tile !== undefined);
+  const room = useMemo(() => ({ cut, tight }), [cut, tight]);
   // One that is only read says how it is set up, so it keeps that line.
   const hidesControls = inPage?.hidesControls === true && !onlyToRead;
   const pages = usePages();
@@ -282,7 +283,7 @@ export function ViewFrame({
     viewId: view.id,
     typed,
     found: fitting.length,
-    narrow: narrow || hidesControls,
+    narrow: narrow || tight || hidesControls,
     more,
   });
   const slow = useAfter(unsure, spinnerAfterMs);
@@ -740,7 +741,7 @@ export function ViewFrame({
       ]
     : [];
   const wayOut: TreeMenuItem[] =
-    (narrow || hidesControls) && inPage ? [{ ...inPage.open.item, separated: true }] : [];
+    (narrow || tight || hidesControls) && inPage ? [{ ...inPage.open.item, separated: true }] : [];
   /** A board without columns has no place for a card, nor a calendar without days. */
   const takesNew = mayAdd && isLaidOut;
   /** What stands over the rows otherwise. */
@@ -806,7 +807,7 @@ export function ViewFrame({
     ...(inPage?.items ?? []),
   ];
   const tools = (
-    <div className="ml-auto flex items-center gap-0.5">
+    <div className="ml-auto flex shrink-0 items-center gap-0.5">
       {finds && !hidesControls && findRows.inBar}
       {/* The panel of a View that goes meanwhile isn't the next one's. */}
       {!setupStays && !hidesControls && (
@@ -830,7 +831,7 @@ export function ViewFrame({
           narrow={narrow}
         />
       )}
-      {!narrow && !hidesControls && inPage?.open.button}
+      {!narrow && !tight && !hidesControls && inPage?.open.button}
       {(!setupStays || withoutSetup.length > 0) && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
@@ -882,260 +883,268 @@ export function ViewFrame({
   );
   const nameOnPaper = tile?.name ?? (hidesControls ? null : tabs?.shownName);
   return (
-    <div
-      ref={ref}
-      {...viewMark(view.id)}
-      {...tellsWhereOneIs}
-      className="group/view relative flex flex-col"
-    >
-      {onPaper ? (
-        nameOnPaper && <div className="pb-1 font-medium text-strong">{nameOnPaper}</div>
-      ) : (
-        <div
-          className={
-            hidesControls ? alone : "flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5"
-          }
-        >
-          {!hidesControls && tabs?.pills}
-          {tile?.name}
-          {onlyToRead
-            ? !tile && <div className="ml-auto">{inPage?.open.button}</div>
-            : (tileTools ?? tools)}
-          {!hidesControls && findRows.under}
-          {!hidesControls && inPage?.said && <div className="basis-full">{inPage.said}</div>}
-        </div>
-      )}
-      {hidesControls && findRows.under && <div className="flex pb-2.5">{findRows.under}</div>}
-      {/* The grip of the block stands beside the first line, which is one of the rows' own now. */}
-      {hidesControls && !onPaper && (
-        <span
-          aria-hidden
-          data-first-line=""
-          className="pointer-events-none absolute inset-x-0 top-0 h-control-sm touch:hidden"
-        />
-      )}
-      {panels.panel}
-      <TotalsPanel
-        setup={setup}
-        view={view}
-        change={change}
-        at={totalsAt}
-        close={() => setTotalsAt(null)}
-      />
-      <ColoursPanel
-        setup={setup}
-        view={view}
-        change={change}
-        inPage={inPage !== undefined}
-        at={coloursAt}
-        close={() => setColoursAt(null)}
-      />
-      <QuickEntryPanel
-        databaseId={page.id}
-        setup={setup}
-        at={quickAt}
-        close={() => setQuickAt(null)}
-      />
-      <AddSprintsPanel page={page} today={today} at={sprintsAt} close={() => setSprintsAt(null)} />
-      <div {...valuesTogether} role="tabpanel" aria-label={view.name} className="flex flex-col">
-        {isLaidOut && !(isTable && !narrow) && (
-          <BrokenLines
-            properties={properties}
-            broken={broken}
-            open={(property, at) => panels.open(property, at)}
-          />
-        )}
-        {isDashboard ? (
-          <ViewDashboard
-            {...{ page, setup, view, change, narrow }}
-            inPage={inPage !== undefined}
-            draw={({ view: other, change: changeOther, ...own }) => (
-              <ViewFrame
-                {...{ page, database, today, mayAdd }}
-                view={other}
-                change={changeOther}
-                tile={{ ...own, view, rows: fitting, unsure, page: thisPage }}
-              />
-            )}
-          />
-        ) : isFigures ? (
-          <ViewFigures
-            key={view.id}
-            label={view.name}
-            view={view}
-            database={database}
-            figures={totals.all}
-            isTile={tile !== undefined}
-            rows={fitting}
-            today={today}
-            change={change}
-          />
-        ) : isChart && !grouped.by ? (
-          <NothingToGoBy
-            {...{ layout: "chart", setup, view, change, narrow }}
-            databaseId={page.id}
-            lost={grouped.lost}
-          />
-        ) : isChart ? (
-          <ViewChart
-            key={view.id}
-            label={view.name}
-            view={view}
-            database={database}
-            rows={fitting}
-            today={today}
-            narrow={narrow}
-            asTable={asTable}
-            isTile={tile !== undefined}
-            change={change}
-          />
-        ) : isBoard && !from.by ? (
-          <NothingToGoBy
-            {...{ layout: "board", setup, view, change, narrow }}
-            databaseId={page.id}
-            lost={from.lost}
-            onAdded={setUpColumns}
-          />
-        ) : (isCalendar || isTimeline) && !on ? (
-          <NothingToGoBy
-            {...{ layout: isTimeline ? "timeline" : "calendar", setup, view, change, narrow }}
-            databaseId={page.id}
-            lost={"lost" in fromDays ? fromDays.lost : null}
-          />
-        ) : on && isTimeline ? (
-          <ViewTimeline
-            key={view.id}
-            {...shown}
-            {...{ on, until, stay, letGo, staying, narrow }}
-            viewId={view.id}
-            step={timeline.step}
-            dependencies={dependencies}
-            rows={daysWait ? [] : listed}
-            unsure={unsure || daysWait}
-            startOn={null}
-          />
-        ) : on ? (
-          <ViewCalendar
-            key={view.id}
-            {...shown}
-            {...{ on, stay, letGo, staying, narrow, isSorted }}
-            step={view.calendar.step}
-            viewId={view.id}
-            // Which day a row is on isn't known while the Formula that gives it waits.
-            rows={daysWait ? [] : listed}
-            unsure={unsure || daysWait}
-            startOn={
-              mayAdd && !keepsDailyNotes && isDaySettable(on)
-                ? (day, at) => start(at, { day })
-                : null
-            }
-          />
-        ) : by && narrow ? (
-          <OneColumn
-            {...shown}
-            columns={columns}
-            moves={moves}
-            by={by}
-            view={view}
-            change={change}
-            setUp={(at) => panels.open(by, at)}
-          />
-        ) : by ? (
-          <ViewBoard
-            key={view.id}
-            {...shown}
-            columns={columns}
-            moves={moves}
-            by={by}
-            view={view}
-            change={change}
-            startIn={mayStart}
-          />
-        ) : isGallery ? (
-          <ViewGalleryCards {...shown} gallery={gallery} narrow={narrow} />
-        ) : isFeed ? (
-          <ViewFeed {...shown} />
-        ) : isCustom ? (
-          <ViewCustom
-            {...shown}
-            view={view}
-            change={change}
-            page={page}
-            database={database}
-            addRow={mayStart && addRow}
-            block={drawingBlock}
-            blocks={blocks}
-            // All of them: what a block leaves out is its own to say.
-            rows={fitting}
-          />
-        ) : isList ? (
-          <SelectsRows key={view.id} {...selects}>
-            <RenamesRows>
-              <ViewList {...shown} {...inGroups} narrow={narrow} />
-            </RenamesRows>
-          </SelectsRows>
+    <RoomContext value={room}>
+      <div
+        ref={ref}
+        {...viewMark(view.id)}
+        {...tellsWhereOneIs}
+        className="group/view relative flex flex-col"
+      >
+        {onPaper ? (
+          nameOnPaper && <div className="pb-1 font-medium text-strong">{nameOnPaper}</div>
         ) : (
-          <SelectsRows key={view.id} {...selects}>
-            <RenamesRows>
-              <ViewTable
-                {...shown}
-                {...inGroups}
-                databaseId={page.id}
-                database={database}
-                goesOn={standing.slice(most).map(({ id }) => id)}
-                hidesControls={hidesControls}
-                newRow={mayStart && !unsure ? () => newValues(every ?? null) : null}
-              />
-            </RenamesRows>
-          </SelectsRows>
+          <div
+            className={cn(
+              hidesControls ? alone : "flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5",
+              cut && !hidesControls && inSight,
+            )}
+          >
+            {!hidesControls && tabs?.pills}
+            {tile?.name}
+            {onlyToRead
+              ? !tile && <div className="ml-auto">{inPage?.open.button}</div>
+              : (tileTools ?? tools)}
+            {!hidesControls && findRows.under}
+            {!hidesControls && inPage?.said && <div className="basis-full">{inPage.said}</div>}
+          </div>
         )}
-        {by && !setupStays && optionsOf(by).length === 0 && (
-          <Button variant="outline" className="self-start" onClick={() => setUpColumns(by)}>
-            {t("databases.view.addValues", { property: by.name })}
-          </Button>
+        {hidesControls && findRows.under && <div className="flex pb-2.5">{findRows.under}</div>}
+        {/* The grip of the block stands beside the first line, which is one of the rows' own now. */}
+        {hidesControls && !onPaper && (
+          <span
+            aria-hidden
+            data-first-line=""
+            className="pointer-events-none absolute inset-x-0 top-0 h-control-sm touch:hidden"
+          />
         )}
-        {daysWait && slowDays && (
-          <p className="px-2 py-3 text-row text-muted-foreground">
-            {t("databases.view.workingDays")}
-          </p>
-        )}
-        {listed.length === 0 &&
-          !naming &&
-          noRows &&
-          (isLaidOut || (isFigures && filtered) || (isChart && grouped.by)) && (
-            <p
-              className={cn(
-                "py-3 text-row text-muted-foreground",
-                !narrow && (isTable || isCalendar || isTimeline) && "px-2",
+        {panels.panel}
+        <TotalsPanel
+          setup={setup}
+          view={view}
+          change={change}
+          at={totalsAt}
+          close={() => setTotalsAt(null)}
+        />
+        <ColoursPanel
+          setup={setup}
+          view={view}
+          change={change}
+          inPage={inPage !== undefined}
+          at={coloursAt}
+          close={() => setColoursAt(null)}
+        />
+        <QuickEntryPanel
+          databaseId={page.id}
+          setup={setup}
+          at={quickAt}
+          close={() => setQuickAt(null)}
+        />
+        <AddSprintsPanel
+          page={page}
+          today={today}
+          at={sprintsAt}
+          close={() => setSprintsAt(null)}
+        />
+        <div {...valuesTogether} role="tabpanel" aria-label={view.name} className="flex flex-col">
+          {isLaidOut && !(isTable && !narrow) && (
+            <BrokenLines
+              properties={properties}
+              broken={broken}
+              open={(property, at) => panels.open(property, at)}
+            />
+          )}
+          {isDashboard ? (
+            <ViewDashboard
+              {...{ page, setup, view, change, narrow }}
+              inPage={inPage !== undefined}
+              draw={({ view: other, change: changeOther, ...own }) => (
+                <ViewFrame
+                  {...{ page, database, today, mayAdd }}
+                  view={other}
+                  change={changeOther}
+                  tile={{ ...own, view, rows: fitting, unsure, page: thisPage }}
+                />
               )}
-            >
-              {noRows}
+            />
+          ) : isFigures ? (
+            <ViewFigures
+              key={view.id}
+              label={view.name}
+              view={view}
+              database={database}
+              figures={totals.all}
+              isTile={tile !== undefined}
+              rows={fitting}
+              today={today}
+              change={change}
+            />
+          ) : isChart && !grouped.by ? (
+            <NothingToGoBy
+              {...{ layout: "chart", setup, view, change, narrow }}
+              databaseId={page.id}
+              lost={grouped.lost}
+            />
+          ) : isChart ? (
+            <ViewChart
+              key={view.id}
+              label={view.name}
+              view={view}
+              database={database}
+              rows={fitting}
+              today={today}
+              narrow={narrow}
+              asTable={asTable}
+              isTile={tile !== undefined}
+              change={change}
+            />
+          ) : isBoard && !from.by ? (
+            <NothingToGoBy
+              {...{ layout: "board", setup, view, change, narrow }}
+              databaseId={page.id}
+              lost={from.lost}
+              onAdded={setUpColumns}
+            />
+          ) : (isCalendar || isTimeline) && !on ? (
+            <NothingToGoBy
+              {...{ layout: isTimeline ? "timeline" : "calendar", setup, view, change, narrow }}
+              databaseId={page.id}
+              lost={"lost" in fromDays ? fromDays.lost : null}
+            />
+          ) : on && isTimeline ? (
+            <ViewTimeline
+              key={view.id}
+              {...shown}
+              {...{ on, until, stay, letGo, staying, narrow }}
+              viewId={view.id}
+              step={timeline.step}
+              dependencies={dependencies}
+              rows={daysWait ? [] : listed}
+              unsure={unsure || daysWait}
+              startOn={null}
+            />
+          ) : on ? (
+            <ViewCalendar
+              key={view.id}
+              {...shown}
+              {...{ on, stay, letGo, staying, narrow, isSorted }}
+              step={view.calendar.step}
+              viewId={view.id}
+              // Which day a row is on isn't known while the Formula that gives it waits.
+              rows={daysWait ? [] : listed}
+              unsure={unsure || daysWait}
+              startOn={
+                mayAdd && !keepsDailyNotes && isDaySettable(on)
+                  ? (day, at) => start(at, { day })
+                  : null
+              }
+            />
+          ) : by && narrow ? (
+            <OneColumn
+              {...shown}
+              columns={columns}
+              moves={moves}
+              by={by}
+              view={view}
+              change={change}
+              setUp={(at) => panels.open(by, at)}
+            />
+          ) : by ? (
+            <ViewBoard
+              key={view.id}
+              {...shown}
+              columns={columns}
+              moves={moves}
+              by={by}
+              view={view}
+              change={change}
+              startIn={mayStart}
+            />
+          ) : isGallery ? (
+            <ViewGalleryCards {...shown} gallery={gallery} narrow={narrow} />
+          ) : isFeed ? (
+            <ViewFeed {...shown} />
+          ) : isCustom ? (
+            <ViewCustom
+              {...shown}
+              view={view}
+              change={change}
+              page={page}
+              database={database}
+              addRow={mayStart && addRow}
+              block={drawingBlock}
+              blocks={blocks}
+              // All of them: what a block leaves out is its own to say.
+              rows={fitting}
+            />
+          ) : isList ? (
+            <SelectsRows key={view.id} {...selects}>
+              <RenamesRows>
+                <ViewList {...shown} {...inGroups} narrow={narrow} />
+              </RenamesRows>
+            </SelectsRows>
+          ) : (
+            <SelectsRows key={view.id} {...selects}>
+              <RenamesRows>
+                <ViewTable
+                  {...shown}
+                  {...inGroups}
+                  databaseId={page.id}
+                  database={database}
+                  goesOn={standing.slice(most).map(({ id }) => id)}
+                  hidesControls={hidesControls}
+                  newRow={mayStart && !unsure ? () => newValues(every ?? null) : null}
+                />
+              </RenamesRows>
+            </SelectsRows>
+          )}
+          {by && !setupStays && optionsOf(by).length === 0 && (
+            <Button variant="outline" className="self-start" onClick={() => setUpColumns(by)}>
+              {t("databases.view.addValues", { property: by.name })}
+            </Button>
+          )}
+          {daysWait && slowDays && (
+            <p className="px-2 py-3 text-row text-muted-foreground">
+              {t("databases.view.workingDays")}
             </p>
           )}
-        {/* A table has "+" after its last column; a list has no columns. */}
-        {isList && !setupStays && !tile && propertiesOf(setup).length === 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="-ml-2.5 self-start touch:-ml-3.5"
-            aria-expanded={panels.isOpen(null)}
-            onClick={(event) => panels.open(null, event.currentTarget)}
-          >
-            <Plus />
-            {t("databases.setup.add")}
-          </Button>
-        )}
-        {(isGallery || isFeed || (inLines && !groups)) && (
-          <ShowMoreRows
-            of={view.id}
-            hidden={standing.slice(most).map(({ id }) => id)}
-            atOnce={atOnce}
-            inLine={isList || isFeed}
-          />
-        )}
-        {isList && <TotalLines totals={shownTotals.all} />}
+          {listed.length === 0 &&
+            !naming &&
+            noRows &&
+            (isLaidOut || (isFigures && filtered) || (isChart && grouped.by)) && (
+              <p
+                className={cn(
+                  "py-3 text-row text-muted-foreground",
+                  !narrow && (isTable || isCalendar || isTimeline) && "px-2",
+                )}
+              >
+                {noRows}
+              </p>
+            )}
+          {/* A table has "+" after its last column; a list has no columns. */}
+          {isList && !setupStays && !tile && propertiesOf(setup).length === 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2.5 self-start touch:-ml-3.5"
+              aria-expanded={panels.isOpen(null)}
+              onClick={(event) => panels.open(null, event.currentTarget)}
+            >
+              <Plus />
+              {t("databases.setup.add")}
+            </Button>
+          )}
+          {(isGallery || isFeed || (inLines && !groups)) && (
+            <ShowMoreRows
+              of={view.id}
+              hidden={standing.slice(most).map(({ id }) => id)}
+              atOnce={atOnce}
+              inLine={isList || isFeed}
+            />
+          )}
+          {isList && <TotalLines totals={shownTotals.all} />}
+        </div>
       </div>
-    </div>
+    </RoomContext>
   );
 }
 

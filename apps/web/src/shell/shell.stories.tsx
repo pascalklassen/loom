@@ -3,14 +3,16 @@ import type { Session } from "@loom/contract";
 import { applyTheme } from "@loom/ui/lib/document-theme";
 import { loomTheme, resolveTheme } from "@loom/ui/lib/theme";
 import { Minus, Square, X } from "lucide-react";
+import type { ComponentType } from "react";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { inTheMorning } from "../../.storybook/clock.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import { textOf, writingOn, type Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { doctorReportWith } from "../../.storybook/story-data.ts";
-import { sampleSessions } from "../chats/chat-samples.ts";
+import { sampleSessions, specPage } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { host } from "../host.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
@@ -196,6 +198,15 @@ function WindowsButtons() {
   );
 }
 
+const withWindowsButtons = [
+  (Story: ComponentType) => (
+    <>
+      <Story />
+      <WindowsButtons />
+    </>
+  ),
+];
+
 /**
  * The desktop window on Windows, where the top bar is the title bar: a button
  * opens the application menu under itself, and the window's own buttons take
@@ -204,14 +215,7 @@ function WindowsButtons() {
 export const InTheDesktopWindow = meta.story({
   ...appAt("/projects/loom"),
   beforeEach: asTheDesktopWindow,
-  decorators: [
-    (Story) => (
-      <>
-        <Story />
-        <WindowsButtons />
-      </>
-    ),
-  ],
+  decorators: withWindowsButtons,
   play: async ({ canvas, userEvent }) => {
     const titleBar = host.titleBar!;
     await heading(canvas, "loom-reimagined");
@@ -252,6 +256,56 @@ export const InTheDesktopWindow = meta.story({
     );
     // The native menu takes the focus; the shot shows the button at rest.
     menu.blur();
+  },
+});
+
+const isClearOfTheButtons = async (head: HTMLElement) => {
+  for (const button of within(head).getAllByRole("button")) {
+    await expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(
+      window.innerWidth - windowButtons,
+    );
+  }
+};
+
+const onThePlan = writingOn(specPage);
+
+/** A panel beside the page is as high as the window, so its head is the title bar's end. */
+export const AChatInTheDesktopWindow = meta.story({
+  ...onThePlan,
+  decorators: withWindowsButtons,
+  beforeEach: ({ loaded }: { loaded: Loaded }) => {
+    const undo = [onThePlan.beforeEach({ loaded }), asTheDesktopWindow()];
+    return () => undo.forEach((each) => each?.());
+  },
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(await canvas.findByRole("button", { name: "Ask Claude" }));
+    const chat = await canvas.findByRole("complementary", { name: "Chat" });
+    const [bar, head] = canvas.getAllByRole("banner") as [HTMLElement, HTMLElement];
+    await expect(chat.getBoundingClientRect().top).toBe(0);
+    await isClearOfTheButtons(head);
+    // The top bar ends at the panel, and has its own buttons up to there.
+    const last = within(bar).getAllByRole("button").at(-1)!;
+    await expect(
+      chat.getBoundingClientRect().left - last.getBoundingClientRect().right,
+    ).toBeLessThan(16);
+  },
+});
+
+/** In Code the sections go to a line of their own there. */
+export const CodeInTheDesktopWindow = meta.story({
+  ...appAt("/projects/loom/code"),
+  beforeEach: asTheDesktopWindow,
+  decorators: withWindowsButtons,
+  play: async ({ canvas }) => {
+    const side = await canvas.findByRole("region", { name: "Right sidebar" }, { timeout: 10_000 });
+    const hide = within(side).getByRole("button", { name: "Hide the right sidebar" });
+    const files = within(side).getByRole("button", { name: "Files" });
+    await expect(side.getBoundingClientRect().top).toBe(0);
+    const [first, second] = [hide, files].map((each) => each.getBoundingClientRect());
+    await expect(second!.top).toBeGreaterThanOrEqual(first!.bottom);
+    // In the middle of the title bar, as the window's own buttons are.
+    await expect((first!.top + first!.bottom) / 2).toBe(23);
   },
 });
 

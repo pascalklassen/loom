@@ -47,9 +47,20 @@ export function useRoom(isTile = false): Room & { ref: RefCallback<HTMLElement> 
         if (whole === 0) return;
         const seen = page ? seenOf(element, page) : whole;
         const cut = seen < whole && seen >= leastSeen;
-        element.style.setProperty("--view-seen", cut ? `${seen}px` : "initial");
-        element.style.setProperty("--view-to-panel", cut ? `${seen + beforePanel}px` : "initial");
-        element.style.setProperty("--view-whole", cut ? `${whole}px` : "initial");
+        // By the frame's own width: while the panel is dragged these stay as they are, or each
+        // move would style everything in the View anew.
+        const before = page ? page.offsetWidth - seen : 0;
+        const says = (name: string, width: string) => {
+          const now = cut ? width : "initial";
+          if (element.style.getPropertyValue(name) !== now) element.style.setProperty(name, now);
+        };
+        // Columns in a text are what "cqw" goes by in them, and those stay as wide as they are.
+        const inColumns = element.closest("[data-columns]") !== null;
+        const upTo = (free: number) =>
+          inColumns ? `${page!.offsetWidth - free}px` : `calc(100cqw - ${free}px)`;
+        if (page) says("--view-seen", upTo(before));
+        if (page) says("--view-to-panel", upTo(before - beforePanel));
+        says("--view-whole", `${whole}px`);
         const next = { narrow: whole < narrowUnder, cut, tight: cut && seen < narrowUnder };
         setRoom((now) =>
           now.narrow === next.narrow && now.cut === next.cut && now.tight === next.tight

@@ -73,7 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </DrawerContent>
         </Drawer>
       )}
-      <div data-page-and-beside className="@container/both flex min-w-0 flex-1">
+      <div data-page-and-beside className="flex min-w-0 flex-1">
         <div data-frame className="@container/frame flex min-w-0 flex-1 flex-col">
           <TopBar
             sidebarShown={docked}
@@ -99,7 +99,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {/* Last too, as what KeepingTrouble says may be: that stands over it. */}
           <div ref={setFoot} className="order-last flex shrink-0 flex-col empty:hidden" />
         </div>
-        <div ref={setBeside} className="contents print:hidden" />
+        <div ref={setBeside} data-beside="" className="contents print:hidden" />
       </div>
       <WaitingAnnouncement />
       <CommandPalette />

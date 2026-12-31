@@ -360,19 +360,6 @@ details[open]::details-content {
 }
 
 /*
- * The room that a page and what is beside it share, for a page to stay as wide as it is without
- * that (apps/web/src/pages/stays-put.tsx). A length, so that it is worked out right here.
- */
-@property --frame-alone {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-[data-frame] {
-  --frame-alone: 100cqw;
-}
-
-/*
  * What opens over a page starts below the notice that hangs from a narrow top bar
  * (apps/web/src/shell/top-bar.tsx), while that is there. A border, since what scrolls
  * in it would go under the notice again.
@@ -501,8 +488,11 @@ details[open]::details-content {
 [data-beside-head] {
   padding-right: calc(var(--window-buttons) + 0.5rem);
 }
-/* What is beside the page stands at the window's end then, and has them over its own head. */
-[data-page-and-beside]:has([data-beside-head]:not([hidden] *)) [data-title-bar] {
+/*
+ * What is beside the page stands at the window's end then, and has them over its own head. Never
+ * by ":not([hidden] *)" in here: every "hidden" that changes on a page would style all of it anew.
+ */
+[data-page-and-beside]:has(> [data-beside] [data-beside-head]) [data-title-bar] {
   padding-right: 0.5rem;
 }
 :is([data-title-bar], [data-window-drag]) :is(a, button, input, [role="button"]) {

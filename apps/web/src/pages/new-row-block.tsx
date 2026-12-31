@@ -131,7 +131,7 @@ function Shown({
     <div aria-busy={!database || !today || undefined} className="flex flex-col gap-1">
       <div {...firstLine} className="flex min-w-0 items-center gap-1">
         <Button
-          variant="outline"
+          variant="own"
           className="min-w-0 shrink"
           disabled={!database || !today || !usable || why !== null || (adding && !askingAt)}
           aria-haspopup={asks.length > 0 && !keepsDailyNotes ? "dialog" : undefined}

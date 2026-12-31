@@ -1,5 +1,5 @@
 // What a row holds for a Date, as one text: a day, a day with a time, or from one to another,
-// with a reminder of its own after it (docs/adr/0017). Whoever reads one asks `spanOf`, and
+// with a reminder of its own after it (docs/adr/0018). Whoever reads one asks `spanOf`, and
 // never looks into the text.
 //
 //   2026-12-28                             a whole day

@@ -385,6 +385,13 @@ export const pageContract = defineContract({
     .input(z.object({ pageId }))
     .output(page),
   /**
+   * Makes a copy of it right after it, with everything inside it, and answers with that: a
+   * row has all its values, and a Database its rows.
+   */
+  duplicate: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(page),
+  /**
    * Fills a Page that says nothing yet with a copy of what is in a Template. Its title,
    * and the values it has as a row, stay.
    */

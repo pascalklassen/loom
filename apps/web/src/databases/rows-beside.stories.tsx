@@ -46,8 +46,7 @@ const shows = async (beside: HTMLElement, title: string, place?: string) => {
   await waitFor(() =>
     expect(within(beside).getByRole("textbox", { name: "Page title" })).toHaveValue(title),
   );
-  if (place)
-    await expect(within(beside).getByRole("heading", { level: 2 })).toHaveTextContent(place);
+  if (place) await within(beside).findByRole("heading", { name: place, level: 2 });
 };
 const step = (beside: HTMLElement, name: "Next row" | "Previous row") =>
   within(beside).getByRole("button", { name });
@@ -166,7 +165,7 @@ export const BesideABoard = meta.story({
     const inBoard = within(board).getAllByRole("link");
     await userEvent.click(inBoard[0]!);
     const beside = await card(canvas);
-    await expect(within(beside).getByRole("heading", { level: 2 })).toHaveTextContent("1 of 10");
+    await within(beside).findByRole("heading", { name: "1 of 10" });
     await userEvent.click(step(beside, "Next row"));
     await waitFor(() => expect(inBoard[1]).toHaveAttribute("aria-current", "true"));
   },
@@ -271,9 +270,7 @@ export const PastWhatShows = meta.story({
     });
     await userEvent.click(await rowOf(canvas, shown.at(-1)!));
     const beside = await card(canvas);
-    await waitFor(() =>
-      expect(within(beside).getByRole("heading", { level: 2 })).toHaveTextContent("50 of 60"),
-    );
+    await within(beside).findByRole("heading", { name: "50 of 60" });
     await userEvent.click(step(beside, "Next row"));
     await waitFor(() => expect(rowTitles(canvas)).toHaveLength(51));
     await waitFor(async () => {
@@ -385,7 +382,7 @@ export const InGerman = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await rowOf(canvas, mended));
     const beside = await canvas.findByRole("complementary", { name: "Zeile" });
-    await expect(within(beside).getByRole("heading", { level: 2 })).toHaveTextContent("2 von 10");
+    await within(beside).findByRole("heading", { name: "2 von 10" });
   },
 });
 

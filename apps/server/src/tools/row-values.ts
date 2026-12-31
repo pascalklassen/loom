@@ -34,11 +34,12 @@ import {
   fits,
   fittingValue,
   formulasAmong,
-  givesDays,
+  plansDays,
   hasOptions,
   heldValue,
   holdsValues,
   isSettable,
+  isStamp,
   listIn,
   nameTrouble,
   newProperty,
@@ -179,6 +180,11 @@ export function valuesGiven(
         `Loom works this value out itself. change_database changes the Formula.\n${asContent(property.name)}`,
       );
     }
+    if (isStamp(property)) {
+      throw new ToolRefusal(
+        `Loom notes this by itself, so nothing can be given for it.\n${asContent(property.name)}`,
+      );
+    }
     const value = valueGiven(property, given, reading);
     if (value === null && property.type === "status" && !reading.ofTemplate) {
       throw new ToolRefusal("A Task always has a status: give it another one, or leave it out.");
@@ -249,7 +255,7 @@ export function rowsWhere(
 /** The Property of this name, to be the due date; of a setup with what each Formula gives. */
 export function dueDateNamed(properties: readonly Property[], name: string): Property {
   const property = propertyNamed(properties, name);
-  if (givesDays(property)) return property;
+  if (plansDays(property)) return property;
   throw new ToolRefusal(
     `Only a Date, or a Formula that gives one, can be the due date, and this Property is a ${typeName(property.type)}:\n${asContent(property.name)}`,
   );
@@ -376,7 +382,7 @@ export function todayWhenGiven(
     const property = propertyNamed(properties, name);
     if (!isFollowable(property, { id: own ?? "" })) {
       throw new ToolRefusal(
-        `A Date can't go by itself, a Formula or a Button.\n${asContent(property.name)}`,
+        `A Date can't go by itself, a Formula, a Button, or when the row was made or changed.\n${asContent(property.name)}`,
       );
     }
     return property.id;
@@ -430,7 +436,9 @@ export function setsGiven(
   const sets = asked.map(({ property: name, to }): ButtonSet => {
     const property = propertyNamed(properties, name);
     if (!isSettable(property)) {
-      throw new ToolRefusal(`A Formula or a Button can't be set.\n${asContent(property.name)}`);
+      throw new ToolRefusal(
+        `Nothing sets a Formula, a Button, or when the row was made or changed.\n${asContent(property.name)}`,
+      );
     }
     if (to === null && property.type === "status") {
       throw new ToolRefusal("A Task always has a status, so nothing can empty it.");

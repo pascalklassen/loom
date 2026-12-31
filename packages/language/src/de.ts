@@ -577,6 +577,10 @@ export const de = {
     name: "Name",
     whatLoomCalls: "So heißt es in Loom.",
     folderKeepsName: "So heißt es in Loom. Der Ordner behält seinen Namen.",
+    instructions: "Anweisungen für Claude",
+    instructionsAbout:
+      "Claude hält sich in jedem Chat dieses Projekts daran, ab deiner nächsten Nachricht.",
+    instructionsExample: "Schreib auf Englisch. Was ich kaufe, kommt in die Datenbank Ausgaben.",
     baseBranch: "Basis-Branch",
     baseBranchIs: "Basis-Branch: {{branch}}",
     baseBranchAbout:
@@ -1100,6 +1104,8 @@ export const de = {
       pages: "Seiten",
       formula: "Formel",
       button: "Button",
+      created: "Erstellt",
+      edited: "Zuletzt bearbeitet",
     },
     parts: { todo: "Zu erledigen", doing: "In Arbeit", done: "Erledigt" },
     looks: { percent: "Prozent", euro: "Euro", dollar: "Dollar", pound: "Pfund" },
@@ -1220,6 +1226,7 @@ export const de = {
       notAPage: "Das ist keine Seite.",
       workedOut: "Das rechnet Loom selbst aus.",
       buttonHoldsNothing: "Ein Button hat keinen Wert.",
+      loomNotes: "Das hält Loom selbst fest.",
       nameSigns: 'In einem Namen gehen [ ] und " nicht.',
       nameTooLong: "Ein Name hat höchstens {{most}} Zeichen.",
       propertyThere: "Es gibt schon eine Eigenschaft namens „{{name}}“.",
@@ -1742,6 +1749,8 @@ export const de = {
           pages: "{{name}} enthält jetzt Seiten.",
           formula: "{{name}} ist jetzt eine Formel.",
           button: "{{name}} ist jetzt ein Button.",
+          created: "{{name}} sagt jetzt, wann eine Zeile erstellt wurde.",
+          edited: "{{name}} sagt jetzt, wann eine Zeile zuletzt bearbeitet wurde.",
         },
         backTo: {
           text: "{{name}} wieder zum Text machen",
@@ -1755,6 +1764,8 @@ export const de = {
           pages: "{{name}} wieder zu Seiten machen",
           formula: "{{name}} wieder zur Formel machen",
           button: "{{name}} wieder zum Button machen",
+          created: "{{name}} wieder sagen lassen, wann eine Zeile erstellt wurde",
+          edited: "{{name}} wieder sagen lassen, wann eine Zeile zuletzt bearbeitet wurde",
         },
         of: "{{name}} aus {{database}}",
         atFault: "{{name}} funktioniert nicht: {{why}}",
@@ -3674,6 +3685,16 @@ export const de = {
     openNamed: "„{{title}}“ öffnen",
     outline: "Gliederung",
     claudeIsEditing: "Claude bearbeitet gerade",
+    lock: {
+      lock: "Sperren",
+      unlock: "Entsperren",
+      locked: "Gesperrt",
+      isLocked: "Diese Seite ist gesperrt.",
+      unlockThis: "Diese Seite entsperren",
+      lockedUnlock: "Gesperrt: diese Seite entsperren",
+      unlocked: "Diese Seite lässt sich wieder ändern",
+      again: "Wieder sperren",
+    },
     inClosedWorkspace: "Diese Seite ist in „{{workspace}}“, einem geschlossenen Workspace.",
     moveToProject: "Nach {{project}} verschieben",
     reload: "Neu laden",
@@ -3698,6 +3719,8 @@ export const de = {
       moveSeveral_other: "{{count}} Zeilen konnten nicht verschoben werden",
       rename: "„{{title}}“ konnte nicht umbenannt werden",
       width: "Die Breite konnte nicht geändert werden",
+      lock: "Die Seite konnte nicht gesperrt werden",
+      unlock: "Die Seite konnte nicht entsperrt werden",
       cover: "Das Titelbild konnte nicht geändert werden",
       style: "Der Stil konnte nicht geändert werden",
       typedStays: "Was du getippt hast, ist noch da.",
@@ -4235,6 +4258,9 @@ export const de = {
       intoItself: "Eine Seite kann nicht in sich selbst oder in eine Seite darin.",
       templateStays:
         "Eine Vorlage gehört zu einem Projekt oder einer Datenbank und bleibt direkt darin.",
+      locked:
+        "„{{title}}“ ist gesperrt, also bleiben Titel, Aussehen und Text, wie sie sind. Entsperr die Seite erst.",
+      noLockedDatabase: "Eine Datenbank kann nicht gesperrt werden.",
       noTextInDatabase: "Eine Datenbank hat keinen eigenen Text, nur ihre Zeilen haben einen.",
       newerLoom: "Ein neueres Loom hat diese Seite geschrieben, und dieses kann sie nicht lesen.",
       notEmpty: "Diese Seite ist nicht mehr leer.",
@@ -4291,6 +4317,7 @@ export const de = {
       formulaValue:
         "Was eine Formel ergibt, rechnet Loom aus. Ändere stattdessen ihre Formelzeile.",
       buttonValue: "Ein Button hat keinen Wert. Drück ihn, oder leg fest, was er setzt.",
+      stampValue: "Wann eine Zeile erstellt und zuletzt bearbeitet wurde, hält Loom selbst fest.",
       onePage: "Diese Eigenschaft verlinkt höchstens eine Seite.",
       notOfType: "Das passt nicht zu einer Eigenschaft vom Typ {{type}}.",
       otherType: "Die Eigenschaft hat einen anderen Typ.",
@@ -4299,6 +4326,8 @@ export const de = {
       pagesStay: "Aus Seiten kann kein anderer Typ werden und umgekehrt auch nicht.",
       formulaStays: "Aus einer Formel kann kein anderer Typ werden und umgekehrt auch nicht.",
       buttonStays: "Aus einem Button kann kein anderer Typ werden und umgekehrt auch nicht.",
+      stampStays:
+        "Was sagt, wann eine Zeile erstellt oder zuletzt bearbeitet wurde, kann kein anderer Typ werden und umgekehrt auch nicht.",
     },
     projects: {
       none: "Es gibt kein Projekt {{id}}",

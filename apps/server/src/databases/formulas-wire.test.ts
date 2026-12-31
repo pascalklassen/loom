@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { DatabaseWindow } from "../testing/database-window.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
+import { momentAt } from "../today.ts";
 
 let clock = new Date(2026, 6, 15, 9).getTime();
 /** Long enough that what comes next is another sitting. */
@@ -201,6 +202,7 @@ test("A row that is in the Trash while a type comes and goes holds what its Form
       others: [],
       valuesOf: (id) => window.values(id),
       pages: () => [],
+      momentAt,
       today: "2026-07-15",
     });
     return [hull, mast, keel].map(({ id }) => valuesOf(id)[ids["Big"]!]);

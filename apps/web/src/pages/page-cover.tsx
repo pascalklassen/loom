@@ -77,6 +77,7 @@ export function usePageCover(page: Page): { strip: ReactNode; add: ReactNode } {
     await pick({ of, height: cover?.height ?? "medium", at: 50 });
   };
 
+  if (page.locked) return { strip: cover && <StillCover cover={cover} />, add: null };
   return {
     strip: (
       <>
@@ -117,6 +118,16 @@ export function usePageCover(page: Page): { strip: ReactNode; add: ReactNode } {
     ),
   };
 }
+
+/** A locked Page's: only who took a photo can be pressed. */
+const StillCover = ({ cover }: { cover: PageCover }) => (
+  <div className="page-cover relative">
+    <CoverStrip cover={cover} />
+    <div className="absolute right-3 bottom-3 flex max-w-[calc(100%-6rem)]">
+      <CoverCredit of={cover.of} />
+    </div>
+  </div>
+);
 
 function Cover({
   cover,

@@ -29,7 +29,7 @@ import { useEditorState, type ReactNodeViewProps } from "@tiptap/react";
 import { Maximize2 } from "lucide-react";
 import { use, useState } from "react";
 import { useDatabase, useToday, type OpenDatabase } from "../databases/database-query.ts";
-import { OnlyToRead } from "../databases/only-to-read.ts";
+import { OnlyToRead, SetupStays } from "../databases/only-to-read.ts";
 import { OnPaper, useShownRows } from "../databases/shown-rows.ts";
 import { inFrontOf } from "../databases/use-drag-order.tsx";
 import { patchOf, type ViewChange } from "../databases/view-changes.ts";
@@ -103,7 +103,7 @@ function Shown({
   const slow = useAfter(true, 200);
   const pageId = use(TextOf)!;
   const here = usePages()?.find(({ id }) => id === pageId);
-  const { editable, items } = useBlockPlace({ editor, getPos });
+  const { editable, usable, items } = useBlockPlace({ editor, getPos });
   const nth = useEditorState({
     editor,
     selector: ({ editor: { state } }) => {
@@ -119,19 +119,22 @@ function Shown({
     );
   }
   return (
-    <OnlyToRead value={!editable}>
-      <Views
-        editor={editor}
-        getPos={getPos}
-        page={page}
-        database={database}
-        block={block}
-        today={today}
-        editable={editable}
-        here={here}
-        items={items}
-        nth={nth}
-      />
+    <OnlyToRead value={!usable}>
+      <SetupStays value={!editable}>
+        <Views
+          editor={editor}
+          getPos={getPos}
+          page={page}
+          database={database}
+          block={block}
+          today={today}
+          editable={editable}
+          usable={usable}
+          here={here}
+          items={items}
+          nth={nth}
+        />
+      </SetupStays>
     </OnlyToRead>
   );
 }
@@ -145,6 +148,7 @@ function Views({
   block,
   today,
   editable,
+  usable,
   here,
   items,
   nth,
@@ -154,7 +158,10 @@ function Views({
   database: OpenDatabase;
   block: ViewAttrs;
   today: string;
+  /** Whether it can be set up. */
   editable: boolean;
+  /** Whether its rows can be changed. */
+  usable: boolean;
   /** The Page it stands in. */
   here: Page;
   items: InPage["items"];
@@ -164,7 +171,7 @@ function Views({
   const { setup } = database;
   const mayAdd = useWhyNoRows(page) === null;
   // Which one of those of this Database it is: this window remembers by it what shows.
-  const id = `${here.id} ${page.id} ${nth}${editable ? "" : " read"}`;
+  const id = `${here.id} ${page.id} ${nth}${usable ? "" : " read"}`;
   const turnTo = useShownRows((state) => state.turnTo);
   // On paper is what shows on the screen.
   const onPaper = use(OnPaper);
@@ -251,7 +258,7 @@ function Views({
           : (to) => setAsRead((now) => ({ ...now, [at]: { ...now[at], ...patchOf(view, to) } }))
       }
       today={today}
-      mayAdd={mayAdd && editable}
+      mayAdd={mayAdd && usable}
       tabs={tabs}
       inPage={{
         page: here,

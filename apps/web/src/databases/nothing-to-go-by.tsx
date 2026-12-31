@@ -9,10 +9,10 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { use, useState } from "react";
+import { useState } from "react";
 import { restore, useRestoring } from "../trash/deleting.ts";
 import type { OpenDatabase } from "./database-query.ts";
-import { OnlyToRead } from "./only-to-read.ts";
+import { useSetupStays } from "./only-to-read.ts";
 import { addProperty } from "./property-changes.ts";
 import type { ViewHandle } from "./view-changes.ts";
 
@@ -85,7 +85,7 @@ export function NothingToGoBy({
     onAdded?: (property: Property) => void;
   }) {
   const queryClient = useQueryClient();
-  const onlyToRead = use(OnlyToRead);
+  const stays = useSetupStays();
   const [adding, setAdding] = useState(false);
   const { setting, needs, offered, toAdd } = layouts[layout];
   const others = offered(setup);
@@ -117,7 +117,7 @@ export function NothingToGoBy({
           ? t(`databases.view.nothing.${layout}`, { property: lost.name, became: became(lost) })
           : t(`databases.view.nothing.${needs}`)}
       </p>
-      {!onlyToRead && (
+      {!stays && (
         <div className="flex flex-wrap gap-2">
           {lost?.deleted && (
             <Button

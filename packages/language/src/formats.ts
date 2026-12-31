@@ -71,6 +71,23 @@ export function dateFormat(options: Intl.DateTimeFormatOptions): (at: number | D
   return (at) => by(datesIn()).format(at);
 }
 
+/** The time zone of the computer this runs on, such as "Europe/Berlin". */
+export const timeZoneHere = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** A moment by the clock of a time zone, or else of this computer's, as Loom keeps one: "2027-01-05T09:00". */
+export function momentsIn(timeZone?: string): (at: number) => string {
+  // Swedish dates are written that way.
+  const inSwedish = new Intl.DateTimeFormat("sv-SE", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone,
+  });
+  return (at) => inSwedish.format(at).replace(" ", "T");
+}
+
 const agoIn = inEach((locale) => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }));
 /** "5 minutes ago", "yesterday": words, so in the language that is spoken. */
 export const agoInWords = (count: number, unit: Intl.RelativeTimeFormatUnit): string =>

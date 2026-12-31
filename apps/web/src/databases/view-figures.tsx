@@ -9,7 +9,7 @@ import { boxStyle } from "@loom/ui/lib/page-look";
 import { StyleAround } from "../pages/page-look.tsx";
 import { use, useState } from "react";
 import type { OpenDatabase } from "./database-query.ts";
-import { OnlyToRead } from "./only-to-read.ts";
+import { useSetupStays } from "./only-to-read.ts";
 import { colouredFigure } from "./row-colours.ts";
 import { RowsBehind, type Behind } from "./rows-behind.tsx";
 import type { ShownTotal } from "./use-totals.ts";
@@ -36,7 +36,7 @@ export function ViewFigures({
   /** On a dashboard, where nothing is set up. */
   isTile: boolean;
 }) {
-  const onlyToRead = use(OnlyToRead);
+  const stays = useSetupStays();
   const [behind, setBehind] = useState<Behind | null>(null);
   const { setup, valuesOf } = database;
   const isCountAlone = totalsIn(setup, view).length === 0;
@@ -62,7 +62,7 @@ export function ViewFigures({
           />
         ))}
       </ul>
-      {isCountAlone && !onlyToRead && !isTile && (
+      {isCountAlone && !stays && !isTile && (
         <div>
           <p className="text-muted-foreground">{t("databases.view.countsRows")}</p>
           <AddTotal setup={setup} view={view} change={change} />

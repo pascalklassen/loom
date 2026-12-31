@@ -7,6 +7,7 @@
 import type { Property, RowValues } from "@loom/contract";
 import { expect, test } from "vitest";
 import { newView, rowsOf, valueInWords, workedOut } from "./index.ts";
+import { momentAt, untouched } from "./testing/untouched.ts";
 
 const today = "2026-12-29";
 const property = (id: string, type: Property["type"], more: Partial<Property> = {}): Property => ({
@@ -38,6 +39,7 @@ const pages = Array.from({ length: 1000 }, (_, index) => ({
   id: `row${index}`,
   title: `Row ${index}`,
   parentId: "boats",
+  ...untouched,
 }));
 const held = new Map<string, RowValues>(
   pages.map(({ id }, index) => [
@@ -71,6 +73,7 @@ test("1,000 rows with 5 Formulas, filtered by one and sorted by one", () => {
       others: [],
       valuesOf: (id) => held.get(id) ?? {},
       pages: () => pages,
+      momentAt,
       today,
     });
     const rows = rowsOf(pages, { setup: known, view, valuesOf, today });
@@ -97,10 +100,12 @@ test("15,000 Formulas over 25,000 Tasks in another Database, sorted by one", () 
     id: `spec${index}`,
     title: `Spec ${index}`,
     parentId: "specs",
+    ...untouched,
   }));
   const tasks = Array.from({ length: 25_000 }, (_, index) => ({
     id: `task${index}`,
     title: `Task ${index}`,
+    ...untouched,
     parentId: "tasks",
   }));
   const work = new Map<string, RowValues>(
@@ -156,6 +161,7 @@ test("15,000 Formulas over 25,000 Tasks in another Database, sorted by one", () 
       others,
       valuesOf: (id) => work.get(id) ?? {},
       pages: () => all,
+      momentAt,
       today,
     });
     const sorts = [{ property: "toDo", down: true }];

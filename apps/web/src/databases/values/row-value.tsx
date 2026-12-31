@@ -57,6 +57,9 @@ export const ways: Record<PropertyType, ComponentType<ValueProps>> = {
   pages: PagesValue,
   formula: FormulaValue,
   button: ButtonValue,
+  // When a row was made and last changed is only read.
+  created: WordsOfValue,
+  edited: WordsOfValue,
 };
 
 export function RowValue({

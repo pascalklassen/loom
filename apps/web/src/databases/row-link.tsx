@@ -66,7 +66,7 @@ export function RowLink({
       draggable={false}
       aria-current={isShown || undefined}
       onKeyDown={(event) => {
-        if (event.key === "F2") renames?.start(row.id);
+        if (event.key === "F2" && !row.locked) renames?.start(row.id);
         else picking?.key(event);
       }}
       className={cn("group/title", className, shownAs[as])}

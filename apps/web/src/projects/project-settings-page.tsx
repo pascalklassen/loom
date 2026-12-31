@@ -1,11 +1,14 @@
 // A Project's settings: what it is called, the branch its Workspaces start
 // from, and its setup and check commands. Setup runs once in each new Worktree;
 // the check says whether a Workspace's change is fit to land. Without a
-// repository it has a name, and the way to add one.
+// repository it has a name, what Claude is to keep to in its chats, and the way to add
+// one. With one, the repository's CLAUDE.md says that; instructions from before stay here
+// for as long as there are any.
 
 import { t } from "@loom/language";
 import {
   hasRepository,
+  maxInstructions,
   type BaseBranches,
   type Project,
   type ProjectUpdateInput,
@@ -19,6 +22,7 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { Input } from "@loom/ui/components/input";
 import { toast } from "@loom/ui/components/sonner";
+import { Textarea } from "@loom/ui/components/textarea";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, GitBranch } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -54,6 +58,7 @@ function ProjectSettingsForm({ project }: { project: Project }) {
     baseBranch: project.baseBranch,
     setupCommand: project.setupCommand ?? "",
     checkCommand: project.checkCommand ?? "",
+    instructions: project.instructions ?? "",
   };
   // Every other field shows what is stored, so it follows what another window saves.
   const [typed, setTyped] = useState<Typed>({});
@@ -63,7 +68,13 @@ function ProjectSettingsForm({ project }: { project: Project }) {
       if (value === stored[field]) delete next[field];
       return next;
     });
-  const { name, baseBranch, setupCommand: setup, checkCommand: check } = { ...stored, ...typed };
+  const {
+    name,
+    baseBranch,
+    setupCommand: setup,
+    checkCommand: check,
+    instructions,
+  } = { ...stored, ...typed };
   const queryClient = useQueryClient();
   const update = useMutation({
     ...orpc.project.update.mutationOptions(),
@@ -81,6 +92,7 @@ function ProjectSettingsForm({ project }: { project: Project }) {
     ...(baseBranch !== null && baseBranch !== project.baseBranch ? { baseBranch } : {}),
     ...(setup.trim() !== (project.setupCommand ?? "") ? { setupCommand: setup } : {}),
     ...(check.trim() !== (project.checkCommand ?? "") ? { checkCommand: check } : {}),
+    ...(instructions.trim() !== (project.instructions ?? "") ? { instructions } : {}),
   };
   const canSave = Object.keys(changes).length > 0 && name.trim() !== "";
 
@@ -122,6 +134,17 @@ function ProjectSettingsForm({ project }: { project: Project }) {
           onChange={(event) => type("name", event.target.value)}
         />
       </Field>
+      {(!hasRepository(project) || project.instructions !== null) && (
+        <Field label={t("projects.instructions")} note={t("projects.instructionsAbout")}>
+          <Textarea
+            placeholder={t("projects.instructionsExample")}
+            value={instructions}
+            maxLength={maxInstructions}
+            className="max-h-96"
+            onChange={(event) => type("instructions", event.target.value)}
+          />
+        </Field>
+      )}
       {baseBranch !== null && (
         <>
           <div className="flex flex-col items-start gap-1.5">

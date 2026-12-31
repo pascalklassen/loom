@@ -35,6 +35,7 @@ import { addressingIn, linkingIn } from "./link-editing.ts";
 import { LinkList } from "./link-list.tsx";
 import { PageOfTextContext } from "./linked.ts";
 import { pagesAround } from "./linked-pages.ts";
+import { MarkByMouse } from "./mark-by-mouse.tsx";
 import { useToldOutline } from "./outline.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
@@ -42,6 +43,7 @@ import { clearOf } from "./seen-of.ts";
 import { SendBlocksDialog } from "./send-blocks-dialog.tsx";
 import { SendingBlocksContext, sendingBlocks } from "./sending-blocks.ts";
 import { SelectionBar } from "./selection-bar.tsx";
+import { TableGrips } from "./table-grips.tsx";
 import { TextOf } from "./text-of.ts";
 import { databasesAround } from "./view-choices.ts";
 
@@ -220,6 +222,8 @@ export function PageText({
             )}
             <LinkCard editor={editor} frame={frame} around={around} />
             <BlockGrip editor={editor} frame={frame} />
+            <TableGrips editor={editor} frame={frame} />
+            {!hidden && <MarkByMouse editor={editor} frame={frame} />}
             <SendBlocksDialog editor={editor} pageId={pageId} />
           </>
         )}

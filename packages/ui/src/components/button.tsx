@@ -28,7 +28,8 @@ const buttonVariants = cva(
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
         // A few choices side by side, the picked one pressed: Settings' Appearance
         // and branch prefix (apps/web/src/settings). Alone, Ask Claude while its chat
-        // shows (apps/web/src/workbench/code-actions.tsx).
+        // shows (apps/web/src/workbench/code-actions.tsx). A menu under Search's box,
+        // pressed while it narrows (apps/web/src/palette/narrow-search.tsx).
         choice:
           "hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",
         // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),
@@ -55,6 +56,10 @@ const buttonVariants = cva(
         // When a Workspace landed and as what, on its line in a Page, which folds open
         // under it (apps/web/src/pages/workspace-result.tsx).
         fold: "font-normal text-muted-foreground tabular-nums hover:bg-accent hover:text-accent-foreground aria-expanded:text-foreground",
+        // On the edge of a table in a Page, to move a row or column (apps/web/src/pages/
+        // table-grips.tsx): opaque, as the edge goes on under it.
+        "table-grip":
+          "rounded-sm border-border bg-popover text-muted-foreground hover:bg-[color-mix(in_srgb,var(--popover-foreground)_8%,var(--popover))] active:not-aria-[haspopup]:translate-y-[-50%]",
       },
       // Dense under a mouse, by the theme's density. On a touch screen each is a thumb's 44 px, with the
       // room, the icon and (but for `xs`) the type that fit it.
@@ -68,7 +73,8 @@ const buttonVariants = cva(
         // four stand in one line of a narrow panel, in equal parts for a thumb.
         share: "h-control-sm px-2 text-xs touch:flex-1 touch:px-0 touch:text-row",
         // What a quick note becomes (apps/web/src/quick-note/quick-note-box.tsx): three stand
-        // between the clip and Save on a phone.
+        // between the clip and Save on a phone. What Search is narrowed to
+        // (apps/web/src/palette/narrow-search.tsx): three menus share a phone's line.
         kind: "h-control-sm px-2.5 text-xs touch:text-row",
         lg: "h-control-lg gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
         pill: "h-control-pill gap-1.5 px-3 text-xs touch:px-4 touch:text-row",
@@ -96,6 +102,8 @@ const buttonVariants = cva(
         // A row of what opens in place of a phone's keyboard (apps/web/src/pages/phone-bar.tsx).
         "panel-row":
           "min-h-12 w-full justify-start gap-2.5 px-3 text-left font-normal whitespace-normal touch:min-h-12",
+        // The same grip: as narrow as the room beside a cell's words.
+        "table-grip": "h-5 w-2.5 touch:min-h-5 [&_svg:not([class*='size-'])]:size-3",
         // A Page's icon over its title (apps/web/src/pages/page-head-icon.tsx).
         "page-icon":
           "size-15 text-page-icon text-muted-foreground [&_svg]:stroke-1 [&_svg:not([class*='size-'])]:size-11",

@@ -48,7 +48,15 @@ test.each([
   ["Datenbank", "daten tenbank", "[Datenbank]"],
   ["🪴 Garten", "garten", "🪴 [Garten]"],
   // Signs mean nothing of their own.
-  ['Say "hi" (100%)', '"hi" (100%)', 'Say ["hi"] [(100%)]'],
+  ["(100%) of it", "(100%)", "[(100%)] of it"],
+  // Words in quotes only as they stand together, whichever quotes a keyboard has.
+  ["The oak for the pergola, for the oak", '"the oak"', "[The oak] for the pergola, for [the oak]"],
+  ["All my projects", "„my  Projects“", "All [my projects]"],
+  ["My many projects", '"my projects"', "My many projects"],
+  ["Beds and the oak", '"the oak" beds', "[Beds] and [the oak]"],
+  // The one that ends it isn't typed yet.
+  ["All my projects", '"my pro', "All [my pro]jects"],
+  ['A 5" pipe', '5"', 'A [5"] pipe'],
   ["Nothing here", "übergabe", "Nothing here"],
 ])("in “%s”, “%s” marks %s", (text, typed, marked) => {
   expect(bracketed(text, marksIn(text, searchWords(typed)))).toBe(marked);
@@ -69,6 +77,7 @@ test.each([
   ["  Umzug   Übergabe ", ["umzug", "ubergabe"]],
   ["Loom loom LOOM", ["loom"]],
   [" \n ", []],
+  ['umzug "Die  Übergabe" "" "', ["umzug", "die ubergabe"]],
 ])("“%s” is typed as the words %j", (typed, words) => {
   expect(searchWords(typed)).toEqual(words);
 });

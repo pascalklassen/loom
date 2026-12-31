@@ -398,11 +398,16 @@ export const ATablesMenu = meta.story({
     await caretAfter(canvas, "Peas");
     const menu = within(await openMenu(canvas, "Peas"));
     const items = menu.getAllByRole("menuitem").map((each) => each.textContent);
-    await expect(items.slice(0, 5)).toEqual([
+    await expect(items.slice(0, 9)).toEqual([
       "Add a row below",
       "Add a column after",
       "Remove this row",
       "Remove this column",
+      "Move row up",
+      // What can't be done says why.
+      expect.stringMatching(/^Move row down.*It's the last row\.$/),
+      expect.stringMatching(/^Move column left.*It's the first column\.$/),
+      "Move column right",
       "Duplicate",
     ]);
     const cell = (await textOf(canvas)).querySelector("td[data-marked]");
@@ -463,6 +468,119 @@ export const ATableChanged = meta.story({
     await becomes(loaded, "Below");
     await userEvent.keyboard("{Control>}z{/Control}");
     await becomes(loaded, "| Mint |  |", "Below");
+  },
+});
+
+/** The menu moves the marked cell's row and column, and the caret goes along on its words. */
+export const ATablesRowsMoved = meta.story({
+  ...writingOn(page, docOf(beds, line("Below"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const choose = async (words: string, name: string) => {
+      await caretAfter(canvas, words);
+      await openMenu(canvas, words);
+      await userEvent.click(screen.getByRole("menuitem", { name }));
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    };
+    await choose("Peas", "Move row up");
+    await userEvent.keyboard("!");
+    await becomes(loaded, "| Bed | Sown |", "| Peas! | In March |", "| Beans | In May |", "Below");
+    await choose("In March", "Move column left");
+    await becomes(loaded, "| Sown | Bed |", "| In March | Peas! |", "| In May | Beans |", "Below");
+    // The first row holds the names: one that comes there has them, and they become a row.
+    await choose("In March", "Move row up");
+    await becomes(loaded, "| In March | Peas! |", "| Sown | Bed |", "| In May | Beans |", "Below");
+    const names = [...(await textOf(canvas)).querySelectorAll("th")].map((th) => th.textContent);
+    await expect(names).toEqual(["In March", "Peas!"]);
+    await userEvent.keyboard("{Control>}zz{/Control}");
+    await becomes(loaded, "| Bed | Sown |", "| Peas! | In March |", "| Beans | In May |", "Below");
+    // At its end it says why it can't go on.
+    await caretAfter(canvas, "Bed");
+    await openMenu(canvas, "Bed");
+    await expect(screen.getByRole("menuitem", { name: /^Move row up/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  },
+});
+
+const tableMouse = { pointerId: 1, pointerType: "mouse", button: 0 };
+/** The grip of the row or column these words are in, once the pointer rests on them. */
+async function tableGrip(canvas: Canvas, words: string, name: RegExp): Promise<HTMLElement> {
+  const cell = (await within(await textOf(canvas)).findByText(words)).closest("td, th")!;
+  const { left, top } = cell.getBoundingClientRect();
+  await fireEvent.pointerMove(cell, { ...tableMouse, clientX: left + 20, clientY: top + 10 });
+  return canvas.findByRole("button", { name });
+}
+const [rowGrip, columnGrip] = [/^Drag to move the row/, /^Drag to move the column/];
+const centerOf = (element: Element) => {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { clientX: left + width / 2, clientY: top + height / 2 };
+};
+/** Presses the grip and takes it this far. */
+async function dragGrip(grip: HTMLElement, by: { x?: number; y?: number }): Promise<void> {
+  const { clientX, clientY } = centerOf(grip);
+  await fireEvent.pointerDown(grip, { ...tableMouse, clientX, clientY });
+  for (const part of [0.5, 1]) {
+    await fireEvent.pointerMove(grip, {
+      ...tableMouse,
+      clientX: clientX + (by.x ?? 0) * part,
+      clientY: clientY + (by.y ?? 0) * part,
+    });
+  }
+}
+const lineLanding = () => document.querySelector<HTMLElement>("[data-slot=line-landing]");
+
+/** The pointer on a cell shows the grips of its row and its column. */
+export const ATablesGrips = meta.story({
+  ...writingOn(page, docOf(line("What goes where:"), beds)),
+  play: async ({ canvas }) => {
+    await expect(await tableGrip(canvas, "In May", rowGrip)).toBeVisible();
+    await expect(await tableGrip(canvas, "In May", columnGrip)).toBeVisible();
+  },
+});
+
+/** Held over a gap: the row is selected, and a line shows where it will land. */
+export const ARowDragged = meta.story({
+  ...writingOn(page, docOf(line("What goes where:"), beds)),
+  play: async ({ canvas }) => {
+    await dragGrip(await tableGrip(canvas, "Beans", rowGrip), { y: 50 });
+    await waitFor(() => expect(lineLanding()).toBeVisible());
+    const text = await textOf(canvas);
+    // Something from outside that touches a cell leaves them selected.
+    (text.querySelector("td") as HTMLElement).style.caretColor = "transparent";
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const selected = text.querySelectorAll(".selectedCell");
+    await expect([...selected].map((each) => each.textContent)).toEqual(["Beans", "In May"]);
+  },
+});
+
+/** Let go, it is where the line was. Esc ends a drag where it began, and a click selects. */
+export const RowsAndColumnsDropped = meta.story({
+  ...writingOn(page, docOf(beds, line("Below"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const row = await tableGrip(canvas, "Beans", rowGrip);
+    await dragGrip(row, { y: 50 });
+    await waitFor(() => expect(lineLanding()).toBeVisible());
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(lineLanding()).toBeNull());
+    await fireEvent.pointerUp(row, tableMouse);
+    await dragGrip(row, { y: 50 });
+    await waitFor(() => expect(lineLanding()).toBeVisible());
+    await fireEvent.pointerUp(row, tableMouse);
+    await becomes(loaded, "| Bed | Sown |", "| Peas | In March |", "| Beans | In May |", "Below");
+    const column = await tableGrip(canvas, "Sown", columnGrip);
+    await dragGrip(column, { x: -400 });
+    await waitFor(() => expect(lineLanding()).toBeVisible());
+    await fireEvent.pointerUp(column, tableMouse);
+    await becomes(loaded, "| Sown | Bed |", "| In March | Peas |", "| In May | Beans |", "Below");
+    // Selected whole, Alt and an arrow move it on.
+    const again = await tableGrip(canvas, "Peas", rowGrip);
+    await fireEvent.pointerDown(again, { ...tableMouse, ...centerOf(again) });
+    await fireEvent.pointerUp(again, { ...tableMouse, ...centerOf(again) });
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await becomes(loaded, "| Sown | Bed |", "| In May | Beans |", "| In March | Peas |", "Below");
+    await userEvent.keyboard("{Alt>}{ArrowDown}{ArrowUp}{/Alt}");
+    await becomes(loaded, "| Sown | Bed |", "| In March | Peas |", "| In May | Beans |", "Below");
   },
 });
 

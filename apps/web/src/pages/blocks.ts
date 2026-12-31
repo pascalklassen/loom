@@ -260,6 +260,24 @@ export function mark(tr: Transaction): boolean {
   return true;
 }
 
+/** Marks on from what is marked, or from the block the caret is in, to the one at `at`. */
+export function markTo(tr: Transaction, at: number): boolean {
+  if (!(tr.selection instanceof MarkedBlocks) && !mark(tr)) return false;
+  const { first, caret } = tr.selection as MarkedBlocks;
+  tr.setSelection(new MarkedBlocks(tr.doc, first, at, caret));
+  return true;
+}
+
+/** Marks all that the selected words are in, when that is more than the block at `at`, which is among it. */
+export function markAround(tr: Transaction, at: number): boolean {
+  const { doc, selection } = tr;
+  if (!(selection instanceof TextSelection) || selection.empty) return false;
+  const all = held(tr);
+  if (!all || at < all.from || at >= all.to) return false;
+  if (at === all.from && doc.nodeAt(at)!.nodeSize === all.to - all.from) return false;
+  return mark(tr);
+}
+
 /** Gives the caret back: where it was, or at the end of what was marked. */
 export function unmark(tr: Transaction): boolean {
   const { doc, selection } = tr;
@@ -302,7 +320,11 @@ export function markNext(
 // ---------------------------------------------------------------- moving, adding, deleting
 
 /** Puts the selection back after a change that `placed` says where its words went. */
-function reselect(tr: Transaction, before: Selection, placed: (pos: number) => number): void {
+export function reselect(
+  tr: Transaction,
+  before: Selection,
+  placed: (pos: number) => number,
+): void {
   const { doc } = tr;
   if (before instanceof MarkedBlocks) {
     const caret = before.caret === null ? null : placed(before.caret);

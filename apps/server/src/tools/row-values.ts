@@ -8,6 +8,7 @@ import {
   deletedName,
   everyTemplateOf,
   isTemplate,
+  mostDaysOn,
   pageIdFrom,
   pageTitle,
   statusParts,
@@ -408,6 +409,18 @@ export function rulesGiven(
   return rules;
 }
 
+/** "today" or "today + 7" as a Button sets it; null for any other words. */
+function pressDayIn(words: string): { today: true; plus?: number } | null {
+  const [found, sign, days] =
+    /^\s*today\s*(?:([+-])\s*(\d{1,5})\s*(?:days?)?\s*)?$/i.exec(words) ?? [];
+  if (found === undefined) return null;
+  const plus = Number(`${sign ?? ""}${days ?? 0}`);
+  if (Math.abs(plus) > mostDaysOn) {
+    throw new ToolRefusal(`That is ${mostDaysOn} days from today at most.`);
+  }
+  return { today: true, ...(plus === 0 ? {} : { plus }) };
+}
+
 /** What a Button is to set, by the names of these Properties. */
 export function setsGiven(
   asked: NonNullable<GivenProperty["sets"]>,
@@ -422,8 +435,15 @@ export function setsGiven(
     if (to === null && property.type === "status") {
       throw new ToolRefusal("A Task always has a status, so nothing can empty it.");
     }
-    if (property.type === "date" && typeof to === "string" && /^\s*today\s*$/i.test(to)) {
-      return { property: property.id, to: { today: true } };
+    if (typeof to === "object" && to !== null && "add" in to) {
+      if (property.type === "number") return { property: property.id, to };
+      throw new ToolRefusal(
+        `Only to a Number can something be added.\n${asContent(property.name)}`,
+      );
+    }
+    if (property.type === "date" && typeof to === "string") {
+      const day = pressDayIn(to);
+      if (day) return { property: property.id, to: day };
     }
     return { property: property.id, to: valueGiven(property, to, reading) };
   });

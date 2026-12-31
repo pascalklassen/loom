@@ -117,11 +117,24 @@ export const formulaLine = z.string().max(250_000);
 /** How many Properties one Button sets at most. */
 export const maxSets = 50;
 
+/** How far from the day of a press the day can be that it sets. */
+export const mostDaysOn = 3650;
+/** The day of the press, or the one so many days after it, or before it. */
+export const pressDay = z.object({
+  today: z.literal(true),
+  plus: z.int().min(-mostDaysOn).max(mostDaysOn).optional(),
+});
+/** So much more than the row holds, or less. Nothing counts as 0. */
+export const addedNumber = z.object({ add: z.number() });
+
 /** What a press of a Button does to one Property of its row. */
 export const buttonSet = z.object({
   property: propertyId,
-  /** What the row holds then: a value, the day of the press, or with null nothing. */
-  to: z.union([storedValue, z.object({ today: z.literal(true) })]).nullable(),
+  /**
+   * What the row holds then: a value, with null nothing, or what is worked out as it is
+   * pressed (`givenBy` of `@loom/databases`).
+   */
+  to: z.union([storedValue, pressDay, addedNumber]).nullable(),
 });
 export type ButtonSet = z.infer<typeof buttonSet>;
 const buttonSets = z.array(buttonSet).max(maxSets);

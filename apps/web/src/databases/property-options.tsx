@@ -201,7 +201,7 @@ export function PropertyOptions({
                   <span className="mt-0.5 flex shrink-0 touch:mt-0">
                     <Picker<OptionColour | null>
                       bySign
-                      quiet
+                      signAlone
                       label={t("databases.setup.optionColor", { option: option.name })}
                       now={option.colour ?? null}
                       choices={swatches()}

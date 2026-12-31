@@ -1,5 +1,5 @@
 // One of a few, picked from a menu: the button says what counts now. In the panels of
-// a Property and of a View's filter and sorting.
+// a Property and of a View's filter and sorting, and quietly under Search's box.
 
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
@@ -27,11 +27,13 @@ export function Picker<Id extends string | null>({
   now,
   words,
   bySign = false,
+  signAlone = false,
   quiet = false,
   size = "sm",
   disabled = false,
   choices,
   onPick,
+  className,
 }: {
   /** What is picked, for a screen reader: "Links to". */
   label: string;
@@ -41,11 +43,15 @@ export function Picker<Id extends string | null>({
   /** The button shows the sign of what is picked alone, at the end of its line. */
   bySign?: boolean;
   /** That sign is all there is of the button, where each line of a list has one. */
+  signAlone?: boolean;
+  /** Without a line around it; filled once something is picked, which null is not. */
   quiet?: boolean;
   size?: "sm" | "default";
   disabled?: boolean;
   choices: readonly Choice<Id>[];
   onPick: (id: Id) => void;
+  /** Where the button stands, and whether it gives way there. */
+  className?: string;
 }) {
   const picked = choices.find(({ id }) => id === now);
   const says = words ?? picked?.name;
@@ -53,15 +59,18 @@ export function Picker<Id extends string | null>({
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
-          variant={quiet ? "ghost" : "outline"}
-          size={quiet ? "icon-sm" : size}
+          {...(signAlone
+            ? { variant: "ghost", size: "icon-sm" }
+            : quiet
+              ? { variant: "choice", size: "kind", "aria-pressed": now !== null }
+              : { variant: "outline", size })}
           disabled={disabled}
           aria-label={`${label}: ${says}`}
           title={bySign ? says : undefined}
-          className={cn("min-w-0", !bySign && "shrink")}
+          className={cn("min-w-0", !bySign && "shrink", className)}
         >
           {bySign ? picked?.sign : <span className="truncate">{says}</span>}
-          {!quiet && <ChevronDown />}
+          {!signAlone && <ChevronDown />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={bySign ? "end" : "start"} className="max-w-72">

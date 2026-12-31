@@ -45,6 +45,8 @@ export {
   setsInWords,
   setsOf,
   setsToday,
+  addsTo,
+  isWorkedOut,
   setTrouble,
   type HomeOf,
   type Press,

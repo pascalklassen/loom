@@ -401,7 +401,7 @@ export const ASetupByLoom = meta.story({
 /** Restored: the Database is set up like that again, and a line says so and offers Undo. */
 export const ARestoredSetup = meta.story({
   ...atSetups("?history=2", (queryClient) => ({
-    after: ({ setup }) => seedDatabase(queryClient, databasePage.id, setup!, rowsSince),
+    after: ({ setup }) => seedDatabase(queryClient, databasePage.id, setup!, tenTasks),
   })),
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await restoreIt(await oldVersion(canvas)));

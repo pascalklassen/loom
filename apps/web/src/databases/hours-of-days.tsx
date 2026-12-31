@@ -19,7 +19,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { glide, resize, settled } from "@loom/ui/lib/motion";
 import { ChevronDown } from "lucide-react";
 import { use, useLayoutEffect, useRef, useState, type PointerEvent, type MouseEvent } from "react";
-import { Emoji } from "../pages/page-icon.tsx";
+import { RowIcon } from "../pages/page-icon.tsx";
 import type { MonthProps } from "./month-parts.tsx";
 import { NewRowTitle } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
@@ -284,7 +284,7 @@ function HourRow({
           )}
         >
           <span className="flex max-w-full min-w-0 shrink-0 items-baseline gap-1 font-medium text-strong">
-            {row.icon && <Emoji>{row.icon}</Emoji>}
+            {row.icon && <RowIcon icon={row.icon} />}
             <span className={isNarrow && !isOneLine ? "line-clamp-2 wrap-anywhere" : "truncate"}>
               {pageTitle(row)}
             </span>

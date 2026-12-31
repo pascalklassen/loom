@@ -2,7 +2,7 @@
 // its looks (pasted-html.ts); what is copied reads well in a program that takes
 // only text.
 
-import { linkAddressOf } from "@loom/contract";
+import { emojiIn, linkAddressOf } from "@loom/contract";
 import { linkTargetOf, loomAddressed } from "@loom/pages";
 import { createNodeFromContent, Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
@@ -172,7 +172,11 @@ function linesOf(node: Node): string[] {
     case "blockquote":
       return inside().map((line) => `> ${line}`);
     case "callout":
-      return inside().map((line, index) => (index === 0 ? `${attrs["icon"]} ${line}` : line));
+      // Another program can't draw one of Loom's own icons.
+      return inside().map((line, index) => {
+        const emoji = index === 0 && emojiIn(attrs["icon"] as string);
+        return emoji ? `${emoji} ${line}` : line;
+      });
     case "table":
       return node.children.map((row) => row.children.map(inOneLine).join("\t"));
     case "tableRow":

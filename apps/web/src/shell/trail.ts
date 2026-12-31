@@ -195,7 +195,7 @@ export interface Step {
   key: string;
   title: string;
   /** A Page's icon, once it has one. */
-  emoji?: string | null;
+  icon?: string | null;
   /** The way back up to it; the place itself has none. */
   link?: NavigateOptions;
 }
@@ -243,7 +243,7 @@ export function stepOf(
     }
     case "page": {
       const page = known.pages.find((each) => each.id === id);
-      return page && { title: pageTitle(page), emoji: page.icon, link: pageLink(page) };
+      return page && { title: pageTitle(page), icon: page.icon, link: pageLink(page) };
     }
     case "new-chat": {
       const place = checkout ?? (project && { projectId: id });
@@ -304,7 +304,7 @@ export function useSteps(): Step[] {
       {
         key,
         title: found?.title ?? placeWords[kind]?.() ?? t("shell.nothingHere"),
-        emoji: found?.emoji ?? null,
+        icon: found?.icon ?? null,
       },
     ];
   });

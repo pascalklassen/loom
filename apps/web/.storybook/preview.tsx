@@ -41,6 +41,7 @@ import { ImageSourceContext } from "../src/files/image-source.ts";
 import { storyImageSource } from "../src/files/image-samples.ts";
 import { PageServerContext } from "../src/pages/page-server.ts";
 import { SamplePageServers } from "../src/pages/page-samples.ts";
+import { useIconPanel } from "../src/pages/icon-panel-store.ts";
 import { useUnsent } from "../src/pages/unsent-store.ts";
 import { useMovePage } from "../src/pages/move-page-store.ts";
 import { closeRepeat } from "../src/repeats/repeat-store.ts";
@@ -119,6 +120,10 @@ export default definePreview({
     // every story file shares, so one left over would show in the next.
     () => {
       useDrafts.setState({ drafts: {} });
+    },
+    // Nor with the panel for icons as another left it.
+    () => {
+      useIconPanel.setState(useIconPanel.getInitialState());
     },
     // Nor with words another couldn't send.
     () => {

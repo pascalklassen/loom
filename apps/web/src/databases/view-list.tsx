@@ -9,7 +9,7 @@ import { Fold } from "@loom/ui/components/fold";
 import { GlidingItems } from "@loom/ui/components/gliding";
 import { cn } from "@loom/ui/lib/class-names";
 import type { ComponentProps, ReactNode } from "react";
-import { Emoji } from "../pages/page-icon.tsx";
+import { RowIcon } from "../pages/page-icon.tsx";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
@@ -291,7 +291,7 @@ export function ListRow({
                 isOneLine ? "min-w-2/5 flex-1" : "wrap-anywhere",
               )}
             >
-              {row.icon && <Emoji>{row.icon}</Emoji>}
+              {row.icon && <RowIcon icon={row.icon} />}
               {isOneLine ? (
                 <>
                   <span className="truncate">{pageTitle(row)}</span>

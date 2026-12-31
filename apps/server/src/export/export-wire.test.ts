@@ -125,7 +125,9 @@ test("a Page goes out with everything in it, laid out like the tree, and its lin
     { type: "heading", attrs: { level: 1 }, content: [styled("This *year*")] },
     lineOf(styled("First "), linkTo(north.id), linkTo(nobody)),
     { type: "callout", attrs: { icon: "🌱" }, content: [lineOf(styled("Slowly"))] },
+    { type: "callout", attrs: { icon: ":info/blue:" }, content: [lineOf(styled("By hand"))] },
   ]);
+  await loom.client.page.setIcon({ pageId: garden.id, icon: ":trees/green:" });
   await loom.client.page.setIcon({ pageId: plan.id, icon: "🌻" });
 
   const { files, text } = await read({ kind: "page", id: garden.id });
@@ -142,7 +144,9 @@ test("a Page goes out with everything in it, laid out like the tree, and its lin
       "# 🌻 Plan",
       "## This \\*year\\*",
       "First [North bed (shade)](Beds%20%26%20paths/North%20bed%20%28shade%29.md)Deleted Page",
-      "> 🌱 Slowly\n",
+      "> 🌱 Slowly",
+      // Only Loom can draw its own icons.
+      "> By hand\n",
     ].join("\n\n"),
   );
   // A Page that isn't in the export stays readable words.

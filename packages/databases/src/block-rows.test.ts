@@ -47,7 +47,7 @@ const given = blockRows({
   setup: { properties },
   rows: [
     { id: "one", title: "Mend the hull", icon: "⛵" },
-    { id: "two", title: "", icon: null },
+    { id: "two", title: "", icon: ":ship/blue:" },
   ],
   valuesOf: (id) => held[id] ?? {},
   colourOf: (id) => (id === "one" ? "red" : null),

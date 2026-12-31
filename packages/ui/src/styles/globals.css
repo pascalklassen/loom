@@ -172,6 +172,14 @@ details[open]::details-content {
   --color-tag-blue: var(--tag-blue);
   --color-tag-purple: var(--tag-purple);
   --color-tag-pink: var(--tag-pink);
+  --color-icon-red: var(--icon-red);
+  --color-icon-orange: var(--icon-orange);
+  --color-icon-yellow: var(--icon-yellow);
+  --color-icon-green: var(--icon-green);
+  --color-icon-teal: var(--icon-teal);
+  --color-icon-blue: var(--icon-blue);
+  --color-icon-purple: var(--icon-purple);
+  --color-icon-pink: var(--icon-pink);
   --color-project-1: var(--project-1);
   --color-project-2: var(--project-2);
   --color-project-3: var(--project-3);

@@ -6,7 +6,7 @@ import { valueInWords } from "@loom/databases";
 import { t } from "@loom/language";
 import { Panel } from "@loom/ui/components/panel";
 import { Link } from "@tanstack/react-router";
-import { Emoji } from "../pages/page-icon.tsx";
+import { RowIcon } from "../pages/page-icon.tsx";
 import { pageLink } from "../shell/links.ts";
 import type { OpenDatabase } from "./database-query.ts";
 import { titleMark } from "./new-row.tsx";
@@ -75,7 +75,7 @@ function Rows({
               className="flex min-h-list-row items-center gap-3 rounded-lg px-2 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
             >
               <span className="flex min-w-0 flex-1 items-baseline gap-2 font-medium wrap-anywhere text-strong">
-                {row.icon && <Emoji>{row.icon}</Emoji>}
+                {row.icon && <RowIcon icon={row.icon} />}
                 {pageTitle(row)}
               </span>
               {property && (

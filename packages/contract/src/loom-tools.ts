@@ -84,8 +84,10 @@ const whole = z.int().max(1_000_000);
 export const pagesAtOnce = 50;
 const markdown = z.string().max(500_000);
 const newTitle = z.string().max(maxPageTitle);
-/** Not `pageIcon`: that it is one emoji is said by the tool, in words for an agent. */
+/** Not `pageIcon`: what an icon can be is said by the tool, in words for an agent. */
 const icon = z.string().max(maxPageIcon);
+const whichIcon =
+  "one emoji, or one of Loom's plain line icons by its name, such as “:rocket:”, or in a color, “:rocket/blue:”";
 const cover = z.strictObject({
   picture: z
     .string()
@@ -806,7 +808,7 @@ export const loomToolInputs = {
             "One line. It isn't repeated in the text. Empty for a row that gets its title from its Template, as one with braces gives it.",
           ),
           text: markdown.optional().describe("What the Page says, as Markdown."),
-          icon: icon.optional().describe("One emoji."),
+          icon: icon.optional().describe(`Its icon: ${whichIcon}.`),
           cover: cover
             .optional()
             .describe(
@@ -870,7 +872,10 @@ export const loomToolInputs = {
         z.strictObject({
           page: pageAddress("The Page to change"),
           title: newTitle.optional().describe("Its new title, one line."),
-          icon: icon.nullable().optional().describe("Its new icon, one emoji; null takes it away."),
+          icon: icon
+            .nullable()
+            .optional()
+            .describe(`Its new icon, ${whichIcon}; null takes it away.`),
           cover: cover
             .nullable()
             .optional()

@@ -9,7 +9,7 @@ import { titleMark } from "../databases/new-row.tsx";
 import { rowMark } from "../databases/use-staying-row.ts";
 import { valuesTogether } from "../databases/values/from-value-to-value.ts";
 import { RowValue } from "../databases/values/row-value.tsx";
-import { Emoji } from "../pages/page-icon.tsx";
+import { RowIcon } from "../pages/page-icon.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { pageLink } from "../shell/links.ts";
 import { PageRows } from "../shell/page-rows.tsx";
@@ -56,7 +56,7 @@ function TaskRow({
           title={title}
           className="flex max-w-full min-w-0 items-baseline gap-2 text-row font-medium text-strong outline-none group-data-done/task:text-muted-foreground after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring sm:flex-1"
         >
-          {row.icon && <Emoji>{row.icon}</Emoji>}
+          {row.icon && <RowIcon icon={row.icon} />}
           <span className="wrap-anywhere group-data-done/task:line-through max-sm:line-clamp-2 sm:truncate">
             {title}
           </span>

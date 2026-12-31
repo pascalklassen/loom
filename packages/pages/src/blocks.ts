@@ -5,7 +5,7 @@
 // One that changes what documents already kept look like also needs a migration
 // (format.ts).
 
-import { webAddress } from "@loom/contract";
+import { drawnIcon, emojiIn, webAddress } from "@loom/contract";
 import { Mark, mergeAttributes, Node, textblockTypeInputRule, type Extensions } from "@tiptap/core";
 import { Blockquote } from "@tiptap/extension-blockquote";
 import { Bold } from "@tiptap/extension-bold";
@@ -39,8 +39,12 @@ const PageHeading = Heading.extend({
   },
 }).configure({ levels: [1, 2, 3] });
 
-/** In Markdown a callout is a quote that starts with an emoji and a space. */
-const startsWithIcon = /^ {0,3}> +(\p{RGI_Emoji})(?: |\n|$)/v;
+const startsWithIcon = /^ {0,3}> +(\p{RGI_Emoji}|:[a-z\d\/\-]+:)(?: |\n|$)/v;
+/** In Markdown a callout is a quote that starts with an icon and a space: an emoji, or one of Loom's own. */
+function iconAtStart(quote: string): string | null {
+  const icon = startsWithIcon.exec(quote)?.[1];
+  return icon !== undefined && (!icon.startsWith(":") || drawnIcon(icon)) ? icon : null;
+}
 
 /**
  * What a quote and a callout hold: lines, and lists of any kind. No other block, so that
@@ -54,12 +58,12 @@ const Quote = Blockquote.extend({
   renderMarkdown(node, helpers, context) {
     const quote = this.parent?.(node, helpers, context) ?? "";
     // The space after ">" can go: a quote it stays then.
-    return startsWithIcon.test(quote) ? quote.replace("> ", ">") : quote;
+    return iconAtStart(quote) !== null ? quote.replace("> ", ">") : quote;
   },
   parseMarkdown({ raw = "", tokens = [] }, helpers) {
     const lines = (helpers.parseBlockChildren ?? helpers.parseChildren)(tokens);
-    const icon = startsWithIcon.exec(raw)?.[1];
-    if (icon === undefined) return helpers.createNode("blockquote", {}, lines);
+    const icon = iconAtStart(raw);
+    if (icon === null) return helpers.createNode("blockquote", {}, lines);
     const words = lines[0]?.content?.[0];
     // By itself over a list, it is no line.
     const isOverList = lines[0]?.content?.length === 1 && isList(lines[1]?.type);
@@ -98,7 +102,8 @@ const Callout = Node.create({
   ],
   renderHTML: ({ node }) => {
     const icon = node.attrs["icon"] as string;
-    return ["div", { "data-callout": icon }, ["span", icon], ["div", 0]];
+    // Another program can't draw one of Loom's own.
+    return ["div", { "data-callout": icon }, ["span", emojiIn(icon) ?? ""], ["div", 0]];
   },
   // A quote that starts with the icon, which stands by itself over a list.
   renderMarkdown({ attrs, content = [] }, { renderChildren }) {

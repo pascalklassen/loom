@@ -7,6 +7,7 @@ const inShort = (node: Node): string =>
   node.isTextblock
     ? node.textContent || "_"
     : `${node.type.name}(${node.children.map(inShort).join(" ")})`;
+const iconsIn = (text: string) => readMarkdown(text).map(({ attrs }) => attrs["icon"] as unknown);
 const read = (text: string) => readMarkdown(text).map(inShort).join(" ");
 
 test.each([
@@ -15,6 +16,7 @@ test.each([
   ["a callout", "> 💡 Bring:\n>\n> - [ ] Seeds\n> - [x] Twine\n>\n> 1. Dig\n> 2. Sow"],
   ["a callout that starts with one", "> 💡\n>\n> - [ ] Seeds\n> - [x] Twine"],
   ["a callout with an empty line before one", "> 💡 &nbsp;\n>\n> - Seeds"],
+  ["a callout with one of Loom's own icons", "> :list-checks/blue: Bring:\n>\n> - [ ] Seeds"],
   ["a quote in an item", "- Bring:\n  > Seeds\n  >\n  > - Beans"],
 ])("lists in %s are read as they are written", (_, text) => {
   const doc = docOf(readMarkdown(text));
@@ -33,6 +35,16 @@ test("a callout's lines and lists stand in it in their order", () => {
   // An empty line over the list is one, and over another line too.
   expect(read("> 💡 &nbsp;\n>\n> - Seeds")).toBe("callout(_ bulletList(listItem(Seeds)))");
   expect(read("> 💡\n>\n> Seeds")).toBe("callout(_ Seeds)");
+});
+
+test("only an icon there is makes a callout of a quote", () => {
+  expect(iconsIn("> :rocket: Up")).toEqual([":rocket:"]);
+  expect(iconsIn("> :rocket/blue: Up")).toEqual([":rocket/blue:"]);
+  expect(read("> :warning: Mind the gap")).toBe("blockquote(:warning: Mind the gap)");
+  expect(read("> :rocket/beige: Up")).toBe("blockquote(:rocket/beige: Up)");
+  // A quote that says the same stays one.
+  const quote = docOf(readMarkdown(">:rocket: Up"));
+  expect(pageMarkdown(quote, () => "")).toBe(">:rocket: Up");
 });
 
 test("what is neither a line nor a list becomes lines in a quote, and the lists beside it stay", () => {

@@ -12,7 +12,8 @@ import {
 } from "@tiptap/react";
 import { useState } from "react";
 import { notText } from "../find/drawn-text.ts";
-import { EmojiPanel } from "./emoji-panel.tsx";
+import { IconPanel } from "./icon-panel.tsx";
+import { PickedIcon } from "./page-icon.tsx";
 
 export function CalloutView({ editor, node, updateAttributes }: ReactNodeViewProps) {
   const [open, setOpen] = useState(false);
@@ -26,14 +27,15 @@ export function CalloutView({ editor, node, updateAttributes }: ReactNodeViewPro
             <PopoverTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label={t("pages.icons.ofCallout")}>
                 <span aria-hidden className="text-document">
-                  {icon}
+                  <PickedIcon icon={icon} className="size-5" />
                 </span>
               </Button>
             </PopoverTrigger>
-            <EmojiPanel
-              onPick={(picked) => {
+            <IconPanel
+              icon={icon}
+              onPick={(picked, goesOn) => {
                 updateAttributes({ icon: picked });
-                setOpen(false);
+                if (!goesOn) setOpen(false);
               }}
               onClosed={() => editor.view.focus()}
             />
@@ -43,7 +45,7 @@ export function CalloutView({ editor, node, updateAttributes }: ReactNodeViewPro
             {...notText}
             className="grid size-7 place-items-center text-document touch:min-w-11"
           >
-            {icon}
+            <PickedIcon icon={icon} className="size-5" />
           </span>
         )}
       </div>

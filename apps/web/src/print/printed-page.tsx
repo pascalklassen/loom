@@ -22,6 +22,7 @@ import { sayWithReason } from "../failure.ts";
 import { host } from "../host.ts";
 import { CoverStrip } from "../pages/cover-strip.tsx";
 import { PageOfTextContext } from "../pages/linked.ts";
+import { PickedIcon } from "../pages/page-icon.tsx";
 import { LookAround, lookOnPaper, StyleAround } from "../pages/page-look.tsx";
 import { MarkedText } from "../pages/marked-text.tsx";
 import { usePages } from "../pages/pages-query.ts";
@@ -87,7 +88,11 @@ function Sheet({ page, title, icon, text, code, view, to }: Printed & { to: Prin
                 <CoverStrip cover={page.style.cover} />
               </div>
             )}
-            {icon && <p className="text-page-icon">{icon}</p>}
+            {icon && (
+              <p className="text-page-icon">
+                <PickedIcon icon={icon} className="size-11" />
+              </p>
+            )}
             <h1 className="font-page text-page-title wrap-break-word text-strong">{name}</h1>
             <Properties row={page} />
             {page.database ? (

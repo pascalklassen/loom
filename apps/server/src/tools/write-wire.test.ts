@@ -326,6 +326,13 @@ test("Edit changes a title and an icon, but not a title that was changed since",
   expect(await refused(chat, "edit", { edits: [{ page: page.id, icon: "tools" }] })).toContain(
     "one emoji",
   );
+  for (const icon of [":shed:", ":wrench/beige:"]) {
+    const said = await refused(chat, "edit", { edits: [{ page: page.id, icon }] });
+    expect(said).toContain("wrench");
+  }
+  await did(chat, "edit", { edits: [{ page: page.id, icon: ":wrench/blue:" }] });
+  expect(await pageOf(page.id)).toMatchObject({ icon: ":wrench/blue:" });
+  await did(chat, "edit", { edits: [{ page: page.id, icon: "🧤" }] });
   expect(await refused(chat, "edit", { edits: [{ page: page.id }] })).toContain("what to change");
   expect(await pageOf(page.id)).toMatchObject({ title: "All tools", icon: "🧤" });
   await did(chat, "edit", { edits: [{ page: page.id, icon: null }] });

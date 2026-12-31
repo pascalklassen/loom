@@ -661,7 +661,7 @@ test("a Page is locked on every device, which no Version has, and a Database can
   });
 });
 
-test("a Page's icon is one emoji, or none, and is kept with who picked it", async () => {
+test("a Page's icon is one emoji, one of Loom's own, or none, and is kept with who picked it", async () => {
   const desk = await connect();
   const { client } = desk;
   const list = await followList(await connect());
@@ -669,11 +669,11 @@ test("a Page's icon is one emoji, or none, and is kept with who picked it", asyn
   expect(page.icon).toBeNull();
   const iconInList = () => list.pages.find(({ id }) => id === page.id)?.icon;
 
-  for (const icon of ["🌱", "❤️", "🧑‍🌾", "🇩🇪"]) {
+  for (const icon of ["🌱", "❤️", "🧑‍🌾", "🇩🇪", ":sprout:", ":sprout/green:"]) {
     await client.page.setIcon({ pageId: page.id, icon });
     await vi.waitFor(() => expect(iconInList()).toBe(icon));
   }
-  for (const icon of ["", "a", "🌱🌱", "<b>"]) {
+  for (const icon of ["", "a", "🌱🌱", "<b>", "sprout", ":sprout/beige:"]) {
     await expect(client.page.setIcon({ pageId: page.id, icon })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });

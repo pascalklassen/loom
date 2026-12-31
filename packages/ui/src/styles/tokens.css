@@ -107,6 +107,16 @@
   --tag-purple: oklch(0.925 0.038 300);
   --tag-pink: oklch(0.925 0.038 350);
 
+  /* One of Loom's own icons that the person gave a colour, as its lines. */
+  --icon-red: oklch(0.58 0.19 25);
+  --icon-orange: oklch(0.6 0.16 50);
+  --icon-yellow: oklch(0.6 0.12 85);
+  --icon-green: oklch(0.57 0.13 150);
+  --icon-teal: oklch(0.57 0.095 195);
+  --icon-blue: oklch(0.56 0.16 252);
+  --icon-purple: oklch(0.56 0.18 300);
+  --icon-pink: oklch(0.58 0.18 352);
+
   /* Project marks: the swatch behind a Project's initial, in --strong. One
      of six, picked by the Project's id; periwinkle, coral, amber, sage, teal,
      orchid. */
@@ -208,6 +218,15 @@
   --tag-blue: oklch(0.37 0.055 250);
   --tag-purple: oklch(0.37 0.055 300);
   --tag-pink: oklch(0.37 0.055 350);
+
+  --icon-red: oklch(0.7 0.15 25);
+  --icon-orange: oklch(0.75 0.13 50);
+  --icon-yellow: oklch(0.8 0.12 85);
+  --icon-green: oklch(0.74 0.13 150);
+  --icon-teal: oklch(0.75 0.095 195);
+  --icon-blue: oklch(0.72 0.12 252);
+  --icon-purple: oklch(0.72 0.13 300);
+  --icon-pink: oklch(0.73 0.14 352);
 
   --project-1: oklch(0.42 0.08 266);
   --project-2: oklch(0.42 0.08 30);

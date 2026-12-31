@@ -2,6 +2,7 @@
 
 import type { BlockRow, BlockRows, BlockValue } from "@loom/blocks";
 import {
+  emojiIn,
   pageTitle,
   type DatabaseSetup,
   type Day,
@@ -60,7 +61,8 @@ export function blockRows({
       return {
         id,
         title: pageTitle({ title }),
-        icon,
+        // Its code draws words: it couldn't show one of Loom's own.
+        icon: emojiIn(icon),
         color: colourOf(id),
         values: Object.fromEntries(
           there.map(({ property, value }) => [

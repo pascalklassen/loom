@@ -13,7 +13,7 @@ function Month({
   ...more
 }: { value?: string | null; at?: string } & Pick<
   ComponentProps<typeof Calendar>,
-  "until" | "marks" | "action"
+  "until" | "marks" | "action" | "shows"
 >) {
   const [at, setAt] = useState(start ?? value ?? "2026-12-15");
   return (
@@ -125,4 +125,17 @@ export const WithMarks = meta.story({
 export const OnAPhone = meta.story({
   render: () => <Month value="2026-12-28" />,
   globals: { viewport: { value: "phone" } },
+});
+
+/** One week, where the hours of its days need the room. The buttons go from week to week. */
+export const OneWeek = meta.story({
+  render: () => <Month shows="week" value="2026-12-15" />,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getAllByRole("button", { name: /December 2026/ })).toHaveLength(7);
+    await userEvent.click(canvas.getByRole("button", { name: "The week after" }));
+    await expect(canvas.getByRole("button", { name: "Tuesday, 22 December 2026" })).toBeVisible();
+    canvas.getByRole("button", { name: "Tuesday, 22 December 2026" }).focus();
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(canvas.getByRole("button", { name: "Tuesday, 15 December 2026" })).toHaveFocus();
+  },
 });

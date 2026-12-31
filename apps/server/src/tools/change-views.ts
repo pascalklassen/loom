@@ -213,6 +213,7 @@ export function settingsGiven(
     | "under"
     | "chart"
     | "gallery"
+    | "calendar"
     | "timeline"
     | "tiles"
     | "block"
@@ -323,6 +324,9 @@ export function settingsGiven(
   if (drawn !== "gallery" && asked.gallery) {
     throw new ToolRefusal("`gallery` is for a View whose `layout` is “gallery”.");
   }
+  if (drawn !== "calendar" && asked.calendar) {
+    throw new ToolRefusal("`calendar` is for a View whose `layout` is “calendar”.");
+  }
   if (drawn !== "timeline" && asked.timeline) {
     throw new ToolRefusal("`timeline` is for a View whose `layout` is “timeline”.");
   }
@@ -367,7 +371,10 @@ export function settingsGiven(
     return { ...given, ...groups, ...chart, ...totalsGiven(asked, { columnOf, refuseFault }) };
   }
   if (isFigures) return { ...given, ...totalsGiven(asked, { columnOf, refuseFault }) };
-  if (drawn === "calendar" || drawn === "feed") return given;
+  if (drawn === "feed") return given;
+  if (drawn === "calendar") {
+    return asked.calendar ? { ...given, calendar: asked.calendar } : given;
+  }
   if (drawn === "dashboard") {
     if (!asked.tiles) return given;
     given.tiles = asked.tiles.map(({ view: name, wide = false }) => {

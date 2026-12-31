@@ -1115,10 +1115,21 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   week, and so do its "…" and the day picked there. Its end alone goes to another day by the
   row's right edge, with `Shift` as well, or by "+ End" where its day is picked. A calendar by a Formula, or by when a
   row was made, moves nothing and has no "+".
+- A View's "…" has a calendar show a week instead, under "Time shown": the same line of days
+  with what is for whole days, and under it their hours (`HoursOfDays`). A row that has a time
+  and takes less than a day stands there in `chosen`, as long as it takes; one of half an hour or less has one
+  line, and those at the same time share the width. The hours from 8 to 20 show, or as far as
+  the week's rows go, and "Earlier hours" and "Later hours" show the others: the Page scrolls,
+  never the hours by themselves. A line in `primary` goes over today at the time it is.
+- A press on a free hour starts a row of an hour there. A dragged row goes a quarter of an hour
+  at a time, with a line around where it would stand, and its lower edge ends it at another
+  time. On the days over the hours it loses its time, and a whole day dropped on the hours gets
+  one. `Alt` with up and down moves a row there a quarter of an hour, and its end with `Shift`.
 - Rows without a day are counted under the month, "2 rows without a day", and a press
   lists them there; one dragged off the month loses its day.
 - Under `narrowUnder` a calendar is the kit's `Calendar` with a dot under each day that has
-  rows, and the picked day's rows as a list under it.
+  rows, and the picked day's rows as a list under it. A week is one line of it, with the picked
+  day's hours under the list.
 - A calendar without a Date says why, and offers each Property it could go by, or "Add a
   Date". One whose Date is in the Trash has Restore first. Like a board, it never picks
   another one by itself.

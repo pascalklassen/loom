@@ -78,7 +78,7 @@ import { aboutNewRows, newRowWords } from "./new-row-in-text.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, under, chart, gallery, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, wrapped, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, under, chart, gallery, calendar, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, wrapped, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
   `${aboutNewRows} ${aboutBlocksInText}`;
 
 type Line = keyof ViewInText;
@@ -92,6 +92,7 @@ const layoutLines: readonly Line[] = [
   "under",
   "chart",
   "gallery",
+  "calendar",
   "timeline",
   "tiles",
   "block",
@@ -340,6 +341,7 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
     ...(under ? { under: under.name } : {}),
     ...(isChart ? { chart: view.chart } : {}),
     ...(view.layout === "gallery" ? { gallery: view.gallery } : {}),
+    ...(view.layout === "calendar" ? { calendar: view.calendar } : {}),
     ...(view.layout === "timeline"
       ? { timeline: { until: untilOf(setup, view)?.name ?? null, step: view.timeline.step } }
       : {}),
@@ -499,12 +501,25 @@ function settingsIn(
       };
     }) ?? [];
   const laidOut = () => {
-    const { by, on, folded, groups, under, chart, gallery, timeline, tiles, block, totals } =
-      like?.view ?? plain;
+    const {
+      by,
+      on,
+      folded,
+      groups,
+      under,
+      chart,
+      gallery,
+      calendar,
+      timeline,
+      tiles,
+      block,
+      totals,
+    } = like?.view ?? plain;
     const layout = of("layout") ?? "table";
     const isFolding = isInLines(layout);
     const isChart = layout === "chart";
     const isGallery = layout === "gallery";
+    const isCalendar = layout === "calendar";
     const isTimeline = layout === "timeline";
     const isDashboard = layout === "dashboard";
     const isCustom = layout === "custom";
@@ -515,6 +530,7 @@ function settingsIn(
       ...(isFolding ? { groups: of("groups"), under: of("under"), folded: of("folded") } : {}),
       ...(isChart ? { groups: of("groups"), chart: of("chart") } : {}),
       ...(isGallery ? { gallery: of("gallery") } : {}),
+      ...(isCalendar ? { calendar: of("calendar") } : {}),
       ...(isTimeline ? { timeline: of("timeline") } : {}),
       ...(isDashboard ? { tiles: of("tiles") } : {}),
       ...(isCustom ? { block: of("block") } : {}),
@@ -533,6 +549,7 @@ function settingsIn(
       under: isFolding ? null : under,
       chart: isChart ? plain.chart : chart,
       gallery: isGallery ? plain.gallery : gallery,
+      calendar: isCalendar ? plain.calendar : calendar,
       timeline: isTimeline ? plain.timeline : timeline,
       tiles: isDashboard ? plain.tiles : tiles,
       block: isCustom ? plain.block : block,
@@ -558,6 +575,7 @@ function settingsIn(
           under: like.view.under,
           chart: like.view.chart,
           gallery: like.view.gallery,
+          calendar: like.view.calendar,
           timeline: like.view.timeline,
           tiles: like.view.tiles,
           block: like.view.block,

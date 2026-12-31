@@ -105,6 +105,20 @@ export {
   restInWords,
   startingAt,
 } from "./dates.ts";
+export {
+  anHourAt,
+  atMinute,
+  blocksIn,
+  endingAtMinute,
+  hasHours,
+  hoursOf,
+  hoursShown,
+  laterByMinutes,
+  minutesAtOnce,
+  nearestStep,
+  withoutHours,
+  type HourBlock,
+} from "./hours.ts";
 export { addDays, dayInWords, longDay, readDay, weekdayNames } from "./days.ts";
 export {
   groupNamed,

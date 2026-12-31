@@ -508,6 +508,24 @@ test("Claude makes a gallery, and says how its cards are drawn", async () => {
   expect(await no([{ view: "Table", gallery: { size: "large" } }])).toContain("“gallery”");
 });
 
+test("Claude makes a calendar show a week with its hours", async () => {
+  const { chat, databaseId, view, call } = await yard("Punts");
+  const no = async (views: Views) => refused(chat, ...call(views));
+  const [name, layout] = ["Days", "calendar" as const];
+  await did(chat, "change_database", { database: databaseId, add: [{ name: "At", type: "date" }] });
+  await did(chat, "read", { page: databaseId });
+  await did(chat, ...call([{ name, layout, on: "At" }]));
+  await vi.waitFor(() => expect(view(name)?.calendar).toEqual({ step: "month" }));
+  await did(chat, "read", { page: databaseId });
+  await did(chat, ...call([{ view: name, calendar: { step: "week" } }]));
+  await vi.waitFor(() => expect(view(name)?.calendar).toEqual({ step: "week" }));
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain(
+    "Days: a calendar that shows a week with its hours, its rows on the days of At",
+  );
+  expect(await no([{ view: "Table", calendar: { step: "week" } }])).toContain("“calendar”");
+});
+
 test("Claude makes a timeline from one Date to another", async () => {
   const { chat, databaseId, idOf, view, call } = await yard("Ketches");
   const no = async (views: Views) => refused(chat, ...call(views));

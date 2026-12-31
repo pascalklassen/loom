@@ -153,6 +153,7 @@ export const viewPatch = z.object({
   under: viewSettings.shape.under.unwrap().optional(),
   chart: viewSettings.shape.chart.unwrap().optional(),
   gallery: viewSettings.shape.gallery.unwrap().optional(),
+  calendar: viewSettings.shape.calendar.unwrap().optional(),
   timeline: viewSettings.shape.timeline.unwrap().optional(),
   tiles: viewSettings.shape.tiles.unwrap().optional(),
   block: viewSettings.shape.block.unwrap().optional(),

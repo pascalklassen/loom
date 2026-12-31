@@ -1,6 +1,6 @@
 // Columns as the editor draws them: each as wide as the text says, with an edge between two
-// of them that is dragged from one fixed point to the next. It is for a mouse alone; the
-// block's menu has "Column width" for the keyboard and a thumb. Where the columns stand one
+// of them that is dragged. It goes along with the pointer, and once it is let go it glides to
+// the nearest of the fixed points. It is for a mouse alone; the block's menu has "Column width" for the keyboard and a thumb. Where the columns stand one
 // under the other, page.css hides the edges.
 
 import { t } from "@loom/language";
@@ -8,6 +8,7 @@ import { columnParts, ownWidths, widthsLike, widthsOf, withEdgeMoved } from "@lo
 import type { NodeViewRenderer } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node } from "@tiptap/pm/model";
+import { glide, resizeTracks, settled } from "@loom/ui/lib/motion";
 
 /** An edge that is held, from the press on. */
 interface Held {
@@ -18,7 +19,36 @@ interface Held {
   /** How wide one part is. */
   part: number;
   from: readonly number[];
+  /** How wide they are drawn, which may be between two of the fixed points. */
+  drawn: readonly number[];
+  /** How wide they are once it is let go. */
   widths: readonly number[];
+}
+
+/** Where the columns and their edges are now; null where they stand one under the other. */
+function placesIn(columns: HTMLElement) {
+  const { left } = columns.getBoundingClientRect();
+  const [grid, ...edges] = columns.children;
+  const boxes = [...grid!.children].map((column) => column.getBoundingClientRect());
+  if (boxes[0]!.left === boxes[1]!.left) return null;
+  return {
+    widths: boxes.map(({ width }) => width),
+    edges: edges.map((edge) => edge.getBoundingClientRect().left - left),
+  };
+}
+
+/** Makes a change to how wide these columns are, and lets them and their edges glide there. */
+export function glideWidths(columns: HTMLElement, change: () => void): void {
+  const before = placesIn(columns);
+  change();
+  const [grid, ...edges] = columns.children;
+  for (const each of [grid!, ...edges]) settled(each);
+  const after = placesIn(columns);
+  if (!before || !after || before.widths.length !== after.widths.length) return;
+  resizeTracks(grid as HTMLElement, [before.widths, after.widths]);
+  for (const [index, edge] of edges.entries()) {
+    glide(edge, { x: before.edges[index]! - after.edges[index]!, y: 0 });
+  }
 }
 
 export const columnsView: NodeViewRenderer = ({ node, view, getPos }) => {
@@ -31,13 +61,14 @@ export const columnsView: NodeViewRenderer = ({ node, view, getPos }) => {
   const edges: HTMLElement[] = [];
 
   const show = () => {
-    const own = held?.widths ?? ownWidths(now);
-    if (own) dom.style.setProperty("--widths", own.map((each) => `minmax(0, ${each}fr)`).join(" "));
-    else dom.style.removeProperty("--widths");
+    const own = held?.drawn ?? ownWidths(now);
+    const tracks = own?.map((each) => `minmax(0, ${each}fr)`).join(" ");
+    if (tracks) contentDOM.style.setProperty("--widths", tracks);
+    else contentDOM.style.removeProperty("--widths");
     while (edges.length >= now.childCount) edges.pop()!.remove();
     while (edges.length < now.childCount - 1) edges.push(edgeAt(edges.length));
     dom.style.setProperty("--gaps", String(edges.length));
-    const widths = held?.widths ?? widthsOf(now);
+    const widths = held?.drawn ?? widthsOf(now);
     edges.forEach((edge, index) => {
       const before = widths.slice(0, index + 1).reduce((sum, each) => sum + each, 0);
       edge.style.setProperty("--before", String(before / columnParts));
@@ -55,7 +86,7 @@ export const columnsView: NodeViewRenderer = ({ node, view, getPos }) => {
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
-    letGo();
+    glideWidths(dom, letGo);
   };
   const keep = (own: readonly number[] | null) => {
     const at = getPos();
@@ -76,28 +107,32 @@ export const columnsView: NodeViewRenderer = ({ node, view, getPos }) => {
       event.preventDefault();
       edge.setPointerCapture(event.pointerId);
       edge.dataset["held"] = "";
+      for (const each of [contentDOM, ...edges]) settled(each);
       const from = widthsOf(now);
       const column = contentDOM.children[index]!.getBoundingClientRect();
       const part = column.width / from[index]!;
-      held = { edge, index, x: event.clientX, part, from, widths: from };
+      held = { edge, index, x: event.clientX, part, from, drawn: from, widths: from };
       window.addEventListener("keydown", cancel, { capture: true });
     });
     edge.addEventListener("pointermove", (event) => {
       if (!held) return;
       const { from, x, part } = held;
-      const to = Math.round(from[index]! + (event.clientX - x) / part);
-      held.widths = withEdgeMoved(from, index, to);
+      const to = from[index]! + (event.clientX - x) / part;
+      held.drawn = withEdgeMoved(from, index, to);
+      held.widths = withEdgeMoved(from, index, Math.round(to));
       show();
     });
     edge.addEventListener("pointerup", () => {
       if (!held) return;
       const { widths } = held;
-      letGo();
-      keep(widthsLike(widths));
+      glideWidths(dom, () => {
+        letGo();
+        keep(widthsLike(widths));
+      });
     });
     edge.addEventListener("pointercancel", letGo);
     edge.addEventListener("dblclick", () => {
-      if (view.editable) keep(null);
+      if (view.editable) glideWidths(dom, () => keep(null));
     });
     dom.append(edge);
     return edge;
@@ -118,8 +153,10 @@ export const columnsView: NodeViewRenderer = ({ node, view, getPos }) => {
     },
     destroy: letGo,
     stopEvent: (event) => edges.includes(event.target as HTMLElement),
-    ignoreMutation: (mutation) =>
-      mutation.type !== "selection" && !contentDOM.contains(mutation.target),
+    // How wide the columns are drawn is written on the box around them.
+    ignoreMutation: ({ type, target }) =>
+      type !== "selection" &&
+      (!contentDOM.contains(target) || (type === "attributes" && target === contentDOM)),
   };
 };
 

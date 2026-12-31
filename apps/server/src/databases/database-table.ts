@@ -29,7 +29,8 @@ import {
   freeName,
   freeOptionName,
   freeViewName,
-  givesDays,
+  isStamp,
+  plansDays,
   hasOptions,
   isLastOfPart,
   kindOf,
@@ -207,10 +208,10 @@ export const givesIn = (db: Reader, id: string, setup: DatabaseSetup): DatabaseS
     ? withGives(setup, formulasAmong(databasesWith(db, id, setup)))
     : setup;
 
-/** Whether the values of one of its Properties are days, a Formula's too. */
-function givesDayIn(db: Reader, id: string, setup: DatabaseSetup, propertyId: string): boolean {
+/** Whether one of its Properties has days that can be due and reminded of, a Formula's too. */
+function plansDayIn(db: Reader, id: string, setup: DatabaseSetup, propertyId: string): boolean {
   const property = givesIn(db, id, setup).properties.find((each) => each.id === propertyId);
-  return property !== undefined && givesDays(property);
+  return property !== undefined && plansDays(property);
 }
 
 /** A Property, and the Database it is one of; also one that was taken back. */
@@ -538,7 +539,7 @@ export function changeSetup(
     if (change.to !== null) {
       const date = setup.properties.find(({ id, deleted }) => id === change.to && !deleted);
       if (!date) throw noSuchProperty();
-      if (!givesDayIn(tx, pageId, setup, date.id)) {
+      if (!plansDayIn(tx, pageId, setup, date.id)) {
         throw new PageError("invalid", () => t("refused.databases.dueDateType"));
       }
     }
@@ -696,7 +697,7 @@ function changeProperty(
     return { ...change, before: before.sets ?? [] };
   }
   if (change.field === "remind") {
-    if (change.to.length > 0 && !givesDayIn(tx, databaseId, setup, before.id)) {
+    if (change.to.length > 0 && !plansDayIn(tx, databaseId, setup, before.id)) {
       throw new PageError("invalid", () => t("refused.databases.remindType"));
     }
     if (before.type === "formula" && change.to.some((each) => "minutes" in each)) {
@@ -735,8 +736,9 @@ export function staysAsItWas(from: PropertyType, to: PropertyType): (() => strin
   const stays = [from, to].find(staysAsItIs);
   if (!stays) return undefined;
   if (stays === "pages") return () => t("refused.databases.pagesStay");
-  return stays === "formula"
-    ? () => t("refused.databases.formulaStays")
+  if (stays === "formula") return () => t("refused.databases.formulaStays");
+  return isStamp({ type: stays })
+    ? () => t("refused.databases.stampStays")
     : () => t("refused.databases.buttonStays");
 }
 

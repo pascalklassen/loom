@@ -1216,6 +1216,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   row's page keeps hidden ones under a fold at the end, "2 hidden Properties", and a new
   View leaves them out. A View there already keeps what it shows. One hidden from its own
   `Panel` stays until that shuts, and the focus then goes to the fold.
+- When a row was created and last edited are two types of Property that Loom fills in: day
+  and time as a Date says them, only read, so nothing shows under the pointer and Tab passes
+  them by. "Sort by" offers both in every Database, the newest first. Picked there, one that
+  is missing is made, and the View doesn't show it.
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
   "Day of the press". A new line starts with what is likely: Done, the day, a tick.

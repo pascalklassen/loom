@@ -29,6 +29,13 @@ export const system = defineContract({
    * Database depends on today goes by this, never by a window's own clock.
    */
   today: procedure({ permission: "read", callers: ["person"] }).output(liveOutput(day, day)),
+  /**
+   * The time zone Loom runs in, then each other one. A moment that is part of a Database,
+   * such as when a row was made, is shown by that clock too.
+   */
+  timeZone: procedure({ permission: "read", callers: ["person"] }).output(
+    liveOutput(z.string(), z.string()),
+  ),
   /** Counts up `rate` times a second. */
   ticks: procedure({ permission: "read", callers: ["person", "agent"] })
     .input(ticksInput)

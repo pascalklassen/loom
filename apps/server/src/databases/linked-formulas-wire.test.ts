@@ -8,6 +8,7 @@ import { DatabaseWindow } from "../testing/database-window.ts";
 import { DatabaseList, databaseOf, rowIn } from "../testing/linked-databases.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
+import { momentAt } from "../today.ts";
 
 let server: SpawnedServer;
 let loom: WsClient;
@@ -88,6 +89,7 @@ test("A Formula reads the rows that link here, and what they give follows in a w
       others: list.all.filter(({ id }) => id !== home),
       valuesOf: (row, of) => windows.get(of)!.values(row),
       pages: () => pages,
+      momentAt,
       today: "2026-12-29",
     });
   expect(look(specs.id).valuesOf(spec.id)).toMatchObject({ [hours]: 7, [share]: 0.5 });

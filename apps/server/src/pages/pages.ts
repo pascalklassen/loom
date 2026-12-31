@@ -83,6 +83,7 @@ import {
   converted,
   fittingValue,
   hasOptions,
+  isStamp,
   listIn,
   oneCalled,
   optionNamed,
@@ -964,6 +965,9 @@ export class Pages {
     }
     if (property.type === "button") {
       return new PageError("invalid", () => t("refused.databases.buttonValue"));
+    }
+    if (isStamp(property)) {
+      return new PageError("invalid", () => t("refused.databases.stampValue"));
     }
     if (property.type === "pages" && Array.isArray(value)) {
       return new PageError("invalid", () => t("refused.databases.onePage"));

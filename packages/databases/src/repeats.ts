@@ -18,7 +18,8 @@ import { isDaySettable } from "./calendars.ts";
 import type { Gives } from "./formulas.ts";
 import { optionNamed, optionOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
-import { givesDays, shownType } from "./values.ts";
+import { isSettable } from "./buttons.ts";
+import { isStamp, plansDays, shownType } from "./values.ts";
 import { dueDateOf } from "./tasks.ts";
 import { addDays, dayInWords, dayWithoutYear, weekdayNames } from "./days.ts";
 
@@ -219,7 +220,7 @@ export function eachOf(
   if (!there) return { trouble: t("repeats.trouble.databaseGone") };
   for (const id of [each.begins, each.ends]) {
     const property = id === undefined ? undefined : thereIn(there, id);
-    if (id !== undefined && (!property || !givesDays(property))) {
+    if (id !== undefined && (!property || !plansDays(property))) {
       return {
         trouble: t("repeats.trouble.onlyDates"),
       };
@@ -236,7 +237,7 @@ const isOneOption = (type: string) => type === "choice" || type === "status";
 /** Whether a row can take over the value for one Property from another one. */
 export function canTake(to: Property, from: Property & Gives): boolean {
   const [its, theirs] = [to.type, shownType(from)];
-  if (its === "formula" || its === "button") return false;
+  if (!isSettable(to) || isStamp(from)) return false;
   return its === theirs || (isOneOption(its) && isOneOption(theirs));
 }
 

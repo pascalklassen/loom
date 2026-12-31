@@ -18,6 +18,7 @@ import {
   typeName,
   viewsOf,
 } from "./index.ts";
+import { untouched } from "./testing/untouched.ts";
 
 let made = 0;
 const newId = () => `9f000000-0000-4000-8000-${String((made += 1)).padStart(12, "0")}`;
@@ -40,7 +41,7 @@ const optionId = (setup: DatabaseSetup, property: string, name: string) =>
 /** The rows a View shows, by name, from top to bottom. */
 function shownIn(setup: DatabaseSetup, view: string, rows: Record<string, RowValues>): string[] {
   const found = rowsOf(
-    Object.keys(rows).map((id) => ({ id, title: id })),
+    Object.keys(rows).map((id) => ({ id, title: id, ...untouched })),
     {
       setup,
       view: setup.views.find(({ name }) => name === view)!,

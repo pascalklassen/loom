@@ -22,6 +22,8 @@ export const propertyTypes = [
   "pages",
   "formula",
   "button",
+  "created",
+  "edited",
 ] as const;
 export const propertyType = z.enum(propertyTypes);
 export type PropertyType = z.infer<typeof propertyType>;
@@ -37,7 +39,8 @@ export const maxInValue = 1000;
  * Pages, some of which may be in the Trash or gone for good. An empty one is
  * null, or not there at all; so are an unticked Checkbox and a list of nothing.
  * What a Formula gives is worked out by whoever looks (`@loom/databases`) and is
- * never a value that is kept or sent. A Button has none.
+ * never a value that is kept or sent, nor is when a row was made or last changed: its Page
+ * says that. A Button has none.
  */
 export const storedValue = z.union([
   z.number(),

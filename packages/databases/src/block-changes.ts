@@ -8,6 +8,7 @@ import { keepingReminder } from "./dates.ts";
 import type { WorkedOut } from "./formulas.ts";
 import { hasOptions } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
+import { isSettable } from "./buttons.ts";
 import { fittingValue, listIn, readValue, shownType, type ReadValue } from "./values.ts";
 import type { GivenValues } from "./views.ts";
 
@@ -52,7 +53,7 @@ export function blockValues(
     );
     if (!property) return { trouble: `There is no Property called “${name}”.` };
     const { id, type } = property;
-    if (type === "formula" || type === "button") {
+    if (!isSettable(property)) {
       return { trouble: `“${name}” is a ${typeName(type)}, which can't be set.` };
     }
     if (type === "status" && (value === null || value === "")) {

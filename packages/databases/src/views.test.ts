@@ -29,6 +29,7 @@ import {
   viewTrouble,
   withStaying,
 } from "./index.ts";
+import { untouched } from "./testing/untouched.ts";
 
 const today = "2026-12-28";
 
@@ -78,7 +79,7 @@ const show = (
   on = setup,
 ) =>
   rowsOf(
-    Object.keys(rows).map((id) => ({ id, title: id })),
+    Object.keys(rows).map((id) => ({ id, title: id, ...untouched })),
     {
       setup: on,
       view: { match: "all", filters: [], sorts: [], ...view },
@@ -492,9 +493,9 @@ describe("the row the person is at stays where it was", () => {
     ["as what was over it goes", ["c", "d"], "bcd"],
     ["as others come", ["new", "a", "x", "c"], "newabxc"],
   ])("%s", (_, fitting, shown) => {
-    const rows = fitting.map((id) => ({ id, title: id }));
+    const rows = fitting.map((id) => ({ id, title: id, ...untouched }));
     expect(
-      withStaying(rows, { id: "b", among }, { id: "b", title: "b" })
+      withStaying(rows, { id: "b", among }, { id: "b", title: "b", ...untouched })
         .map(({ id }) => id)
         .join(""),
     ).toBe(shown);
@@ -586,7 +587,7 @@ describe("this Page", () => {
   const filters: ViewCondition[] = [{ property: "plans", test: "this-page" }];
   const shows = (filter: Partial<Pick<View, "match" | "filters">>, at?: typeof page) =>
     rowsOf(
-      Object.keys(rows).map((id) => ({ id, title: id })),
+      Object.keys(rows).map((id) => ({ id, title: id, ...untouched })),
       {
         setup,
         view: { match: "all", sorts: [], filters, ...filter },

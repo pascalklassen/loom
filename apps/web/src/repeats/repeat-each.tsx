@@ -14,7 +14,7 @@ import {
   addDays,
   eachIn,
   eachOf,
-  givesDays,
+  plansDays,
   nextDays,
   plannedDays,
   propertiesOf,
@@ -134,7 +134,7 @@ export function DayThere({
   onPick: (id: string | undefined) => void;
   children: ReactNode;
 }) {
-  const days = there.properties.filter((each) => !each.deleted && givesDays(each));
+  const days = there.properties.filter((each) => !each.deleted && plansDays(each));
   if (days.length === 0) return children;
   const picked = days.some(({ id }) => id === now) ? now! : null;
   return (

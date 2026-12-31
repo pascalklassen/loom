@@ -81,7 +81,7 @@ function DrawnBy({
   today,
 }: Shown & { block: Page }) {
   const router = useRouter();
-  const { mayChange, mayAdd, changeWith } = useBlockChanges({
+  const { mayChange, mayAdd, whyNot, changeWith } = useBlockChanges({
     page,
     database,
     block,
@@ -108,6 +108,7 @@ function DrawnBy({
           rows={given}
           hasRows
           openRow={(id) => void router.navigate(pageLink({ id }))}
+          whyNot={whyNot}
           change={given && changeWith?.(given)}
         />
       )}

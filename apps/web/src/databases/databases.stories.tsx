@@ -294,6 +294,49 @@ export const NewRow = meta.story({
   },
 });
 
+/** Enter keeps a row and starts the next one under it, until one is left empty. */
+export const RowsTypedOneAfterTheOther = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.keyboard("Rake the leaves{Enter}Net the pond{Enter}Oil the gate{Enter}");
+    const typed = ["Rake the leaves", "Net the pond", "Oil the gate"];
+    await waitFor(() => expect(rowTitles(canvas).slice(0, 3)).toEqual(typed));
+    await expect(canvas.getByRole("textbox", { name: "Title" })).toHaveFocus();
+    await expect(rowTitles(canvas)).toHaveLength(14);
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Oil the gate" })).toBeVisible());
+    await userEvent.keyboard("{Enter}");
+    await expect(rowTitles(canvas)).toHaveLength(13);
+    await expect(canvas.getByRole("link", { name: "Oil the gate" })).toHaveFocus();
+    // The next one, half typed.
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.keyboard("Turn the soil{Enter}Mulch the ro");
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Turn the soil" })).toBeVisible());
+    // New starts on top again.
+    await expect(rowTitles(canvas).slice(0, 3)).toEqual(["Turn the soil", "", "Rake the leaves"]);
+  },
+});
+
+/** One that the server refuses is typed again, before the next. */
+export const TypedRowRefused = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.page.create.mutationKey(), {
+      mutationFn: () => Promise.reject(new Error("The disk is full.")),
+    });
+    await table(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.keyboard("Rake the leaves{Enter}");
+    const said = await body().findByText("Couldn't make the row");
+    await waitFor(() => expect(said).toBeVisible());
+    const field = await canvas.findByRole("textbox", { name: "Title" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await expect(field).toHaveValue("Rake the leaves");
+    await expect(rowTitles(canvas)).toHaveLength(11);
+  },
+});
+
 /** What is typed after Tab before the server has made the row goes into its first value all the same. */
 export const TypedBeforeTheRowIsThere = meta.story({
   ...gardenJobs(),

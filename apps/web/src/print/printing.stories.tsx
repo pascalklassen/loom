@@ -1,8 +1,9 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { cornerMore } from "../../.storybook/app-at.ts";
 import { gardenJobs } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
-import { writingOn, type Canvas } from "../../.storybook/page-story.ts";
+import { writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import {
   eachType,
@@ -14,7 +15,9 @@ import {
   type SampleView,
 } from "../databases/database-samples.ts";
 import { host } from "../host.ts";
-import { code, docOf, everyBlock, pageIds, samplePage } from "../pages/page-samples.ts";
+import { code, docOf, everyBlock, line, pageIds, samplePage } from "../pages/page-samples.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
+import { blockCodeQuery, drawsViewsQuery } from "../blocks/block-query.ts";
 import { habits } from "../blocks/block-samples.ts";
 
 // A Page on its way to paper. The sheet it is printed as is out of sight in Loom; here it lies
@@ -183,6 +186,31 @@ export const ACustomBlock = meta.story({
   ),
   play: async ({ canvas }) => {
     await printed(canvas);
+    await expect(sheet()!.querySelector("iframe")!.clientHeight).toBeGreaterThan(20);
+  },
+});
+
+const inText = samplePage("9a000000-0000-4000-8000-0000000000c1", "Habits this week", 10, {
+  block: true,
+});
+const withBlock = writingOn(
+  samplePage(pageIds.plan, "Good weeks", 50),
+  docOf(line("What I did."), { type: "customBlock", attrs: { block: inText.id } }),
+);
+/** One among the words of a Page, under its name. */
+export const ACustomBlockInAText = meta.story({
+  ...withBlock,
+  beforeEach: ({ loaded }: { loaded: Loaded }) => {
+    const undo = withBlock.beforeEach({ loaded });
+    const queryClient = loaded.queryClient as QueryClient;
+    queryClient.setQueryData(pagesQuery.queryKey, (pages = []) => [...pages, inText]);
+    queryClient.setQueryData(blockCodeQuery(inText).queryKey, habits);
+    queryClient.setQueryData(drawsViewsQuery(inText.id).queryKey, []);
+    return undo;
+  },
+  play: async ({ canvas }) => {
+    const paper = await printed(canvas);
+    await expect(paper.getByText("Habits this week")).toBeVisible();
     await expect(sheet()!.querySelector("iframe")!.clientHeight).toBeGreaterThan(20);
   },
 });

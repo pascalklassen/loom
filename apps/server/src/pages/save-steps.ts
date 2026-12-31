@@ -111,7 +111,7 @@ const indexText: SaveStep = (tx, { page, doc }) => {
 
 /** Notes the picture of a cover as one that the Page holds, as those in its text are. */
 const holdCover: SaveStep = (tx, { page, change: { edit } }) => {
-  if (edit.type === "style") noteCover(tx, page.id, edit);
+  if (edit.type === "style" && edit.part === "cover") noteCover(tx, page.id, edit);
 };
 
 /** Keeps the links and Search's index of what a Page holds now as a row. */

@@ -3,7 +3,7 @@
 // what the call reported then, whatever has become of the Page since.
 
 import { Filled, slot, slots } from "../filled.tsx";
-import { type Page, type PageCover, type ToolPageChange } from "@loom/contract";
+import { type Page, type PageCover, type StylePart, type ToolPageChange } from "@loom/contract";
 import { rowsCounted } from "@loom/databases";
 import { listed, t } from "@loom/language";
 import {
@@ -20,6 +20,7 @@ import { Link } from "@tanstack/react-router";
 import { use, useMemo, type ReactNode } from "react";
 import { FolderPath } from "../files/folder-path.tsx";
 import { CoverSample } from "../pages/cover-strip.tsx";
+import { ChangedLook, partsOf } from "../pages/look-words.tsx";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { PageOfTextContext } from "../pages/linked.ts";
 import { usePageTitle } from "../pages/page-link.tsx";
@@ -392,6 +393,9 @@ function PageChange({
             </p>
           )}
           {change.cover && <ChangedCover was={null} is={change.cover} />}
+          {partsOf(change.style).map((is) => (
+            <ChangedLook key={is.part} is={is} />
+          ))}
           {change.properties && change.properties.length > 0 && (
             <p className={quiet}>
               <Filled text={t("chats.changed.properties", { names: slot })}>
@@ -444,7 +448,11 @@ function PageChange({
               ))}
             </Values>
           )}
-          {(change.title || change.icon || change.cover || change.passages.length > 0) && (
+          {(change.title ||
+            change.icon ||
+            change.cover ||
+            change.style ||
+            change.passages.length > 0) && (
             <Said label={t("chats.changed.what", { title })}>
               {change.title && (
                 <p className="text-chat wrap-anywhere text-strong">
@@ -454,6 +462,13 @@ function PageChange({
               )}
               {change.icon && <ChangedIcon was={change.icon.from} is={change.icon.to} />}
               {change.cover && <ChangedCover was={change.cover.from} is={change.cover.to} />}
+              {change.style?.map((edit) => (
+                <ChangedLook
+                  key={edit.part}
+                  was={{ part: edit.part, to: edit.before } as StylePart}
+                  is={edit}
+                />
+              ))}
               {change.passages.map((passage, at) => (
                 <Passage key={at} {...passage} format={change.format} />
               ))}

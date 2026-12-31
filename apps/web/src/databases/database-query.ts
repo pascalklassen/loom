@@ -425,7 +425,7 @@ const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date",
 
 /**
  * Makes a row of this title from a Template, or with null from none, that holds `values`
- * besides. It is on top of the others. Null when that failed, which it says. Where the row
+ * besides. It is on top of the others, or `under` one. Null when that failed, which it says. Where the row
  * shows nowhere, `says` has what a line with Undo says of it.
  */
 export async function makeRow(
@@ -435,8 +435,15 @@ export async function makeRow(
   {
     template,
     values,
+    under,
     says,
-  }: { template: Page | null; values: GivenValues; says?: (row: Page) => string },
+  }: {
+    template: Page | null;
+    values: GivenValues;
+    /** The row it goes right under. */
+    under?: string | undefined;
+    says?: (row: Page) => string;
+  },
 ): Promise<Page | null> {
   const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions(atOnce));
   const call = making.mutate({
@@ -444,6 +451,7 @@ export async function makeRow(
     title,
     from: template?.id ?? null,
     values,
+    under,
   });
   const act = remember(
     queryClient,

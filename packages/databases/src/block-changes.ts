@@ -74,7 +74,7 @@ export function blockValues(
     if ("trouble" in found) {
       return { trouble: `“${name}” can't be ${JSON.stringify(value)}: ${found.trouble}` };
     }
-    // It isn't told of a reminder of a Date's own, so it doesn't mean to take it away.
+    // The block is not told of a row's own reminder, so it can't mean to take it away.
     read[id] =
       type === "date" && typeof found.value === "string"
         ? keepingReminder(found.value, held[id])

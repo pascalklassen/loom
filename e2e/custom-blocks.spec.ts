@@ -86,8 +86,9 @@ const boats = `<ul></ul><output></output>
 <script>
   let first = true;
   loom.onRows(({ rows, properties }) => {
-    // Before any press: this leads nowhere.
+    // Before any press: this leads nowhere, and changes nothing.
     if (first) loom.open(rows[0].id);
+    if (first) loom.set(rows[0].id, { Wood: "Ash" });
     first = false;
     document.querySelector("output").textContent = properties.Wood.options.map(({ name }) => name).join("+");
     document.querySelector("ul").replaceChildren(...rows.map((row) => {
@@ -155,7 +156,8 @@ test("a Custom block draws a View's rows, follows what changes, and leads to a r
     // What Claude sees of it is drawn from the same rows.
     const looked = await chat.calls("read", { page: block, look: true });
     expect(looked.text).toContain("It was given the rows of the View “Fleet” of [Boats]");
-    expect(looked.text).toContain("Nothing failed in its code");
+    // Claude is told what its code may not do.
+    expect(looked.text).toContain("called without a press, so nothing was changed");
     expect(looked.text.match(/\[image\]/g)).toHaveLength(3);
 
     // Nothing led away by itself.
@@ -172,8 +174,6 @@ const paint = `<input aria-label="Boat"><button>All</button><button>Odd</button>
   const [all, odd] = document.querySelectorAll("button");
   let shown = [];
   loom.onRows(({ rows, mayChange }) => {
-    // Before any press: this changes nothing.
-    if (shown.length === 0) loom.set(rows[0].id, { Wood: "Ash" });
     shown = rows;
     document.querySelector("ul").replaceChildren(...rows.map((row) => {
       const line = document.createElement("li");
@@ -227,7 +227,6 @@ test("a Custom block changes rows as the person presses in it, and Undo takes it
     await treeRow(await sidebar(window), "Boats").click();
     const list = window.frameLocator('iframe[title="Paint"]').getByRole("listitem");
     await expect(list).toHaveText(["Gull: Oak", "Tern: Oak"]);
-    await expect(window.getByText(/^Nothing changed: .* after you press in it/)).toBeVisible();
 
     // What one press sets is taken back as one, from inside the block too.
     await list.nth(1).getByRole("button").click();

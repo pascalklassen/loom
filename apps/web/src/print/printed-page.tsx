@@ -7,6 +7,8 @@ import { databaseOf, pageTitle, type Page } from "@loom/contract";
 import { propertiesOf, type Failure } from "@loom/databases";
 import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
+import { useShownTheme } from "@loom/ui/lib/document-theme";
+import { pageLook } from "@loom/ui/lib/page-look";
 import type { Node } from "@tiptap/pm/model";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -20,6 +22,7 @@ import { sayWithReason } from "../failure.ts";
 import { host } from "../host.ts";
 import { CoverStrip } from "../pages/cover-strip.tsx";
 import { PageOfTextContext } from "../pages/linked.ts";
+import { lookOnPaper } from "../pages/page-look.tsx";
 import { MarkedText } from "../pages/marked-text.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { TextOf } from "../pages/text-of.ts";
@@ -52,6 +55,8 @@ function Sheet({ page, title, icon, text, code, view, to }: Printed & { to: Prin
   const sheet = useRef<HTMLDivElement>(null);
   const [doc] = useState(text);
   const name = pageTitle({ title });
+  const theme = useShownTheme();
+  const look = page.style && pageLook(lookOnPaper(page.style), theme, "light");
   const print = useEffectEvent(async (isOver: () => boolean) => {
     await untilDrawn(sheet.current!);
     if (isOver()) return;
@@ -73,7 +78,7 @@ function Sheet({ page, title, icon, text, code, view, to }: Printed & { to: Prin
     };
   }, []);
   return createPortal(
-    <div ref={sheet} data-print-sheet="" aria-hidden inert>
+    <div ref={sheet} data-print-sheet="" aria-hidden inert {...look}>
       <OnPaper value={true}>
         <OnlyToRead value={true}>
           <article className="flex flex-col gap-4">

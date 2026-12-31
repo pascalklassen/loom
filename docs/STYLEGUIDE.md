@@ -778,6 +778,13 @@ no Save button and nothing that says "saved".
   place of the gradients until it is cleared (`PhotoSearch`). A picture is
   moved with the pointer or the arrow keys, saved with "Save position". No words of the Page
   ever stand on a cover, but for who took a photo from Pexels, on a ground of its own (`CoverCredit`).
+- Its style lays tokens of its own over the Theme's (`InItsLook`, from `lib/page-look.ts`), for
+  what is inside the Page alone. So whatever is drawn there takes its colors from the tokens, as
+  everywhere, and what floats over it stays the Theme's. A tint fills all the room the Page
+  scrolls in. Any color can be picked: it gets lighter or darker until words in it read well.
+  Headings and cards are drawn in `page.css`; a card in another is not drawn.
+- "Style" in its "…" opens `StylePanel`: the color, its tint, the font, the size of the text
+  and one switch for cards. What else a style has is Claude's to set, and a line there says so.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".
@@ -1190,7 +1197,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.
 - New stands at the right over the rows. The new one starts on top, with the caret in
-  its title, and Esc leaves nothing behind. In the daily notes' Database New opens
+  its title, and Esc leaves nothing behind. In a table and a list Enter keeps it and starts
+  the next one under it, at once, so rows are typed one after the other and stay in that
+  order; Enter or Esc in an empty one ends that. In a sorted View they go to their places
+  once the person is at something else. In the daily notes' Database New opens
   today's note instead, and a day that has a note is refused with the reason under it.
 - 50 rows show, then "Show 50 more". Back from a row returns to the same place.
 - Rows aren't in the tree nor in a Project's list of Pages.

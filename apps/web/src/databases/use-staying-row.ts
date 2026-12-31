@@ -24,7 +24,7 @@ export function useStayingRow(
   viewId: string,
 ): {
   rows: Page[];
-  /** The person is at this new row, which stands on top. */
+  /** The person is at this new row, which stands on top, under those they typed just before it. */
   stayOnTop: (id: string) => void;
   /** The order was changed by hand. */
   placed: (id: string, before: string | null) => void;
@@ -34,11 +34,23 @@ export function useStayingRow(
   letGo: (id: string) => void;
   /** The row they are at. */
   staying: string | undefined;
+  /** The new rows they typed one after the other, with that one the last. */
+  typed: readonly string[];
 } {
-  const [kept, setStaying] = useState<(Staying & { viewId: string }) | null>(null);
+  const [kept, setStaying] = useState<(Staying & { viewId: string; typed?: string[] }) | null>(
+    null,
+  );
   const staying = kept?.viewId === viewId ? kept : null;
-  const row = staying ? all.find(({ id }) => id === staying.id) : undefined;
-  const rows = staying ? withStaying(fitting, staying, row) : [...fitting];
+  const typed = staying?.typed ?? [];
+  const rows = (staying ? [...typed.filter((id) => id !== staying.id), staying.id] : []).reduce(
+    (now, id) =>
+      withStaying(
+        now,
+        { id, among: staying!.among },
+        all.find((row) => row.id === id),
+      ),
+    [...fitting],
+  );
   const ids = rows.map(({ id }) => id);
 
   const cameTo = useEffectEvent((target: EventTarget | null) => {
@@ -48,6 +60,8 @@ export function useStayingRow(
     // The same row in another View isn't this one's.
     const id = drawn && isInView(drawn, viewId) ? drawn.dataset["row"] : rowBesideOf(target);
     if (id === staying?.id) return;
+    // The next one is typed under them.
+    if (target.closest("[data-new-title]") && isInView(target, viewId)) return;
     setStaying(id && ids.includes(id) ? { viewId, id, among: ids } : null);
   });
   useEffect(() => {
@@ -66,7 +80,13 @@ export function useStayingRow(
   }, []);
   return {
     rows,
-    stayOnTop: (id) => setStaying({ viewId, id, among: [id, ...ids] }),
+    stayOnTop: (id) =>
+      setStaying((now) => {
+        const above = now?.viewId === viewId ? (now.typed ?? []) : [];
+        const newest = [...above, id];
+        const others = ids.filter((each) => !newest.includes(each));
+        return { viewId, id, typed: newest, among: [...newest, ...others] };
+      }),
     placed: (id, before) =>
       setStaying((now) => now && { ...now, among: inFrontOf(ids, id, before) }),
     stay: (id, to) => {
@@ -76,5 +96,6 @@ export function useStayingRow(
     },
     letGo: (id) => setStaying((now) => (now?.id === id ? null : now)),
     staying: staying?.id,
+    typed,
   };
 }

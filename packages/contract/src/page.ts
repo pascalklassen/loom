@@ -17,7 +17,7 @@ import {
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
-import { pageCover, pageStyle, stylePart } from "./page-style.ts";
+import { pageStyle, styleEdit, stylePart } from "./page-style.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import { leftAlone } from "./turn-undo.ts";
@@ -146,13 +146,8 @@ export const pageEdit = z.discriminatedUnion("type", [
     icon: pageIcon.nullable(),
     before: pageIcon.nullable(),
   }),
-  /** One part of how it looks; null where there is none. */
-  z.object({
-    type: z.literal("style"),
-    part: z.literal("cover"),
-    to: pageCover.nullable(),
-    before: pageCover.nullable(),
-  }),
+  /** One part of how it looks. */
+  styleEdit,
   /** What is inside it went along, without a change of its own. */
   z.object({ type: z.literal("moved"), to: pageSpot, before: pageSpot }),
   /** A row's value for one Property; null when it is empty. */
@@ -260,6 +255,8 @@ export const pageCreateInput = pagePlace.extend({
   from: pageId.nullable().optional(),
   /** For a row: what it holds from the start, whatever a Template says; null for nothing. */
   values: z.record(propertyId, storedValue.nullable()).optional(),
+  /** The Page there that it goes right under; on top of what is there where that has gone. */
+  under: pageId.optional(),
 });
 
 /** Just beside another Page, among its like. */

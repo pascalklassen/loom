@@ -45,7 +45,7 @@ export const surfaceText = [
 ];
 
 /** What a coloured row is set on, whose captions step up to the body text. */
-const rowFills = ["row-red", "row-amber", "row-green"];
+export const rowFills = ["row-red", "row-amber", "row-green"];
 /** What is pressed in such a row, under the pointer. */
 const pressedText = ["foreground", "strong", "link"];
 

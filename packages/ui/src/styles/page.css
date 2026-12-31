@@ -26,23 +26,23 @@
 
 /* -- headings, under the Page's title */
 .page-text :is(h1, h2, h3) {
-  color: var(--strong);
-  font-weight: 650;
+  color: var(--heading-color, var(--strong));
+  font-weight: var(--heading-weight, 650);
   letter-spacing: -0.012em;
 }
 .page-text h1 {
   margin-top: 2.25rem;
-  font-size: calc(1.75rem * var(--text-scale));
+  font-size: calc(1.75rem * var(--text-scale) * var(--heading-size, 1));
   line-height: 1.25;
 }
 .page-text h2 {
   margin-top: 2rem;
-  font-size: var(--text-section);
+  font-size: calc(var(--text-section) * var(--heading-size, 1));
   line-height: var(--text-section--line-height);
 }
 .page-text h3 {
   margin-top: 1.5rem;
-  font-size: var(--text-workspace-title);
+  font-size: calc(var(--text-workspace-title) * var(--heading-size, 1));
   line-height: var(--text-workspace-title--line-height);
 }
 .page-text > :first-child {
@@ -173,8 +173,10 @@
  * that, as far in as those of a list. Shut, its title alone shows.
  */
 .page-text .fold {
+  /* What a card adds around it. */
+  --fold-room: 0px;
   position: relative;
-  padding-inline-start: 1.5rem;
+  padding-inline-start: calc(1.5rem + var(--fold-room));
 }
 .page-text .fold-title {
   color: var(--strong);
@@ -200,8 +202,8 @@
 .page-text .fold-sign {
   --first-line: calc(var(--text-document) * var(--text-document--line-height));
   position: absolute;
-  inset-block-start: calc((var(--first-line) - 1.5rem) / 2);
-  inset-inline-start: -0.25rem;
+  inset-block-start: calc((var(--first-line) - 1.5rem) / 2 + var(--fold-room));
+  inset-inline-start: calc(var(--fold-room) - 0.25rem);
   display: grid;
   place-items: center;
   width: 1.5rem;
@@ -228,11 +230,11 @@
 /* A thumb's size, over the room before the sign. */
 @variant touch {
   .page-text .fold {
-    padding-inline-start: 1.75rem;
+    padding-inline-start: calc(1.75rem + var(--fold-room));
   }
   .page-text .fold-sign {
-    inset-block-start: calc((var(--first-line) - var(--thumb)) / 2);
-    inset-inline-start: calc(1.75rem - var(--thumb));
+    inset-block-start: calc((var(--first-line) - var(--thumb)) / 2 + var(--fold-room));
+    inset-inline-start: calc(1.75rem - var(--thumb) + var(--fold-room));
     width: var(--thumb);
     height: var(--thumb);
     padding-inline-start: calc(var(--thumb) - 2rem);
@@ -897,4 +899,62 @@ del.page-change + ins.page-change {
 .page-text [data-change] .page-change {
   background: none;
   box-shadow: none;
+}
+
+/*
+ * -- a look of the Page's own (lib/page-look.ts), on the element around all of it: its
+ * colours take the place of the Theme's there, and headings and cards are drawn as it says.
+ */
+[data-look] {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+[data-heading-mark="line"] .page-text :is(h1, h2, h3) {
+  padding-bottom: 0.25em;
+  border-bottom: 1px solid color-mix(in srgb, var(--heading-color) 40%, transparent);
+}
+[data-heading-mark="band"] .page-text :is(h1, h2, h3) {
+  padding: 0.25em 0.625rem;
+  border-radius: var(--radius-lg);
+  background-color: var(--heading-band);
+}
+
+/* A card in another would be a box in a box: only the outer one is drawn. */
+[data-cards~="columns"] .page-text [data-column]:where(:not(.database-block *)),
+[data-cards~="folds"] .page-text .fold:not(.fold .fold),
+[data-cards~="views"] .page-text .database-block:not(.new-row-block) {
+  --background: var(--card-fill);
+  padding: var(--card-room);
+  border: var(--card-edge) solid var(--border);
+  border-radius: var(--card-corners);
+  background-color: var(--card-fill);
+}
+[data-cards~="columns"] .page-text [data-columns] {
+  --column-gap: var(--card-gap);
+}
+[data-cards~="columns"] .page-text [data-columns] > div {
+  row-gap: var(--card-gap);
+}
+[data-cards~="folds"] .page-text .fold:not(.fold .fold) {
+  --fold-room: var(--card-room);
+  padding-inline-start: calc(1.5rem + var(--fold-room));
+}
+[data-cards~="columns"] .page-text [data-column] :is(.fold, .database-block),
+[data-cards~="folds"] .page-text .fold :is([data-column], .database-block) {
+  --fold-room: 0px;
+  padding-block: 0;
+  padding-inline-end: 0;
+  border: 0;
+  background-color: transparent;
+}
+[data-cards~="columns"] .page-text [data-column] .database-block,
+[data-cards~="folds"] .page-text .fold :is([data-column], .database-block) {
+  padding-inline-start: 0;
+}
+/* It ends where the card does. */
+[data-cards~="columns"] .page-text [data-column] > .database-block:first-child {
+  margin-top: 0;
+}
+[data-cards~="columns"] .page-text [data-column] > .database-block:last-child {
+  margin-bottom: 0;
 }

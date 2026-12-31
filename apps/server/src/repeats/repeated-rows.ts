@@ -9,7 +9,7 @@ import type { WriteTransaction } from "../db/database.ts";
 import { renamed, type IdsInCopy } from "../pages/copy-page.ts";
 
 /**
- * What of a row follows its Template: its "title", its "icon", its "cover" as JSON, and its values by the ids of
+ * What of a row follows its Template: its "title", its "icon", each part of its look (`stylePartNames`) as JSON, and its values by the ids of
  * their Properties. What it has none of isn't there.
  */
 export type Given = Record<string, StoredValue | null>;

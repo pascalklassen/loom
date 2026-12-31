@@ -4,6 +4,7 @@ import type { BlockChange, BlockRows, FromBlock } from "@loom/blocks";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
+import { cn } from "@loom/ui/lib/class-names";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { use, useState, type ReactNode } from "react";
 import { AskClaude } from "../pages/page-chat.ts";
@@ -19,6 +20,8 @@ interface WithRows {
   openRow?: ((rowId: string) => void) | undefined;
   /** Whether a View has it draw its rows. Elsewhere one that asks for some is told that there are none. */
   hasRows?: boolean;
+  /** Why they can't be changed so here, in a sentence; null where they can. */
+  whyNot?: ((change: BlockChange) => string | null) | undefined;
   /** Changes them, and says what of it can't be read; undefined where they are only shown. */
   change?: ((change: BlockChange) => string | null) | undefined;
 }
@@ -63,6 +66,7 @@ function Running({
   rows,
   openRow,
   hasRows = false,
+  whyNot,
   change,
 }: { code: string; title: string } & WithRows) {
   const ask = use(AskClaude);
@@ -84,7 +88,7 @@ function Running({
   const nothingYet = !drew && trouble === null && !isWithout && !waits && !hasNone;
   const gaveUp = useAfter(nothingYet, givenUpAfterMs);
   return (
-    <div className="flex flex-col gap-3">
+    <div className={cn("flex flex-col gap-3", nothingYet && "min-h-24")}>
       {trouble !== null && (
         <Failed act={ask && <AskButton ask={() => ask(trouble)} />}>
           {t("blocks.trouble")}{" "}
@@ -108,8 +112,10 @@ function Running({
         onWantsRows={() => setWantsRows(true)}
         onOpen={openRow}
         onChange={(asked, pressed) => {
-          if (!pressed) return void toast(t("blocks.notPressed"), { id: "block" });
           if (!change) return void toast(t("blocks.onlyShows"), { id: "block" });
+          // A press can't help where there is another reason.
+          const why = whyNot?.(asked) ?? (pressed ? null : t("blocks.notPressed"));
+          if (why !== null) return void toast(why, { id: "block" });
           const unread = change(asked);
           if (unread !== null) heard({ type: "trouble", words: unread });
         }}

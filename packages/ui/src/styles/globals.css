@@ -509,11 +509,12 @@ details[open]::details-content {
 
 /*
  * The window takes drags by area, not by what is on top: what floats over the
- * bar opts out, a dialog's backdrop too, so a click on it still closes the dialog.
+ * bar opts out, and what dims the window (components/dims.tsx), so a click on it still
+ * closes what is over it.
  */
 [data-radix-popper-content-wrapper],
 [role="separator"],
-[data-slot="dialog-overlay"],
+[data-dims],
 [role="dialog"],
 [role="alertdialog"],
 [data-sonner-toaster] {

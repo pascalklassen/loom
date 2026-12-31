@@ -596,6 +596,7 @@ const leftOfProperty = {
   remind: "remind",
   todayWhen: "today-when",
   rules: "rules",
+  fill: "fill",
   hidden: "hidden",
 } as const;
 

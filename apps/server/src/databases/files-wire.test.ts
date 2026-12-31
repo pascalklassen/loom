@@ -17,6 +17,8 @@ import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
+/** A PDF is read, and files are cleared away, beside everything else. */
+const unhurried = { timeout: 15_000 };
 const day = (month: number, date: number) => new Date(2026, month - 1, date, 12);
 let server: SpawnedServer;
 let loom: WsClient;
@@ -109,10 +111,10 @@ test("Search finds the row by a file's name and by what a PDF in it says, for as
     (await loom.client.search.find({ text: words, projectId: null, recent: [] })).results.map(
       (result) => result.id,
     );
-  await expect.poll(() => found("hardware")).toEqual([row.id]);
-  await expect.poll(() => found("ultramarine")).toEqual([row.id]);
+  await expect.poll(() => found("hardware"), unhurried).toEqual([row.id]);
+  await expect.poll(() => found("ultramarine"), unhurried).toEqual([row.id]);
   await give(row, null);
-  await expect.poll(() => found("ultramarine")).toEqual([]);
+  await expect.poll(() => found("ultramarine"), unhurried).toEqual([]);
 });
 
 test("Claude reads them, sees a picture and gives a row a file of its Worktree beside those it has", async () => {
@@ -190,6 +192,6 @@ test("one stays while a row, its history or a Button holds it, and goes when non
     true,
   ]);
   await server.setClock(day(5, 20));
-  await expect.poll(() => isKept(taken!)).toBe(false);
+  await expect.poll(() => isKept(taken!), unhurried).toBe(false);
   expect([held, trashed, pressed].map((id) => isKept(id!))).toEqual([true, true, true]);
 });

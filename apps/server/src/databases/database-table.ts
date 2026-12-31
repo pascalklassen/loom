@@ -53,6 +53,7 @@ import {
   todayWhenTrouble,
   waitsTrouble,
   staysAsItIs,
+  takesFill,
   typeTrouble,
   viewNameTrouble,
   viewTrouble,
@@ -659,6 +660,7 @@ function changeProperty(
     if (!isBack) {
       refuseSets(setup, change.to);
       refuseRules(setup, change.to, change.to.rules ?? []);
+      if (change.to.fill && !takesFill(change.to)) throw cantFill();
       refuseOtherSide(tx, databaseId, change.to);
     }
     const to = { ...change.to, name, ...kept };
@@ -758,6 +760,11 @@ function changeProperty(
     writeSetup(tx, { ...before, rules: change.to.length > 0 ? change.to : undefined });
     return { ...change, before: had };
   }
+  if (change.field === "fill") {
+    if (change.to && !takesFill(before)) throw cantFill();
+    writeSetup(tx, { ...before, fill: change.to ?? undefined });
+    return { ...change, before: before.fill ?? null };
+  }
   if (before.type !== "pages") {
     throw new PageError("invalid", () => t("refused.databases.limitType"));
   }
@@ -781,6 +788,8 @@ function changeProperty(
   writeSetup(tx, { ...before, single: change.to || undefined });
   return { ...change, before: before.single ?? false };
 }
+
+const cantFill = () => new PageError("invalid", () => t("refused.databases.fillType"));
 
 /** The other sides that a Property has, in whichever Database: one at most, but for one that came back. */
 export const otherSidesIn = (db: Reader, propertyId: string) =>

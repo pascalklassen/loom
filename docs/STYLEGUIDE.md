@@ -1222,6 +1222,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   A name that isn't there can be made in the list, but a status only in its Property's
   `Panel`, to which the last line leads. In Pages, "New Page" is last and the linked
   ones stand on top, in ink, where Shift+Tab reaches them from the field.
+- A Property that Claude can fill in has a `Switch` for that in its `Panel` (`FillSetup`), then
+  what to put there, and a button for the rows there are that says how many are empty. While
+  Claude is at some, how many and "Stop" stand in its place, and after a failure why, with
+  "Try again". Only the empty value of a row Claude is at right now says so in the table.
 - Files stand side by side in a value (`HeldFiles`): a picture small, without its name, any
   other as a sign and its name. The value opens a `Panel` that lists each with its whole name,
   a press on which opens it, and an X; "Add files" is below. Files are also dropped on the

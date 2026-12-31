@@ -1503,6 +1503,8 @@ export const en = {
       formula: "Changed the Formula of {{property}}",
       sets: "Changed what {{property}} sets",
       rules: "Changed what {{property}} sets by itself",
+      fill: "Claude fills in {{property}}",
+      noFill: "Claude stopped filling in {{property}}",
       reminds: "{{property}} reminds {{when}}",
       remindsNoMore: "{{property}} reminds of nothing anymore",
       hidden: "Hid {{property}} on the pages of rows",
@@ -1519,8 +1521,16 @@ export const en = {
       optionColors: "Changed the colors of the values of {{property}}",
     },
     /** What a Property holds and a View is, as an older Version of a Database says it. */
+    /** What Claude fills in by itself. */
+    fill: {
+      /** In a row's history, for what it filled in. */
+      did: "Filled in by Claude",
+      noAnswer: "Claude's answer couldn't be read.",
+    },
     holds: {
       today: "Is set to today {{when}}",
+      fill: "Claude fills it in",
+      fillAs: "Claude fills it in: “{{ask}}”",
       todayReminds: "{{today}}, reminds {{when}}",
       noValues: "No values yet",
       onePage: "Only one Page",
@@ -1625,6 +1635,9 @@ export const en = {
       formula: "Couldn't change the Formula of {{property}}",
       sets: "Couldn't change what {{property}} sets",
       rules: "Couldn't change what {{property}} sets by itself",
+      fill: "Couldn't change what Claude fills in for {{property}}",
+      fillRows: "Claude couldn't start on {{property}}",
+      stopFilling: "Couldn't stop Claude",
       reminds: "Couldn't change when {{property}} reminds",
       today: "Couldn't change when {{property}} is set to today",
       links: "Couldn't change what {{property}} links to",
@@ -1773,6 +1786,24 @@ export const en = {
         stop: "Set nothing for {{value}}",
         today: "Today",
         daysOn: "Days from today",
+      },
+      fill: {
+        claude: "Claude fills this in",
+        what: "What to put here",
+        byName: "It goes by the name “{{property}}”",
+        /** Under the field: when it happens, and what stays. */
+        about:
+          "From the row's title, text and other values, soon after they change. What you put in yourself stays.",
+        /** A press fills in the rows there are. */
+        now_one: "Fill in {{count}} empty row",
+        now_other: "Fill in {{count}} empty rows",
+        again: "Bring all rows up to date",
+        waiting_one: "Claude is filling in {{count}} row.",
+        waiting_other: "Claude is filling in {{count}} rows.",
+        failed_one: "Claude couldn't fill in {{count}} row. {{why}}",
+        failed_other: "Claude couldn't fill in {{count}} rows. {{why}}",
+        nothing: "There is no row to fill in.",
+        stop: "Stop",
       },
       remind: {
         me: "Remind me",
@@ -2081,6 +2112,8 @@ export const en = {
       says: "{{cell}}: {{value}}",
       empty: "Empty",
       isEmpty: "empty",
+      /** In place of an empty value, while Claude finds it out. */
+      filling: "Claude is filling this in…",
       done: "done",
       holdsAll: "The row holds all that it sets",
       change: "Change",
@@ -3288,6 +3321,7 @@ export const en = {
       formula: "the Formula of {{property}}",
       sets: "what {{property}} sets",
       rules: "what {{property}} sets by itself",
+      fill: "what Claude fills in for {{property}}",
       remind: "when {{property}} reminds",
       "today-when": "when Loom puts today in {{property}}",
       hidden: "whether {{property}} is hidden",
@@ -4391,6 +4425,7 @@ export const en = {
       setsType: "Only a Button sets values.",
       setsTwice: "A Button sets a Property only once.",
       rulesTwice: "Each value has only one list of what it sets.",
+      fillType: "Claude can fill in a Text, a Number, a Date, a Web address, a Choice or Tags.",
       lineType: "Only a Formula has a line.",
       noLinkedDatabase: "There's no such Database to link to.",
       lastView: "A Database keeps at least one View.",

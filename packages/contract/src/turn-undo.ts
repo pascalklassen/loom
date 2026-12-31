@@ -43,6 +43,8 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("today-when"), property: z.string() }),
   /** What a Status, a Choice or a Checkbox sets by itself, by the Property's name. */
   z.object({ what: z.literal("rules"), property: z.string() }),
+  /** What Claude fills in for each row, by the Property's name. */
+  z.object({ what: z.literal("fill"), property: z.string() }),
   /** Whether a Property is hidden on a row's page, by its name. */
   z.object({ what: z.literal("hidden"), property: z.string() }),
   /** What a Pages Property may link to, by the Property's name. */

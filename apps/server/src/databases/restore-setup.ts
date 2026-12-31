@@ -32,6 +32,7 @@ import {
   repeatOf,
   ruleTrouble,
   setTrouble,
+  takesFill,
   takesRules,
   todayWhenTrouble,
   setupChanges,
@@ -256,7 +257,7 @@ function kindSteps(
     const now = byId(properties, id);
     if (!now || now.deleted) throw noSuchProperty();
     // What it sets by itself comes after its values.
-    if (isSameKind({ ...then, rules: now.rules }, now)) return;
+    if (isSameKind({ ...then, rules: now.rules, fill: now.fill }, now)) return;
     if (then.type === "date" && now.type === "date") {
       const setup = pages.setup(databaseId);
       const { made = false, changed = [] } = then.todayWhen ?? {};
@@ -277,7 +278,7 @@ function kindSteps(
     const { asks: fit } = giveKind(db, pages, {
       databaseId,
       propertyId: id,
-      to: () => kindAgain(kindOf({ ...then, rules: undefined }), kindOf(now)),
+      to: () => kindAgain(kindOf({ ...then, rules: undefined, fill: undefined }), kindOf(now)),
       emptying: emptying[id] ?? 0,
       today,
     });
@@ -294,10 +295,18 @@ function kindSteps(
     });
     changeSettings(pages, databaseId, id, { rules });
   };
+  const giveFill = () => {
+    const now = byId(pages.setup(databaseId).properties, id);
+    if (!now || now.deleted || now.type !== then.type) throw noSuchProperty();
+    changeSettings(pages, databaseId, id, { fill: then.fill ?? null });
+  };
   return [
     { bring: giveBack, left: { what: "type", property: name } },
     ...(takesRules(then)
       ? [{ bring: giveRules, left: { what: "rules", property: name } as const }]
+      : []),
+    ...(takesFill(then)
+      ? [{ bring: giveFill, left: { what: "fill", property: name } as const }]
       : []),
   ];
 }

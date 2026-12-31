@@ -189,6 +189,15 @@ export const todayWhen = z.strictObject({
 });
 export type TodayWhen = z.infer<typeof todayWhen>;
 
+/** The longest the person says what Claude is to put into a Property. */
+export const maxFillAsk = 2000;
+/** Has Claude fill in a Property for each row, from what else the row says (docs/adr/0024). */
+export const fill = z.strictObject({
+  /** What it is to put there; empty, it goes by the Property's name. */
+  ask: z.string().trim().max(maxFillAsk),
+});
+export type Fill = z.infer<typeof fill>;
+
 /** How many of its former names a Property keeps. */
 export const maxNamesKept = 20;
 
@@ -243,6 +252,8 @@ export const property = z.object({
    * values, one rule for each. What is gone by now is skipped, as with a Button.
    */
   rules: rules.optional(),
+  /** Of what Claude can find out from the rest of a row (`takesFill` of `@loom/databases`): that it does. */
+  fill: fill.optional(),
   /**
    * The person rarely needs to see it: a row's own page has it folded away, and a new View
    * doesn't show it. The Views there are go by their own choice.
@@ -268,6 +279,7 @@ export const propertyKind = property.pick({
   remind: true,
   todayWhen: true,
   rules: true,
+  fill: true,
 });
 export type PropertyKind = z.infer<typeof propertyKind>;
 
@@ -754,6 +766,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "remind", reminders),
     setting("property", "todayWhen", todayWhen.nullable()),
     setting("property", "rules", rules),
+    setting("property", "fill", fill.nullable()),
     setting("property", "hidden", z.boolean()),
   ]),
   z.discriminatedUnion("field", [

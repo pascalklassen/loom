@@ -434,3 +434,4 @@ export {
   type TitleHome,
   type TitleSource,
 } from "./titles.ts";
+export { filledIn, fillInWords, takesFill, valueAnswered } from "./fill.ts";

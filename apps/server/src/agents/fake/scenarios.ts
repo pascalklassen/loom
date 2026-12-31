@@ -27,6 +27,9 @@
 //   draft …     a commit message for the diff that follows: "Change <its files>"
 //   sum …       a Result for the diff that follows: "It changed <its files>."; of a
 //               change to fail.txt it fails, and of one to hang.txt it never comes
+//   fill …      what Claude puts into a row: an answer for each line "- 1: …", which is
+//               the word after "say" in it, or null; a row that says "failing" fails, and
+//               of one that says "hanging" it never comes
 //   anything else is echoed: "You said: <message>"
 //
 // Context mentions (`@path` lines, which a composer's chips put first) are
@@ -239,6 +242,14 @@ export function fakeTurn(message: string): FakeStep[] {
       if (files.includes("fail.txt")) return [{ kind: "fail", error: fakeFailure }];
       if (files.includes("hang.txt")) return [{ kind: "stream-until-stopped" }];
       return [{ kind: "say", text: `It changed ${listed(files)}.` }];
+    }
+    case "fill": {
+      if (message.includes("failing")) return [{ kind: "fail", error: fakeFailure }];
+      if (message.includes("hanging")) return [{ kind: "stream-until-stopped" }];
+      const answers = [...message.matchAll(/^- (\d+): (.*)$/gm)].map(
+        ([, nth, asked]) => [nth, /\bsay (\S+)/.exec(asked!)?.[1] ?? null] as const,
+      );
+      return [{ kind: "say", text: JSON.stringify(Object.fromEntries(answers)) }];
     }
     default:
       return [{ kind: "say", text: `You said: ${message}` }];

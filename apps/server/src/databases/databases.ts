@@ -686,6 +686,7 @@ export function changeSettings(
     remind,
     todayWhen,
     rules,
+    fill,
     hidden,
   }: Pick<
     Asked<"changeProperty">,
@@ -700,6 +701,7 @@ export function changeSettings(
     | "remind"
     | "todayWhen"
     | "rules"
+    | "fill"
     | "hidden"
   >,
 ): void {
@@ -744,6 +746,9 @@ export function changeSettings(
   }
   if (rules !== undefined && !isDeepStrictEqual(rules, was.rules ?? [])) {
     pages.setUp(databaseId, { ...setting, field: "rules", to: rules });
+  }
+  if (fill !== undefined && !isDeepStrictEqual(fill, was.fill ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "fill", to: fill });
   }
   if (hidden !== undefined && hidden !== (was.hidden ?? false)) {
     pages.setUp(databaseId, { ...setting, field: "hidden", to: hidden });

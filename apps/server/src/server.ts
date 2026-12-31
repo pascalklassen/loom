@@ -45,6 +45,7 @@ import { Credentials } from "./credentials.ts";
 import { openDatabase } from "./db/database.ts";
 import { DailyNotes } from "./daily-notes/daily-notes.ts";
 import { Databases } from "./databases/databases.ts";
+import { Fills } from "./databases/fills.ts";
 import { Imports } from "./databases/imports.ts";
 import { OpenTasks } from "./databases/open-tasks.ts";
 import { databaseFile, loomMigrations, openStores, type Stores } from "./db/stores.ts";
@@ -568,6 +569,16 @@ async function startLoom(
     today,
     isClosed,
   });
+  const fills = new Fills({
+    db: stores.db,
+    pages,
+    agent,
+    clock,
+    today: () => today.day,
+    emptyFolder,
+    isClosed,
+  });
+  if (!stores.db.readOnly) fills.start();
   const quickNotes = new QuickNotes({ db: stores.db, pages, projects, trash, dailyNotes, now });
   const openTasks = new OpenTasks({
     db: stores.db,
@@ -633,6 +644,7 @@ async function startLoom(
     pages,
     restoring,
     databases,
+    fills,
     imports,
     dailyNotes,
     repeats,
@@ -733,7 +745,7 @@ async function startLoom(
       today.close();
       themes.close();
       await exports.close();
-      await Promise.all([sessions.close(), workspaces.stopWriting()]);
+      await Promise.all([sessions.close(), workspaces.stopWriting(), fills.stop()]);
       if (stopWork) await workspaces.stopCommands();
       await workspaces.stopWatching();
       await front.close();

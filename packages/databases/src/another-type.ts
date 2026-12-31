@@ -30,6 +30,7 @@ import {
   startOf,
 } from "./options.ts";
 import { typeTrouble } from "./properties.ts";
+import { takesFill } from "./fill.ts";
 import { takesRules } from "./rules.ts";
 import { fittingValue, readTyped, valueInWords } from "./values.ts";
 
@@ -84,9 +85,10 @@ export function anotherType(
   newId: () => string,
 ): PropertyKind {
   const had = from.options ?? [];
+  const fill = from.fill && takesFill({ type }) ? { fill: from.fill } : {};
   if (!hasOptions(type)) {
-    if (had.length === 0) return { type };
-    return { type, options: had.map((each) => ({ ...withoutPart(each), deleted: true })) };
+    if (had.length === 0) return { type, ...fill };
+    return { type, ...fill, options: had.map((each) => ({ ...withoutPart(each), deleted: true })) };
   }
   const part = type === "status" ? ({ part: "todo" } as const) : {};
   // Its values stay the ones they are, and so what follows from them.
@@ -94,6 +96,7 @@ export function anotherType(
     type,
     options: had.map((each): Option => ({ ...withoutPart(each), ...part })),
     ...(from.rules?.length && takesRules({ type }) ? { rules: from.rules } : {}),
+    ...fill,
   };
   if (!hasOptions(from.type)) {
     const named = new Set<string>();

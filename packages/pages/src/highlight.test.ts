@@ -51,6 +51,13 @@ test.each([
   );
 });
 
+test("much code after a sign that ends nowhere is read at once", () => {
+  const text = `==one ${"`a` ".repeat(2000)}`;
+  const started = performance.now();
+  expect(docOf(readMarkdown(text)).textContent).toMatch(/^==one a a/);
+  expect(performance.now() - started).toBeLessThan(2000);
+});
+
 test("code with these signs stays as it is", () => {
   const text = "```\na==b==c\n```";
   expect(pageMarkdown(docOf(readMarkdown(text)), () => "")).toBe(text);

@@ -7,8 +7,30 @@ const name = "highlight";
 
 /** Where one starts, whatever comes before it. */
 const starts = /==(?![\s=])/;
-/** Between the signs: an escaped sign and code count as one. */
-const whole = /^==(?![\s=])((?:\\[^]|(`+)(?!`)[^]*?[^`]\2(?!`)|[^\\])+?)(?<!\s)==/;
+/**
+ * Where the words end that `text` highlights from its start on: at a "==" right after one of
+ * them, which is neither escaped nor in code. Null when there is none.
+ */
+function endOfWords(text: string): number | null {
+  if (text.search(starts) !== 0) return null;
+  for (let at = 2; at < text.length; at += 1) {
+    const sign = text[at];
+    if (sign === "\\") at += 1;
+    else if (sign === "`") at = endOfCode(text, at) - 1;
+    else if (at > 2 && text.startsWith("==", at) && !/\s/.test(text[at - 1]!)) return at;
+  }
+  return null;
+}
+
+/** Behind the code that starts at `at`; behind its signs alone where it never ends. */
+function endOfCode(text: string, at: number): number {
+  const [signs] = /^`+/.exec(text.slice(at, at + 100))!;
+  const inside = at + signs.length;
+  for (const { 0: other, index } of text.slice(inside).matchAll(/`+/g)) {
+    if (other === signs) return inside + index + other.length;
+  }
+  return inside;
+}
 
 export const Highlight = Mark.create({
   name,
@@ -21,10 +43,10 @@ export const Highlight = Mark.create({
     level: "inline",
     start: (text) => text.search(starts),
     tokenize: (text, _tokens, { inlineTokens }) => {
-      const [raw, words] = whole.exec(text) ?? [];
-      return raw === undefined || words === undefined
+      const end = endOfWords(text);
+      return end === null
         ? undefined
-        : { type: name, raw, tokens: inlineTokens(words) };
+        : { type: name, raw: text.slice(0, end + 2), tokens: inlineTokens(text.slice(2, end)) };
     },
   },
   parseMarkdown: ({ tokens = [] }, helpers) => helpers.applyMark(name, helpers.parseInline(tokens)),

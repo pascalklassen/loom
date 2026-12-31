@@ -67,7 +67,9 @@ export const loomServerName = "loom";
 const words = z
   .string()
   .max(500)
-  .describe("Words to look for, in any order. All of them have to be in the Page.");
+  .describe(
+    "Words to look for, in any order. All of them have to be in the Page. Words in quotes have to stand together there.",
+  );
 const pageAddress = (what: string) =>
   z.string().max(500).describe(`${what}, by its address, such as /pages/<id>.`);
 const whole = z.int().max(1_000_000);

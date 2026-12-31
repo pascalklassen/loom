@@ -717,6 +717,159 @@ export const OnAPhone = meta.story({
   },
 });
 
+/** Picks from one of the menus under the box. */
+async function narrowTo(box: Box, menu: string, choice: string) {
+  await userEvent.click(box.getByRole("button", { name: new RegExp(`^${menu}: `) }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: choice }));
+}
+
+/** Narrowed to a Project and a kind, only that is found, without commands; the box has the focus to type on. */
+export const Narrowed = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: seeded((queryClient) =>
+    queryClient.setQueryData(pagesQuery.queryKey, [
+      ...pages.filter(({ id: each }) => each !== colours.id),
+      { ...colours, updatedAt: colours.updatedAt - 8 * 24 * 60 * 60_000 },
+    ]),
+  ),
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("pergola");
+    await expect(await lines(box)).toHaveLength(5);
+    await narrowTo(box, "Kind", "Pages");
+    await narrowTo(box, "Project", "loom-reimagined");
+    await waitFor(async () =>
+      expect((await lines(box)).map((each) => each.split("loom-")[0])).toEqual([
+        "What the pergola costs",
+        "Week by week",
+        "The palette before this one",
+      ]),
+    );
+    await waitFor(() => expect(box.getByRole("combobox")).toHaveFocus());
+    await narrowTo(box, "Changed", "Last 7 days");
+    await waitFor(async () => expect(await lines(box)).toHaveLength(2));
+    await expect(box.getByRole("button", { name: "Changed: Last 7 days" })).toBeVisible();
+  },
+});
+
+/** From the keyboard: the arrows and Enter are the menu's while it is open, and the list's again after. */
+export const NarrowedFromTheKeyboard = meta.story({
+  ...appAt("/projects/loom"),
+  play: async ({ canvas }) => {
+    const box = await openSearch();
+    await userEvent.keyboard("pergola");
+    await lines(box);
+    await userEvent.tab();
+    await expect(box.getByRole("button", { name: "Project: All Projects" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("menuitem", { name: "loom-docs" });
+    await waitFor(() =>
+      expect(screen.getByRole("menuitem", { name: /^All Projects/ })).toHaveFocus(),
+    );
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await waitFor(async () => expect(await lines(box)).toEqual(["Pergola, in the docsloom-docs"]));
+    await waitFor(() => expect(box.getByRole("combobox")).toHaveFocus());
+    await userEvent.keyboard("{Enter}");
+    await expect(await canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(
+      docsPage.title,
+    );
+  },
+});
+
+/** Before typing it lists all that is left, what was changed last first. */
+export const NarrowedBeforeTyping = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: () => {
+    useRecent.setState({ keys: theLast });
+  },
+  play: async () => {
+    const box = await openSearch();
+    await narrowTo(box, "Project", "loom-docs");
+    await narrowTo(box, "Kind", "Pages");
+    await waitFor(async () =>
+      expect(await lines(box)).toEqual([
+        "Pergola, in the docsloom-docs",
+        "A palette for the docsloom-docs",
+      ]),
+    );
+  },
+});
+
+/** Nothing in what is left: one press searches everything for the same words. */
+export const NothingInWhatIsLeft = meta.story({
+  ...appAt("/projects/loom"),
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard("carpenter");
+    await expect(await lines(box)).toHaveLength(1);
+    await narrowTo(box, "Kind", "Chats");
+    await waitFor(async () =>
+      expect(await lines(box)).toEqual(["Search everything for “carpenter”"]),
+    );
+    await expect(box.getByRole("status")).toHaveTextContent("Nothing found here for “carpenter”.");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(async () =>
+      expect(await lines(box)).toEqual([expect.stringMatching(/^Week by week/)]),
+    );
+    await expect(box.getByRole("button", { name: "Kind: Any kind" })).toBeVisible();
+  },
+});
+
+/** Files alone, which only the window knows; there are none to pick in a Project without code. */
+export const FilesAlone = meta.story({
+  ...appAt(`/projects/loom/workspaces/${ids.idle}/code`),
+  play: async () => {
+    const box = await openSearch();
+    await narrowTo(box, "Kind", "Files");
+    await expect(await box.findByText("Type the name of a file.")).toBeVisible();
+    await userEvent.keyboard("count");
+    await waitFor(async () =>
+      expect(await lines(box)).toEqual([expect.stringMatching(/^count-lines\.ts/)]),
+    );
+  },
+});
+
+/** Words in quotes are found and marked only as they stand together. */
+export const AnExactPhrase = meta.story({
+  ...appAt("/projects/loom"),
+  play: async () => {
+    const box = await openSearch();
+    await userEvent.keyboard('"the pergola"');
+    await expect((await lines(box)).map((each) => each.split("loom-")[0])).toEqual([
+      "What the pergola costs",
+      "Week by week",
+      "The palette before this one",
+      "Plan the kitchen garden",
+    ]);
+    await expect(box.getAllByRole("option").map(markedIn)).toEqual([
+      ["the pergola"],
+      ["the pergola"],
+      ["the pergola"],
+      ["The pergola"],
+    ]);
+  },
+});
+
+/** The three menus share a phone's line, in German too. */
+export const NarrowedOnAPhone = meta.story({
+  ...appAt("/"),
+  globals: { viewport: { value: "phone" }, language: "de-DE" },
+  play: async ({ canvas }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Suche" }));
+    const box = within(await screen.findByRole("dialog", { name: "Suche" }));
+    await narrowTo(box, "Geändert", "Letzte 12 Monate");
+    await narrowTo(box, "Art", "Seiten");
+    await narrowTo(box, "Projekt", "loom-reimagined");
+    await userEvent.keyboard("pergola");
+    await waitFor(async () => expect((await lines(box)).length).toBeGreaterThan(2));
+    const menus = within(box.getByRole("group", { name: "Suche eingrenzen" })).getAllByRole(
+      "button",
+    );
+    await expect(new Set(menus.map((each) => each.getBoundingClientRect().top)).size).toBe(1);
+    await expect(menus.at(-1)!.getBoundingClientRect().right).toBeLessThanOrEqual(innerWidth);
+  },
+});
+
 /** Whether an element's middle is in what the window shows. */
 function inSight(element: HTMLElement): boolean {
   const { top, bottom } = element.getBoundingClientRect();

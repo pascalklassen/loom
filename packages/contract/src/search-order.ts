@@ -3,6 +3,7 @@
 // there is and which texts hold a word, so it is the same over Loom's database, in
 // a story, and over the few Pages a Session sees.
 
+import type { SearchNarrowing } from "./search.ts";
 import { fold, isLongEnough, matchName, type Named } from "./search-match.ts";
 
 /** One thing with a name; `kind` and `id` together are its step, such as `page:<id>`. */
@@ -26,10 +27,11 @@ export interface FindableTexts {
   havingAmong(textKeys: readonly string[], word: string): ReadonlySet<string>;
 }
 
-/** Where the person is, and what they opened last, the newest first. */
+/** Where the person is, what they opened last, the newest first, and what they narrowed Search to. */
 export interface SearchedFrom {
   projectId: string | null;
   recent: readonly string[];
+  only?: SearchNarrowing;
 }
 
 export interface FoundThing<T extends Findable> {
@@ -38,14 +40,36 @@ export interface FoundThing<T extends Findable> {
   by: "name" | "typo" | "text";
 }
 
-/** Every thing that holds all the words, each once, the best match first. */
+/** Whether Search is narrowed to anything. */
+export const isNarrowed = (only: SearchNarrowing): boolean =>
+  Object.values(only).some((each) => each !== undefined);
+
+const isLeftBy =
+  ({ projectId, kind, changedSince }: SearchNarrowing) =>
+  (thing: Findable): boolean =>
+    (projectId === undefined || thing.projectId === projectId) &&
+    (kind === undefined ||
+      thing.kind === kind ||
+      (kind === "chat" && thing.kind === "workspace" && thing.textKey !== undefined)) &&
+    (changedSince === undefined || thing.changedAt >= changedSince);
+
+/**
+ * Every thing that holds all the words, each once, the best match first. Without words,
+ * all that a narrowed Search leaves, what was changed last first.
+ */
 export function findThings<T extends Findable>(
-  things: readonly T[],
+  all: readonly T[],
   words: readonly string[],
   texts: FindableTexts,
-  { projectId, recent }: SearchedFrom,
+  { projectId, recent, only = {} }: SearchedFrom,
 ): FoundThing<T>[] {
-  if (words.length === 0) return [];
+  if (words.length === 0 && !isNarrowed(only)) return [];
+  const things = all.filter(isLeftBy(only));
+  if (words.length === 0) {
+    return things
+      .toSorted((a, b) => b.changedAt - a.changedAt)
+      .map((thing) => ({ thing, by: "name" }));
+  }
   const byName = new Map(things.map((thing) => [thing, matchName(thing, words)] as const));
   const byText = foundByText(
     things.filter((thing) => !byName.get(thing)),

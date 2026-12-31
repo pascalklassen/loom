@@ -57,6 +57,27 @@ const after = (before: RowValues, values: RowValues, properties = all, isNew = f
     },
   );
 
+test("a rule counts days from today, and adds to a number", () => {
+  const times = property("times", "number");
+  const again = stateWith({
+    becomes: "done",
+    sets: [
+      { property: "finished", to: { today: true, plus: 7 } },
+      { property: "times", to: { add: 1 } },
+    ],
+  });
+  const properties = [again, finished, times];
+  const done = { state: "done" };
+  expect(after({ state: "open", times: 2 }, done, properties)).toEqual({
+    finished: "2027-01-17",
+    times: 3,
+  });
+  expect(after({}, done, properties, true)).toEqual({ finished: "2027-01-17", times: 1 });
+  expect(rulesInWords(again, properties)).toBe(
+    "when it becomes Done, sets Finished to 7 days from then and Times to 1 more",
+  );
+});
+
 describe("a rule", () => {
   it("sets what it says as the value is given, and another as the next one is", () => {
     const set = after({ state: "open" }, { state: "done" });

@@ -45,6 +45,8 @@ const bed = property("bed", "pages", { linksTo: "beds" });
 const total = property("total", "formula", { formula: "1" });
 const all = [status, watered, amount, dry, needs, bed, total];
 const now = { today: true } as const;
+const inAWeek = { today: true, plus: 7 } as const;
+const ready = (values: RowValues) => ({ is: "ready", values }) as const;
 
 const homes: Record<string, string> = { rose: "beds", herb: "beds", letter: "elsewhere" };
 const homeOf = (id: string) => homes[id];
@@ -102,6 +104,39 @@ describe("a press", () => {
       { is: "done" },
     ],
     ["is empty without anything to set", buttonOf(), {}, { is: "empty" }],
+    [
+      "puts in a day so many days on, over the one from last time",
+      buttonOf([watered, inAWeek]),
+      { watered: "2026-12-15" },
+      { is: "ready", values: { watered: "2026-12-22" } },
+    ],
+    [
+      "leaves such a day its time and its length",
+      buttonOf([watered, inAWeek]),
+      { watered: "2026-12-10T14:30/2026-12-11T09:00 -30m" },
+      { is: "ready", values: { watered: "2026-12-22T14:30/2026-12-23T09:00 -30m" } },
+    ],
+    [
+      "is done once the row is on such a day",
+      buttonOf([watered, inAWeek]),
+      { watered: "2026-12-22T14:30" },
+      { is: "done" },
+    ],
+    [
+      "counts back too",
+      buttonOf([watered, { today: true, plus: -1 }]),
+      {},
+      { is: "ready", values: { watered: "2026-12-14" } },
+    ],
+    ["adds one", buttonOf([amount, { add: 1 }]), { amount: 2 }, ready({ amount: 3 })],
+    ["begins at nothing", buttonOf([amount, { add: -1 }]), {}, ready({ amount: -1 })],
+    ["adds up exactly", buttonOf([amount, { add: 0.2 }]), { amount: 0.1 }, ready({ amount: 0.3 })],
+    [
+      "is never done while it adds something",
+      buttonOf([dry, true], [amount, { add: 1 }]),
+      { dry: true, amount: 1 },
+      ready({ amount: 2 }),
+    ],
   ])("%s", (_, button, values, expected) => {
     expect(press(button, values)).toEqual(expected);
   });
@@ -161,6 +196,13 @@ test.each<[string, Property | null, Property, ButtonSet["to"], [unknown, string 
     [undefined, "is of another type now, so this is skipped"],
   ],
   [
+    "a Number that is a Text now",
+    { ...amount, type: "text" },
+    amount,
+    { add: 1 },
+    [undefined, "is of another type now, so this is skipped"],
+  ],
+  [
     "a Choice that is a Status now",
     status,
     status,
@@ -195,6 +237,10 @@ test.each<[Property | string, ButtonSet["to"], string | null]>([
   [watered, now, null],
   [amount, "three", "Amount can't hold that."],
   [amount, now, "Amount can't hold that."],
+  [watered, inAWeek, null],
+  [amount, { add: 1 }, null],
+  [amount, inAWeek, "Amount can't hold that."],
+  [watered, { add: 1 }, "Watered can't hold that."],
   [status, null, "Status always has a value."],
   [total, 3, "A Button can't set Total, which holds no value of its own."],
   [waters, true, "A Button can't set Press, which holds no value of its own."],
@@ -219,6 +265,15 @@ test("what it sets, in words", () => {
   expect(setsInWords(words)).toBe(
     "Status to Done, Watered to the day it is pressed, Watered to today, Amount to nothing, Dry to No and Bed to the rose",
   );
+});
+
+test.each<[Property, ButtonSet["to"], string]>([
+  [watered, inAWeek, "Watered to 7 days after it is pressed"],
+  [watered, { today: true, plus: -1 }, "Watered to 1 day before it is pressed"],
+  [amount, { add: 1 }, "Amount to 1 more"],
+  [amount, { add: -2.5 }, "Amount to 2.5 less"],
+])("what is worked out as it is pressed, in words", (of, to, words) => {
+  expect(setInWords(of, to)).toBe(words);
 });
 
 test("it follows a Property that becomes another type", () => {

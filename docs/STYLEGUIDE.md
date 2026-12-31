@@ -1218,7 +1218,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   `Panel` stays until that shuts, and the focus then goes to the fold.
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
-  "Day of the press". A new line starts with what is likely: Done, the day, a tick.
+  "Day of the press" or so many "Days after the press", and a Number can "Add" instead of
+  "Set to". A new line starts with what is likely: Done, the day, a tick.
 - When Loom puts today in a Date by itself is in its `Panel` too (`TodaySetup`): a tick for
   "Today in each new row", and under "Today when one of these changes" a line for each
   Property that it follows. The day then comes in the same moment as the value, and one

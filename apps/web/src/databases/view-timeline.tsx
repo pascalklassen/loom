@@ -74,13 +74,8 @@ export function ViewTimeline({
   const placed = onTimeline(rows, { on, until, valuesOf, stretch });
   const moves = useDayMoves({
     on,
-    ends: until && {
-      on: until,
-      of: (id) => {
-        const held = valuesOf(id)[until.id];
-        return typeof held === "string" ? held : null;
-      },
-    },
+    ends: until ?? on,
+    valuesOf,
     byDay: rowsByDay(rows, { on, valuesOf }),
     today,
     stay,
@@ -156,7 +151,7 @@ export function ViewTimeline({
                 colour={props.colourOf(row.id)}
                 properties={props.properties}
                 mayMove={isDaySettable(on)}
-                mayEnd={until !== null && isDaySettable(until)}
+                mayEnd={isDaySettable(until ?? on)}
               />
             ))}
           </ul>

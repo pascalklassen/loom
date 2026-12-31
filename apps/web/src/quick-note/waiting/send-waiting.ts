@@ -15,7 +15,6 @@
 
 import {
   pageTitle,
-  type Day,
   type QuickMisfit,
   type QuickNote,
   type QuickNoteAsks,
@@ -235,7 +234,7 @@ async function emptyBox(): Promise<void> {
 /** Sends one somewhere else than it was written for: another Database, no date, or the day's note. */
 export async function placeNote(
   { note: { id } }: WaitingNote,
-  task: { database: Pick<TaskDatabase, "id" | "title">; due: Day | null } | null,
+  task: { database: Pick<TaskDatabase, "id" | "title">; due: string | null } | null,
 ): Promise<void> {
   await changeNote(id, (now) => ({
     ...now,

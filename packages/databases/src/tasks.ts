@@ -1,13 +1,14 @@
 // The Tasks of every Database that aren't done: when each is due, and in which order
 // they stand. What day it is, is the caller's to say.
 
-import type {
-  DatabaseSetup,
-  Day,
-  OpenTasks,
-  OpenTasksDelta,
-  Property,
-  StatusPart,
+import {
+  spanOf,
+  type DatabaseSetup,
+  type Day,
+  type OpenTasks,
+  type OpenTasksDelta,
+  type Property,
+  type StatusPart,
 } from "@loom/contract";
 import { addDays } from "./days.ts";
 import type { Gives } from "./formulas.ts";
@@ -27,15 +28,21 @@ export const dueDateOf = ({
 export const taskGroups = ["overdue", "today", "next-7-days", "later", "none"] as const;
 export type TaskGroup = (typeof taskGroups)[number];
 
-export function taskGroupOf(due: Day | null, today: Day): TaskGroup {
-  if (due === null) return "none";
-  if (due < today) return "overdue";
-  if (due === today) return "today";
-  return due <= addDays(today, 7) ? "next-7-days" : "later";
+/** By what its Date holds: overdue once its last day is over, and today on any of its days. */
+export function taskGroupOf(due: string | null, today: Day): TaskGroup {
+  const span = spanOf(due);
+  if (!span) return "none";
+  if (span.to < today) return "overdue";
+  if (span.from <= today) return "today";
+  return span.from <= addDays(today, 7) ? "next-7-days" : "later";
 }
 
+/** Whether it is due today or overdue. */
+export const isDueBy = (due: string | null, today: Day): boolean =>
+  ["overdue", "today"].includes(taskGroupOf(due, today));
+
 interface InOrder {
-  due: Day | null;
+  due: string | null;
   /** What its status counts as. */
   part: StatusPart;
   /** Where its Database stands among the others, and where it stands in there. */

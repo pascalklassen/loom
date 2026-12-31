@@ -897,7 +897,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   screen two cards stand side by side, and of the large ones one.
 - A timeline is a week, a month, a quarter or a year ("Time shown") across all of its width, so
   nothing scrolls sideways. Each row with a day in it has a line with a bar from "Starts on" to "Ends on",
-  or of one day; one that goes on past an edge is cut straight there. The title stands in a bar
+  to the end its Date has itself, or of one day; one that goes on past an edge is cut straight there. The title stands in a bar
   with room, else beside it. Bars are `chosen`, or have the color of their rule, and today is a
   line in `primary`. A bar is dragged along the days, or by an end; `Alt` and an arrow
   moves it a day or a week, with `Shift` its end alone, and its "…" has the same. Rows before and
@@ -1068,7 +1068,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   off only then.
 - A value is changed where it stands, in the table and on the row's page alike. Text
   and Number are typed in place (`Input`'s `inPlace`), a Checkbox is ticked, a Date
-  opens a `Panel`. Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
+  opens a `Panel`, where a time and an end are typed after the day, "5 Jan 14:30 to
+  15:30". Another day that is picked, dragged to or reached by a key keeps both
+  (`movedTo`). Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
   the field keeps it. What can't be read stays open, with the reason under it.
   A field nobody typed in keeps nothing: what someone else wrote meanwhile stays.
 - A Choice, Tags, a Status and Pages open a `Panel` with a field over a list

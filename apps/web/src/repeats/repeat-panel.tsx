@@ -514,6 +514,7 @@ function DayButton({
           today={today}
           label={label}
           at={at}
+          onlyDays
           keep={(next) => keep(typeof next === "string" ? next : null)}
           close={() => flushSync(() => setAt(null))}
         />

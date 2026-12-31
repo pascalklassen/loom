@@ -1,7 +1,14 @@
 // A View as a calendar: which Property gives the days, and which rows stand on each.
 // Which days a month shows are the date picker's rules (`@loom/ui/lib/month`).
 
-import type { DatabaseSetup, Day, Property, RowValues, View } from "@loom/contract";
+import {
+  firstDay,
+  type DatabaseSetup,
+  type Day,
+  type Property,
+  type RowValues,
+  type View,
+} from "@loom/contract";
 import { propertiesOf } from "./properties.ts";
 import { dueDateOf } from "./tasks.ts";
 import { givesDays } from "./values.ts";
@@ -35,7 +42,7 @@ export function daysFrom(
 }
 
 export interface RowsByDay<Row> {
-  /** Only days that have any, each with its rows in the order they came in. */
+  /** Only days that have any, each with its rows in the order they came in. A row stands on its first day. */
   days: ReadonlyMap<Day, Row[]>;
   /** Those without a day. */
   none: Row[];
@@ -48,8 +55,8 @@ export function rowsByDay<Row extends { id: string }>(
   const days = new Map<Day, Row[]>();
   const none: Row[] = [];
   for (const row of rows) {
-    const day = valuesOf(row.id)[on.id];
-    if (typeof day !== "string") {
+    const day = firstDay(valuesOf(row.id)[on.id]);
+    if (day === null) {
       none.push(row);
       continue;
     }

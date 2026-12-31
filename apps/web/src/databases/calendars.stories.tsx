@@ -192,6 +192,35 @@ export const RowDropped = meta.story({
   },
 });
 
+const timed = rows.map((row) =>
+  row === fence
+    ? { ...row, values: { ...row.values, [due.id]: "2026-12-15T14:30/2026-12-15T16:00" } }
+    : row,
+);
+
+/** A row that has a time keeps it, and its length, on another day. */
+export const TimeStays = meta.story({
+  ...onCalendar(byDue, { rows: timed }),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const friday = await cellOf(canvas, "2026-12-18");
+    const drag = dragging(rowOf(canvas, "Mend the fence"), friday, {});
+    await drag.over();
+    drag.drop();
+    await waitFor(() =>
+      expect(valueOf(loaded, fence, due)).toBe("2026-12-18T14:30/2026-12-18T16:00"),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
+    await userEvent.click(await item("Change Due…"));
+    const panel = within(await body().findByRole("dialog", { name: "Due of Mend the fence" }));
+    await expect(panel.getByRole("textbox")).toHaveValue("18 Dec 2026, 14:30–16:00");
+    await userEvent.click(panel.getByRole("button", { name: "Thursday, 24 December 2026" }));
+    await waitFor(() =>
+      expect(rowsOn(canvas, "Thursday, 24 December 2026")).toEqual(["Mend the fence"]),
+    );
+    await expect(valueOf(loaded, fence, due)).toBe("2026-12-24T14:30/2026-12-24T16:00");
+  },
+});
+
 /** A drop that is refused goes back. */
 export const DropRefused = meta.story({
   ...onCalendar(),

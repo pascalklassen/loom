@@ -33,6 +33,7 @@ import {
   reminders,
   todayWhen,
 } from "./database-setup.ts";
+import { dateValue } from "./date-value.ts";
 import { csvHeader, csvImport, csvPicks } from "./csv-import.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
@@ -74,8 +75,8 @@ export const listedTask = z.object({
   page: pageId,
   databaseId: pageId,
   status: option.shape.id,
-  /** When it is due; null without a day, and in a Database without a due date. */
-  due: day.nullable(),
+  /** When it is due, as its Date has it; null without a day, and in a Database without a due date. */
+  due: dateValue.nullable(),
 });
 export type ListedTask = z.infer<typeof listedTask>;
 

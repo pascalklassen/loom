@@ -1,6 +1,7 @@
 // What is due today or late, for Home, and the way to all the others.
 
 import type { Day } from "@loom/contract";
+import { isDueBy } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Link } from "@tanstack/react-router";
@@ -20,7 +21,7 @@ export function useDueTasks(): Due | null {
   const known = useTasks();
   if (!known) return null;
   const { tasks, today } = known;
-  const due = tasks.filter((task) => task.due !== null && task.due <= today);
+  const due = tasks.filter((task) => isDueBy(task.due, today));
   return due.length > 0 ? { tasks: firstOpen(due), today } : null;
 }
 

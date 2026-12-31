@@ -73,6 +73,7 @@ export function glideTableLine(
     const is = after[now];
     if (!from || !is) continue;
     const by = { x: from.x - is.x, y: from.y - is.y };
-    for (const each of lines[now]!) glide(each, by, isDragged ? { opacity: 0.5, zIndex: 1 } : {});
+    for (const each of lines[now]!)
+      glide(each, by, isDragged ? { opacity: copy.opacity, zIndex: 1 } : {});
   }
 }

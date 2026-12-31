@@ -5,6 +5,7 @@ import { expect, waitFor, within } from "storybook/test";
 import {
   body,
   dragging,
+  hasMadeRoom,
   pointer,
   editColumn,
   gardenJobs,
@@ -169,7 +170,7 @@ const whileHeld = {
     a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } },
   },
 };
-/** A line shows where a View goes while it is dragged, and "+" stays beside the last one. */
+/** The others make room for a View while it is dragged, and "+" stays beside the last one. */
 export const ViewHeldOverAnother = meta.story({
   ...whileHeld,
   play: async ({ canvas }) => {
@@ -177,7 +178,7 @@ export const ViewHeldOverAnother = meta.story({
     const add = await canvas.findByRole("button", { name: "Add a View" });
     const { left } = add.getBoundingClientRect();
     await dragging(await pill(canvas, "Small ones"), first, { x: 3 }).over();
-    await waitFor(() => expect(first.querySelector("[data-slot=landing]")).toBeInTheDocument());
+    await hasMadeRoom(first);
     await expect(add.getBoundingClientRect().left).toBe(left);
   },
 });
@@ -189,9 +190,7 @@ export const ViewDragged = meta.story({
     const [first, last] = [await pill(canvas, "All jobs"), await pill(canvas, "Small ones")];
     const drag = dragging(last, first.parentElement!, { x: 3 });
     await drag.over();
-    await waitFor(() =>
-      expect(first.parentElement!.querySelector("[data-slot=landing]")).toBeInTheDocument(),
-    );
+    await hasMadeRoom(first.parentElement!);
     drag.drop();
     await waitFor(() =>
       expect(viewNames(loaded)).toEqual(["Small ones", "All jobs", "Still to do"]),
@@ -787,7 +786,7 @@ export const ColumnsChanged = meta.story({
   },
 });
 
-/** A line shows where a dragged column goes. */
+/** The other columns make room for a dragged one, with all that is in them. */
 export const ColumnDragged = meta.story({
   ...inViews(),
   play: async ({ canvas }) => {
@@ -796,9 +795,8 @@ export const ColumnDragged = meta.story({
     await expect(hours).toHaveAttribute("data-drag-source");
     const drag = dragging(hours, who.parentElement!, { x: 3 });
     await drag.over();
-    await waitFor(() =>
-      expect(who.parentElement!.querySelector("[data-slot=landing]")).toBeInTheDocument(),
-    );
+    await hasMadeRoom(who.parentElement!);
+    await hasMadeRoom((await value(canvas, "Who of Mend the fence")).closest("td")!);
     drag.drop();
     await waitFor(async () =>
       expect(
@@ -893,7 +891,7 @@ export const RowHeldOverAnother = meta.story({
     await table(canvas);
     const row = (name: string) => canvas.getByRole("rowheader", { name }).closest("tr")!;
     await dragging(row("Turn the compost"), row("Mend the fence"), { y: 3 }).over();
-    await waitFor(() => expect(row("Mend the fence")).toHaveAttribute("data-line", "start"));
+    await hasMadeRoom(row("Mend the fence"));
   },
 });
 
@@ -905,7 +903,7 @@ export const RowDragged = meta.story({
     const row = (name: string) => canvas.getByRole("rowheader", { name }).closest("tr")!;
     const drag = dragging(row("Turn the compost"), row("Mend the fence"), { y: 3 });
     await drag.over();
-    await waitFor(() => expect(row("Mend the fence")).toHaveAttribute("data-line", "start"));
+    await hasMadeRoom(row("Mend the fence"));
     drag.drop();
     await waitFor(() =>
       expect(rowTitles(canvas).slice(0, 3)).toEqual([
@@ -974,7 +972,7 @@ export const RowDraggedByItsDots = meta.story({
     const { top } = row("Prune the apple trees").getBoundingClientRect();
     const to = { ...start, clientY: top + 4 };
     pointer("pointermove", canvas.getByRole("main"), to);
-    await waitFor(() => expect(row("Prune the apple trees")).toHaveAttribute("data-line", "start"));
+    await hasMadeRoom(row("Prune the apple trees"));
     pointer("pointerup", canvas.getByRole("main"), to);
     await waitFor(() => expect(rowTitles(canvas)[0]).toBe("Mend the fence"));
   },
@@ -996,6 +994,7 @@ export const RowLetGo = meta.story({
       expect(document.querySelector("[data-slot=lifted]")).not.toBeInTheDocument(),
     );
     await expect(row("Turn the compost")).not.toHaveClass("opacity-50");
+    await waitFor(() => expect(getComputedStyle(row("Mend the fence")).transform).toBe("none"));
     await expect(rowTitles(canvas)).toEqual(before);
   },
 });

@@ -1,3 +1,5 @@
+import { expect, waitFor } from "storybook/test";
+
 /** The mouse, as far as a drag hears it. */
 export const pointer = (
   type: "pointerdown" | "pointermove" | "pointerup",
@@ -27,3 +29,7 @@ export function drag(what: Element, over: Element, at: { clientX: number; client
 export const whileHeld = {
   a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } },
 };
+
+/** Whether it has gone aside for what is dragged, which leaves a gap. */
+export const hasMadeRoom = (what: Element) =>
+  waitFor(() => expect(getComputedStyle(what).transform).toMatch(/^matrix/));

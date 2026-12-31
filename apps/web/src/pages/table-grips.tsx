@@ -1,5 +1,6 @@
 // The grips of a plain table, at the left of the row and over the column under the pointer.
-// Dragged, one moves its row or column to where the line shows; clicked, it selects it.
+// Dragged, one moves its row or column, and the others make room for it, or a line shows where
+// it goes if a merged cell holds some of them together; clicked, it selects it.
 // They are for a mouse alone: the block's menu moves both as well, and so does `Alt` with an
 // arrow once a whole row or column is selected.
 
@@ -11,6 +12,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import type { Editor } from "@tiptap/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { hold } from "../dragging/hold.ts";
+import { canMakeRoom, closeRoom, makeRoom, resting } from "../dragging/room.ts";
 import { canMoveLine, lineSelected, moveLine, placeInTable, type Line } from "./table-editing.ts";
 import { drawnLines, glideTableLine, tableBox, type TableLine } from "./table-motion.ts";
 
@@ -30,7 +32,7 @@ function edgesOf(view: EditorView, at: number, line: Line): number[] {
   const [start, end] = line === "row" ? (["top", "bottom"] as const) : (["left", "right"] as const);
   const starts = drawnLines(view, at, line).map(([first]) =>
     // One that no cell starts in is held by those beside it, and nothing lands there.
-    first ? first.getBoundingClientRect()[start] : Number.NaN,
+    first ? resting(first)[start] : Number.NaN,
   );
   const table = tableBox(view, at)!.querySelector("table")!;
   return [...starts, table.getBoundingClientRect()[end]];
@@ -124,34 +126,51 @@ export function TableGrips({
     view.dispatch(view.state.tr.setSelection(lineSelected(view.state.doc, at, line, index)));
   };
   const take = (event: React.PointerEvent, held: TableLine) => {
-    let lands: Landing | null = null;
+    let lands: Landing | null | undefined;
+    let makesRoom = false;
+    const lines = () => drawnLines(view, held.at, held.line);
     const end = () => {
       letGo.current = null;
       setLanding(null);
     };
     letGo.current = hold(event.nativeEvent, {
       lifted: () => ({
-        elements: drawnLines(view, held.at, held.line)[held.index]!,
+        elements: lines()[held.index]!,
         within: view.dom.parentElement!,
         className: "page-text",
+        leavesGap: canMakeRoom(lines()),
       }),
-      started: () => select(held),
-      // The line stands at the nearest place, wherever the pointer is.
+      started: () => {
+        select(held);
+        makesRoom = canMakeRoom(lines());
+      },
+      // It goes to the nearest place, wherever the pointer is.
       isTaken: () => true,
       moved: (pointer) => {
+        const was = lands?.to;
+        const isFirst = lands === undefined;
         lands = landingAt(view, frame.current!, held, pointer);
-        setLanding(lands);
+        if (!makesRoom) return setLanding(lands);
+        if (!isFirst && lands?.to === was) return;
+        const all = lines();
+        const others = all.map((_, index) => index).filter((index) => index !== held.index);
+        makeRoom(all, others.toSpliced(lands?.to ?? held.index, 0, held.index), held.index);
       },
       dropped: (copy) => {
         end();
         const { tr } = view.state;
         if (!lands || !moveLine(tr, held.at, held.line, held.index, lands.to)) {
+          if (makesRoom) closeRoom(lines());
           return copy.putBack();
         }
         glideTableLine(view, held, lands.to, () => view.dispatch(closeHistory(tr)), copy);
         copy.drop();
       },
-      cancelled: end,
+      cancelled: () => {
+        end();
+        // What it stands in may be gone.
+        if (makesRoom && tableBox(view, held.at)) closeRoom(lines());
+      },
     });
   };
   const grip = (line: Line, style: React.CSSProperties) => {
@@ -160,7 +179,7 @@ export function TableGrips({
       <DragHandle
         isOnEdge
         data-line={line}
-        className="absolute z-10 -translate-1/2 data-[line=column]:rotate-90"
+        className="absolute z-10 -translate-1/2 data-[line=column]:rotate-90 in-data-dragging:invisible"
         style={style}
         aria-label={t(`pages.block.${line}Grip`)}
         title={t(`pages.block.${line}Grip`)}

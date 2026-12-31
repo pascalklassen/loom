@@ -28,6 +28,7 @@ import { linkBlocks } from "./links.ts";
 import { CustomBlockInText } from "./custom-block-in-text.ts";
 import { NewRowBlock } from "./new-row-block.ts";
 import { sectionBlocks } from "./section-blocks.ts";
+import { tabBlocks } from "./tab-blocks.ts";
 import { tableBlocks } from "./table-blocks.ts";
 import { ViewBlock } from "./view-block.ts";
 
@@ -227,6 +228,7 @@ export const pageBlocks: Extensions = [
   CodeBlock,
   ...tableBlocks,
   ...sectionBlocks,
+  ...tabBlocks,
   ...attachmentBlocks,
   Embed,
   ViewBlock,

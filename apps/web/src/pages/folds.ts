@@ -13,7 +13,7 @@ import {
   type Transaction,
 } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
-import { useOpenSections } from "./open-sections.ts";
+import { named, useOpenSections } from "./open-sections.ts";
 
 /** Where the sections start that are open. */
 type Open = ReadonlySet<number>;
@@ -82,26 +82,20 @@ const isNew = (tr: Transaction, at: number): boolean =>
 
 // ---------------------------------------------------------------- on this device
 
-/** Each section by its title, and which one with that title it is. */
-function named(doc: Node): { name: string; at: number }[] {
-  const times = new Map<string, number>();
-  return foldsIn(doc).map(({ fold: { firstChild }, at }) => {
-    const title = firstChild!.textContent.trim();
-    const count = times.get(title) ?? 0;
-    times.set(title, count + 1);
-    return { name: `${count} ${title}`, at };
-  });
-}
+const titled = (doc: Node) =>
+  named(
+    foldsIn(doc).map(({ fold: { firstChild }, at }) => ({ at, title: firstChild!.textContent })),
+  );
 
 const leftOpen = (doc: Node, pageId: string): Open => {
   const names = useOpenSections.getState().pages[pageId];
   return new Set(
-    names ? named(doc).flatMap(({ name, at }) => (names.includes(name) ? [at] : [])) : [],
+    names ? titled(doc).flatMap(({ name, at }) => (names.includes(name) ? [at] : [])) : [],
   );
 };
 
 function keep(pageId: string, { doc }: EditorState, open: Open): void {
-  const names = open.size > 0 ? named(doc).filter(({ at }) => open.has(at)) : [];
+  const names = open.size > 0 ? titled(doc).filter(({ at }) => open.has(at)) : [];
   const now = names.map(({ name }) => name);
   const { pages, keep: write } = useOpenSections.getState();
   if (now.join("\n") !== (pages[pageId] ?? []).join("\n")) write(pageId, now);

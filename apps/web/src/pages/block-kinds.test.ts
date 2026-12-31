@@ -16,6 +16,7 @@ describe("what is typed after / finds a kind of block", () => {
     ["ist", []],
     // Not those without more words, as "Quote", by what those are called in the code.
     ["pag", ["Page"]],
+    ["tabs", ["Tabs"]],
     // As everywhere in Loom, without regard to accents.
     ["cálloút", ["Callout"]],
   ])("%s", (typed, found) => expect(names(typed)).toEqual(found));

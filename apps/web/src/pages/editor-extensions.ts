@@ -60,6 +60,7 @@ import type { PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
 import { PhonePanel } from "./phone-panel.ts";
 import { SentBlocks } from "./sending-blocks.ts";
+import { ShownTabs } from "./shown-tabs.ts";
 import { styledView } from "./styled-view.ts";
 import { SyncedEditing } from "./synced-editing.ts";
 import { SyncedView } from "./synced-view.tsx";
@@ -67,6 +68,7 @@ import { StillUnderPointer } from "./still-under-pointer.ts";
 import { SectionEditing } from "./section-editing.ts";
 import { PictureView } from "./picture-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
+import { TabsView, TabView } from "./tabs-view.tsx";
 import type { DatabasesAround } from "./view-choices.ts";
 import { CustomBlockInTextView } from "./custom-block-in-text.tsx";
 import { namingLinks } from "./naming-links.ts";
@@ -147,6 +149,8 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   fold: viewed(foldView),
   foldTitle: viewed(foldTitleView),
   columns: viewed(columnsView),
+  tabs: viewed(ReactNodeViewRenderer(TabsView, { className: "tabs-block" })),
+  tab: viewed(ReactNodeViewRenderer(TabView, { className: "tab" })),
   picture: viewed(ReactNodeViewRenderer(PictureView, { className: "picture", stopEvent })),
   file: viewed(ReactNodeViewRenderer(AttachedFileView, { className: "attached-file", stopEvent })),
   embed: viewed(ReactNodeViewRenderer(EmbedView, { className: "attached-file", stopEvent })),
@@ -289,6 +293,7 @@ export function editorExtensions(
     UndoRedo,
     ListKeymap,
     Folds.configure({ pageId }),
+    ShownTabs.configure({ pageId }),
     SectionEditing,
     SyncedEditing,
     BlockEditing.configure({ around: { pages: around, databases } }),

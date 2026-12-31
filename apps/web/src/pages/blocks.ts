@@ -1,6 +1,6 @@
 // What can be done to the blocks of a Page's text, apart from how it looks: find
 // the block at a place, mark, move, turn into another kind, duplicate and delete.
-// A block is what stands directly in the text, in a section that folds or in a column,
+// A block is what stands directly in the text, in a section that folds, in a column or in a tab,
 // or one item of a list with all that is in it. Every change is made on a transaction, and leaves the selection
 // on the words it was on.
 
@@ -35,14 +35,15 @@ type Text = Pick<EditorState, "doc" | "selection">;
 const isList = (node: Node): boolean => node.type.isInGroup("list");
 
 /** What holds blocks as the text itself does. */
-const holders = new Set(["doc", "fold", "column", "styled", "synced"]);
+const holders = new Set(["doc", "fold", "column", "tab", "styled", "synced"]);
 export const holdsBlocks = (node: Node): boolean => holders.has(node.type.name);
 /** Holds lines and lists, and is one block with its lines; an item in it is a block of its own. */
 export const isBox = ({ type }: Node): boolean =>
   type.name === "blockquote" || type.name === "callout";
 export const fitsInBox = (block: Node): boolean => isList(block) || block.type.name === "paragraph";
-const isColumn = ({ type }: Node): boolean => type.name === "column";
-const isColumns = ({ type }: Node): boolean => type.name === "columns";
+/** Columns or tabs: a block that holds nothing but its parts, each of which holds blocks. */
+const isInParts = ({ type }: Node): boolean => type.name === "columns" || type.name === "tabs";
+const isPart = ({ type }: Node): boolean => type.name === "column" || type.name === "tab";
 /** Blocks in a box that a look of the Page draws. */
 const isStyled = ({ type }: Node): boolean => type.name === "styled";
 /** Around blocks, and nothing more: such a box, or what holds those that stand in other Pages too. */
@@ -54,11 +55,11 @@ const beforeBlocks = ({ type }: Node): number => (type.name === "fold" ? 1 : 0);
 /** A block without words that the caret can't stand in, such as a divider. */
 export const isSolid = (node: Node): boolean => node.isAtom && !node.isText;
 
-/** Whether a block is made of lines, so that it can be turned into another kind. A table isn't, nor are columns, or a box around blocks. */
+/** Whether a block is made of lines, so that it can be turned into another kind. A table isn't, nor are columns and tabs, or a box around blocks. */
 export const hasLines = (node: Node): boolean =>
   !isSolid(node) &&
   node.type.spec["tableRole"] === undefined &&
-  !isColumns(node) &&
+  !isInParts(node) &&
   !isAroundThem(node);
 
 // ---------------------------------------------------------------- finding blocks
@@ -77,24 +78,24 @@ export function blockAt(doc: Node, pos: number): number | null {
     if (isTitle(child)) return start;
     if (holdsBlocks(parent) || isList(parent)) {
       if (!isList(child)) start = at;
-    } else if (!isColumns(parent) && !isList(child)) return start;
+    } else if (!isInParts(parent) && !isList(child)) return start;
     if (!inside) return start ?? at;
   }
 }
 
 /**
- * Where each block starts, from top to bottom; what is in an item, a section or columns
- * comes after it. Not what is in a section that is `shut`.
+ * Where each block starts, from top to bottom; what is in an item, a section, columns or tabs
+ * comes after it. Not what is in a section or a tab that is `shut`.
  */
-export function blocksOf(doc: Node, shut: (fold: number) => boolean = () => false): number[] {
+export function blocksOf(doc: Node, shut: (at: number) => boolean = () => false): number[] {
   const found: number[] = [];
   doc.descendants((node, pos, parent) => {
     if (isList(node)) return true;
-    if (parent && isColumns(parent)) return true;
+    if (parent && isInParts(parent)) return node.type.name === "column" || !shut(pos);
     const isBlock = parent !== null && !isTitle(node) && (holdsBlocks(parent) || isList(parent));
     if (isBlock) found.push(pos);
     if (node.type.name === "fold") return isBlock && !shut(pos);
-    return isBlock && (isColumns(node) || isAroundThem(node) || isBox(node) || isList(parent));
+    return isBlock && (isInParts(node) || isAroundThem(node) || isBox(node) || isList(parent));
   });
   return found;
 }
@@ -108,10 +109,10 @@ export function around(doc: Node, pos: number, is: string): number | null {
   return null;
 }
 
-/** The block that the one at `$at` is in: an item, a section or columns, or the list if no item is around it. */
+/** The block that the one at `$at` is in: an item, a section, columns or tabs, or the list if no item is around it. */
 function outwards($at: ResolvedPos): ResolvedPos {
   const { depth, parent } = $at;
-  const isWithin = isList(parent) ? !holdsBlocks($at.node(depth - 1)) : isColumn(parent);
+  const isWithin = isList(parent) ? !holdsBlocks($at.node(depth - 1)) : isPart(parent);
   return $at.doc.resolve($at.before(isWithin ? depth - 1 : depth));
 }
 
@@ -295,7 +296,7 @@ export function markNext(
   tr: Transaction,
   by: -1 | 1,
   more: boolean,
-  shut?: (fold: number) => boolean,
+  shut?: (at: number) => boolean,
 ): boolean {
   const { doc, selection } = tr;
   if (!(selection instanceof MarkedBlocks)) return false;
@@ -400,7 +401,7 @@ export function moveTo(tr: Transaction, { from, to }: Held, at: number): boolean
 function past(edge: number, next: Node, by: -1 | 1): number {
   if (isAroundThem(next)) return edge + by;
   const fold = next.type.name === "fold";
-  if (!fold && !isColumns(next)) return edge + by * next.nodeSize;
+  if (!fold && !isInParts(next)) return edge + by * next.nodeSize;
   if (by < 0) return edge - (fold ? 1 : 2);
   return edge + (fold ? 1 + next.firstChild!.nodeSize : 2);
 }
@@ -417,7 +418,7 @@ function besides(doc: Node, { from, to }: Held, by: -1 | 1): number | null {
   if (depth === 0) return null;
   const out = (of: number) => (up ? $edge.before(of) : $edge.after(of));
   if (holdsBlocks(parent) || isBox(parent)) {
-    if (!isColumn(parent)) return out(depth);
+    if (!isPart(parent)) return out(depth);
     // On to the next column, or out of the last one.
     const $column = doc.resolve(out(depth));
     const other = up ? $column.nodeBefore : $column.nodeAfter;
@@ -463,8 +464,8 @@ export function landings(doc: Node, { from, to }: Held): number[] {
       const goesOn =
         isList(child) ||
         isList(parent) ||
-        isColumns(parent) ||
-        (holds && (holdsBlocks(child) || isColumns(child) || isBox(child)));
+        isInParts(parent) ||
+        (holds && (holdsBlocks(child) || isInParts(child) || isBox(child)));
       if (!moved && goesOn) look(child, at + 1);
       if (index < parent.childCount - 1) return;
       if (own || (holds && !beside(child))) found.push(at + child.nodeSize);

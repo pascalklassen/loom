@@ -91,6 +91,7 @@ import {
   type Line,
   type TableChange,
 } from "./table-editing.ts";
+import { addTab } from "./tab-editing.ts";
 import { glideTableLine } from "./table-motion.ts";
 
 interface Named {
@@ -132,7 +133,7 @@ export interface Choice {
 export type BlockAction = DoingAction | LeadingAction | PickingAction;
 
 export interface BlockActions {
-  /** What only a table, a picture or a file has. */
+  /** What only a table, tabs, a picture or a file has. */
   own: BlockAction[];
   /** Of the columns the blocks are in, or are. */
   columns: (DoingAction | PickingAction)[];
@@ -169,9 +170,12 @@ export function useBlockActions(
   const blocks = held(state, grippedIn(state)?.at);
   const first = blocks && state.doc.nodeAt(blocks.from)!;
   const only = first?.nodeSize === (blocks && blocks.to - blocks.from) ? first : null;
-  const ofFile = [
+  const ofOthers = [
     ...useFileActions(view, blocks?.from ?? 0, only),
     ...useWebsiteActions(view, blocks?.from ?? 0, only),
+    ...(only?.type.name === "tabs"
+      ? [{ name: t("pages.tabs.add"), sign: Plus, run: () => addTab(view, blocks!.from) }]
+      : []),
   ];
   if (!blocks) return null;
   const kind = kindOf(state, blocks);
@@ -191,7 +195,7 @@ export function useBlockActions(
                 ]
               : []),
           ]
-        : ofFile,
+        : ofOthers,
     columns: columnActions(state, view, blocks.from),
     look: lookAction(state, view, blocks, looks),
     turnInto: kind && {

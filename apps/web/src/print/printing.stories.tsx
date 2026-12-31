@@ -27,6 +27,7 @@ import {
   lineWith,
   pageIds,
   samplePage,
+  tabs,
 } from "../pages/page-samples.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { blockCodeQuery, drawsViewsQuery } from "../blocks/block-query.ts";
@@ -129,6 +130,26 @@ const covered = samplePage(pageIds.plan, "What a Page holds", 50, {
       height: "medium",
       at: 50,
     },
+  },
+});
+
+/** Tabs are all there, one under the other, each with its name over it. */
+export const WithTabs = meta.story({
+  ...writingOn(
+    page,
+    docOf(
+      line("What the garden needs:"),
+      tabs(
+        ["Beds", [line("Beans go along the fence.")], "🌱"],
+        ["Paths", [line("Gravel, two tons of it.")]],
+      ),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    const paper = await printed(canvas);
+    await expect(paper.getByRole("group", { name: "Paths", hidden: true })).toBeVisible();
+    await expect(paper.getByText("Gravel, two tons of it.")).toBeVisible();
+    await expect(paper.queryByRole("tab", { hidden: true })).toBeNull();
   },
 });
 

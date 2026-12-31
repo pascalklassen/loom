@@ -109,6 +109,9 @@ export function outline(doc: Node): string {
           return add(child, "> ", indent);
         case "columns":
           return add(child, "| ", indent);
+        case "tabs":
+          lines.push(`${indent}[${child.attrs["title"]}]`);
+          return child.forEach((block) => add(block, "", `${indent}  `));
         case "fold":
           return add(child, index === 0 ? "▸ " : "", index === 0 ? indent : `${indent}  `);
         default:

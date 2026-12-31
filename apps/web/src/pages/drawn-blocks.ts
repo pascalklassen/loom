@@ -37,6 +37,25 @@ export function columnAt(view: EditorView, x: number, y: number): number | null 
   return find(view.state.doc, 0);
 }
 
+/** The tab whose name is at this place, by where it starts, or null. */
+export function tabUnder(view: EditorView, x: number, y: number): number | null {
+  const name = document
+    .elementsFromPoint(x, y)
+    .find((each) => each.matches("[data-tab-id]") && view.dom.contains(each));
+  const drawn = name?.closest(".tabs-block");
+  if (!drawn) return null;
+  const nth = [...drawn.querySelectorAll("[data-tab-id]")].indexOf(name!);
+  let found: number | null = null;
+  view.state.doc.descendants((node, pos) => {
+    if (found === null && node.type.name === "tabs" && view.nodeDOM(pos) === drawn) {
+      found = pos + 1;
+      for (const tab of node.children.slice(0, nth)) found += tab.nodeSize;
+    }
+    return found === null && !node.isTextblock;
+  });
+  return found;
+}
+
 /** The column that a block is in, by where it starts. */
 export const columnOf = (doc: Node, pos: number): number | null => around(doc, pos, "column");
 

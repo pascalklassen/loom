@@ -2,6 +2,7 @@
 // words or the marked blocks, where there are any, and of all its text.
 
 import { inFigures, t } from "@loom/language";
+import { withTabNames } from "@loom/pages";
 import { DropdownMenuLabel, DropdownMenuSeparator } from "@loom/ui/components/dropdown-menu";
 import type { Editor } from "@tiptap/react";
 import { useState } from "react";
@@ -47,7 +48,8 @@ const inWords = ({ words, characters }: Counted): string =>
   });
 
 function countIn({ state: { doc, selection }, view }: Editor): Counted & { selected: Counted } {
-  const text = doc.textBetween(0, doc.content.size, "\n");
+  const named = withTabNames(doc);
+  const text = named.textBetween(0, named.content.size, "\n");
   // Whoever pressed somewhere else since sees nothing selected, though the text still knows it.
   const shown = view.dom.ownerDocument.getSelection();
   const isShown =

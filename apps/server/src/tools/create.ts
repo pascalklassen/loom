@@ -11,7 +11,7 @@ import {
   type PageStyle,
   type ToolPageChange,
 } from "@loom/contract";
-import { blockCode, pageFormat, saysBreak, type PageDoc } from "@loom/pages";
+import { blockCode, pageFormat, saysBreak, withTabNames, type PageDoc } from "@loom/pages";
 import { addressIn, docOf, readMarkdown } from "@loom/pages/markdown";
 import {
   fromLooms,
@@ -56,7 +56,7 @@ import { howTitles, titleTold } from "./template-titles.ts";
 import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 const aboutSections =
-  'A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>; with <summary><h2>its title</h2></summary> the title is a heading, as large as one of “##”. What stands side by side is in <columns>: two or three times <column>, its text between empty lines, </column>, and then </columns>. They are equally wide; <columns widths="8 4"> says otherwise, in twelfths. On a phone columns stand one under the other.';
+  'A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>; with <summary><h2>its title</h2></summary> the title is a heading, as large as one of “##”. What stands side by side is in <columns>: two or three times <column>, its text between empty lines, </column>, and then </columns>. They are equally wide; <columns widths="8 4"> says otherwise, in twelfths. On a phone columns stand one under the other. Tabs, of which one shows at a time, are in <tabs>: for each of them <tab title="Its name">, its text between empty lines, </tab>, and then </tabs>. A tab may have an icon, <tab title="Budget" icon="💶">. Use them for parts of about the same weight that nobody needs to see at once.';
 
 /** Blocks that say the same in several Pages (docs/adr/0022-a-synced-block-stands-in-full-in-every-page.md). */
 const aboutSynced =
@@ -310,7 +310,8 @@ function startOf(
   let size = 0;
   const shown = doc.children.filter((block) => (size += block.nodeSize) <= shownAtMost);
   // Of a first block that is too long by itself, the start of its words.
-  const start = doc.textBetween(0, Math.min(shownAtMost, doc.content.size), "\n", (node) => {
+  const named = withTabNames(doc);
+  const start = named.textBetween(0, Math.min(shownAtMost, named.content.size), "\n", (node) => {
     const address = addressIn(node);
     return address === null ? saysBreak(node) : `[Link](${address})`;
   });

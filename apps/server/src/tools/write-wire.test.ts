@@ -807,6 +807,19 @@ Left words
 </column>
 </columns>
 
+<tabs>
+<tab title="Named words" icon="🌻">
+
+Shown words
+
+</tab>
+<tab title="Other">
+
+- Hidden words
+
+</tab>
+</tabs>
+
 The address https://example.com/a\\_b alone`;
 
 /** The blocks of a Page, as they are kept. */

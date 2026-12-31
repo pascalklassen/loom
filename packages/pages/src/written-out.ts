@@ -24,6 +24,7 @@ import { textMarkdown } from "./markdown.ts";
 import { customBlockIn } from "./custom-block-in-text.ts";
 import { newRowIn } from "./new-row-block.ts";
 import { headingLevelOf, lookOf, syncedIdOf } from "./section-blocks.ts";
+import { tabIn, tabInWords } from "./tab-blocks.ts";
 import { viewIn, type ViewAttrs } from "./view-block.ts";
 
 /** Words, and where they lead: an address as Markdown has it, or null for words alone. */
@@ -125,6 +126,16 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
         column.children.flatMap((block) => written(block, false)),
       );
     }
+    // Nor has it tabs: each is its name, and under that what is in it.
+    if (node.type.name === "tabs") {
+      return node.children.flatMap((tab) => {
+        const name = tabInWords(tabIn(tab)!);
+        return [
+          ...(name ? [boldLine(name)] : []),
+          ...tab.children.flatMap((block) => written(block, false)),
+        ];
+      });
+    }
     // How it looks isn't written out, nor where else it stands.
     if (lookOf(node) !== null || syncedIdOf(node) !== null)
       return node.children.flatMap((block) => written(block, false));
@@ -182,6 +193,7 @@ export const coverWritten = (
 
 const italic = (text: string): Block[] => wordsWritten(text, [{ type: "italic" }]);
 const paragraph = (...content: Block[]): Block => ({ type: "paragraph", content });
+const boldLine = (text: string): Block => paragraph(...wordsWritten(text, [{ type: "bold" }]));
 const inParagraph = (parts: readonly Leading[]): Block =>
   paragraph(...parts.flatMap((part) => leading(part)));
 

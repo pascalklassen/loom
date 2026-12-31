@@ -49,6 +49,7 @@ import {
 import { glideBlocks } from "./block-motion.ts";
 import { caretIn, listHeld, signTyped, typedSince, type CaretTyping } from "./caret-typing.ts";
 import { isOpen } from "./folds.ts";
+import { isTabShown } from "./shown-tabs.ts";
 import { putInLine, takesLink } from "./link-editing.ts";
 import { openingItself } from "./opening-itself.ts";
 import type { PagesAround } from "./linked-pages.ts";
@@ -488,12 +489,21 @@ function moveSelectedLine(view: EditorView, pressed: string): boolean {
   return true;
 }
 
-/** Into the View, the button or the Custom block that is held, whose own controls take the keys then. */
+/** Whether what is in the section or the tab that starts at `at` doesn't show. */
+function isShut(state: EditorState, at: number): boolean {
+  const { name } = state.doc.nodeAt(at)!.type;
+  return (name === "fold" && !isOpen(state, at)) || (name === "tab" && !isTabShown(state, at));
+}
+
+/** Into the View, the button, the Custom block or the tabs held, whose own controls take the keys then. */
 function goInto(view: EditorView): boolean {
   const { from, to } = held(view.state)!;
   const only = view.state.doc.nodeAt(from)!;
-  if (aboutIn(only) === null || only.nodeSize !== to - from) return false;
-  const first = (view.nodeDOM(from) as HTMLElement | null)?.querySelector<HTMLElement>("a, button");
+  const isTabs = only.type.name === "tabs";
+  if ((aboutIn(only) === null && !isTabs) || only.nodeSize !== to - from) return false;
+  const first = (view.nodeDOM(from) as HTMLElement | null)?.querySelector<HTMLElement>(
+    isTabs ? "[role=tab][aria-selected=true]" : "a, button",
+  );
   first?.focus();
   return Boolean(first);
 }
@@ -533,7 +543,7 @@ function blockKey(view: EditorView, event: KeyboardEvent): boolean {
   }
   if (event.key === "Tab" && !event.shiftKey) return goInto(view);
   if (marked && by) {
-    if (markNext(tr, by, event.shiftKey, (fold) => !isOpen(state, fold)))
+    if (markNext(tr, by, event.shiftKey, (at) => isShut(state, at)))
       view.dispatch(tr.scrollIntoView());
     return true;
   }

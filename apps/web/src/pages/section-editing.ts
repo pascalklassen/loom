@@ -1,4 +1,4 @@
-// Writing in a section, in columns and in a synced block: what Enter, Backspace and Delete do at their edges.
+// Writing in a section, in columns, in tabs and in a synced block: what Enter, Backspace and Delete do at their edges.
 // In between, their blocks are written in as those of the text itself. Backspace before a
 // section's title is code-editing.ts's.
 
@@ -7,7 +7,7 @@ import { Extension } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import { Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
-import { isBare, removeColumn, unboxed } from "./blocks.ts";
+import { isBare, remove, removeColumn, unboxed } from "./blocks.ts";
 import { isOpen } from "./folds.ts";
 
 const isTitle = ({ type }: Node): boolean => type.name === "foldTitle";
@@ -78,6 +78,15 @@ function backspace(state: EditorState): Transaction | null {
       removeColumn(tr, $from.before(-1));
     }
     // Nothing goes out of a column that has words.
+    return tr;
+  }
+  if (holder.type.name === "tab" && $from.index(-1) === 0) {
+    const tabs = $from.before(-2);
+    const all = $from.node(-2);
+    // Nothing goes out of a tab, and one that is empty stays: its own menu takes it away.
+    if (all.children.every((tab) => tab.childCount === 1 && isBare(tab.firstChild!))) {
+      remove(tr, { from: tabs, to: tabs + all.nodeSize });
+    }
     return tr;
   }
   if (isSynced(holder) && $from.index(-1) === 0) {

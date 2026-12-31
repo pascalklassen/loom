@@ -56,6 +56,7 @@ export {
 export * from "./steps-between.ts";
 export * from "./sync.ts";
 export { evened, syncedIn, withSynced, type Evened } from "./synced-blocks.ts";
+export { tabIn, tabInWords, withTabNames, type TabAttrs } from "./tab-blocks.ts";
 export { rowsInTable, type TableRows } from "./table-rows.ts";
 export * from "./taken-back.ts";
 export {

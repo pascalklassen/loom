@@ -186,8 +186,8 @@ function placeAt(view: EditorView, x: number, y: number): Drawn {
     const isFirst = index === (parent!.type.name === "fold" ? 1 : 0);
     if (isFirst && !isBare(block)) consider(true, box.top - 4);
     consider(false, box.bottom + 4);
-    // On into columns and sections, and not into a list.
-    return block.type.name === "columns" || holdsBlocks(block);
+    // On into columns, tabs and sections, and not into a list.
+    return ["columns", "tabs"].includes(block.type.name) || holdsBlocks(block);
   });
   return best;
 }

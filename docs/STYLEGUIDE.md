@@ -824,6 +824,17 @@ no Save button and nothing that says "saved".
   in the menu of the columns; there is no "+" between two of them. A drag lands in the
   column under the pointer, and `Alt` with an arrow goes through them one after the other.
   A column that loses its last block keeps an empty line; Backspace there takes it away.
+- Tabs are a row of the pills a Database's Views have, and under it the blocks of the one that
+  shows, in a hairline frame around both (`tabs-view.tsx`, `.tabs-block` in `page.css`). It looks as
+  a card does, so it needs no style of its Page; where that has cards it takes their edge, corners
+  and fill, and tabs in tabs or in a card have no frame of their own. "/tabs" makes three. A press
+  shows a tab, and one more opens its menu: rename, icon, "Copy link", order and Delete. "+" adds
+  one at the end and asks for its name. The arrows go from one to the next, `Alt` with an arrow or
+  a drag puts them in order, and names that don't fit go on in a next row. Which one shows is each
+  device's own (`shown-tabs.ts`) and no change to the Page: the first, until the person turns to
+  another. The caret, a match of Find in Page and a link to a block in one show it, and so does a
+  dragged block that rests on its name. An old Version, a changed passage and an export show all
+  of them, each under its name. On a locked Page they only switch.
 - A quote and a callout hold lines and lists, and nothing else. An item in one has its own
   grip; what it becomes, when that isn't a line or a list, stands between two of them.
 - A callout is its icon, a button for another, beside its lines, on the soft

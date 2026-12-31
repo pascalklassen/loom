@@ -13,6 +13,7 @@ import {
   type MarkdownParseHelpers,
   type MarkdownToken,
   type MarkdownTokenizer,
+  InputRule,
   Node,
 } from "@tiptap/core";
 import type { Node as ProseNode } from "@tiptap/pm/model";
@@ -40,21 +41,44 @@ const Fold = Node.create({
     ].join("\n"),
   markdownTokenizer: tagged("fold", "details"),
   parseMarkdown: (token, helpers) => {
-    const { title, inside } = token as TaggedToken;
+    const { title, level = null, inside } = token as TaggedToken;
     return helpers.createNode("fold", {}, [
-      helpers.createNode("foldTitle", {}, helpers.parseInline(title ?? [])),
+      helpers.createNode("foldTitle", { level }, helpers.parseInline(title ?? [])),
       ...blocksIn(inside, helpers),
     ]);
   },
 });
+
+/** How large a section's title is: as a heading of that size, or null for the text's own. */
+export type FoldLevel = 1 | 2 | 3 | null;
+const foldLevels: readonly unknown[] = [1, 2, 3, null] satisfies FoldLevel[];
 
 const FoldTitle = Node.create({
   name: "foldTitle",
   content: "inline*",
   defining: true,
   selectable: false,
-  parseHTML: () => [{ tag: "summary" }],
-  renderHTML: () => ["summary", 0],
+  addAttributes: () => ({
+    level: {
+      default: null,
+      validate: (level: unknown) => {
+        if (!foldLevels.includes(level)) throw new RangeError("No heading has such a size");
+      },
+    },
+  }),
+  parseHTML: () => [
+    {
+      tag: "summary",
+      // The heading in it is its size, no block of its own.
+      getAttrs: (title) => ({ level: levelOf(title.querySelector("h1, h2, h3")?.tagName) }),
+      contentElement: (title: { querySelector: (selector: string) => unknown }) =>
+        title.querySelector("h1, h2, h3") ?? title,
+    },
+  ],
+  renderHTML: ({ node }) => {
+    const level = headingLevelOf(node);
+    return level === null ? ["summary", 0] : ["summary", [`h${level}`, 0]];
+  },
   renderMarkdown: ({ attrs, content = [] }, { renderChildren }) => {
     // Readers of Markdown take it as HTML, in which its signs would show (written-out.ts).
     const words = attrs?.["plain"]
@@ -62,9 +86,30 @@ const FoldTitle = Node.create({
           type === "hardBreak" ? "<br>" : text.replaceAll("&", "&amp;").replaceAll("<", "&lt;"),
         )
       : [renderChildren(content)];
-    return `<summary>${words.join("").replaceAll(/\s*\n\s*/g, " ")}</summary>`;
+    const line = words.join("").replaceAll(/\s*\n\s*/g, " ");
+    const level = attrs?.["level"] as number | null | undefined;
+    return `<summary>${level ? `<h${level}>${line}</h${level}>` : line}</summary>`;
   },
+  // "# " makes the title as large as it makes a line.
+  addInputRules: () => [
+    new InputRule({
+      find: /^(#{1,3})\s$/,
+      handler: ({ state: { tr }, range, match }) => {
+        const $from = tr.doc.resolve(range.from);
+        if ($from.parent.type.name !== "foldTitle") return null;
+        tr.delete(range.from, range.to).setNodeAttribute($from.before(), "level", match[1]!.length);
+        return undefined;
+      },
+    }),
+  ],
 });
+
+const levelOf = (tag: string | undefined): FoldLevel =>
+  (Number(/^h([1-3])$/i.exec(tag ?? "")?.[1]) || null) as FoldLevel;
+
+/** How large a heading is, also one that is a section's title; null for any other node. */
+export const headingLevelOf = ({ type, attrs }: ProseNode): FoldLevel =>
+  type.name === "heading" || type.name === "foldTitle" ? (attrs["level"] as FoldLevel) : null;
 
 const Columns = Node.create({
   name: "columns",
@@ -220,6 +265,8 @@ const within = (
 interface TaggedToken extends MarkdownToken {
   /** What is in `<summary>`. */
   title?: MarkdownToken[];
+  /** Of the heading that is all of `<summary>`. */
+  level?: FoldLevel;
   inside: MarkdownToken[];
 }
 
@@ -252,11 +299,15 @@ function tagged(name: string, tag: string): MarkdownTokenizer {
 function foldParts(
   text: string,
   lexer: MarkdownLexerConfiguration,
-): Pick<TaggedToken, "title" | "inside"> {
+): Pick<TaggedToken, "title" | "level" | "inside"> {
   const found = /^\s*<summary(?:\s[^<>]*)?>([\s\S]*?)<\/summary>/i.exec(text);
-  const title = found?.[1]!.replaceAll(/\s+/g, " ").trim() ?? "";
+  const line = found?.[1]!.replaceAll(/\s+/g, " ").trim() ?? "";
+  // Those smaller than a Page has are as its smallest.
+  const [, size, words] = /^<h([1-6])(?:\s[^<>]*)?>\s*(.*?)\s*<\/h\1>$/i.exec(line) ?? [];
+  const title = words ?? line;
+  const level = size === undefined ? null : (Math.min(Number(size), 3) as FoldLevel);
   const rest = text.slice(found?.[0].length ?? 0).replace(/^\s*\n/, "");
-  return { title: lexer.inlineTokens(title), inside: lexer.blockTokens(rest) };
+  return { title: lexer.inlineTokens(title), level, inside: lexer.blockTokens(rest) };
 }
 
 /** How far it goes, by the lines that start and end one, but for those in code. */

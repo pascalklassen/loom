@@ -51,7 +51,7 @@ import { isOpen } from "./folds.ts";
 import { putInLine, takesLink } from "./link-editing.ts";
 import { openingItself } from "./date-in-text.tsx";
 import type { PagesAround } from "./linked-pages.ts";
-import { cellIn } from "./table-editing.ts";
+import { cellIn, moveLine, selectedLine } from "./table-editing.ts";
 import type { DatabasesAround, ViewChoice, ViewStep } from "./view-choices.ts";
 
 /** The list of blocks is open. */
@@ -435,6 +435,20 @@ function move(view: EditorView, by: -1 | 1): void {
   if (blocks && moveBy(tr, blocks, by)) view.dispatch(closeHistory(tr).scrollIntoView());
 }
 
+/** With a whole row or column of a table selected, `Alt` with an arrow moves that. */
+function moveSelectedLine(view: EditorView, pressed: string): boolean {
+  const selected = selectedLine(view.state);
+  if (!selected) return false;
+  const { at, line, index } = selected;
+  const [back, on] = line === "row" ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
+  if (pressed !== back && pressed !== on) return false;
+  const { tr } = view.state;
+  if (moveLine(tr, at, line, index, index + (pressed === on ? 1 : -1))) {
+    view.dispatch(closeHistory(tr).scrollIntoView());
+  }
+  return true;
+}
+
 /** Into the View, the button or the Custom block that is held, whose own controls take the keys then. */
 function goInto(view: EditorView): boolean {
   const { from, to } = held(view.state)!;
@@ -451,7 +465,9 @@ function blockKey(view: EditorView, event: KeyboardEvent): boolean {
   const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
   const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : null;
   const marked = selection instanceof MarkedBlocks ? selection : null;
-  if (by && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+  const onlyAlt = event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  if (onlyAlt && moveSelectedLine(view, event.key)) return true;
+  if (by && onlyAlt) {
     move(view, by);
     return true;
   }

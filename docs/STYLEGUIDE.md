@@ -732,6 +732,9 @@ no Save button and nothing that says "saved".
   the Page: they start shut, but for one just made. The caret, a match of Find in Page and a
   block that lands in one open it. An old Version, a changed passage and an export show all
   of it. Without words its title says "Untitled section".
+- Its title can be as large as one of the three headings and then looks and counts as one, also
+  in the outline: "Folding heading" in "/" and "Turn into", or "# " at the title's start. A
+  heading turned into a section takes in what is under it, up to the next one that isn't smaller.
 - Columns are two or three beside each other, equally wide at first, 2rem apart and without a
   line between them. Under a mouse the gap shows an edge (`columns-view.ts`), which is dragged
   in twelfths of the room, none below two of them; a double-click makes them equal again, and
@@ -745,6 +748,15 @@ no Save button and nothing that says "saved".
 - A callout is its icon, a button for another, beside its lines, on the soft
   fill. Code has the code editor's colours, with its language and Copy at the top
   right. Code and a table that are too wide scroll by themselves.
+- A table has a grip at the left of the row under the pointer and one over its column
+  (`table-grips.tsx`): dragged it moves that, clicked it selects it whole, and then `Alt` with
+  an arrow moves it too. The table's menu moves the row and column of the marked cell. The
+  first row's names stay names by their place: what comes there has them. A merged cell holds
+  its rows and columns together.
+- "Turn into a Database" in a table's menu makes it one inside the Page, called what the
+  heading over it says, with a View of it in its place. Nobody is asked anything: the first
+  column is the rows' titles, a column of numbers, days or ticks alone gets that type, and
+  whatever can be read in two ways stays text. "Undo" brings the table back.
 - A picture is a third of the text wide, two thirds, or all of it, and never
   larger than it is. Its edges snap to these under a mouse; the menu has the
   same three. Its one caption stands under it in secondary text and is its `alt`.

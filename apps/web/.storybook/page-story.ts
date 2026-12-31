@@ -2,10 +2,10 @@
 // in the story, and the ways to its title, its text and what was kept.
 
 import type { Page } from "@loom/contract";
-import type { PageDoc } from "@loom/pages";
+import { headingLevelOf, type PageDoc } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "./app-at.ts";
 import { seedSidebar } from "./sidebar-data.ts";
 import { samplePage, SamplePageServer, type SamplePageServers } from "../src/pages/page-samples.ts";
@@ -49,6 +49,18 @@ export function caretIn(element: HTMLElement, at: number): void {
   document.getSelection()!.collapse(element.firstChild, at);
 }
 
+/** Opens the menu of the block these words are in, by its grip. */
+export async function openMenu(canvas: Canvas, words: string): Promise<HTMLElement> {
+  const text = await textOf(canvas);
+  const mouse = { pointerId: 1, pointerType: "mouse", button: 0 };
+  const { left, top } = (await within(text).findByText(words)).getBoundingClientRect();
+  await fireEvent.pointerMove(text, { ...mouse, clientX: left + 4, clientY: top + 4 });
+  const grip = await canvas.findByRole("button", { name: "Move or change this block" });
+  await fireEvent.pointerDown(grip, mouse);
+  await fireEvent.pointerUp(grip, mouse);
+  return screen.findByRole("menu");
+}
+
 export type Copied = Partial<Record<"text/html" | "text/plain" | "vscode-editor-data", string>>;
 
 /** Pastes at the caret, as the browser does with this on the clipboard. */
@@ -74,7 +86,8 @@ export function outline(doc: Node): string {
   const lines: string[] = [];
   const add = (node: Node, sign: string, indent: string) => {
     if (node.isTextblock) {
-      const own = node.type.name === "heading" ? `${"#".repeat(node.attrs["level"])} ` : "";
+      const level = headingLevelOf(node);
+      const own = level === null ? "" : `${"#".repeat(level)} `;
       lines.push(`${indent}${sign}${own}${node.textContent}`.trimEnd());
       return;
     }

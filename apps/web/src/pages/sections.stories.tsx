@@ -28,6 +28,7 @@ import {
   columns,
   docOf,
   fold,
+  foldingHeading,
   heading,
   line,
   pageIds,
@@ -277,6 +278,90 @@ export const MakingASection = meta.story({
     // Out of the list, and then out of the section.
     await userEvent.keyboard("{Enter}{Enter}{Enter}Below");
     await becomes(loaded, "Top", "▸ Costs", "  The fence", "  - Posts", "  - Wire", "Below");
+  },
+});
+
+const titleNamed = async (canvas: Canvas, name: string) =>
+  within(await textOf(canvas)).findByRole("heading", { name });
+
+const folding = writing(
+  [
+    line("What the garden needs before the frost."),
+    foldingHeading(1, "The north bed", line("It gets the least sun."), bullets(["Kale"], ["Leek"])),
+    foldingHeading(
+      2,
+      "What it costs",
+      line("The fence is the largest part of it."),
+      foldingHeading(3, "Last year", line("Less.")),
+      fold("Receipts", line("In the green folder.")),
+    ),
+    heading(2, "Beside one that doesn't fold"),
+    line("The rest waits until March."),
+    foldingHeading(3, "", line("")),
+  ],
+  ["What it costs"],
+);
+
+/** A section's title can be as large as a heading, open or shut. */
+export const HeadingsThatFold = meta.story({
+  ...folding,
+  play: async ({ canvas }) => {
+    await isOpen(canvas, "The north bed", false);
+    await isOpen(canvas, "What it costs", true);
+    await expect(await titleNamed(canvas, "The north bed")).toHaveAttribute("aria-level", "2");
+    await expect(await titleNamed(canvas, "Last year")).toBeVisible();
+    // Each sign stands in the middle of its title's line.
+    for (const name of ["The north bed", "What it costs", "Last year"]) {
+      const { top, bottom } = (await titleNamed(canvas, name)).getBoundingClientRect();
+      const sign = middleOf(await section(canvas, name));
+      await expect(Math.abs(sign.clientY - (top + bottom) / 2)).toBeLessThan(1.5);
+    }
+  },
+});
+
+export const HeadingsThatFoldOnAPhone = meta.story({
+  ...folding,
+  ...phone,
+  play: async ({ canvas }) => {
+    const { width, height } = (await section(canvas, "The north bed")).getBoundingClientRect();
+    await expect([width, height]).toEqual([44, 44]);
+  },
+});
+
+/** "Turn into" makes a heading fold what is under it, up to the next one, and gives it back. */
+export const AHeadingMadeToFold = meta.story({
+  ...writing([
+    heading(1, "Costs"),
+    line("The fence"),
+    heading(2, "Wood"),
+    line("Posts"),
+    heading(1, "Dates"),
+  ]),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await openMenu(canvas, "Costs");
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Large folding heading" }));
+    await becomes(loaded, "▸ # Costs", "  The fence", "  ## Wood", "  Posts", "# Dates");
+    await expect(await titleNamed(canvas, "Costs")).toBeVisible();
+    // The menu gives the caret back first.
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await waitFor(async () => expect(await textOf(canvas)).toHaveFocus());
+    // Before its first letter Backspace makes it a plain heading again.
+    caretIn(await words(canvas, "Costs"), 0);
+    await userEvent.keyboard("{Backspace}");
+    await becomes(loaded, "# Costs", "The fence", "## Wood", "Posts", "# Dates");
+  },
+});
+
+/** "# " at the start of a section's title makes that a heading, and the section stays as open as it was. */
+export const ATitleMadeAHeading = meta.story({
+  ...writing([fold("Costs", line("The fence")), line("End")], ["Costs"]),
+  play: async ({ canvas, loaded, userEvent }) => {
+    caretIn(await words(canvas, "Costs"), 0);
+    await userEvent.keyboard("# ");
+    await becomes(loaded, "▸ # Costs", "  The fence", "End");
+    await expect(await titleNamed(canvas, "Costs")).toBeVisible();
+    await isOpen(canvas, "Costs", true);
   },
 });
 

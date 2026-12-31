@@ -312,7 +312,9 @@ export function BarRow({
         className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-xs outline-none after:absolute after:inset-0 after:rounded-md hover:after:bg-accent focus-visible:after:ring-2 focus-visible:after:ring-ring"
       >
         {row.icon && <Emoji>{row.icon}</Emoji>}
-        <span className="truncate font-medium text-strong">{pageTitle(row)}</span>
+        <span className="max-w-full shrink-0 truncate font-medium text-strong">
+          {pageTitle(row)}
+        </span>
         {facts.length > 0 && (
           <span className="truncate text-2xs text-muted-foreground">{facts.join(", ")}</span>
         )}

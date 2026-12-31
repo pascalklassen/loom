@@ -205,3 +205,26 @@ export const InItsPanel = meta.story({
     await waitFor(() => expect(are).toBeChecked());
   },
 });
+
+export const InGerman = meta.story({
+  ...inSprints(undefined, { sprints: false }),
+  globals: { language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Mehr für die Ansicht Jobs" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Sprints hinzufügen" }));
+    const panel = within(await body().findByRole("dialog", { name: "Sprints hinzufügen" }));
+    await expect(panel.getByRole("button", { name: "Länge: 2 Wochen" })).toBeVisible();
+  },
+});
+
+export const MenuInGerman = meta.story({
+  ...inSprints(),
+  globals: { language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Mehr für die Ansicht Jobs" }));
+    const move = await body().findByRole("menuitem", {
+      name: "2 offene Aufgaben in den aktuellen Sprint verschieben",
+    });
+    await waitFor(() => expect(move).toBeVisible());
+  },
+});

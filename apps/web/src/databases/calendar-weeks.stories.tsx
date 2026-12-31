@@ -232,10 +232,18 @@ export const RowByTheKeyboard = meta.story({
 /** A row's "…" has the same. */
 export const MenuOfARow = meta.story({
   ...inAWeek(),
+  play: async ({ canvas, userEvent }) => {
+    await week(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "More for Order wood" }));
+    await waitFor(async () => expect(await item(/^Move a week later/)).toBeVisible());
+  },
+});
+
+export const MovedByItsMenu = meta.story({
+  ...inAWeek(),
   play: async ({ canvas, userEvent, loaded }) => {
     await week(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "More for Order wood" }));
-    await expect(await item(/^Move a week later/)).toBeVisible();
     await userEvent.click(await item(/^Move 15 minutes later/));
     await waitFor(() =>
       expect(valueOf(loaded, wood, due)).toBe("2026-12-15T14:45/2026-12-15T16:15"),
@@ -296,12 +304,21 @@ export const EarlyAndLate = meta.story({
       at(59, "Watch the stars", "2026-12-18T22:30/2026-12-19T01:00"),
     ],
   }),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas }) => {
     await week(canvas);
     await expect(atHoursOn(canvas, "Friday, 18 December 2026")).toEqual(["Watch the stars"]);
     // It ends after midnight, so it stands on both days, from the first hour to the last.
     await expect(atHoursOn(canvas, "Saturday, 19 December 2026")).toEqual(["Watch the stars"]);
     await expect(canvas.queryByRole("button", { name: "Later hours" })).not.toBeInTheDocument();
+    rowOf(canvas, "Water the greenhouse").scrollIntoView({ block: "nearest" });
+  },
+});
+
+/** The hours after a working day show on a press. */
+export const LaterHours = meta.story({
+  ...inAWeek(),
+  play: async ({ canvas, userEvent }) => {
+    await week(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "The week after" }));
     const later = await canvas.findByRole("button", { name: "Later hours" });
     const height = box(hoursOf(canvas, "2026-12-21")).height;
@@ -374,5 +391,13 @@ export const OnAPhone = meta.story({
     );
     await expect(atHoursOn(canvas, "Thursday, 17 December 2026")).toEqual(["Plan the beds"]);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  },
+});
+
+export const InGerman = meta.story({
+  ...inAWeek(),
+  globals: { language: "de-DE" },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("button", { name: "Frühere Stunden" })).toBeVisible();
   },
 });

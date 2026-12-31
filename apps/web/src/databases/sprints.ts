@@ -65,7 +65,7 @@ export function sprintItems(
   const left = leftOver(setup, rowsIn(pages, page), valuesOf);
   if (!left) return [];
   const { by, from, to } = left;
-  const which = to === by.sprintsNow?.current ? "current" : "next";
+  const isToCurrent = to === by.sprintsNow?.current;
   const move = async () => {
     const given = left.rows.map(({ id }) => ({
       page: id,
@@ -79,9 +79,8 @@ export function sprintItems(
   };
   return [
     {
-      label: t("databases.sprints.moveOpen", {
+      label: t(isToCurrent ? "databases.sprints.moveToCurrent" : "databases.sprints.moveToNext", {
         count: left.rows.length,
-        sprint: t(`databases.sprints.which.${which}`),
       }),
       run: () => void move(),
     },

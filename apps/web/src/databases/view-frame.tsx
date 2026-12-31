@@ -697,41 +697,41 @@ export function ViewFrame({
   /** What is there to do where it stays as it is set up. */
   const withoutSetup = [...(finds ? findRows.items : []), ...drawnAsTable, ...wayOut];
   const everything = [
-            ...(finds ? findRows.items : []),
-            { label: t("things.properties"), run: () => panels.openList(more.current!) },
-            layouts,
-            ...(isBoard && others.length > 0 ? [comeFrom] : []),
-            ...(hasDays(view.layout) && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
-            ...(on && isTimeline ? time : []),
-            ...(isGallery ? cards : []),
-            ...(blocks.length > 0 ? drawnBy : []),
-            ...(drawingBlock
-              ? [
-                  {
-                    label: t("pages.openNamed", { title: pageTitle(drawingBlock) }),
-                    run: () => void router.navigate(pageLink(drawingBlock)),
-                  },
-                ]
-              : []),
-            ...(isChart ? drawnAs : []),
-            ...(hasGroups(view.layout) && groupProperties(setup).length > 0 ? groupBy : []),
-            ...(inLines ? [subItems] : []),
-            ...(hasTotals(view.layout)
-              ? [{ label: t("databases.lines.totals"), run: () => setTotalsAt(more.current) }]
-              : []),
+    ...(finds ? findRows.items : []),
+    { label: t("things.properties"), run: () => panels.openList(more.current!) },
+    layouts,
+    ...(isBoard && others.length > 0 ? [comeFrom] : []),
+    ...(hasDays(view.layout) && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
+    ...(on && isTimeline ? time : []),
+    ...(isGallery ? cards : []),
+    ...(blocks.length > 0 ? drawnBy : []),
+    ...(drawingBlock
+      ? [
+          {
+            label: t("pages.openNamed", { title: pageTitle(drawingBlock) }),
+            run: () => void router.navigate(pageLink(drawingBlock)),
+          },
+        ]
+      : []),
+    ...(isChart ? drawnAs : []),
+    ...(hasGroups(view.layout) && groupProperties(setup).length > 0 ? groupBy : []),
+    ...(inLines ? [subItems] : []),
+    ...(hasTotals(view.layout)
+      ? [{ label: t("databases.lines.totals"), run: () => setTotalsAt(more.current) }]
+      : []),
     ...drawnAsTable,
-            // Its rules are for rows, and neither of these has any of its own.
-            ...(isChart || isDashboard
-              ? []
-              : [{ label: t("databases.view.colors"), run: () => setColoursAt(more.current) }]),
-            ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
-            // A quick note for a day goes into that day's note.
-            ...(keepsDailyNotes
-              ? []
+    // Its rules are for rows, and neither of these has any of its own.
+    ...(isChart || isDashboard
+      ? []
+      : [{ label: t("databases.view.colors"), run: () => setColoursAt(more.current) }]),
+    ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
+    // A quick note for a day goes into that day's note.
+    ...(keepsDailyNotes
+      ? []
       : [{ label: t("actions.titles.quickNoteOpen"), run: () => setQuickAt(more.current) }]),
-            ...(tabs?.items ?? []),
+    ...(tabs?.items ?? []),
     ...wayOut,
-            ...(inPage?.items ?? []),
+    ...(inPage?.items ?? []),
   ];
   const tools = (
     <div className="ml-auto flex items-center gap-0.5">
@@ -773,7 +773,7 @@ export function ViewFrame({
             </Button>
           </DropdownMenuTrigger>
           <TreeDropdownItems items={setupStays ? withoutSetup : everything} />
-      </DropdownMenu>
+        </DropdownMenu>
       )}
       {/* A board without columns has no place for a card, nor a calendar without days. */}
       {mayAdd && isLaidOut && (

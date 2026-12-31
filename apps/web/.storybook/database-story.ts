@@ -21,6 +21,7 @@ import { orpc } from "../src/rpc/client.ts";
 import { appAt } from "./app-at.ts";
 import type { Canvas, Loaded } from "./page-story.ts";
 import { seedSidebar } from "./sidebar-data.ts";
+import { pointer } from "./pointer.ts";
 
 export const phone = { viewport: { value: "phone" } };
 export const body = (): Canvas => within(document.body);
@@ -161,18 +162,4 @@ export function dragging(
     drop: () => pointer("pointerup", onto, at),
   };
 }
-/** The mouse, as far as a drag hears it. */
-export const pointer = (
-  type: "pointerdown" | "pointermove" | "pointerup",
-  on: Element,
-  at: { clientX: number; clientY: number },
-) =>
-  on.dispatchEvent(
-    new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      pointerId: 1,
-      pointerType: "mouse",
-      ...at,
-    }),
-  );
+export { pointer };

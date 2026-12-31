@@ -1417,13 +1417,13 @@ so its keys show in Settings and in the row's menu.
 
 - A drag shows what a drop will do before the drop: a group's edge lights the
   half it would split into, its centre lights the whole group, and a gap
-  between tabs shows a line, all in ink. In the tree a line shows the place
-  between two rows, and an outline the row the Page goes into. Everything else shows its
-  place by a line in `landing` (`DropLine`), 4 px wide.
+  between tabs shows a line, all in ink. Everything else shows its
+  place by a line in `landing` (`DropLine`), 4 px wide, and the row of the tree that a Page
+  goes into is filled in `selected`.
 - What stands one under the other is taken hold of by its six dots, `DragHandle` in the kit, at
   its left: always there in a panel's list, and under the pointer beside a block and a row
   (`RowHandle`), in the room beside them. What stands side by side, and a card, is dragged as a
-  whole: View tabs, columns, tiles.
+  whole: View tabs, columns, tiles. So is a row of the tree, which has its fold at its left.
 - What is dragged stays where it is, faint, while a copy of it follows the pointer
   (`lift` in `packages/ui/src/lib/motion.ts`). Let go, it glides from there to its place, and
   what makes room for it glides too (`glide`); so it does when a key moves it. Esc sends the

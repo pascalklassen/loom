@@ -32,7 +32,7 @@ import { useNew } from "./new-store.ts";
 import { useSidebar } from "./sidebar-store.ts";
 import { step, useTrail } from "./trail.ts";
 import { useTreeNodes } from "./tree-nodes.tsx";
-import { Tree, type TreeNode } from "./tree.tsx";
+import { DraggedAmongTrees, Tree, type TreeNode } from "./tree.tsx";
 
 export function Sidebar() {
   const nodes = useTreeNodes();
@@ -106,30 +106,32 @@ export function Sidebar() {
         ref={tree}
         className="min-h-0 flex-1 scroll-room-2 scroll-py-8 overflow-y-auto pt-4 pb-4 pl-2"
       >
-        {nodes && nodes.favourites.length > 0 && (
-          <div className="pb-4">
-            <h2 className={cn(groupTitle, "flex min-h-6.5 items-center pl-2")}>
-              {t("shell.favorites")}
-            </h2>
-            {/* Marked for the place itself alone; the tree has the nearest row to it. */}
-            <Tree name="favorites" nodes={nodes.favourites} trail={trail.slice(-1)} />
-          </div>
-        )}
-        <ProjectsHead nodes={nodes?.projects ?? []} />
-        {nodes === undefined ? (
-          <p aria-busy="true" className="px-2 text-row text-muted-foreground">
-            {t("shell.loadingProjects")}
-          </p>
-        ) : nodes.projects.length === 0 ? (
-          <p className="px-2 text-row text-muted-foreground">{t("shell.noProjects")}</p>
-        ) : (
-          // Today's note is marked once, at Today.
-          <Tree
-            name="projects"
-            nodes={nodes.projects}
-            trail={trail.includes(todays) ? nowhere : trail}
-          />
-        )}
+        <DraggedAmongTrees>
+          {nodes && nodes.favourites.length > 0 && (
+            <div className="pb-4">
+              <h2 className={cn(groupTitle, "flex min-h-6.5 items-center pl-2")}>
+                {t("shell.favorites")}
+              </h2>
+              {/* Marked for the place itself alone; the tree has the nearest row to it. */}
+              <Tree name="favorites" nodes={nodes.favourites} trail={trail.slice(-1)} />
+            </div>
+          )}
+          <ProjectsHead nodes={nodes?.projects ?? []} />
+          {nodes === undefined ? (
+            <p aria-busy="true" className="px-2 text-row text-muted-foreground">
+              {t("shell.loadingProjects")}
+            </p>
+          ) : nodes.projects.length === 0 ? (
+            <p className="px-2 text-row text-muted-foreground">{t("shell.noProjects")}</p>
+          ) : (
+            // Today's note is marked once, at Today.
+            <Tree
+              name="projects"
+              nodes={nodes.projects}
+              trail={trail.includes(todays) ? nowhere : trail}
+            />
+          )}
+        </DraggedAmongTrees>
         <span ref={treeEnd} aria-hidden className="block h-px" />
       </div>
       <div

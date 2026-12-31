@@ -1,17 +1,20 @@
 import { expect, waitFor, type UserEventObject } from "storybook/test";
-import type { Page, StoredValue, View } from "@loom/contract";
+import type { Page, Property, StoredValue, View } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { body, gardenJobs, known, phone } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { blockCodeQuery } from "../blocks/block-query.ts";
-import { eager, faulty, habits, jobTiles } from "../blocks/block-samples.ts";
+import { addsOnFocus, eager, faulty, onFocus, habits, jobTiles } from "../blocks/block-samples.ts";
+import { dailyNotesQuery } from "../daily-notes/daily-notes-query.ts";
 import { samplePage } from "../pages/page-samples.ts";
 import { trashQuery } from "../trash/trash-query.ts";
 import {
+  databasePage,
   jobs,
   picked,
+  property,
   tenRows,
   tenTasks,
   type SampleRow,
@@ -32,6 +35,10 @@ const other = samplePage("9a000000-0000-4000-8000-0000000000b3", "Season wheel",
   block: true,
 });
 const gone = samplePage("9a000000-0000-4000-8000-0000000000b4", "Bed plan", 40, { block: true });
+const spec = property(77, "Spec", "pages");
+const elsewhere = samplePage("9a000000-0000-4000-8000-0000000000b5", "Fence", 10, {
+  projectId: "docs",
+});
 const rows: SampleRow[] = tenRows.map(({ page, values }, index) => {
   const held: Record<string, StoredValue> = { ...values, ...tenTasks[index]!.values };
   return { page, values: held };
@@ -45,11 +52,20 @@ const custom: SampleView = {
 
 function drawnBy(
   code: string | null,
-  { view = {}, others = [block] }: { view?: Partial<SampleView>; others?: Page[] } = {},
+  {
+    view = {},
+    others = [block],
+    more = { properties: [], values: {} },
+  }: {
+    view?: Partial<SampleView>;
+    others?: Page[];
+    /** Besides those that the rows have, and what each holds of them. */
+    more?: { properties: Property[]; values: Record<string, StoredValue> };
+  } = {},
 ) {
   const garden = gardenJobs({
-    rows,
-    properties: [state, jobs.who, jobs.due],
+    rows: rows.map(({ page, values }) => ({ page, values: { ...values, ...more.values } })),
+    properties: [state, jobs.who, jobs.due, ...more.properties],
     views: [{ ...custom, ...view }],
     others,
   });
@@ -134,15 +150,67 @@ export const WithAFault = meta.story({
 });
 
 /** Its code sets a value as soon as it has the rows, which only the person's press may do. */
-export const ChangesWithoutAPress = meta.story({
+export const ChangesByItself = meta.story({
   ...drawnBy(jobTiles + eager),
   play: async ({ canvas, loaded }) => {
     const before = known(loaded).rows;
-    await frameOver(canvas, 200);
-    const says = await body().findByText(/^Nothing changed: a Custom block/);
-    // It fades in.
-    await waitFor(() => expect(says).toBeVisible());
+    await expect(await canvas.findByText(/called without a press/)).toBeVisible();
     await expect(known(loaded).rows).toEqual(before);
+  },
+});
+
+const intoIt = async (canvas: Canvas) => (await frameOver(canvas, 200)).focus();
+const says = async (words: RegExp) => {
+  const said = await body().findByText(words);
+  // It fades in.
+  await waitFor(() => expect(said).toBeVisible());
+};
+/** As after a drag that took longer than the browser counts a press. */
+export const PressedTooLongAgo = meta.story({
+  ...drawnBy(jobTiles + onFocus),
+  play: async ({ canvas }) => {
+    await intoIt(canvas);
+    await says(/^Nothing changed: the last press/);
+  },
+});
+
+export const PressedTooLongAgoInGerman = meta.story({
+  ...drawnBy(jobTiles + onFocus),
+  globals: { language: "de-DE", ...phone },
+  play: async ({ canvas }) => {
+    await intoIt(canvas);
+    await says(/^Nichts geändert: Du hast/);
+  },
+});
+
+/** A row links to a Page elsewhere, whose title the block is told. */
+export const TellsOfAnotherProject = meta.story({
+  ...drawnBy(jobTiles + onFocus, {
+    others: [block, elsewhere],
+    more: { properties: [spec], values: { [spec.id]: [elsewhere.id] } },
+  }),
+  play: async ({ canvas }) => {
+    await intoIt(canvas);
+    await says(/^Nothing changed: .* out of another Project/);
+  },
+});
+
+const ofDailyNotes = drawnBy(jobTiles + addsOnFocus);
+/** Where Loom keeps the daily notes, a day's row comes from Today alone. */
+export const AddsToDailyNotes = meta.story({
+  ...ofDailyNotes,
+  beforeEach: (context: { loaded: Loaded }) => {
+    const undo = ofDailyNotes.beforeEach(context);
+    const queryClient = context.loaded.queryClient as QueryClient;
+    queryClient.setQueryData(dailyNotesQuery.queryKey, {
+      databaseId: databasePage.id,
+      todaysId: null,
+    });
+    return undo;
+  },
+  play: async ({ canvas }) => {
+    await intoIt(canvas);
+    await says(/^Nothing changed: this Database takes no new rows/);
   },
 });
 
@@ -194,8 +262,8 @@ export const NoRowFits = meta.story({
 export const NotLoaded = meta.story({
   ...drawnBy(jobTiles, { view: { block: gone.id }, others: [gone] }),
   play: async ({ canvas }) => {
-    const says = await canvas.findByText(/^Couldn't load Bed plan: /, {}, { timeout: 15_000 });
-    await expect(says).toBeVisible();
+    const said = await canvas.findByText(/^Couldn't load Bed plan: /, {}, { timeout: 15_000 });
+    await expect(said).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Try again" })).toBeVisible();
   },
 });

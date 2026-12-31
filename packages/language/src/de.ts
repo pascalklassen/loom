@@ -3453,7 +3453,7 @@ export const de = {
     trouble: "In diesem Block ist etwas schiefgegangen:",
     atLine: "{{words}} (Zeile {{line}})",
     notPressed:
-      "Nichts geändert: Ein eigener Block ändert Zeilen nur in den ersten Sekunden, nachdem du in ihm etwas gedrückt hast.",
+      "Nichts geändert: Du hast zuletzt vor zu langer Zeit in diesen eigenen Block gedrückt. Versuch es noch einmal.",
     onlyShows: "Nichts geändert: Hier zeigt dieser eigene Block die Zeilen nur.",
     otherProject:
       "Nichts geändert: Dieser eigene Block zeigt etwas aus einem anderen Projekt, deshalb zeigt er die Zeilen nur.",

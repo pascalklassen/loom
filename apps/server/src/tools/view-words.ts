@@ -22,6 +22,7 @@ import {
   titleNameOf,
   totalInFull,
   totalsShown,
+  untilOf,
   viewsOf,
   chartName,
 } from "@loom/databases";
@@ -70,6 +71,20 @@ function calendarInWords(setup: DatabaseSetup, view: View): string {
     : "a calendar without days [it takes them from no Property]";
 }
 
+/** "a timeline that shows a month at once, its rows begin on Start and end on Due" */
+function timelineInWords(setup: DatabaseSetup, view: View): string {
+  const from = daysFrom(setup, view);
+  const until = untilOf(setup, view);
+  if (!from.on) {
+    return from.lost
+      ? `a timeline without rows [skipped: ${from.lost.name} was deleted, or gives no day now]`
+      : "a timeline without rows [they begin on no Property]";
+  }
+  return `a timeline that shows a ${view.timeline.step} at once, its rows begin on ${from.on.name}${
+    until ? ` and end on ${until.name}` : " and are a day long"
+  }`;
+}
+
 /** "figures: Sum of Hours, Count" */
 const figuresInWords = (setup: DatabaseSetup, view: View): string =>
   `figures: ${totalsShown(setup, view).map(totalInFull).join(", ")}`;
@@ -97,6 +112,7 @@ const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => st
   board: boardInWords,
   gallery: galleryInWords,
   calendar: calendarInWords,
+  timeline: timelineInWords,
   feed: () => "a feed: each row with the beginning of its Page",
   figures: figuresInWords,
   chart: drawnInWords,

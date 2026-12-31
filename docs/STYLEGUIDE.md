@@ -838,6 +838,14 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   secondary text on `sidebar`, or nothing. "Card size" and "Preview of the page" stand in
   the View's "…". A dragged card goes in front of another, with a line at its side. On a narrow
   screen two cards stand side by side, and of the large ones one.
+- A timeline is a week, a month, a quarter or a year ("Time shown") across all of its width, so
+  nothing scrolls sideways. Each row with a day in it has a line with a bar from "Starts on" to "Ends on",
+  or of one day; one that goes on past an edge is cut straight there. The title stands in a bar
+  with room, else beside it. Bars are `chosen`, or have the color of their rule, and today is a
+  line in `primary`. A bar is dragged along the days, or by an end; `Alt` and an arrow
+  moves it a day or a week, with `Shift` its end alone, and its "…" has the same. Rows before and
+  after are counted under it, a press goes to the nearest, and those without a day are listed as
+  under a calendar.
 - A feed is its rows one under the other between hairlines, as wide as a Page's text: the title
   in `text-workspace-title`, the values under it, then the beginning of the Page as that
   draws it, in a message's size (`MarkedText` with `isCompact`). "Read on" stands there when the Page has more.

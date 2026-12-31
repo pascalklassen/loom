@@ -339,6 +339,10 @@ function bringSettings(
     filters: then.filters.filter((each) => viewTrouble(setup, now, { filters: [each] }) === null),
     sorts: then.sorts.filter((each) => viewTrouble(setup, now, { sorts: [each] }) === null),
     groups: viewTrouble(setup, now, { groups: then.groups }) === null ? then.groups : null,
+    timeline:
+      viewTrouble(setup, now, { timeline: then.timeline }) === null
+        ? then.timeline
+        : { ...then.timeline, until: null },
     colours: then.colours.filter((each) => viewTrouble(setup, now, { colours: [each] }) === null),
     totals: then.totals.filter((each) => viewTrouble(setup, now, { totals: [each] }) === null),
     shown: then.shown.filter(isThere),

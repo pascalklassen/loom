@@ -269,6 +269,7 @@ export const viewLayouts = [
   "board",
   "gallery",
   "calendar",
+  "timeline",
   "feed",
   "figures",
   "chart",
@@ -317,6 +318,19 @@ export const viewGallery = z.object({
   preview: z.boolean(),
 });
 export type ViewGallery = z.infer<typeof viewGallery>;
+
+/** How much time a timeline shows at once. */
+export const timelineSteps = ["week", "month", "quarter", "year"] as const;
+export const timelineStep = z.enum(timelineSteps);
+export type TimelineStep = z.infer<typeof timelineStep>;
+
+/** How a timeline draws its rows. */
+export const viewTimeline = z.object({
+  /** The Date a row goes on until, or a Formula that gives one. It begins `on` its day; without this it is that day alone. */
+  until: propertyId.nullable(),
+  step: timelineStep,
+});
+export type ViewTimeline = z.infer<typeof viewTimeline>;
 
 /**
  * One group: the id of an option or of a Page, "true" or "false", the first day of the
@@ -372,7 +386,10 @@ export const viewSettings = z.object({
   shown: z.array(propertyId),
   /** In pixels, by the Property's id or `titleColumn`; a column without one fits what is in it. */
   widths: z.record(z.union([propertyId, z.literal(titleColumn)]), columnWidth).default({}),
-  /** Of a calendar: the Date whose days its rows stand on, or a Formula that gives one. */
+  /**
+   * Of a calendar: the Date whose days its rows stand on, or a Formula that gives one. Of a
+   * timeline: the one its rows begin on.
+   */
   on: propertyId.nullable().default(null),
   /** What puts the rows of a table together, each group with totals of its own; what stands along a chart. */
   groups: viewGroups.nullable().default(null),
@@ -380,6 +397,8 @@ export const viewSettings = z.object({
   chart: viewChart.default({ kind: "bars", running: false }),
   /** Of a gallery: how it draws its cards. */
   gallery: viewGallery.default({ size: "medium", preview: true }),
+  /** Of a timeline: until when its rows go on, and how much of it shows. */
+  timeline: viewTimeline.default({ until: null, step: "month" }),
   /** What is worked out over the rows, in order, once for each Property. */
   totals: z.array(viewTotal).max(100).default([]),
   /** Which rows have a colour. The first rule that holds for a row counts. */
@@ -596,6 +615,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("groups"),
     viewSetting("chart"),
     viewSetting("gallery"),
+    viewSetting("timeline"),
     viewSetting("totals"),
     viewSetting("colours"),
   ]),

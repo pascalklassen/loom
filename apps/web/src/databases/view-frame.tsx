@@ -12,6 +12,7 @@ import {
   noValueColumn,
   rowsIn,
   templatesOf,
+  timelineSteps,
   viewLayouts,
   type Day,
   type Page,
@@ -28,6 +29,7 @@ import {
   conditionsOf,
   dayProperties,
   daysFrom,
+  hasDays,
   hasGroups,
   hasTotals,
   isInLines,
@@ -47,6 +49,7 @@ import {
   sortsOf,
   stepName,
   titleNameOf,
+  untilOf,
   valueInColumn,
   valueOfNew,
   valuesOverTemplate,
@@ -111,6 +114,7 @@ import { ViewList } from "./view-list.tsx";
 import { FilterButton, SortButton, TotalsPanel } from "./view-panels.tsx";
 import type { ViewTabs } from "./view-pills.tsx";
 import { ViewTable } from "./view-table.tsx";
+import { dayOfNewIn, ViewTimeline } from "./view-timeline.tsx";
 
 /** How many rows show at first, and how many more each time: in a Page the text goes on under them. */
 const rowsAtOnce = 50;
@@ -185,6 +189,7 @@ export function ViewFrame({
   const isCalendar = view.layout === "calendar";
   const isFigures = view.layout === "figures";
   const isChart = view.layout === "chart";
+  const isTimeline = view.layout === "timeline";
   const isGallery = view.layout === "gallery";
   const isFeed = view.layout === "feed";
   const isTable = view.layout === "table";
@@ -202,7 +207,7 @@ export function ViewFrame({
     return rowsOf(all, { setup, view: { ...view, sorts }, valuesOf, today, page: thisPage });
   }, [all, setup, view, valuesOf, waits, unsure, today, thisPage]);
   const slow = useAfter(unsure, spinnerAfterMs);
-  const daysWait = view.layout === "calendar" && view.on !== null && waits(view.on);
+  const daysWait = hasDays(view.layout) && view.on !== null && waits(view.on);
   const slowDays = useAfter(daysWait, spinnerAfterMs);
   const {
     rows: listed,
@@ -220,14 +225,18 @@ export function ViewFrame({
   const from = columnsFrom(setup, view);
   const by = isBoard ? from.by : null;
   const fromDays = daysFrom(setup, view);
-  const on = isCalendar ? fromDays.on : null;
+  const on = hasDays(view.layout) ? fromDays.on : null;
+  const until = isTimeline ? untilOf(setup, view) : null;
   /** What it goes by is there, so it has a place for its rows. */
   const isLaidOut = inLines || isGallery || isFeed || by !== null || on !== null;
   // The column a card stands in says that value, and so does the day a row stands on; nothing
   // is pressed where it is only read.
   const properties = shownIn(setup, view).filter(
     (property) =>
-      property.id !== by?.id && property.id !== on?.id && (!onlyToRead || holdsValues(property)),
+      property.id !== by?.id &&
+      property.id !== on?.id &&
+      property.id !== until?.id &&
+      (!onlyToRead || holdsValues(property)),
   );
   const panels = usePropertyPanel({
     databaseId: page.id,
@@ -443,13 +452,41 @@ export function ViewFrame({
     })),
   };
   const daysComeFrom: MenuOfChoices = {
-    label: t("databases.view.daysFrom"),
+    label: t(isTimeline ? "databases.view.startsOn" : "databases.view.daysFrom"),
     choices: dayProperties(setup).map(({ id, name }) => ({
       label: name,
       picked: id === on?.id,
       run: () => change({ on: id }),
     })),
   };
+  const { timeline } = view;
+  const time: TreeMenuLine[] = [
+    {
+      label: t("databases.view.endsOn"),
+      choices: [
+        {
+          label: t("databases.view.noEnd"),
+          picked: !until,
+          run: () => change({ timeline: { ...timeline, until: null } }),
+        },
+        ...dayProperties(setup)
+          .filter(({ id }) => id !== on?.id)
+          .map(({ id, name }) => ({
+            label: name,
+            picked: id === until?.id,
+            run: () => change({ timeline: { ...timeline, until: id } }),
+          })),
+      ],
+    },
+    {
+      label: t("databases.view.timeShown"),
+      choices: timelineSteps.map((step) => ({
+        label: stepName(step),
+        picked: step === timeline.step,
+        run: () => step !== timeline.step && change({ timeline: { ...timeline, step } }),
+      })),
+    },
+  ];
   const tools = (
     <div className="ml-auto flex items-center gap-0.5">
       {/* The panel of a View that goes meanwhile isn't the next one's. */}
@@ -489,7 +526,8 @@ export function ViewFrame({
             { label: t("things.properties"), run: () => panels.openList(more.current!) },
             layouts,
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
-            ...(isCalendar && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
+            ...(hasDays(view.layout) && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
+            ...(on && isTimeline ? time : []),
             ...(isGallery ? cards : []),
             ...(isChart ? drawnAs : []),
             ...(hasGroups(view.layout) && groupProperties(setup).length > 0 ? groupBy : []),
@@ -535,11 +573,11 @@ export function ViewFrame({
             if (on) {
               if (!isDaySettable(on)) return start(at, { day: null, template });
               const held = values[on.id];
-              const day = dayOfNew(typeof held === "string" ? held : null, {
-                at: dayAt(view.id, today),
-                today,
-                narrow,
-              });
+              const given = typeof held === "string" ? held : null;
+              const shows = { at: dayAt(view.id, today), today };
+              const day = isTimeline
+                ? dayOfNewIn(given, { ...shows, step: timeline.step })
+                : dayOfNew(given, { ...shows, narrow });
               useShownRows.getState().goTo(view.id, day);
               return start(at, { day, template });
             }
@@ -624,11 +662,22 @@ export function ViewFrame({
             lost={from.lost}
             onAdded={setUpColumns}
           />
-        ) : isCalendar && !fromDays.on ? (
+        ) : (isCalendar || isTimeline) && !on ? (
           <NothingToGoBy
-            {...{ layout: "calendar", setup, view, change, narrow }}
+            {...{ layout: isTimeline ? "timeline" : "calendar", setup, view, change, narrow }}
             databaseId={page.id}
-            lost={fromDays.lost}
+            lost={"lost" in fromDays ? fromDays.lost : null}
+          />
+        ) : on && isTimeline ? (
+          <ViewTimeline
+            key={view.id}
+            {...shown}
+            {...{ on, until, stay, letGo, staying, narrow }}
+            viewId={view.id}
+            step={timeline.step}
+            rows={daysWait ? [] : listed}
+            unsure={unsure || daysWait}
+            startOn={null}
           />
         ) : on ? (
           <ViewCalendar
@@ -698,7 +747,7 @@ export function ViewFrame({
             <p
               className={cn(
                 "py-3 text-row text-muted-foreground",
-                !narrow && (isTable || isCalendar) && "px-2",
+                !narrow && (isTable || isCalendar || isTimeline) && "px-2",
               )}
             >
               {noRows}

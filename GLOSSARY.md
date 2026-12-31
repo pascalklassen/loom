@@ -85,7 +85,7 @@ A Page the person names in a message to an agent. It lets that Session see and c
 _Avoid_: link (for a Mention: a link is part of a Page's body)
 
 **Database**:
-A Page whose Pages share Properties. The Pages directly in it are its rows, in one order the person can set by hand, and every row is a full Page. It has no body of its own; a Page without one can be made a Database, and the Pages in it are then its rows.
+A Page whose Pages share Properties. The Pages directly in it are its rows, in one order the person can set by hand, and every row is a full Page. It has no body of its own; a Page without one can be made a Database, and the Pages in it are then its rows. A plain table in a Page's body can be turned into one, a row for each of its rows.
 _Avoid_: table, collection
 
 **Property**:

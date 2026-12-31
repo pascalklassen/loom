@@ -1459,6 +1459,7 @@ export const de = {
       addedUp: "{{chart}}, fortlaufend addiert",
     },
     csv: {
+      column: "Spalte {{nth}}",
       excelOrArchive: "Das ist eine Excel-Datei oder ein Archiv. Speichere sie zuerst als CSV.",
       excel: "Das ist eine Excel-Datei. Speichere sie zuerst als CSV.",
       noText: "Das ist keine CSV-Datei: Darin steht kein Text.",
@@ -3634,9 +3635,11 @@ export const de = {
       cover: "Das Titelbild konnte nicht geändert werden",
       style: "Der Stil konnte nicht geändert werden",
       typedStays: "Was du getippt hast, ist noch da.",
+      toDatabase: "Daraus konnte keine Datenbank werden. Die Tabelle ist noch hier.",
       sendBlocks: "Das konnte nicht verschoben werden. Es ist noch hier.",
     },
     sent: {
+      madeDatabase: "„{{title}}“ ist jetzt eine Datenbank",
       madePage: "„{{title}}“ ist jetzt eine Seite",
       moved: "Nach „{{title}}“ verschoben",
       othersWrite: "Hier wird gerade noch geschrieben. Versuch es gleich noch einmal.",
@@ -3865,6 +3868,7 @@ export const de = {
       addColumnAfter: "Spalte danach hinzufügen",
       removeRow: "Diese Zeile entfernen",
       removeColumn: "Diese Spalte entfernen",
+      toDatabase: "In eine Datenbank umwandeln",
       moveRowUp: "Zeile nach oben",
       moveRowDown: "Zeile nach unten",
       moveColumnLeft: "Spalte nach links",

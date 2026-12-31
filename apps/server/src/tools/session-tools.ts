@@ -21,6 +21,7 @@ import type { Databases } from "../databases/databases.ts";
 import type { Imports } from "../databases/imports.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { ChangedBy, Pages, TogetherPages } from "../pages/pages.ts";
+import type { Photos } from "../photos/photos.ts";
 import type { Reminders } from "../reminders/reminders.ts";
 import type { Search } from "../search/search.ts";
 import type { Trash } from "../trash/trash.ts";
@@ -49,6 +50,8 @@ export interface SessionTools {
   files: SessionFiles;
   /** What came with the person's messages. */
   message: MessageFiles;
+  /** Photos from Pexels, in a chat that has the web. */
+  photos: Pick<Photos, "search" | "small" | "take"> | undefined;
   /** What Loom will remind the person of, and how many Devices of theirs it reaches. */
   reminders: Pick<Reminders, "coming"> & { devices: () => number };
   /** Takes pictures of a Custom block, where there is a window for it. */

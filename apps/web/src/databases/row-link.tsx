@@ -12,7 +12,7 @@ import { RowsBeside } from "./rows-beside.ts";
 
 /** How the row that shows beside its list is marked in it. */
 const shownAs = {
-  line: "aria-[current=true]:chosen-row",
+  line: "scroll-my-12 aria-[current=true]:chosen-row",
   // It fills the card it is in, over the card's words.
   card: "aria-[current=true]:after:bg-chosen aria-[current=true]:[--muted-foreground:var(--foreground)]",
 };
@@ -56,7 +56,7 @@ export function RowLink({
       // The row is dragged, not the way to it.
       draggable={false}
       aria-current={isShown || undefined}
-      className={cn(className, shownAs[as])}
+      className={cn("group/title", className, shownAs[as])}
     >
       {children}
     </Link>

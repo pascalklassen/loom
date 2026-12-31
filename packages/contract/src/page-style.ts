@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { attachmentId } from "./attachment.ts";
+import { photoCredit } from "./photo.ts";
 
 /** Such as #3d7ea6. */
 export const styleColour = z.string().regex(/^#[0-9a-fA-F]{6}$/);
@@ -19,7 +20,13 @@ export const gradientColours = z.array(styleColour).min(2).max(4);
 export const pageCover = z.object({
   of: z.discriminatedUnion("type", [
     /** A picture that Loom has as an Attachment. */
-    z.object({ type: z.literal("picture"), id: attachmentId, name: z.string().min(1) }),
+    z.object({
+      type: z.literal("picture"),
+      id: attachmentId,
+      name: z.string().min(1),
+      /** Of a photo from Pexels. */
+      by: photoCredit.optional(),
+    }),
     z.object({
       type: z.literal("gradient"),
       colours: gradientColours,

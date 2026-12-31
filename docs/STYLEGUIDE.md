@@ -353,7 +353,7 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
 - In the desktop app "Open in new window" stands before "Copy link" in the "…" of whatever
-  opens as a page, and after "Open" in a row's (`newWindowItems`). A browser has no such
+  opens as a page, and after "Open", or "Open as a page", in a row's (`newWindowItems`). A browser has no such
   line: it opens a link in a tab by itself.
 - In the desktop app a right-click on text opens the system's own menu
   (`apps/desktop/src/main/text-menu.ts`), as a browser does: corrections for a word that is
@@ -378,8 +378,8 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   (`WidthEdge`), and never less than 30%; the width is kept on the device. In Code it is
   the chat Ask Claude opens, in the right sidebar's place; its sections come
   back, as they were, when it closes or when the person asks for them. Beside a
-  Page it is its history, or a row of a list on it. The button that opened it is pressed while it shows, and closes
-  it too.
+  Page it is its history, or a row of a list on it. The button that opened a chat or a history is pressed
+  while that shows, and closes it too.
 - The chat Ask Claude opens on a Page floats over it (`floats`), so nothing on the Page is
   laid out anew. What it covers of the Page's column can be scrolled to sideways, and the
   caret and the focus keep clear of it. Where the margin has the room, nothing is covered.
@@ -715,6 +715,8 @@ no Save button and nothing that says "saved".
   in the menu of the columns; there is no "+" between two of them. A drag lands in the
   column under the pointer, and `Alt` with an arrow goes through them one after the other.
   A column that loses its last block keeps an empty line; Backspace there takes it away.
+- A quote and a callout hold lines and lists, and nothing else. An item in one has its own
+  grip; what it becomes, when that isn't a line or a list, stands between two of them.
 - A callout is its icon, a button for another, beside its lines, on the soft
   fill. Code has the code editor's colours, with its language and Copy at the top
   right. Code and a table that are too wide scroll by themselves.
@@ -764,9 +766,11 @@ no Save button and nothing that says "saved".
   line above the title stay below it. Without one, "Add cover" stands beside the icon when
   the pointer or the focus is on the head, and always under touch. "Change cover" and
   "Reposition" stand on it in the same way. "Add cover" and "Change cover" open
-  `CoverPanel`: the gradients, an own picture and the height. A picture is
-  moved with the pointer or the arrow keys, saved with "Done". No words of the Page
-  ever stand on a cover.
+  `CoverPanel`: photos from Pexels, the gradients, an own picture and the height. A search for photos
+  goes out with Enter only, as each counts against the person's key, and what it finds stands in the
+  place of the gradients until it is cleared (`PhotoSearch`). A picture is
+  moved with the pointer or the arrow keys, saved with "Save position". No words of the Page
+  ever stand on a cover, but for who took a photo from Pexels, on a ground of its own (`CoverCredit`).
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".
@@ -1056,12 +1060,14 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - Where a filter leaves nothing it says "No row fits this filter.", and never "No rows
   yet."
 - A press on a row's title, or on its card, opens the row beside the list (`RowBeside`), in the
-  card a chat has, which floats over the list so that nothing in it moves. The list marks it as
+  card a chat has, which floats over the list so that nothing in it moves: only for a card that
+  starts under it, as in a gallery, does the page go sideways. The list marks it as
   chosen and keeps it in sight. Over the row stand its place, "2 of 10", the arrows to the row
   before and the next one (`Alt+K`, `Alt+J`), Ask Claude, "Open as a page", its "…" and Close.
   The steps follow the View as it stands, column by column on a board and without what is
-  folded. A row that doesn't fit the View any more stays until the person has gone on. Esc
-  closes it and gives the focus back to its title. Each layout takes `RowLink` for this. A row
+  folded. A row that doesn't fit the View any more says so in place of its number, and stays until
+  the person has gone on. Esc closes it and gives the focus back to its title; a press on that
+  while the row shows does nothing. Each layout takes `RowLink` for this. A row
   that is a Database itself, and one in a View inside such a card, opens as a page.
 - A row is a hairline and `h-list-row`. Its title is the way to it. The titles
   stay in sight at the left, "+" and a row's "…" at the right, the names of the

@@ -337,7 +337,7 @@ function Line({
       className={cn(
         "pointer-events-none flex min-w-0 items-baseline gap-1.5 px-2 text-xs",
         // Over the hairlines behind it.
-        !isRoomy && "rounded-md bg-background",
+        !isRoomy && "rounded-md bg-background group-aria-[current=true]/title:bg-transparent",
       )}
     >
       {row.icon && <Emoji>{row.icon}</Emoji>}
@@ -370,7 +370,8 @@ function Line({
           {...(mayMove && drag.source(row.id, held, "all"))}
           className={cn(
             "relative flex h-7 min-w-1.5 shrink-0 items-center rounded-md shadow-card",
-            colour ? "bg-popover" : "bg-chosen",
+            // The line of the row beside the list is filled as the bars are.
+            colour ? "bg-popover" : "bg-chosen group-aria-[current=true]/title:bg-popover",
             isFromBefore && "rounded-l-none",
             goesOn && "rounded-r-none",
             mayMove && "cursor-grab active:cursor-grabbing touch:cursor-pointer",

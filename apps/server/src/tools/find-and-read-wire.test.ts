@@ -730,6 +730,8 @@ describe("a Session sees nothing of another Project", () => {
           ]),
         ].map((move) => ({ moves: [move] })),
     },
+    // It knows of no Pages.
+    find_photos: { words: () => [], color: () => [], page: () => [] },
     delete: {
       pages: () => elsewhere().map((page) => ({ pages: [mine.id, page] })),
     },

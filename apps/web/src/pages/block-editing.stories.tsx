@@ -729,7 +729,9 @@ export const EveryKindTurned = meta.story({
       await becomes(loaded, expected);
     };
     // The last item leaves no list behind, which the next move would go past.
+    // Nor is one left in the quote, which a list could stand in: lists-in-callouts.stories.tsx.
     await turn("Three", "quote", ["- One", "- Two", "> Three"]);
+    await turn("Three", "text", ["- One", "- Two", "Three"]);
     await turn("Three", "todo", ["- One", "- Two", "[ ] Three"]);
     await turn("Three", "text", ["- One", "- Two", "Three"]);
     await turn("Three", "bullets", ["- One", "- Two", "- Three"]);

@@ -26,6 +26,8 @@ import { sendKeptFiles, useSending } from "../attachments/sending.ts";
 import { showPassage } from "../palette/passage-to-show.ts";
 import { useConnection } from "../rpc/connection.ts";
 import {
+  bullets,
+  callout,
   docOf,
   heading,
   line,
@@ -950,6 +952,16 @@ export const Pasted = meta.story({
     await paste(canvas, carrying([await screenshot()], "<p>Beans, 12</p>", "Beans, 12"));
     await waitFor(() => expect(outline(loaded).join("\n")).toContain("Beans, 12"));
     await expect(outline(loaded).filter((each) => each.startsWith("picture"))).toHaveLength(1);
+  },
+});
+
+/** From an item in a callout a picture goes under all of the callout, which stays whole. */
+export const PastedInACalloutsList = meta.story({
+  ...pageWith(docOf(callout("💡", "Bring:", bullets(["Seeds"], ["Twine"])), line("Then dig."))),
+  play: async ({ canvas, loaded }) => {
+    caretIn(await within(await textOf(canvas)).findByText("Seeds"), 5);
+    await paste(canvas, carrying([await screenshot()]));
+    await becomes(loaded, "Bring:SeedsTwine", "picture image.png 320×200 full", "Then dig.");
   },
 });
 

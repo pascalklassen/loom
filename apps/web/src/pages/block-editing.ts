@@ -20,11 +20,19 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { editorKeys } from "../keyboard/chords.ts";
 import { kindKeys } from "../keyboard/text-keys.ts";
 import { pickFiles } from "./adding-files.ts";
-import { kindsFor, turnsInto, type BlockKind, type LineKind, type OwnKind } from "./block-kinds.ts";
+import {
+  isListKind,
+  kindsFor,
+  turnsInto,
+  type BlockKind,
+  type LineKind,
+  type OwnKind,
+} from "./block-kinds.ts";
 import {
   addBelow,
   blockAt,
   held,
+  heldForList,
   isSolid,
   kindsIn,
   mark,
@@ -164,7 +172,7 @@ function pickKind(view: EditorView, adding: Adding, kind: BlockKind, pages: Page
     if (pages.whyNoPage() === null) void startPage(view, tr, adding.from, pages);
     return;
   }
-  if (!("accept" in kind)) change(tr, held(tr)!, kind);
+  if (!("accept" in kind)) change(tr, (isListKind(kind) ? heldForList(tr) : held(tr))!, kind);
   view.dispatch(set(closeHistory(tr), { adding: null }).scrollIntoView());
   if ("accept" in kind) pickFiles(view, kind.accept);
 }
@@ -513,11 +521,13 @@ export const BlockEditing = Extension.create<{ around: AroundBlocks }>({
         const keys = kindKeys[id];
         if (!keys) return [];
         const turn = ({ editor: { state, view } }: { editor: Editor }) => {
-          const blocks = held(state);
+          const blocks = isListKind(kind) ? heldForList(state) : held(state);
           if (!blocks) return false;
           const now = kindsIn(state.doc, blocks).every(({ block, list }) => is(block, list));
           // Once more makes it text again.
-          act(view, (tr, each) => turnInto(tr, each, now ? turnsInto[0]! : kind));
+          const { tr } = state;
+          turnInto(tr, blocks, now ? turnsInto[0]! : kind);
+          if (tr.docChanged) view.dispatch(closeHistory(tr));
           return true;
         };
         return [[editorKeys(keys), turn]];

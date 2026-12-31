@@ -580,7 +580,8 @@ class ClaudeSession implements AgentSession {
     if (this.#rules.allows(toolName, input)) {
       return Promise.resolve({ behavior: "allow", updatedInput: input });
     }
-    // Loom's own tools are allowed, so one is here by a rule of the person's to ask.
+    // Loom's own tools are allowed, so one is here by a rule of the person's to ask, or
+    // because it asks another website.
     const isLooms = options.mcpServer?.source === "sdk";
     if (isLooms && this.#rules.allowsTool(toolName)) {
       return Promise.resolve({ behavior: "allow", updatedInput: input });

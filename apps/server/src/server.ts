@@ -20,6 +20,8 @@ import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { attachmentsDir } from "./attachments/attachment-files.ts";
 import { chatHolder, firstMessageHolder, pageHolder } from "./attachments/attachment-holders.ts";
+import { photoRoutes } from "./photos/photo-route.ts";
+import { photoKeyFile, Photos } from "./photos/photos.ts";
 import { attachmentRoutes } from "./attachments/attachment-route.ts";
 import { AttachmentTexts } from "./attachments/attachment-texts.ts";
 import { Attachments } from "./attachments/attachments.ts";
@@ -425,6 +427,9 @@ async function startLoom(
     pages,
     holding: (id: string) => pagesHolding(stores.db, id),
   });
+  const web = options.web ?? theWeb();
+  const pictures = new PictureFetcher(web, attachments);
+  const photos = new Photos(options.dataDir, web, pictures);
   const sessions = new Sessions({
     db: stores.db,
     projects,
@@ -441,6 +446,7 @@ async function startLoom(
         known,
         texts,
         attachments,
+        photos,
         worktree: (id) => workspaces.worktreePath(id),
         sent: (id) => sessions.attachmentsOf(id),
         copyOf: (id, attachment) => messages.copies.pathOf(id, attachment),
@@ -623,7 +629,8 @@ async function startLoom(
     doctor,
     crashes: new CrashReports(options.build),
     attachments,
-    pictures: new PictureFetcher(options.web ?? theWeb(), attachments),
+    pictures,
+    photos,
     backups,
     exports,
     devices,
@@ -648,6 +655,7 @@ async function startLoom(
       // An image tab's bytes, same-origin.
       app.get(imageRoute, serveImage(files, stores.db));
       attachmentRoutes(app, attachments, stores.db);
+      photoRoutes(app, photos);
       exportRoutes(app, exports, stores.db);
     },
     onClientGone: (id) => presence.disconnect(id),
@@ -720,7 +728,7 @@ async function startLoom(
 /**
  * What no agent may open, so that it sees only its own Project's Pages
  * (docs/adr/0007-agents-see-one-project.md): the database, a damaged one that
- * is kept, the Attachments, the owner's credential, the backups in every folder that
+ * is kept, the Attachments, the owner's credential, the key for photos, the backups in every folder that
  * got copies, and what goes with the messages of any chat but its own.
  */
 function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
@@ -731,6 +739,7 @@ function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
         `${databaseFile}*`,
         `.${databaseFile}*`,
         serverFileName,
+        photoKeyFile,
         `${attachmentsDir}/**`,
         `${backupsDir}/**`,
         `${agentCopiesDir}/**`,

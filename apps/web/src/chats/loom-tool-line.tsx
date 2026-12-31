@@ -45,6 +45,7 @@ import type { ChangedPage } from "./transcript.ts";
 const searching: ToolWords = { icon: Search, does: "searchingPages" };
 const listing: ToolWords = { icon: Search, does: "listing" };
 const reading: ToolWords = { icon: BookOpen, does: "reading" };
+const findingPhotos: ToolWords = { icon: Image, does: "findingPhotos" };
 const looking: ToolWords = { icon: Image, does: "looking" };
 const making: ToolWords = { icon: FilePlus2, does: "making" };
 const editing: ToolWords = { icon: FilePen, does: "editing" };
@@ -56,6 +57,7 @@ const trying: ToolWords = { icon: FlaskConical, does: "trying" };
 
 const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
   find: ({ words }) => (words === null ? listing : searching),
+  find_photos: () => findingPhotos,
   read: ({ file }) => (file && imageTypeOf(file) ? looking : reading),
   create: () => making,
   edit: () => editing,
@@ -138,6 +140,9 @@ function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
       pages: inside === null ? [] : [{ id: inside }],
       part: 1,
     };
+  }
+  if (tool === "find_photos") {
+    return { words: loomToolAsked("find_photos", input)?.words ?? null, pages: [], part: 1 };
   }
   if (tool === "try_out") {
     const { steps, database, goOn } = loomToolAsked("try_out", input) ?? {};

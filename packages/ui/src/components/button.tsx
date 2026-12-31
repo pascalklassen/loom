@@ -91,6 +91,8 @@ const buttonVariants = cva(
         // A gradient to pick for a Page's cover (apps/web/src/pages/cover-panel.tsx): the chosen
         // fill is a frame around it.
         swatch: "h-11 w-full p-1",
+        // A photo to pick for one (apps/web/src/photos/photo-search.tsx): as wide as a cover is.
+        photo: "aspect-3/2 h-auto w-full p-1",
         // A row of what opens in place of a phone's keyboard (apps/web/src/pages/phone-bar.tsx).
         "panel-row":
           "min-h-12 w-full justify-start gap-2.5 px-3 text-left font-normal whitespace-normal touch:min-h-12",

@@ -30,6 +30,7 @@ export default defineConfig({
       "/files/image": { target },
       // The pictures and files in Pages.
       "/attachments": { target },
+      "/photos": { target },
       "/exports": { target },
       // What a custom block runs in.
       "/block-frame": { target },

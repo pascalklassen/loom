@@ -679,6 +679,7 @@ describe("a Session sees nothing of another Project", () => {
         Object.values(hidden)
           .flatMap(ways)
           .map((page) => ({ page })),
+      look: () => elsewhere().map((page) => ({ page, look: true })),
       part: () => [1, 2, 99].map((part) => ({ page: hidden.page, part })),
       attachment: () =>
         [

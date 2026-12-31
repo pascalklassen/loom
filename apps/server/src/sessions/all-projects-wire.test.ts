@@ -493,6 +493,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
     read: {
       page: [{ page: out }],
       attachment: [{ attachment: out }, { page: page.id, attachment: out }],
+      look: [{ page: out, look: true }],
       part: [{ page: out, part: 2 }],
     },
     create: {

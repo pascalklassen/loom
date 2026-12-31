@@ -16,7 +16,7 @@ export interface WsClient {
 }
 
 export async function connectClient(
-  server: SpawnedServer,
+  server: Pick<SpawnedServer, "port" | "origin" | "cookie">,
   options: { cookie?: string } = {},
 ): Promise<WsClient> {
   const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`, {

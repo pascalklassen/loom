@@ -503,6 +503,12 @@ export const loomToolInputs = {
   }),
   read: z.strictObject({
     page: pageAddress("The Page to read").optional(),
+    look: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Of a Custom block: pictures of what it draws, in light, in dark and on a phone, and what failed in its code. Gives you that instead of the code.",
+      ),
     attachment: z
       .string()
       .max(2000)

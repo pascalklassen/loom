@@ -15,6 +15,7 @@ import {
   Columns2,
   Columns3,
   FileText,
+  Globe,
   Heading1,
   Heading2,
   Heading3,
@@ -74,7 +75,8 @@ type KindId =
   | "reminder"
   | "view"
   | "new-row"
-  | "custom-block";
+  | "custom-block"
+  | "embed";
 
 interface Named {
   id: KindId;
@@ -353,6 +355,8 @@ const customBlockKind: LeadingKind = {
   leadsTo: { is: "blocks" },
 };
 
+const embedKind: LeadingKind = { id: "embed", sign: Globe, leadsTo: { is: "website" } };
+
 /** An empty Page inside this one, with a link to it here. */
 export const pageKind: MakingKind = { id: "page", sign: FileText, makes: "page" };
 
@@ -392,6 +396,7 @@ export function kindsFor(words: string): BlockKind[] {
     ...lineKinds,
     pageKind,
     ...pickedKinds,
+    embedKind,
     ...ownKinds,
     ...dateKinds,
     viewKind,

@@ -724,6 +724,8 @@ const code = "words \\ & <br> | *";
 
 [Seed order.pdf](${anAttachment}/Seed%20order.pdf "348211 bytes")
 
+[example.com](https://example.com/map_%28old%29?at=52,13 "embed, high")
+
 \`\`\`view
 database: ${database}
 layout: "board"

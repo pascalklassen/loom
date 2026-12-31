@@ -16,6 +16,10 @@ const filesAtOnce = 50;
 export const aboutFiles =
   "A picture or a file is a line of its own. To move or copy one that is in a Page, copy its line as read gave it; “small”, “medium” or “full” in a picture's is how wide it stands. To add a new one, write ![caption](path), or ![caption](path \"medium\"), whatever kind of file it is: the path of a file in this chat's Worktree, or the one the person's message gives for a file they attached. Loom keeps its own copy. Web addresses are refused.";
 
+/** What both say of a website in the text. */
+export const aboutEmbeds =
+  'A website that shows in the Page, such as a video or a map, is a line of its own too: [youtube.com](https://… "embed"), or "embed, low" and "embed, high" for how high it stands. It loads only once the person says so there, so put one in only where they want to see it, and a link everywhere else.';
+
 /** Brings files in, each only once and not too many. */
 function eachOnce(files: SessionTools["files"]): (source: string) => Promise<NewAttachment> {
   const brought = new Map<string, NewAttachment>();

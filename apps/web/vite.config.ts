@@ -34,6 +34,8 @@ export default defineConfig({
       "/exports": { target },
       // What a custom block runs in.
       "/block-frame": { target },
+      // What a website in a Page is shown in.
+      "/embed-frame": { target },
     },
   },
   // Monaco's editor worker as one pre-bundled file (src/code/editor.worker.ts),

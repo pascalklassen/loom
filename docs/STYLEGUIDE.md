@@ -796,11 +796,17 @@ no Save button and nothing that says "saved".
   sent yet". What Loom or this device refuses has a line under it, "Not sent", with
   "Try again". One that is gone names itself: "kitchen.jpg is missing. No backup
   has it."
+- An embed is a line like a file's, with a globe and the website's address, and the
+  website over it (`embed-view.tsx`). Until the person presses "Show" on this device there is
+  a dashed box with that button in the website's place, the line has the whole address, and
+  nobody is contacted. A video stands 16 to 9, a player of sound as high as its site says, and
+  any other website low, medium or high, in its menu. Whoever puts one in sees it at once. "/" asks for the
+  address in the list itself. In a chat, on paper and in a picture of the Page it is the line alone.
 - When marked, they get a line in ink around them instead of the fill. "…" in
   their corner opens their menu under touch and from the keyboard.
-- What is pasted keeps its shape and takes the Page's look. A Page never shows
-  what lies on another website: Loom gets its own copy of a picture in what is
-  pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,
+- What is pasted keeps its shape and takes the Page's look. Nothing in a
+  Page is loaded from another website by itself: Loom gets its own copy of a picture in
+  what is pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,
   and a link to it if there is none. What is copied out of Loom, a picture in a
   cell, a quote or a callout, and one in Markdown stay links.
 - An address that is pasted alone, or a few with one in each line, is a link at once and

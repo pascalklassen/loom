@@ -7,6 +7,9 @@ import { isPdf, type NamedLook } from "@loom/contract";
 import { t } from "@loom/language";
 import {
   attachmentOf,
+  embeddedAs,
+  embedHeights,
+  embedIn,
   lookOf,
   mostColumns,
   pictureWidths,
@@ -27,6 +30,7 @@ import {
   Database,
   Download,
   ExternalLink,
+  EyeOff,
   FileOutput,
   Minus,
   MoveDown,
@@ -42,6 +46,7 @@ import {
   Sparkles,
   Trash2,
   Type,
+  UnfoldVertical,
   type LucideIcon,
 } from "lucide-react";
 import { use } from "react";
@@ -69,6 +74,7 @@ import {
 } from "./blocks.ts";
 import { areBeside, columnOf } from "./drawn-blocks.ts";
 import { StyleAround } from "./page-look.tsx";
+import { useIsShown, useShownWebsites } from "./shown-websites.ts";
 import { SendingBlocksContext, type SendingBlocks } from "./sending-blocks.ts";
 import { copySynced, stopSyncing, sync, syncedAround } from "./synced-editing.ts";
 import {
@@ -157,7 +163,10 @@ export function useBlockActions(
   const blocks = held(state, grippedIn(state)?.at);
   const first = blocks && state.doc.nodeAt(blocks.from)!;
   const only = first?.nodeSize === (blocks && blocks.to - blocks.from) ? first : null;
-  const ofFile = useFileActions(view, blocks?.from ?? 0, only);
+  const ofFile = [
+    ...useFileActions(view, blocks?.from ?? 0, only),
+    ...useWebsiteActions(view, blocks?.from ?? 0, only),
+  ];
   if (!blocks) return null;
   const kind = kindOf(state, blocks);
   return {
@@ -416,6 +425,43 @@ function columnActions(state: EditorState, view: EditorView, at: number): BlockA
       sign: Rows2,
       run: () => act(view, (tr) => stackColumns(tr, columns)),
     },
+  ];
+}
+
+/** What can be done to a website in the text; nothing for any other block. */
+function useWebsiteActions(view: EditorView, at: number, block: Node | null): BlockAction[] {
+  const website = embedIn(block);
+  const isShown = useIsShown(website?.address);
+  if (!website) return [];
+  const { address } = website;
+  const heights: BlockAction = {
+    name: t("pages.embed.height"),
+    sign: UnfoldVertical,
+    choices: embedHeights.map((height) => ({
+      name: t(`pages.embed.heights.${height}`),
+      isNow: height === website.height,
+      run: () => {
+        if (height !== website.height) act(view, (tr) => tr.setNodeAttribute(at, "height", height));
+      },
+    })),
+  };
+  return [
+    // A video has its own shape, and so has a player of sound.
+    ...(embeddedAs(address).shape === "page" ? [heights] : []),
+    {
+      name: t("common.open"),
+      sign: ExternalLink,
+      link: { href: address, target: "_blank", rel: "noopener noreferrer" },
+    },
+    ...(isShown
+      ? [
+          {
+            name: t("pages.embed.hide"),
+            sign: EyeOff,
+            run: () => useShownWebsites.getState().hide(address),
+          },
+        ]
+      : []),
   ];
 }
 

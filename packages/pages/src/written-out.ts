@@ -16,6 +16,7 @@ import {
   type PictureAttrs,
 } from "./attachment-blocks.ts";
 import { dateValueIn } from "./dates-in-text.ts";
+import { embedIn } from "./embed-block.ts";
 import { leafWords } from "./leaf-words.ts";
 import { saysBreak } from "./line-break.ts";
 import { linkTargetOf } from "./links.ts";
@@ -97,6 +98,8 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
     const custom = customBlockIn(node);
     // Its file has the code.
     if (custom) return [inParagraph([how.link({ kind: "page", id: custom.block }, null)])];
+    const website = embedIn(node);
+    if (website) return [inParagraph([{ text: website.address, address: website.address }])];
     const to = linkTargetOf(node);
     if (to) {
       const words = (node.attrs["words"] as LinesSaid | null | undefined) ?? null;

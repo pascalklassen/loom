@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isPlace, mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
+import { isPlace, mayHave, mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
 
 const origin = "http://127.0.0.1:4000";
 
@@ -10,6 +10,17 @@ test("the window navigates only within the server's origin", () => {
   expect(mayNavigate("https://example.com/", origin)).toBe(false);
   expect(mayNavigate("file:///C:/Windows/", origin)).toBe(false);
   expect(mayNavigate("not a url", origin)).toBe(false);
+});
+
+test("a website that shows in a Page gets the whole screen, and nothing of the computer's", () => {
+  const website = "https://example.com/video";
+  expect(mayHave("fullscreen", website, origin)).toBe(true);
+  for (const permission of ["media", "notifications", "geolocation", "openExternal"]) {
+    expect(mayHave(permission, website, origin)).toBe(false);
+    expect(mayHave(permission, `${origin}/today`, origin)).toBe(true);
+  }
+  // Some requests of Loom's own page don't say where they come from.
+  expect(mayHave("clipboard-sanitized-write", "", origin)).toBe(true);
 });
 
 test("a PDF in a Page opens in a window of Loom's own, and nothing else does", () => {

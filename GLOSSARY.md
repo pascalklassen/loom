@@ -150,6 +150,10 @@ _Avoid_: aggregate, summary, rollup
 A small web app that Claude writes for the person: a way of showing rows, or a tool, that Loom has no View or Block for. It has a Page of its own, which holds its code; a View can have it draw its rows, and any Page of its Project can have it in its text. It runs in a locked frame, gets only the rows of the Databases it is connected to, and wears the Theme. Where a kind of Block could be meant, it is never "block" alone.
 _Avoid_: widget, plugin, extension, app, embed
 
+**Embed**:
+A Block that shows a website, such as a video or a map, in a Page. It holds only the address. Each device shows it once the person said so there, and until then it is a link.
+_Avoid_: iframe, web block, bookmark, preview
+
 **Template**:
 What a new Page is copied from, with everything inside it. Its title is only its own name, unless a Database's Template has braces in it: then each new row gets that title, with what stands in them filled in from its values. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it, but for the rows its Repeat made; a Database can mark one that every new row starts from.
 
@@ -335,4 +339,5 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Page style    | der Stil der Seite         | "Stil" in its menu; never Design, which is the Theme  |
 | Lock          | die Sperre                 | sperren, entsperren, gesperrt; never schützen         |
 | Cover         | das Titelbild              | also when it is a gradient                            |
+| Embed         | die Einbettung             | what it shows is "die Website"                        |
 | Look          | der Look                   | of single blocks                                      |

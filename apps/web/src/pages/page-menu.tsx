@@ -47,17 +47,20 @@ export function useClosedWorkspaceOf(page: Page) {
 
 export function PageMenu({
   page,
-  historyShows,
+  historyShows = false,
+  isBeside = false,
   code,
 }: {
   page: Page;
-  historyShows: boolean;
+  historyShows?: boolean;
+  /** It is a row beside its list, which has no top bar of its own. */
+  isBeside?: boolean;
   /** Of a Custom block: whether its code shows in place of what it draws. */
   code?: { shows: boolean; show: (shows: boolean) => void } | undefined;
 }) {
   // Then there are no words in sight to find.
   const covered = useContext(Covered);
-  const find = useFindItem();
+  const find = useFindItem({ beside: isBeside });
   const router = useRouter();
   const keybindings = useSettings()?.keybindings;
   const closed = useClosedWorkspaceOf(page) !== undefined;
@@ -81,7 +84,7 @@ export function PageMenu({
       <TreeDropdownItems
         items={[
           ...(covered ? [] : [find]),
-          ...(isPhone && !covered && start ? [start] : []),
+          ...((isPhone || isBeside) && !covered && start ? [start] : []),
           // What is inside a Database are its rows, which its own New makes.
           ...(page.database
             ? []
@@ -118,8 +121,8 @@ export function PageMenu({
                 },
               ]
             : []),
-          // A phone shows every Page in all its width.
-          ...(isPhone
+          // A phone shows every Page in all its width, and a card is as wide as it is dragged.
+          ...(isPhone || isBeside
             ? []
             : [
                 {

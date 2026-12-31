@@ -167,6 +167,8 @@ export const en = {
       databaseNewFrom: "New Database: {{template}}",
       databaseUndo: "Undo in the Database",
       databaseRedo: "Redo in the Database",
+      rowNext: "Next row",
+      rowPrevious: "Previous row",
       workspaceNewFrom: "New Workspace from {{item}}",
     },
     keywords: {
@@ -175,6 +177,7 @@ export const en = {
       goBack: "history previous place",
       goForward: "history next place",
       pageMove: "another Project Workspace inside order",
+      rowStep: "step list beside database",
       viewFiles: "explorer tree folders code",
       viewChanges: "git staged unstaged diff commit status code",
       viewSearch: "find text files grep contents",
@@ -638,6 +641,7 @@ export const en = {
 
     chat: { name: "Chat", width: "Width of the chat", close: "Close the chat" },
     history: { name: "History", width: "Width of the history", close: "Close the history" },
+    row: { name: "Row", width: "Width of the row", close: "Close the row" },
   },
   ui: {
     closeNamed: "Close {{title}}",
@@ -982,6 +986,15 @@ export const en = {
     moreOf: "of {{group}}",
   },
   databases: {
+    /** A row beside its list. */
+    beside: {
+      at: "{{at}} of {{all}}",
+      next: "Next row",
+      previous: "Previous row",
+      ask: "Ask Claude about this row",
+      open: "Open as a page",
+      openNamed: "Open {{title}} as a page",
+    },
     dueDate: "Due date",
     quickNoteHas: "A row from Quick note has its {{title}}, and what you ask for here.",
     quickNoteOnly:

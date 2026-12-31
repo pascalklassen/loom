@@ -11,6 +11,7 @@ import { chipOfPath } from "../chats/context-chips.ts";
 import { tabChipOf } from "../chats/context-drop.ts";
 import { loomStarts } from "../databases/new-database.tsx";
 import { askToImport } from "../import/import-store.ts";
+import { rowBy, stepRow } from "../databases/rows-beside.ts";
 import { goBack, mayGoBack } from "../databases/ways-back.ts";
 import { focusedTreeFile } from "../files/focused-tree-file.ts";
 import { activeFile, saveDraft } from "../files/save-file.ts";
@@ -365,6 +366,17 @@ export const actions: readonly Action[] = [
     available: () => focusedRowOrder() !== null,
     run: () => focusedRowOrder()?.down?.(),
   },
+
+  // Of a row beside its list. As on J and K in many a list: the next one, the one before.
+  ...([-1, 1] as const).map((by): Action => ({
+    id: by === 1 ? "row.next" : "row.previous",
+    title: () => t(by === 1 ? "actions.titles.rowNext" : "actions.titles.rowPrevious"),
+    group: "Go",
+    keywords: () => t("actions.keywords.rowStep"),
+    shortcuts: everywhere(by === 1 ? "Alt+J" : "Alt+K"),
+    available: ({ router }) => rowBy(router, by) !== undefined,
+    run: ({ router }) => stepRow(router, by),
+  })),
 
   {
     id: "page.move",

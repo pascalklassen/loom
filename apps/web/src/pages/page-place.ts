@@ -6,12 +6,16 @@ import type { AnyRouter } from "@tanstack/react-router";
 import type { PageSearch } from "../search.ts";
 import { pagePlaceLink } from "../shell/links.ts";
 
-/** The open Page as it stands, with its history or a chat beside it, or with neither. */
+/**
+ * A Page with its history, a chat or a row beside it, or with none of them. The open one
+ * stays as it stands.
+ */
 export function withBeside(
   router: AnyRouter,
   page: Pick<Page, "id">,
-  beside: Pick<PageSearch, "history" | "chat">,
+  beside: Pick<PageSearch, "history" | "chat" | "row">,
 ) {
-  const { view }: PageSearch = router.state.location.search;
+  const { pageId } = (router.state.matches.at(-1)?.params ?? {}) as { pageId?: string };
+  const { view }: PageSearch = pageId === page.id ? router.state.location.search : {};
   return pagePlaceLink(page, { ...beside, ...(view ? { view } : {}) });
 }

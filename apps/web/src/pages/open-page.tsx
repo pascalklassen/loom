@@ -1,7 +1,7 @@
 // A Page, open: its title and its text, both typed where they stand and kept
 // by themselves. `PageSync` keeps this window's copy the same as the server's;
 // what changes elsewhere shows as it happens. Its history opens beside it, or a chat
-// about it. A Database has its rows in the text's place, and a row its Properties under
+// about it, or a row of a list on it. A Database has its rows in the text's place, and a row its Properties under
 // the title; then come the Workspaces started from it.
 
 import { directlyIn, pageTitle, type Page, type PageSnapshot } from "@loom/contract";
@@ -10,13 +10,16 @@ import { blockCode, type PageSync, type StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useRouter } from "@tanstack/react-router";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { CustomBlock } from "../blocks/custom-block.tsx";
 import { AskClaudeToggle } from "../chats/ask-claude-toggle.tsx";
 import { SideChat } from "../chats/side-chat.tsx";
 import { DatabaseRows } from "../databases/database-rows.tsx";
 import { MakeItADatabase } from "../databases/make-it-a-database.tsx";
+import { RowBeside } from "../databases/row-beside.tsx";
 import { RowProperties, usePropertiesKnown } from "../databases/row-properties.tsx";
+import { openRow, RowsBeside, type PlaceBeside } from "../databases/rows-beside.ts";
 import { toNewRow } from "../databases/new-row-button.tsx";
 import { useShownPassage } from "../palette/passage-to-show.ts";
 import { useProjects } from "../projects/projects-query.ts";
@@ -51,7 +54,7 @@ import { useUnsent } from "./unsent-store.ts";
 import { UnsentWords } from "./unsent-words.tsx";
 import { WithSide } from "./with-side.tsx";
 
-export function OpenPage({ pageId, history, view, chat }: { pageId: string } & PageSearch) {
+export function OpenPage({ pageId, history, view, chat, row }: { pageId: string } & PageSearch) {
   const projects = useProjects();
   const pages = usePages();
   const trash = useTrash();
@@ -67,35 +70,52 @@ export function OpenPage({ pageId, history, view, chat }: { pageId: string } & P
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <GonePage pageId={pageId} />;
   }
-  return <WithWhatIsBeside page={page} history={history} view={view} chat={chat} />;
+  return <WithWhatIsBeside page={page} history={history} view={view} chat={chat} row={row} />;
 }
 
-/** The Page, and beside it its history or a chat, once one is open, or an old Version over it. */
-function WithWhatIsBeside({ page, history, view, chat }: { page: Page } & PageSearch) {
+/**
+ * The Page, and beside it its history, a row of a list on it or a chat, once one is open, or
+ * an old Version over it.
+ */
+function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Page } & PageSearch) {
   const wide = useWideScreen();
   const asking = usePageChat(page);
   const [showsCode, setShowsCode] = useState(false);
-  const chatShows = chat !== undefined && history === undefined;
+  const rows = usePages();
+  // One in the Trash shows again once it is back.
+  const row =
+    history === undefined ? rows?.find(({ id }) => id === rowId && id !== page.id) : undefined;
+  const chatShows = chat !== undefined && history === undefined && !row;
+  const router = useRouter();
+  const shown = row?.id;
+  const beside = useMemo(
+    (): PlaceBeside => ({ shown, open: (id, viewId) => openRow(router, page, id, viewId) }),
+    [router, page, shown],
+  );
   const version = typeof history === "number" ? history : undefined;
   return (
     <WithSide
-      floats={chatShows}
+      floats={row ? "row" : chatShows ? "chat" : undefined}
       widest={pageWidest(page)}
       over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
       // On a phone the list is a step of its own, before the Version.
       side={
-        history === undefined
-          ? chatShows && (
-              <SideChat
-                checkout={asking.checkout}
-                chat={chat}
-                turnTo={asking.turnTo}
-                started={asking.show}
-                floats
-                close={asking.close}
-              />
-            )
-          : (wide || !version) && <PageHistory page={page} chosen={version} />
+        row ? (
+          <RowInCard page={page} row={row} />
+        ) : history === undefined ? (
+          chatShows && (
+            <SideChat
+              checkout={asking.checkout}
+              chat={chat}
+              turnTo={asking.turnTo}
+              started={asking.show}
+              floats
+              close={asking.close}
+            />
+          )
+        ) : (
+          (wide || !version) && <PageHistory page={page} chosen={version} />
+        )
       }
     >
       <TopBarEnd>
@@ -112,11 +132,50 @@ function WithWhatIsBeside({ page, history, view, chat }: { page: Page } & PageSe
       </TopBarEnd>
       <FindInPage pageId={page.id}>
         <AskClaude value={asking.ask}>
-          {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
-          <Writing key={String(page.database)} page={page} view={view} showsCode={showsCode} />
+          <RowsBeside value={beside}>
+            {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
+            <Writing key={String(page.database)} page={page} view={view} showsCode={showsCode} />
+          </RowsBeside>
         </AskClaude>
       </FindInPage>
     </WithSide>
+  );
+}
+
+/**
+ * A row beside its list. A chat about it, and its history, stand beside its own page, and
+ * closing them leads back here.
+ */
+function RowInCard({ page, row }: { page: Page; row: Page }) {
+  const asking = usePageChat(row);
+  /** The Custom block whose code shows. */
+  const [codeOf, setCodeOf] = useState<string | null>(null);
+  const showsCode = codeOf === row.id;
+  return (
+    <RowBeside
+      page={page}
+      row={row}
+      ask={() => asking.ask()}
+      menu={
+        <PageMenu
+          page={row}
+          isBeside
+          code={
+            row.block && {
+              shows: showsCode,
+              show: (shows) => setCodeOf(shows ? row.id : null),
+            }
+          }
+        />
+      }
+    >
+      {/* Each row starts anew, as a Page does. */}
+      <FindInPage key={row.id} pageId={row.id}>
+        <AskClaude value={asking.ask}>
+          <Writing key={String(row.database)} page={row} view={undefined} showsCode={showsCode} />
+        </AskClaude>
+      </FindInPage>
+    </RowBeside>
   );
 }
 
@@ -205,7 +264,7 @@ function Writing({
       ref={article}
       aria-busy={!opened && stopped === null}
       className={cn(
-        "mx-auto flex w-full flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10",
+        "mx-auto flex w-full flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10 in-data-side-place:pt-2 in-data-side-place:sm:pt-2",
         pageWidth(page),
       )}
     >

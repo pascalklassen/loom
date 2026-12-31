@@ -11,12 +11,12 @@ import { PageOfTextContext } from "../pages/linked.ts";
 import { MarkedText } from "../pages/marked-text.tsx";
 import { useOpening } from "../pages/opening-query.ts";
 import { Emoji } from "../pages/page-icon.tsx";
-import { pageLink } from "../shell/links.ts";
-import { NewRowTitle, titleMark } from "./new-row.tsx";
+import { NewRowTitle } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
 import { useFactsAndBars } from "./row-facts.ts";
+import { RowLink, useWayToRow } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { DropLine } from "./use-drag-order.tsx";
 import type { RowOrder } from "./use-row-order.ts";
@@ -81,6 +81,7 @@ function Post({
 }) {
   const { doc, goesOn } = useOpening(row);
   const title = pageTitle(row);
+  const toRow = useWayToRow(row);
   return (
     <li
       {...rowMark(row.id)}
@@ -95,10 +96,9 @@ function Post({
       <DropLine edge={order.lineAt(row.id)} />
       {/* It is dragged by this, so that the words under it can be picked. */}
       <div {...order.source(row.id)} className="flex items-start gap-1">
-        <Link
-          {...pageLink(row)}
-          {...titleMark(row.id)}
-          draggable={false}
+        <RowLink
+          row={row}
+          as="line"
           className="-mx-2 -my-1 flex min-w-0 flex-1 flex-col gap-1 rounded-lg px-2 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="flex items-baseline gap-2 text-workspace-title wrap-anywhere text-strong">
@@ -109,7 +109,7 @@ function Post({
             <span className="text-xs wrap-anywhere text-muted-foreground">{facts.join(", ")}</span>
           )}
           {bars}
-        </Link>
+        </RowLink>
         <span className="ml-2">
           <RowMenu row={row} order={order} />
         </span>
@@ -128,7 +128,7 @@ function Post({
       )}
       {goesOn && (
         <Button asChild variant="ghost" size="sm" className="-ml-2.5 self-start touch:-ml-3.5">
-          <Link {...pageLink(row)} aria-label={t("databases.view.readOnIn", { title })}>
+          <Link {...toRow} aria-label={t("databases.view.readOnIn", { title })}>
             {t("databases.view.readOn")}
           </Link>
         </Button>

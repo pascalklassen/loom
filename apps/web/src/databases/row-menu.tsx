@@ -17,6 +17,7 @@ import { askRepeat } from "../repeats/repeat-store.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { deletePage } from "../trash/deleting.ts";
 import { OnlyToRead } from "./only-to-read.ts";
+import { RowsBeside } from "./rows-beside.ts";
 import type { RowOrder } from "./use-row-order.ts";
 
 const platform = detectPlatform();
@@ -40,6 +41,7 @@ export function RowMenu({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const beside = use(RowsBeside);
   if (use(OnlyToRead)) return null;
   return (
     <DropdownMenu modal={false}>
@@ -57,7 +59,10 @@ export function RowMenu({
       </span>
       <TreeDropdownItems
         items={[
-          { label: t("common.open"), run: () => void router.navigate(pageLink(row)) },
+          {
+            label: beside ? t("databases.beside.open") : t("common.open"),
+            run: () => void router.navigate(pageLink(row)),
+          },
           ...(into ? [into] : []),
           ...days,
           ...(order

@@ -95,6 +95,7 @@ import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useNarrow } from "./use-narrow.ts";
 import { useRowOrder, type RowOrder } from "./use-row-order.ts";
 import { groupRowsAtOnce, useRowGroups } from "./use-row-groups.ts";
+import { useRowsInOrder } from "./use-rows-in-order.ts";
 import { useStayingRow } from "./use-staying-row.ts";
 import { TotalLines } from "./table-totals.tsx";
 import { useTotals } from "./use-totals.ts";
@@ -334,6 +335,16 @@ export function ViewFrame({
     atOnce: inPage || tile ? rowsAtOnceInPage : groupRowsAtOnce,
     staying,
     newIn: naming?.column,
+  });
+  useRowsInOrder({
+    view,
+    listed,
+    groups,
+    columns: by ? columns : null,
+    on,
+    valuesOf,
+    narrow,
+    most,
   });
   const totals = useTotals({ view, database, fitting, unsure, today });
   const moves = useCardMoves({

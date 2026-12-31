@@ -2,11 +2,15 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { Session } from "@loom/contract";
 import { applyTheme } from "@loom/ui/lib/document-theme";
 import { loomTheme, resolveTheme } from "@loom/ui/lib/theme";
-import { Minus, Square, X } from "lucide-react";
-import type { ComponentType } from "react";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { inTheMorning } from "../../.storybook/clock.ts";
+import {
+  areDimmedBy,
+  asTheDesktopWindow,
+  windowButtons,
+  withWindowsButtons,
+} from "../../.storybook/desktop-window.tsx";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { textOf, writingOn, type Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -165,48 +169,6 @@ export const LeavingTheDrawer = meta.story({
   },
 });
 
-/** How wide Windows' own three buttons are. */
-const windowButtons = 138;
-
-/** The page as the desktop window on Windows hosts it, its buttons' room too; returns what undoes it. */
-function asTheDesktopWindow(): () => void {
-  const root = document.documentElement;
-  root.style.setProperty("--window-buttons", `${windowButtons}px`);
-  const browser = host.titleBar;
-  host.titleBar = {
-    showAppMenu: fn(async () => {}).mockName("showAppMenu"),
-    setLook: fn(async () => {}).mockName("setLook"),
-  };
-  return () => {
-    root.style.removeProperty("--window-buttons");
-    host.titleBar = browser;
-  };
-}
-
-/** Stands in for the buttons Windows draws over the bar's right end. */
-function WindowsButtons() {
-  return (
-    <div
-      aria-hidden
-      style={{ width: windowButtons }}
-      className="pointer-events-none fixed top-0 right-0 z-10 flex h-11.5 items-center justify-around text-foreground"
-    >
-      <Minus className="size-4" />
-      <Square className="size-3.5" />
-      <X className="size-4" />
-    </div>
-  );
-}
-
-const withWindowsButtons = [
-  (Story: ComponentType) => (
-    <>
-      <Story />
-      <WindowsButtons />
-    </>
-  ),
-];
-
 /**
  * The desktop window on Windows, where the top bar is the title bar: a button
  * opens the application menu under itself, and the window's own buttons take
@@ -248,14 +210,40 @@ export const InTheDesktopWindow = meta.story({
     const menu = canvas.getByRole("button", { name: "Application menu" });
     await userEvent.click(menu);
     const { left, bottom } = menu.getBoundingClientRect();
-    await expect(titleBar.showAppMenu).toHaveBeenCalledWith({ x: left, y: bottom });
+    await expect(titleBar.showAppMenu).toHaveBeenCalledWith({
+      x: left,
+      y: bottom,
+    });
     // The page's own buttons keep clear of the window's.
-    const code = within(canvas.getByRole("banner")).getByRole("link", { name: "Code" });
+    const code = within(canvas.getByRole("banner")).getByRole("link", {
+      name: "Code",
+    });
     await expect(code.getBoundingClientRect().right).toBeLessThanOrEqual(
       window.innerWidth - windowButtons,
     );
     // The native menu takes the focus; the shot shows the button at rest.
     menu.blur();
+  },
+});
+
+/** Nothing on the page covers the window's buttons, so with Search over it they are painted dimmed. */
+export const DimmedInTheDesktopWindow = meta.story({
+  ...appAt("/projects/loom"),
+  beforeEach: asTheDesktopWindow,
+  decorators: withWindowsButtons,
+  play: async ({ canvas, userEvent }) => {
+    const body = within(document.body);
+    await heading(canvas, "loom-reimagined");
+    await areDimmedBy(0);
+    await userEvent.keyboard(`{${mod()}>}k{/${mod()}}`);
+    await body.findByRole("dialog");
+    await areDimmedBy(0.1);
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("dialog")).toBeNull());
+    await areDimmedBy(0);
+    await userEvent.keyboard(`{${mod()}>}k{/${mod()}}`);
+    await body.findByRole("dialog");
+    await areDimmedBy(0.1);
   },
 });
 
@@ -299,7 +287,9 @@ export const CodeInTheDesktopWindow = meta.story({
   decorators: withWindowsButtons,
   play: async ({ canvas }) => {
     const side = await canvas.findByRole("region", { name: "Right sidebar" }, { timeout: 10_000 });
-    const hide = within(side).getByRole("button", { name: "Hide the right sidebar" });
+    const hide = within(side).getByRole("button", {
+      name: "Hide the right sidebar",
+    });
     const files = within(side).getByRole("button", { name: "Files" });
     await expect(side.getBoundingClientRect().top).toBe(0);
     const [first, second] = [hide, files].map((each) => each.getBoundingClientRect());
@@ -321,7 +311,9 @@ export const InABrowser = meta.story({
 /** The live connection drops. The bar says so after three seconds, and nothing under it moves. */
 async function dropped(canvas: Canvas): Promise<HTMLElement> {
   const title = await heading(canvas, "loom-reimagined");
-  const code = within(canvas.getByRole("banner")).getByRole("link", { name: "Code" });
+  const code = within(canvas.getByRole("banner")).getByRole("link", {
+    name: "Code",
+  });
   const before = [title, code].map((each) => each.getBoundingClientRect().toJSON());
   useConnection.setState({ open: false });
   const droppedAt = performance.now();
@@ -453,7 +445,9 @@ export const OpeningOnHome = meta.story({
   beforeEach: [
     inTheMorning,
     () => {
-      useRecent.setState({ keys: [step.workspace(ids.idle), step.project("sold")] });
+      useRecent.setState({
+        keys: [step.workspace(ids.idle), step.project("sold")],
+      });
     },
   ],
   play: async ({ canvas, userEvent }) => {
@@ -488,7 +482,9 @@ export const ANewLoom = meta.story({
   play: async ({ canvas }) => {
     await expect(await heading(canvas, "What is your first Project called?")).toBeVisible();
     await expect(
-      within(canvas.getByRole("main")).getByRole("button", { name: "Create Project" }),
+      within(canvas.getByRole("main")).getByRole("button", {
+        name: "Create Project",
+      }),
     ).toBeVisible();
     await expect(canvas.queryByText(missingWords)).toBeNull();
   },
@@ -537,7 +533,9 @@ export const SomethingMissing = meta.story({
     await expect(within(missing).getAllByRole("listitem")).toHaveLength(1);
     await expect(missing).toHaveTextContent("Install Claude Code");
     await expect(
-      within(missing).getByRole("link", { name: "https://claude.com/claude-code" }),
+      within(missing).getByRole("link", {
+        name: "https://claude.com/claude-code",
+      }),
     ).toHaveAttribute("href", "https://claude.com/claude-code");
     await expect(within(missing).getByRole("button", { name: "Check again" })).toBeEnabled();
     await expect(within(missing).getByRole("link", { name: "See every check" })).toBeVisible();
@@ -609,7 +607,9 @@ export const TheOldDoctorPage = meta.story({
 /** An address that names no place says so, inside the frame. */
 export const NotFound = meta.story({
   // Bound to the root: no route matches, so `appAt` can't name one.
-  parameters: { tanstack: { router: { route: routeTree, path: "/nowhere" as "/" } } },
+  parameters: {
+    tanstack: { router: { route: routeTree, path: "/nowhere" as "/" } },
+  },
   play: async ({ canvas }) => {
     await expect(await heading(canvas, "Nothing here")).toBeVisible();
     await expect(await crumbs(canvas)).toHaveTextContent(/^Nothing here$/);

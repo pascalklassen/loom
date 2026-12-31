@@ -7,6 +7,7 @@
 
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { Dims } from "@loom/ui/components/dims";
 import { Leaving } from "@loom/ui/components/leaving";
 import { X } from "lucide-react";
 import { createContext, use, useLayoutEffect, useRef, type ReactNode } from "react";
@@ -64,6 +65,7 @@ export function CenterPlace({ of, title, lead, actions, close, children }: Shown
         if (target === currentTarget && beganBeside.current) close();
       }}
     >
+      <Dims of={under} />
       <Leaving of={under} />
       <section
         ref={card}

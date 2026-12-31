@@ -352,6 +352,9 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   section leads to the same note, once a Project was picked.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
+- In the desktop app "Open in new window" stands before "Copy link" in the "…" of whatever
+  opens as a page, and after "Open" in a row's (`newWindowItems`). A browser has no such
+  line: it opens a link in a tab by itself.
 - In the desktop app a right-click on text opens the system's own menu
   (`apps/desktop/src/main/text-menu.ts`), as a browser does: corrections for a word that is
   spelled wrong in both German and English, Cut, Copy and Paste. A menu of Loom's own for a

@@ -13,6 +13,7 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { pageLink } from "../shell/links.ts";
+import { newWindowItems } from "../shell/open-in-window.ts";
 import { askRepeat } from "../repeats/repeat-store.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { deletePage } from "../trash/deleting.ts";
@@ -58,6 +59,7 @@ export function RowMenu({
       <TreeDropdownItems
         items={[
           { label: t("common.open"), run: () => void router.navigate(pageLink(row)) },
+          ...newWindowItems(router, pageLink(row)),
           ...(into ? [into] : []),
           ...days,
           ...(order

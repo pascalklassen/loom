@@ -6,12 +6,14 @@ import type { MenuItemConstructorOptions } from "electron";
 
 export interface ShellActions {
   showWindow(): void;
+  newWindow(): void;
   openInBrowser(): void;
   restartToUpdate(): void;
 }
 
 /** Menu item ids, for tests that click them. */
 export const menuIds = {
+  newWindow: "new-window",
   openInBrowser: "open-in-browser",
   restartToUpdate: "restart-to-update",
   quit: "quit",
@@ -23,6 +25,12 @@ export function fileMenu(
   updateVersion: string | null,
 ): MenuItemConstructorOptions[] {
   return [
+    {
+      id: menuIds.newWindow,
+      label: t("desktop.newWindow"),
+      accelerator: "CmdOrCtrl+Shift+N",
+      click: () => actions.newWindow(),
+    },
     {
       id: menuIds.openInBrowser,
       label: t("desktop.openInBrowser"),

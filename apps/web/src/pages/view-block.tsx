@@ -264,7 +264,20 @@ function Views({
         page: here,
         open: wayTo,
         said: !editable && <Said>{viewInALine(setup, view)}</Said>,
-        items,
+        items: [
+          {
+            label: t(
+              block.hidesControls ? "pages.inText.showControls" : "pages.inText.hideControls",
+            ),
+            separated: true,
+            run: () =>
+              changeBlock({ editor, getPos }, (tr, { from }) =>
+                setViewBlock(tr, from, { hidesControls: !block.hidesControls }),
+              ),
+          },
+          ...items,
+        ],
+        hidesControls: block.hidesControls,
       }}
     />
   );

@@ -602,6 +602,8 @@ export const viewBlockSettings = viewSettings.extend({
     .array(viewInBlock)
     .max(maxViewsInBlock - 1)
     .default([]),
+  /** Whether only the rows show, without the line of Views, Filter, Sort and New over them. */
+  hidesControls: z.boolean().default(false),
 });
 export type ViewBlockSettings = z.infer<typeof viewBlockSettings>;
 

@@ -78,12 +78,14 @@ import { aboutNewRows, newRowWords } from "./new-row-in-text.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, under, chart, gallery, calendar, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, wrapped, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, under, chart, gallery, calendar, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, wrapped, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. “hidesControls: true”, right after the address, shows the rows alone, without the tabs, Filter, Sort and New over them: for a Page that is set up and only to be used. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
   `${aboutNewRows} ${aboutBlocksInText}`;
 
 type Line = keyof ViewInText;
 const lineNames = Object.keys(viewInText.shape) as Line[];
 const isLine = (name: string): name is Line => (lineNames as string[]).includes(name);
+/** The line that is the block's own, whichever of its Views shows. */
+const hides = "hidesControls";
 /** They say together how the rows are laid out. */
 const layoutLines: readonly Line[] = [
   "layout",
@@ -126,9 +128,9 @@ export function databasesSeen({ sight, databases }: Tools): (id: string) => Seen
 
 /** The lines of one View by their names; `name` is there where it has one. */
 type Lines = ReadonlyMap<string, string>;
-/** A block as it is written: what it says of its Database, and the lines of each of its Views. */
+/** A block as it is written: what it says of its Database and of itself, and the lines of each of its Views. */
 interface Written {
-  /** "database", and "kept" where the Session doesn't see that. */
+  /** "database", and "kept" where the Session doesn't see that; "hidesControls" where it does. */
   block: Lines;
   views: readonly [Lines, ...Lines[]];
 }
@@ -154,7 +156,8 @@ export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): 
     const address = ["database", pageAddressOf(block.database)] as const;
     if (!seen) return { block: new Map([address, ["kept", keptOf(block)]]), views: [new Map()] };
     const [first, ...others] = viewsOfBlock(block).map((view) => viewLines(view, seen.setup));
-    return { block: new Map([address]), views: [first!, ...others] };
+    const itself = block.hidesControls ? [address, [hides, "true"] as const] : [address];
+    return { block: new Map(itself), views: [first!, ...others] };
   };
   return {
     ...newRowWords(tools, {
@@ -198,9 +201,17 @@ export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): 
       });
       const names = namesIn(lines.views);
       const more = settings.slice(1).map((each, index) => ({ ...each, name: names[index + 1]! }));
-      return { database, ...settings[0]!, name: names[0] ?? null, more };
+      const hidesControls = hidesIn(lines.block);
+      return { database, ...settings[0]!, name: names[0] ?? null, more, hidesControls };
     },
   };
+}
+
+/** Whether a block says that it hides the line over its rows. */
+function hidesIn(block: Lines): boolean {
+  const written = block.get(hides) ?? "false";
+  if (written === "true" || written === "false") return written === "true";
+  throw new ToolRefusal(`\`${hides}\` is true or false.`);
 }
 
 /** What the Views of a block are called; only the first can be without a name. */
@@ -272,7 +283,7 @@ function linesIn(text: string): Written {
     const [, said, value = ""] = /^\s*([a-zA-Z]+)\s*:\s*(.*?)\s*$/.exec(line) ?? [];
     if (said !== undefined) {
       if (said === "tab") others.push(new Map());
-      const isOfBlock = said === "database" || said === "kept";
+      const isOfBlock = said === "database" || said === "kept" || said === hides;
       const name = said === "tab" ? "name" : said;
       if (!isOfBlock && name !== "name" && !isLine(name)) throw noSuchLine();
       last = { of: isOfBlock ? block : (others.at(-1) ?? first), name };
@@ -287,13 +298,16 @@ function linesIn(text: string): Written {
 
 const noSuchLine = () =>
   new ToolRefusal(
-    `Each line of a View is “database: ” and its address, or one of these with its value as JSON: ${["name", ...lineNames, "tab"].join(", ")}.`,
+    `Each line of a View is “database: ” and its address, or one of these with its value as JSON: ${[hides, "name", ...lineNames, "tab"].join(", ")}.`,
   );
 
 /** Whether these words, which a Page doesn't have, are a View's: they go by its Database's setup. */
 export const areOfView = (words: string): boolean =>
   /^\s*(```+\s*(?:view|new-row|custom-block)\s*$|database\s*:\s*\/pages\/)/m.test(words) ||
-  words.split("\n").some((line) => isLine(/^\s*([a-zA-Z]+)\s*:/.exec(line)?.[1] ?? ""));
+  words.split("\n").some((line) => {
+    const name = /^\s*([a-zA-Z]+)\s*:/.exec(line)?.[1] ?? "";
+    return name === hides || isLine(name);
+  });
 
 /** Whether a block of Views reads otherwise once its Database is set up as `after`. */
 export const readsOtherwise = (

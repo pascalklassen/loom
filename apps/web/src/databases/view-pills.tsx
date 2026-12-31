@@ -14,7 +14,7 @@ import { Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
-import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
+import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { LayoutSign } from "./layout-signs.tsx";
 import { OtherName } from "./name-field.tsx";
 import { useSetupStays } from "./only-to-read.ts";
@@ -27,6 +27,8 @@ export interface ViewTabs {
   pills: ReactNode;
   /** For its "…": its name, its place, and Delete. */
   items: TreeMenuItem[];
+  /** The way to the others where the pills don't show; null without any others. */
+  menu: MenuOfChoices | null;
   /** The name of the one that shows, where there are others: on paper it stands for the pills. */
   shownName: string | null;
 }
@@ -114,6 +116,17 @@ export function useViewTabs({
   const closeRenaming = () => setRenaming(undefined);
 
   return {
+    menu:
+      views.length > 1
+        ? {
+            label: t("databases.view.views"),
+            choices: views.map(({ id, name }) => ({
+              label: name,
+              picked: id === shown,
+              run: () => show(id),
+            })),
+          }
+        : null,
     shownName: views.length > 1 ? (views.find(({ id }) => id === shown)?.name ?? null) : null,
     pills: (
       <div ref={pills} className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1.5">

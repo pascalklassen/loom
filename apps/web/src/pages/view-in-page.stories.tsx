@@ -720,6 +720,147 @@ export const SeveralViewsInGerman = meta.story({
   },
 });
 
+// ---------------------------------------------------------------- without the line over its rows
+
+const bare = { hidesControls: true };
+/** Opens its "…", which shows once it has the focus. */
+const openMore = async (
+  canvas: Canvas,
+  userEvent: { keyboard: (keys: string) => Promise<void> },
+) => {
+  (await more(canvas)).focus();
+  await userEvent.keyboard("{Enter}");
+};
+const noControls = async (canvas: Canvas) => {
+  await expect(canvas.queryByRole("tablist")).toBeNull();
+  for (const name of [/^Filter/, /^Sort/, "Find rows", "New row", "Add a Property"]) {
+    await expect(canvas.queryByRole("button", { name })).toBeNull();
+  }
+};
+
+/** A Page that is set up shows its figures and rows alone; "…" stands over each under the pointer. */
+export const ControlsHidden = meta.story({
+  ...planning(
+    docOf(
+      viewOf({
+        layout: "figures",
+        totals: [
+          { property: titleColumn, total: "count" },
+          { property: jobs.due.id, total: "earliest" },
+        ],
+        ...bare,
+      }),
+      heading(1, "Still to do"),
+      line("Tick it off once it is done."),
+      viewOf({ shown: threeColumns, filters: [{ ...isDone, test: "not" }], ...bare }),
+      line(after),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    await table(canvas);
+    await expect(rowTitles(canvas)).toHaveLength(9);
+    await noControls(canvas);
+  },
+});
+
+/** From its "…", which keeps the focus and has the way back. It is one step to take back. */
+export const HidingTheControls = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await userEvent.click(await more(canvas));
+    await userEvent.click(await item("Hide controls"));
+    await waitFor(() => expect(viewsNow(loaded)).toEqual([expect.objectContaining(bare)]));
+    await noControls(canvas);
+    await waitFor(async () => expect(await more(canvas)).toHaveFocus());
+    await expect(await more(canvas)).toBeVisible();
+    await userEvent.click(await more(canvas));
+    await userEvent.click(await item("Show controls"));
+    await expect(await canvas.findByRole("button", { name: "Filter" })).toBeVisible();
+    await expect(await tab(canvas, "Table")).toBeVisible();
+    (await textOf(canvas)).focus();
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(canvas.queryByRole("tablist")).toBeNull());
+  },
+});
+
+/** What went with the line is in "…": the other Views, a new row, Find rows and the Database. */
+export const WithoutItsControls = meta.story({
+  ...planning(around({ ...withTabs, attrs: { ...withTabs.attrs, ...bare } })),
+  play: async ({ canvas, userEvent }) => {
+    await openMore(canvas, userEvent);
+    await expect(await item(`Open ${garden.title}`)).toBeVisible();
+    await expect(body().queryByRole("menuitem", { name: "Rename" })).toBeNull();
+    await userEvent.click(await item("Find rows"));
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Find rows" }), "fence");
+    await waitFor(() => expect(rowTitles(canvas)).toEqual([mended]));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(async () => expect(await more(canvas)).toHaveFocus());
+
+    await openMore(canvas, userEvent);
+    await userEvent.click(await item("New row"));
+    await userEvent.keyboard("Net the cabbages{Enter}");
+    await nameOf(canvas, "Net the cabbages");
+    await userEvent.keyboard("{Escape}");
+
+    await openMore(canvas, userEvent);
+    (await item("Views")).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.click(await item("Done"));
+    await waitFor(() => expect(rowTitles(canvas)).toHaveLength(3));
+  },
+});
+
+/** Under a thumb "…" always shows, on a line of its own. */
+export const ControlsHiddenOnAPhone = meta.story({
+  ...planning(docOf(heading(1, "Jobs"), viewOf({ shown: threeColumns, ...bare }), line(after))),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await more(canvas)).toBeVisible();
+    await noControls(canvas);
+  },
+});
+
+/** In a locked Page they stay hidden, and no line says how the View is set up. */
+export const ControlsHiddenInALockedPage = meta.story({
+  ...planning(
+    around(viewOf({ shown: threeColumns, filters: [{ ...isDone, test: "not" }], ...bare })),
+    {
+      more: (queryClient) =>
+        queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>
+          pages?.map((page) => (page.id === plan.id ? { ...page, locked: true } : page)),
+        ),
+    },
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await noControls(canvas);
+    await expect(canvas.queryByText(/State is not Done/)).toBeNull();
+    await openMore(canvas, userEvent);
+    await expect(await item("New row")).toBeVisible();
+    await expect(body().queryByRole("menuitem", { name: "Show controls" })).toBeNull();
+  },
+});
+
+/** The grip stands beside the names of its columns then. */
+export const HeldByItsGripWithoutControls = meta.story({
+  ...planning(around(viewOf({ shown: threeColumns, ...bare }))),
+  play: async ({ canvas }) => {
+    await table(canvas);
+    const [block] = await blocks(canvas);
+    const { left, top } = block!.getBoundingClientRect();
+    await fireEvent.pointerMove(await nameOf(canvas, mended), {
+      pointerId: 1,
+      pointerType: "mouse",
+      clientX: left + 40,
+      clientY: top + 120,
+    });
+    const grip = await canvas.findByRole("button", { name: "Move or change this block" });
+    const at = grip.getBoundingClientRect();
+    await expect(at.top + at.height / 2 - top).toBeGreaterThan(8);
+    await expect(at.top + at.height / 2 - top).toBeLessThan(28);
+  },
+});
+
 // ---------------------------------------------------------------- as a block
 
 /** The caret stops on it, and typing never replaces it. Tab goes into it, Esc comes back. */
@@ -765,6 +906,7 @@ export const ItsMenu = meta.story({
       "Add sprints",
       "Quick note",
       "Rename",
+      "Hide controls",
       expect.stringMatching(/^Move up/),
       expect.stringMatching(/^Move down/),
       "Remove from this Page",

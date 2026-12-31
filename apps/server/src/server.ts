@@ -536,7 +536,14 @@ async function startLoom(
   });
   sourceNews.start();
   const trash = new Trash({ db: stores.db, projects, pages, workspaces, layouts, now });
-  const imports = new Imports({ db: stores.db, pages, databases, trash, now });
+  const imports = new Imports({
+    db: stores.db,
+    pages,
+    databases,
+    trash,
+    today: () => today.day,
+    now,
+  });
   const dailyNotes = new DailyNotes({ db: stores.db, pages, trash, today });
   const isClosed = (id: string) => {
     const workspace = workspaces.get(id);

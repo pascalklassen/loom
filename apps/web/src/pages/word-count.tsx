@@ -16,30 +16,37 @@ export function WordCount({ pageId }: { pageId: string }) {
     return editor ? countIn(editor) : null;
   });
   if (!counted || counted.words === 0) return null;
-  const { words, characters, selected } = counted;
-  const all = { count: words, number: inFigures(words) };
+  const { selected } = counted;
   return (
     <>
       <DropdownMenuSeparator />
       <DropdownMenuLabel>
-        {selected !== null && (
-          <p>{t("pages.counted.selected", { ...all, selected: inFigures(selected) })}</p>
-        )}
-        <p>
-          {t("pages.counted.all", {
-            words: t("pages.counted.words", all),
-            characters: t("pages.counted.characters", {
-              count: characters,
-              number: inFigures(characters),
-            }),
-          })}
-        </p>
+        {selected.words > 0 && <p>{t("pages.counted.selected", { counted: inWords(selected) })}</p>}
+        <p>{inWords(counted)}</p>
       </DropdownMenuLabel>
     </>
   );
 }
 
-function countIn({ state: { doc, selection }, view }: Editor) {
+interface Counted {
+  words: number;
+  characters: number;
+}
+const countOf = (text: string): Counted => ({
+  words: wordsIn(text),
+  characters: charactersIn(text),
+});
+/** "15 words, 74 characters" */
+const inWords = ({ words, characters }: Counted): string =>
+  t("pages.counted.all", {
+    words: t("pages.counted.words", { count: words, number: inFigures(words) }),
+    characters: t("pages.counted.characters", {
+      count: characters,
+      number: inFigures(characters),
+    }),
+  });
+
+function countIn({ state: { doc, selection }, view }: Editor): Counted & { selected: Counted } {
   const text = doc.textBetween(0, doc.content.size, "\n");
   // Whoever pressed somewhere else since sees nothing selected, though the text still knows it.
   const shown = view.dom.ownerDocument.getSelection();
@@ -49,9 +56,5 @@ function countIn({ state: { doc, selection }, view }: Editor) {
   const selected = isShown
     ? selection.ranges.map(({ $from, $to }) => doc.textBetween($from.pos, $to.pos, "\n")).join("\n")
     : "";
-  return {
-    words: wordsIn(text),
-    characters: charactersIn(text),
-    selected: wordsIn(selected) || null,
-  };
+  return { ...countOf(text), selected: countOf(selected) };
 }

@@ -5,6 +5,7 @@ import {
   maxOptionName,
   type DatabaseSetup,
   type Option,
+  type OptionColour,
   type Property,
   type PropertyType,
   type StatusPart,
@@ -20,6 +21,14 @@ type WithOptions = Pick<Property, "type" | "options">;
 
 /** What each part of a Status is called, whatever its statuses are. */
 export const partName = (part: StatusPart): string => t(`databases.parts.${part}`);
+
+/** What a colour of a value is called: "Green". */
+export const optionColourName = (colour: OptionColour): string =>
+  t(`databases.optionColors.${colour}`);
+
+/** Whether the person gives its values colours: those of a Status have them by their part. */
+export const takesColours = ({ type }: Pick<Property, "type">): boolean =>
+  type === "choice" || type === "tags";
 
 export const hasOptions = (type: PropertyType): boolean =>
   type === "choice" || type === "tags" || type === "status";

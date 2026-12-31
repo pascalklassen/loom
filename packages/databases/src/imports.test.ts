@@ -3,7 +3,7 @@
 import type { CsvPicks, CsvTarget, Property } from "@loom/contract";
 import { describe, expect, test } from "vitest";
 import { readCsv } from "./csv.ts";
-import { csvPlan, guessedTargets, newForColumn, type RowsThere } from "./imports.ts";
+import { csvPlan, guessedTargets, newForColumn, planForTable, type RowsThere } from "./imports.ts";
 
 const property = (id: string, type: Property["type"], more: Partial<Property> = {}): Property => ({
   id,
@@ -229,4 +229,66 @@ describe("it can't be done", () => {
       /5,001 rows.*5,000/,
     ],
   ])("%s", (_, text, picks, why) => expect(plan(text, picks).trouble).toMatch(why));
+});
+
+const made = (names: string[], ...rows: string[][]) => {
+  const { titleName, targets, rows: all, trouble } = planForTable({ names, rows }, today);
+  return {
+    titleName,
+    columns: targets.map(said),
+    rows: all.map(({ title, values }) => [title, ...values]),
+    trouble,
+  };
+};
+
+describe("a Database made of a plain table", () => {
+  test("has the first column as its titles, and a type for what is of one type alone", () => {
+    expect(
+      made(
+        ["Bed", "Size", "Sown", "Dry"],
+        ["North", "4", "2026-03-01", "yes"],
+        ["", "", "", ""],
+        ["South", "2,5", "", "no"],
+      ),
+    ).toEqual({
+      titleName: "Bed",
+      columns: ["title", "Size (number)", "Sown (date)", "Dry (checkbox)"],
+      rows: [
+        ["North", 4, "2026-03-01", true],
+        ["South", 2.5, null, null],
+      ],
+      trouble: null,
+    });
+  });
+
+  test("keeps as text what can be read in two ways, or isn't all of one type", () => {
+    expect(made(["Bed", "Price", "Due"], ["North", "1.234", "03/04/2026"])).toMatchObject({
+      columns: ["title", "Price (text)", "Due (text)"],
+      rows: [["North", "1.234", "03/04/2026"]],
+    });
+    expect(made(["Bed", "Size"], ["North", "4"], ["South", "large"])).toMatchObject({
+      columns: ["title", "Size (text)"],
+    });
+  });
+
+  test("goes past a first column that only counts, and leaves out one with nothing in it", () => {
+    expect(made(["No.", "", "Bed"], ["1", "", "North"], ["2", "", "South"])).toMatchObject({
+      titleName: "Bed",
+      columns: ["No. (number)", "title"],
+      rows: [
+        ["North", 1],
+        ["South", 2],
+      ],
+    });
+  });
+
+  test("names what has no name, and no two alike", () => {
+    expect(made(["", "", ""], ["North", "a", "b"])).toMatchObject({
+      titleName: undefined,
+      columns: ["title", "Column 2 (text)", "Column 3 (text)"],
+    });
+    expect(made(["Bed", "Note", "note"], ["North", "a", "b"])).toMatchObject({
+      columns: ["title", "Note (text)", "note 2 (text)"],
+    });
+  });
 });

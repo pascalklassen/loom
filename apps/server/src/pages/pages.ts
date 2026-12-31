@@ -83,6 +83,7 @@ import {
   converted,
   fittingValue,
   hasOptions,
+  isStamp,
   listIn,
   oneCalled,
   optionNamed,
@@ -474,6 +475,24 @@ export class Pages {
   /** What a Page says now. */
   read(pageId: string): Node {
     return this.#docOf(this.#row(pageId));
+  }
+
+  /** The same, for a change that was made against this version of it: null when it has another by now. */
+  readAt(
+    pageId: string,
+    {
+      version,
+      restoredAt = this.#restoredAt,
+    }: { version: number; restoredAt?: number | null | undefined },
+  ): Node | null {
+    const row = this.#row(pageId);
+    this.#refuseInTrash(row);
+    return row.version === version && restoredAt === this.#restoredAt ? this.#docOf(row) : null;
+  }
+
+  /** What a link in a text is called now. */
+  linkName(to: LinkTarget): string {
+    return this.#linkName(to);
   }
 
   /** What a card shows of each of these, but for one in the Trash or that this build can't read. */
@@ -967,6 +986,9 @@ export class Pages {
     }
     if (property.type === "button") {
       return new PageError("invalid", () => t("refused.databases.buttonValue"));
+    }
+    if (isStamp(property)) {
+      return new PageError("invalid", () => t("refused.databases.stampValue"));
     }
     if (property.type === "pages" && Array.isArray(value)) {
       return new PageError("invalid", () => t("refused.databases.onePage"));

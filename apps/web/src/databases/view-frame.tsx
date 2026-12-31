@@ -751,6 +751,7 @@ export function ViewFrame({
       {!setupStays && !isFigures && !isChart && !isDashboard && (
         <SortButton
           key={`sort ${view.id}`}
+          databaseId={page.id}
           setup={setup}
           view={view}
           change={change}

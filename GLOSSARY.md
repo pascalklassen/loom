@@ -85,11 +85,11 @@ A Page the person names in a message to an agent. It lets that Session see and c
 _Avoid_: link (for a Mention: a link is part of a Page's body)
 
 **Database**:
-A Page whose Pages share Properties. The Pages directly in it are its rows, in one order the person can set by hand, and every row is a full Page. It has no body of its own; a Page without one can be made a Database, and the Pages in it are then its rows.
+A Page whose Pages share Properties. The Pages directly in it are its rows, in one order the person can set by hand, and every row is a full Page. It has no body of its own; a Page without one can be made a Database, and the Pages in it are then its rows. A plain table in a Page's body can be turned into one, a row for each of its rows.
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. A Page outside a Database has none.
 _Avoid_: field, column, attribute
 
 **Formula**:
@@ -277,6 +277,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Formula       | die Formel                 | its functions keep their English names                |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
 | Rule          | die Regel                  |                                                       |
+| Created, Last edited | Erstellt, Zuletzt bearbeitet | the two types that say when, and what a Property of them is called at first |
 | New row button | der Button für neue Zeilen |                                                      |
 | Custom block  | der eigene Block           | "eigene Ansicht" as a View                            |
 | View          | die Ansicht                |                                                       |

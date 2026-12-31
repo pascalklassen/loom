@@ -3,6 +3,7 @@ import { loomTheme, shippedThemes } from "@loom/ui/lib/theme";
 import { expect, fireEvent, fn, screen, waitFor, within } from "storybook/test";
 import {
   caretIn,
+  openMenu,
   serverOf,
   textOf,
   writingOn,
@@ -87,18 +88,6 @@ async function caretInCode(canvas: Canvas, at: number, to = at): Promise<void> {
   };
   pre.closest<HTMLElement>("[contenteditable=true]")!.focus();
   document.getSelection()!.setBaseAndExtent(...placeOf(at), ...placeOf(to));
-}
-
-/** Opens the menu of the block these words are in, by its grip. */
-async function openMenu(canvas: Canvas, words: string): Promise<HTMLElement> {
-  const text = await textOf(canvas);
-  const mouse = { pointerId: 1, pointerType: "mouse", button: 0 };
-  const { left, top } = (await within(text).findByText(words)).getBoundingClientRect();
-  await fireEvent.pointerMove(text, { ...mouse, clientX: left + 4, clientY: top + 4 });
-  const grip = await canvas.findByRole("button", { name: "Move or change this block" });
-  await fireEvent.pointerDown(grip, mouse);
-  await fireEvent.pointerUp(grip, mouse);
-  return screen.findByRole("menu");
 }
 
 const noSidewaysScroll = async (canvas: Canvas) => {
@@ -398,7 +387,7 @@ export const ATablesMenu = meta.story({
     await caretAfter(canvas, "Peas");
     const menu = within(await openMenu(canvas, "Peas"));
     const items = menu.getAllByRole("menuitem").map((each) => each.textContent);
-    await expect(items.slice(0, 9)).toEqual([
+    await expect(items.slice(0, 10)).toEqual([
       "Add a row below",
       "Add a column after",
       "Remove this row",
@@ -408,6 +397,7 @@ export const ATablesMenu = meta.story({
       expect.stringMatching(/^Move row down.*It's the last row\.$/),
       expect.stringMatching(/^Move column left.*It's the first column\.$/),
       "Move column right",
+      "Turn into a Database",
       "Duplicate",
     ]);
     const cell = (await textOf(canvas)).querySelector("td[data-marked]");

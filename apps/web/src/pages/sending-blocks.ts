@@ -1,8 +1,8 @@
 // Blocks that leave a Page's text: they become a Page inside it, with a link to that in
-// their place, or go to the end of another Page. The server takes them out here and puts
-// them in there at once, so no fault on the way loses them or leaves them in both. That
-// makes it no typing of the editor's own to take back, so `Ctrl+Z` right after it asks the
-// server, as "Undo" in the line that says it does.
+// their place, a table becomes a Database there, or they go to the end of another Page. The
+// server takes them out here and puts them in there at once, so no fault on the way loses
+// them or leaves them in both. That makes it no typing of the editor's own to take back, so
+// `Ctrl+Z` right after it asks the server, as "Undo" in the line that says it does.
 
 import { pageTitle, type Page, type PageSendBlocks } from "@loom/contract";
 import { t } from "@loom/language";
@@ -31,6 +31,8 @@ export interface SendingBlocks {
   whyNoPage: () => string | null;
   /** Makes them a Page inside this one. */
   toNewPage: (view: EditorView, blocks: Held) => void;
+  /** Makes a table a Database inside this one, with a View of it in its place. */
+  toDatabase: (view: EditorView, table: Held) => void;
   /** Asks which Page they go to (send-blocks-dialog.tsx). */
   askWhere: (view: EditorView, blocks: Held) => void;
   /** Takes those that were asked about to the end of this Page. */
@@ -51,20 +53,36 @@ export function sendingBlocks(
   pageId: string,
   sync: PageSync,
 ): SendingBlocks {
-  const send = async (view: EditorView, sending: Sending): Promise<void> => {
+  const send = async (view: EditorView, by: SentBy, failing: Failing): Promise<void> => {
     try {
-      const sent = await sendOnce(queryClient, view, { pageId, sync, sending });
+      const sent = await sendOnce(view, sync, by, failing);
       if (!sent) return;
-      const { changes, done, to } = sent;
-      const way = wayBackFrom(queryClient, changes, { withPages: "newPage" in to });
+      const { changes, done, withPages } = sent;
+      const way = wayBackFrom(queryClient, changes, { withPages });
       const act = remember(queryClient, pageId, Promise.resolve(way));
       act.saidBy(toast(done, { action: { label: t("common.undo"), onClick: act.undo } }));
       if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, true));
     } catch (error) {
-      sayWithReason(t("pages.failed.sendBlocks"), error);
+      sayWithReason(t(failing), error);
     } finally {
       if (!view.isDestroyed && grippedIn(view.state)?.by === "leaving") grip(view, null);
     }
+  };
+  const sendBlocks = (view: EditorView, sending: Sending) => {
+    const calling = new MutationObserver(queryClient, orpc.page.sendBlocks.mutationOptions(atOnce));
+    const by: SentBy = async (blocks, base) => {
+      const { tr } = view.state;
+      const { text, to, done } = sending(tr, blocks);
+      const { accepted, changes } = await calling.mutate({
+        pageId,
+        ...base,
+        steps: tr.steps.map((step) => step.toJSON() as { stepType: string }),
+        blocks: { type: "doc", content: text.map((node) => node.toJSON() as unknown) },
+        to,
+      });
+      return { accepted, changes, done, withPages: "newPage" in to };
+    };
+    void send(view, by, "pages.failed.sendBlocks");
   };
   return {
     whyNoPage: () =>
@@ -75,19 +93,32 @@ export function sendingBlocks(
     toNewPage(view, blocks) {
       setAside(view, blocks, "leaving");
       const newPage = globalThis.crypto.randomUUID();
-      void send(view, (tr, now) => {
+      sendBlocks(view, (tr, now) => {
         const { title, text } = asPage(nodesOf(tr.doc, now));
         leaveInPlace(tr, now, linkNode(tr.doc.type.schema, { kind: "page", id: newPage }));
         const done = t("pages.sent.madePage", { title: pageTitle({ title }) });
         return { text, to: { newPage, title }, done };
       });
     },
+    toDatabase(view, table) {
+      setAside(view, table, "leaving");
+      const making = new MutationObserver(
+        queryClient,
+        orpc.database.fromTable.mutationOptions(atOnce),
+      );
+      const by: SentBy = async ({ from }, base) => {
+        const { title, ...made } = await making.mutate({ pageId, ...base, at: from });
+        const done = t("pages.sent.madeDatabase", { title: pageTitle({ title }) });
+        return { ...made, done, withPages: true };
+      };
+      void send(view, by, "pages.failed.toDatabase");
+    },
     askWhere: (view, blocks) => setAside(view, blocks, "where"),
     toPage(view, { id, title }) {
       const asked = grippedIn(view.state);
       if (!asked) return;
       grip(view, { at: asked.at, by: "leaving" });
-      void send(view, (tr, now) => {
+      sendBlocks(view, (tr, now) => {
         const text = nodesOf(tr.doc, now);
         remove(tr, now);
         const done = t("pages.sent.moved", { title: pageTitle({ title }) });
@@ -97,8 +128,17 @@ export function sendingBlocks(
   };
 }
 
-function failed(why: string): null {
-  toast.error(t("pages.failed.sendBlocks"), { description: why });
+/** Has the server take these blocks out of the text as it is at `base`; `withPages` says that it made Pages. */
+type SentBy = (
+  blocks: Held,
+  base: NonNullable<PageSync["asSent"]>,
+) => Promise<{ accepted: boolean; changes: number[]; done: string; withPages: boolean }>;
+
+/** What is said when nothing left. */
+type Failing = "pages.failed.sendBlocks" | "pages.failed.toDatabase";
+
+function failed(failing: Failing, why: string): null {
+  toast.error(t(failing), { description: why });
   return null;
 }
 
@@ -111,32 +151,24 @@ const betweenMs = 100;
  * Null when they are gone by then, or the text never came to rest, which the person is told.
  */
 async function sendOnce(
-  queryClient: QueryClient,
   view: EditorView,
-  { pageId, sync, sending }: { pageId: string; sync: PageSync; sending: Sending },
-): Promise<({ changes: number[] } & ReturnType<Sending>) | null> {
-  const calling = new MutationObserver(queryClient, orpc.page.sendBlocks.mutationOptions(atOnce));
+  sync: PageSync,
+  by: SentBy,
+  failing: Failing,
+): Promise<Awaited<ReturnType<SentBy>> | null> {
   for (let nth = 0; nth < tries; nth += 1) {
-    if (!(await sync.sent())) return failed(t("templates.lastNotSent"));
+    if (!(await sync.sent())) return failed(failing, t("templates.lastNotSent"));
     if (view.isDestroyed) return null;
     const { state } = view;
     const base = sync.asSent;
     const blocks = held(state, grippedIn(state)?.at);
     if (grippedIn(state)?.by !== "leaving" || !blocks) return null;
     if (base) {
-      const { tr } = state;
-      const going = sending(tr, blocks);
       // The person did this, so what arrives needs no tint.
       askedFor(view, true);
       try {
-        const { accepted, changes } = await calling.mutate({
-          pageId,
-          ...base,
-          steps: tr.steps.map((step) => step.toJSON() as { stepType: string }),
-          blocks: { type: "doc", content: going.text.map((node) => node.toJSON() as unknown) },
-          to: going.to,
-        });
-        if (accepted) return { ...going, changes };
+        const sent = await by(blocks, base);
+        if (sent.accepted) return sent;
       } catch (error) {
         if (!view.isDestroyed) askedFor(view, false);
         throw error;
@@ -146,7 +178,7 @@ async function sendOnce(
     // What others wrote is on its way here.
     await new Promise((resolve) => setTimeout(resolve, betweenMs));
   }
-  return failed(t("pages.sent.othersWrite"));
+  return failed(failing, t("pages.sent.othersWrite"));
 }
 
 // ---------------------------------------------------------------- taking it back

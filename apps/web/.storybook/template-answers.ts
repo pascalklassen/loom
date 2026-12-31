@@ -16,11 +16,20 @@ import {
   type Repeat,
   type RowValues,
 } from "@loom/contract";
-import { fromLooms, loomTemplates, withRepeat } from "@loom/databases";
+import {
+  csvImportOf,
+  fromLooms,
+  loomTemplates,
+  newSetup,
+  planForTable,
+  withRepeat,
+} from "@loom/databases";
+import { rowsInTable } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
+import { Transform } from "@tiptap/pm/transform";
 import { dailyNotesQuery } from "../src/daily-notes/daily-notes-query.ts";
 import { change, databaseQuery, withRow } from "../src/databases/database-query.ts";
-import { seedDatabase, seedNewDatabase } from "../src/databases/database-samples.ts";
+import { seedDatabase, seedNewDatabase, storyDay } from "../src/databases/database-samples.ts";
 import {
   samplePage,
   SamplePageServer,
@@ -169,4 +178,51 @@ export async function sendBlocks(client: QueryClient, input: unknown) {
     servers.put(id, new SamplePageServer(title, blocks));
   }
   return { accepted, changes: [31] };
+}
+
+/** A plain table becomes a Database called what the heading over it says, with a View in its place. */
+export async function fromTable(client: QueryClient, input: unknown) {
+  const { pageId, version, at } = input as { pageId: string; version: number; at: number };
+  const server = SamplePageServers.in(client).of(pageId);
+  const table = server.doc.nodeAt(at)!;
+  const over = server.doc.resolve(at).nodeBefore;
+  const title = over?.type.name === "heading" ? over.textContent : server.title;
+  const plan = planForTable(
+    rowsInTable(table, () => ""),
+    storyDay,
+  );
+  const { columns, rows } = csvImportOf(plan);
+  const made = columns.flatMap((column) => ("new" in column ? column.new : []));
+  const setup = newSetup(made, () => crypto.randomUUID(), { titleName: plan.titleName });
+  const { id: _id, position: _position, ...view } = setup.views[0]!;
+  const id = crypto.randomUUID();
+  const block = table.type.schema.nodes["view"]!.create({ database: id, ...view });
+  const { steps } = new Transform(server.doc).replaceWith(at, at + table.nodeSize, block);
+  const page = samplePage(id, title, 0, { ...insideOf(pageOf(client, pageId)), database: true });
+  const rowPages = rows.map((row, position) =>
+    samplePage(crypto.randomUUID(), row.title, 0, { ...insideOf(page), position }),
+  );
+  client.setQueryData(pagesQuery.queryKey, [...pagesOf(client), page, ...rowPages]);
+  seedDatabase(
+    client,
+    id,
+    setup,
+    rows.map(({ values }, index) => ({
+      page: rowPages[index]!,
+      values: Object.fromEntries(
+        setup.properties.flatMap((property, nth) => {
+          const value = values[nth] ?? null;
+          return value === null ? [] : [[property.id, value]];
+        }),
+      ),
+    })),
+  );
+  const { accepted } = await server.write({
+    client: "elsewhere",
+    nth: 0,
+    version,
+    restoredAt: null,
+    steps: steps.map((step) => step.toJSON() as { stepType: string }),
+  });
+  return { accepted, changes: accepted ? [31] : [], title };
 }

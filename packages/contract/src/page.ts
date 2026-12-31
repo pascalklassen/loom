@@ -187,7 +187,7 @@ export type PageChange = z.infer<typeof pageChange>;
  * When Loom last went back to a backup. Changes and versions are counted from the
  * backup on again then, so the same number names another text than before.
  */
-const pageRestoredAt = z.int().nullable();
+export const pageRestoredAt = z.int().nullable();
 
 /** A Page's text and title as of its change `changeId`. */
 export const pageSnapshot = z.object({

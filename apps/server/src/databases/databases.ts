@@ -754,7 +754,11 @@ export function addOptionTo(
   pages: TogetherPages,
   databaseId: string,
   propertyId: string,
-  { name: given, part }: { name: string; part?: StatusPart | undefined },
+  {
+    name: given,
+    part,
+    colour,
+  }: Pick<Option, "name" | "colour"> & { part?: StatusPart | undefined },
 ): Option {
   const property = propertyIn(pages, databaseId, propertyId);
   const name = asLine(given);
@@ -768,6 +772,7 @@ export function addOptionTo(
     position: positionAtEnd(property),
     name,
     ...(part === undefined ? {} : { part }),
+    ...(colour === undefined ? {} : { colour }),
     deleted: false,
   };
   pages.setUp(databaseId, {
@@ -787,7 +792,12 @@ export function changeOptionOf(
   databaseId: string,
   propertyId: string,
   id: string,
-  { name = "", part, before }: Pick<Asked<"changeOption">, "name" | "part" | "before">,
+  {
+    name = "",
+    part,
+    colour,
+    before,
+  }: Pick<Asked<"changeOption">, "name" | "part" | "colour" | "before">,
 ): void {
   const setting = { type: "setup", of: "option", in: propertyId, id } as const;
   const property = propertyIn(pages, databaseId, propertyId);
@@ -795,6 +805,9 @@ export function changeOptionOf(
   if (!option) throw noSuchOption();
   const to = asLine(name);
   if (to !== "" && to !== option.name) pages.setUp(databaseId, { ...setting, field: "name", to });
+  if (colour !== undefined && colour !== (option.colour ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "colour", to: colour });
+  }
   if (part !== undefined && part !== option.part) {
     pages.setUp(databaseId, { ...setting, field: "part", to: part });
     // Last in its new part, unless it is told where.

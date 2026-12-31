@@ -192,7 +192,7 @@ function over(
   const databases = new Databases({ db, pages, today: () => today.day });
   const nothing = { stopIn: async () => {}, forgetProject: () => () => {} };
   const trash = new Trash({ db, projects, pages, workspaces: nothing, layouts: nothing, now });
-  const imports = new Imports({ db, pages, databases, trash, now });
+  const imports = new Imports({ db, pages, databases, trash, today: () => today.day, now });
   const isClosed = (id: string) => {
     const its = workspace(id);
     return !its || workspaceStateFacts[its.state].ended;

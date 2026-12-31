@@ -221,6 +221,9 @@ export function createRouter({
       today: base.system.today.handler(({ lastEventId, signal }) =>
         today.stream.follow(lastEventId, signal),
       ),
+      timeZone: base.system.timeZone.handler(({ lastEventId, signal }) =>
+        today.timeZone.follow(lastEventId, signal),
+      ),
       ticks: base.system.ticks.handler(({ input, lastEventId, signal }) =>
         ticker.stream(input.rate).follow(lastEventId, signal),
       ),
@@ -509,6 +512,9 @@ export function createRouter({
       ),
       importPicks: base.database.importPicks.handler(({ input }) =>
         imports.picks(input.databaseId, input.header),
+      ),
+      fromTable: base.database.fromTable.handler(({ input, context }) =>
+        imports.fromTable(input, personOf(context)),
       ),
       import: base.database.import.handler(({ input, context }) =>
         imports.import(input, personOf(context)),

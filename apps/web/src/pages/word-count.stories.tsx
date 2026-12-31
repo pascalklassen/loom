@@ -42,7 +42,7 @@ export const SelectedWords = meta.story({
     document.getSelection()!.extend(words.firstChild!, "Beans go along".length);
     await screen.findByRole("toolbar");
     const menu = await openMenu(canvas, userEvent);
-    await expect(within(menu).getByText("3 of 15 words selected")).toBeVisible();
+    await expect(within(menu).getByText("Selected: 3 words, 14 characters")).toBeVisible();
   },
 });
 
@@ -55,7 +55,7 @@ export const MarkedBlocks = meta.story({
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(words.querySelector("[data-marked]")).not.toBeNull());
     const menu = await openMenu(canvas, userEvent);
-    await expect(within(menu).getByText("6 of 15 words selected")).toBeVisible();
+    await expect(within(menu).getByText("Selected: 6 words, 31 characters")).toBeVisible();
   },
 });
 
@@ -67,6 +67,20 @@ export const ManyOnAPhone = meta.story({
     await textOf(canvas);
     const menu = await openMenu(canvas, userEvent);
     const count = within(menu).getByText("528 words, 2.655 characters");
+    count.scrollIntoView();
+    await expect(count).toBeVisible();
+  },
+});
+
+/** The same in German. */
+export const InGerman = meta.story({
+  ...writingOn(page, longText),
+  globals: { language: "de-DE", viewport: { value: "phone" } },
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("textbox", { name: "Text" });
+    const bar = within(canvas.getByRole("banner"));
+    await userEvent.click(bar.getByRole("button", { name: "Mehr für Beds for next year" }));
+    const count = await screen.findByText("528 Wörter, 2.655 Zeichen");
     count.scrollIntoView();
     await expect(count).toBeVisible();
   },

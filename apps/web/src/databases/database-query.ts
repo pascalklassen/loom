@@ -27,13 +27,14 @@ import {
 import {
   databasesRead,
   formulasAmong,
+  isStamp,
   valueInWords,
   workedOut,
   type GivenValues,
   type NamedDatabase,
   type WorkedOut,
 } from "@loom/databases";
-import { t } from "@loom/language";
+import { momentsIn, t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import {
   MutationObserver,
@@ -79,6 +80,19 @@ export const todayQuery = liveQueryOptions<Day, Day>({
 
 /** The day it is where Loom runs; undefined until it is known. */
 export const useToday = (): Day | undefined => useQuery(todayQuery).data;
+
+const timeZoneQuery = liveQueryOptions<string, string>({
+  queryKey: ["system", "time-zone"],
+  open: (resumeFrom, signal) =>
+    streamOf(client.system.timeZone(undefined, { lastEventId: resumeFrom, signal })),
+  apply: (_, timeZone) => timeZone,
+});
+
+/** Writes a moment by the clock where Loom runs; by this device's until that is known, which is nearly always the same. */
+function useMoments(): (at: number) => string {
+  const { data: timeZone } = useQuery(timeZoneQuery);
+  return useMemo(() => momentsIn(timeZone), [timeZone]);
+}
 
 /** A Database after one act: the setup is replaced, and what the rows it names hold. */
 export function withDelta(
@@ -191,6 +205,7 @@ export function useDatabase(
   const { data } = useQuery(databaseQuery(databaseId));
   const { changes } = useAhead();
   const today = useToday();
+  const momentAt = useMoments();
   const pages = usePages();
   const named = useOtherDatabases(databaseId);
   const known = useMemo(
@@ -218,6 +233,7 @@ export function useDatabase(
   return useMemo(() => {
     if (!known || !today) return undefined;
     if (hasFormulas(known) && !(named && pages)) return undefined;
+    if (known.setup.properties.some(isStamp) && !pages) return undefined;
     const values = new Map([
       [databaseId, valuesIn(known)],
       ...[...followed].map(([id, each]) => [id, valuesIn(each)] as const),
@@ -236,8 +252,9 @@ export function useDatabase(
       isThere: (id) => values.has(id),
       pages: () => pages ?? [],
       today,
+      momentAt,
     });
-  }, [known, named, name, template, followed, pages, today, databaseId]);
+  }, [known, named, name, template, followed, pages, today, momentAt, databaseId]);
 }
 
 /**

@@ -1,7 +1,8 @@
 // A Database's Formulas worked out from what loom.db holds, for whoever has it at hand.
 
-import type { DatabaseSetup, Day, Page, RowValues } from "@loom/contract";
-import { workedOut, type NamedDatabase, type WorkedOut } from "@loom/databases";
+import type { DatabaseSetup, Day, RowValues } from "@loom/contract";
+import { workedOut, type NamedDatabase, type PageLooked, type WorkedOut } from "@loom/databases";
+import { momentAt } from "../today.ts";
 import { everyDatabase, setupOf, valuesOf, valuesOfRows, type Reader } from "./database-table.ts";
 
 /** What one Database's Formulas are worked out with. */
@@ -10,7 +11,7 @@ export interface WorkedWith {
   /** Every Database there is, this one too; those of loom.db without it. */
   all?: readonly NamedDatabase[];
   /** Every Page but those in the Trash. */
-  pages: () => Iterable<Pick<Page, "id" | "title" | "parentId" | "template">>;
+  pages: () => Iterable<PageLooked>;
   today: Day;
   sees?: (pageId: string) => boolean;
   /** What its rows hold, when that is at hand (`valuesOfRows`). */
@@ -36,6 +37,7 @@ export function workedOutIn(
   return workedOut({
     ...own,
     ...looked,
+    momentAt,
     setup,
     others: all.filter(({ id }) => id !== databaseId),
     valuesOf: (rowId, of) =>

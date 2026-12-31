@@ -23,13 +23,26 @@ import { hasOptions, heldValue, optionNamed, optionOf } from "./options.ts";
 /** What of a Property its values go by; `options` for one that has them. */
 type OfType = Pick<Property, "type" | "options" | "single" | "look" | "decimals"> & Gives;
 
-/** The type a Property's values are shown, asked for and sorted by: a Formula's by what it gives. */
-export const shownType = ({ type, gives }: Pick<Property, "type"> & Gives): PropertyType =>
-  type === "formula" ? (gives ?? type) : type;
+/** Whether it says when a row was made or last changed, which its Page knows and nobody sets. */
+export const isStamp = ({ type }: Pick<Property, "type">): boolean =>
+  type === "created" || type === "edited";
+
+/**
+ * The type a Property's values are shown, asked for and sorted by: a Formula's by what it
+ * gives, and when a row was made or changed is a Date with a time.
+ */
+export const shownType = (property: Pick<Property, "type"> & Gives): PropertyType => {
+  if (isStamp(property)) return "date";
+  return property.type === "formula" ? (property.gives ?? property.type) : property.type;
+};
 
 /** Whether its values are days: a Date's, or those of a Formula that gives one. */
 export const givesDays = (property: Pick<Property, "type"> & Gives): boolean =>
   shownType(property) === "date";
+
+/** Whether they are days that someone plans by, which can be due and be reminded of: not when a row was made. */
+export const plansDays = (property: Pick<Property, "type"> & Gives): boolean =>
+  givesDays(property) && !isStamp(property);
 
 /** The value, null for none; or why the words can't be read, in a sentence to show beside them. */
 export type ReadValue = { value: StoredValue | null } | { trouble: string };
@@ -83,6 +96,8 @@ const readers: Record<
   pages: () => undefined,
   formula: () => undefined,
   button: () => undefined,
+  created: () => undefined,
+  edited: () => undefined,
 };
 
 /** Why what was typed can't be read. */
@@ -109,6 +124,9 @@ function troubleOf(type: PropertyType): string {
       return t("databases.trouble.workedOut");
     case "button":
       return t("databases.trouble.buttonHoldsNothing");
+    case "created":
+    case "edited":
+      return t("databases.trouble.loomNotes");
   }
 }
 
@@ -160,6 +178,8 @@ export function fittingValue(
     }
     case "formula":
     case "button":
+    case "created":
+    case "edited":
       return undefined;
   }
 }

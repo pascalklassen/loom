@@ -457,6 +457,16 @@ test("which Database keeps them is still known after a restart", async () => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
+test("a note is for a whole day, so it takes no time and no end", async () => {
+  const { setDay, row, today, dayOf } = await kept();
+  const note = await today();
+  const before = await dayOf(note);
+  const why = "A daily note is for a whole day";
+  await expect(setDay(note, `${monday}T09:00`)).rejects.toThrow(why);
+  await expect(setDay(await row(), "2027-05-01/2027-05-03")).rejects.toThrow(why);
+  expect(await dayOf(note)).toBe(before);
+});
+
 test("a Template can hold any day, as it is the note of none", async () => {
   const { database, day, today, setDay, dayOf } = await kept();
   const { client } = loom;

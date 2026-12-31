@@ -27,6 +27,7 @@ import { oneCalled } from "@loom/formula";
 import { t } from "@loom/language";
 import { makesColumns } from "./boards.ts";
 import { asLine, fits, type Condition } from "./conditions.ts";
+import { withoutReminder } from "./dates.ts";
 import { addDays } from "./days.ts";
 import { takenBy } from "./names.ts";
 import { hasOptions, heldValue, optionOf, optionsOf, partName, settled } from "./options.ts";
@@ -276,7 +277,7 @@ const plainly = (test: ConditionTest, today: Day): Condition => {
     case "today":
       return { is: today };
     case "before-today":
-      return { to: addDays(today, -1) };
+      return { endsBefore: today };
     case "next-7-days":
       return { from: today, to: addDays(today, 7) };
     case "last-30-days":
@@ -403,6 +404,9 @@ function sortKey(property: Property): (held?: StoredValue | null) => string | nu
     };
   }
   if (property.type === "web") return (held = null) => valueInWords(property, held) || null;
+  if (shownType(property) === "date") {
+    return (held) => (typeof held === "string" ? withoutReminder(held) : null);
+  }
   return (held) => (typeof held === "number" || typeof held === "string" ? held : null);
 }
 

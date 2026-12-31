@@ -12,6 +12,8 @@ export const de = {
     todayWithin: "heute",
     yesterdayWithin: "gestern",
     fromTo: "{{from}} bis {{to}}",
+    at: "{{day}}, {{time}}",
+    times: "{{from}}–{{to}}",
     justNow: "gerade eben",
   },
   common: {
@@ -1143,7 +1145,8 @@ export const de = {
       notANumber: "Das ist keine Zahl.",
       notYesOrNo: "Das ist weder ja noch nein.",
       notADay: "Das ist kein Tag.",
-      notADayLike: "Das ist kein Tag. Schreib ihn so: 5. Jan.",
+      notADayLike:
+        "Das ist kein Datum. Schreib es so: 5. Jan., 5. Jan. 14:30 oder 5. Jan. bis 8. Jan.",
       notAnAddress: "Das ist keine Webadresse.",
       noSuchValue: "Diesen Wert gibt es nicht.",
       noSuchStatus: "Diesen Status gibt es nicht.",
@@ -3938,6 +3941,7 @@ export const de = {
       noFit: "Diese Änderung passt nicht zur Seite.",
       carriedOn: "Ein anderes Fenster hat hier schon weitergeschrieben.",
       versionGone: "Diese Version ist nicht mehr im Verlauf der Seite.",
+      notesWholeDay: "Eine Tagesnotiz ist für einen ganzen Tag, ohne Uhrzeit und Ende.",
       dayTaken: "Für {{day}} gibt es schon eine Notiz, und ein Tag hat nur eine.",
     },
     databases: {

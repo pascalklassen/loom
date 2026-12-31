@@ -1,7 +1,7 @@
-// A day in the Quick note box: the button says it, and its panel changes it.
+// A Date in the Quick note box: the button says it, and its panel changes it.
 
 import type { Day, Property } from "@loom/contract";
-import { dayInWords } from "@loom/databases";
+import { dateInWords } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { ChevronDown } from "lucide-react";
@@ -11,19 +11,19 @@ import { DayPanel } from "../databases/values/date-value.tsx";
 
 export function DayButton({
   property,
-  day,
+  value,
   today,
   disabled,
   keep,
 }: {
   property: Property;
-  day: Day | null;
+  value: string | null;
   today: Day;
   disabled: boolean;
-  keep: (day: Day | null) => void;
+  keep: (value: string | null) => void;
 }) {
   const [at, setAt] = useState<HTMLElement | null>(null);
-  const says = day === null ? t("quickNote.noDate") : dayInWords(day, today);
+  const says = value === null ? t("quickNote.noDate") : dateInWords(value, today);
   return (
     <>
       <Button
@@ -42,11 +42,11 @@ export function DayButton({
       {at && (
         <DayPanel
           property={property}
-          value={day}
+          value={value}
           today={today}
           label={property.name}
           at={at}
-          keep={(value) => keep(value as Day | null)}
+          keep={(given) => keep(given as string | null)}
           close={() => flushSync(() => setAt(null))}
         />
       )}

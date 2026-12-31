@@ -3,6 +3,7 @@
 // order, what they are called and what a row holds to stand in one is decided here.
 
 import {
+  firstDay,
   noValueColumn,
   type DatabaseSetup,
   type Day,
@@ -16,6 +17,7 @@ import {
 } from "@loom/contract";
 import { dayAsText, dayFrom, dayOf } from "@loom/formula";
 import { t, weekStart } from "@loom/language";
+import { movedTo } from "./dates.ts";
 import { addDays, dayInWords, dayWithoutYear, monthInWords } from "./days.ts";
 import type { Gives } from "./formulas.ts";
 import { hasOptions, optionOf, optionsOf } from "./options.ts";
@@ -137,8 +139,10 @@ export function groupOf({ by, step }: GroupedBy, held: StoredValue | null | unde
       // One that isn't ticked is empty, but a Formula can be neither.
       if (by.type === "formula" && typeof held !== "boolean") return noValueColumn;
       return String(held === true);
-    case "date":
-      return typeof held === "string" ? stepStart(held, step ?? "month") : noValueColumn;
+    case "date": {
+      const day = firstDay(held);
+      return day === null ? noValueColumn : stepStart(day, step ?? "month");
+    }
     default:
       return listIn(held)[0] ?? noValueColumn;
   }
@@ -156,6 +160,16 @@ export function valueOfNew(
   if (value !== undefined || by.type !== "date") return value;
   return stepStart(today, step) === id ? today : id;
 }
+
+/** What a row holds that is put into a group: on another day a Date keeps its time and its end. */
+export const valuePutInto = (
+  { type }: Pick<Property, "type">,
+  held: StoredValue | null,
+  value: StoredValue | null,
+): StoredValue | null =>
+  type === "date" && typeof held === "string" && typeof value === "string"
+    ? movedTo(held, value)
+    : value;
 
 /**
  * The groups a row can be put into, those without rows too where they can be told without:

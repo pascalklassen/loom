@@ -381,6 +381,7 @@ export function ViewFrame({
     by: by ?? groupedBy?.by ?? null,
     columns: groups?.all ?? columns.all,
     into: groups?.into ?? columns.into,
+    valuesOf,
     isSorted,
     stay: (id, to, value) => {
       if (value !== undefined) groups?.hold(id, value);

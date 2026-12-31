@@ -2,13 +2,15 @@
 // one stretch of time: a week, a month, a quarter or a year. What begins them says
 // `daysFrom`, as in a calendar.
 
-import type {
-  DatabaseSetup,
-  Day,
-  Property,
-  RowValues,
-  TimelineStep,
-  ViewSettings,
+import {
+  lastDay,
+  spanOf,
+  type DatabaseSetup,
+  type Day,
+  type Property,
+  type RowValues,
+  type TimelineStep,
+  type ViewSettings,
 } from "@loom/contract";
 import { dayFrom, dayOf } from "@loom/formula";
 import { t } from "@loom/language";
@@ -34,12 +36,16 @@ export interface Span {
 /** How many days it is long. */
 export const daysIn = ({ from, to }: Span): number => dayFrom(to)! - dayFrom(from)! + 1;
 
-/** The days a row is on: the one it begins on alone where it has no end, or one before that. */
-function spanOf(values: RowValues, on: Property, until: Property | null): Span | null {
-  const from = values[on.id];
-  if (typeof from !== "string") return null;
-  const to = until && values[until.id];
-  return { from, to: typeof to === "string" && to > from ? to : from };
+/**
+ * The days a row is on, to the end that its Date has, or that `until` says instead: the one
+ * it begins on alone where it has none, or one before that.
+ */
+function daysOf(values: RowValues, on: Property, until: Property | null): Span | null {
+  const span = spanOf(values[on.id]);
+  if (!span) return null;
+  const { from, to: own } = span;
+  const to = (until && lastDay(values[until.id])) ?? own;
+  return { from, to: to > from ? to : from };
 }
 
 export interface OnTimeline<Row> {
@@ -68,7 +74,7 @@ export function onTimeline<Row extends { id: string }>(
 ): OnTimeline<Row> {
   const placed: OnTimeline<Row> = { shown: [], before: null, after: null, none: [] };
   for (const row of rows) {
-    const span = spanOf(valuesOf(row.id), on, until);
+    const span = daysOf(valuesOf(row.id), on, until);
     if (!span) {
       placed.none.push(row);
     } else if (span.to < stretch.from) {

@@ -4,7 +4,7 @@
 // Loom, loses nothing, and every window shows the same one.
 
 import {
-  day,
+  dateValue,
   pageId,
   quickNote,
   quickValue,
@@ -83,7 +83,7 @@ const kept = z
     isTask: z.boolean(),
     as: z.enum(["note", "task", "row"]).optional(),
     databaseId: pageId.nullable(),
-    due: day.nullable(),
+    due: dateValue.nullable(),
     rowDatabaseId: pageId.nullable().default(null),
     values: z.record(z.string(), quickValue).default({}),
     tried: quickNote.nullable(),
@@ -94,7 +94,7 @@ interface QuickNoteState extends Omit<z.infer<typeof kept>, "words" | "files"> {
   as: QuickKind;
   /** The Database picked for the Task; null for the one that got the last. */
   databaseId: string | null;
-  due: Day | null;
+  due: string | null;
   /** The Database picked for the row, in the same way. */
   rowDatabaseId: string | null;
   /** What is typed for the row, also into the fields of another Database than the one picked now. */

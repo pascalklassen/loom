@@ -38,15 +38,15 @@ export function cleaned(html: string, has: Has, pictures: PastedPicture[] = []):
   return body.innerHTML;
 }
 
-/** The same as lines alone, for a cell, a quote or a callout, which hold nothing else. */
-export function cleanedToLines(html: string, has: Has): string {
+/** The same as lines alone, for a cell, which holds nothing else, or with `lists` for a quote or a callout. */
+export function cleanedToLines(html: string, has: Has, { lists }: { lists: boolean }): string {
   const body = read(html);
   clean(body, has, []);
   // No picture stands in a line, so its name does.
   for (const own of body.querySelectorAll("[data-attachment]")) {
     renamed(own, "p").textContent = own.getAttribute("alt") || own.getAttribute("data-name");
   }
-  body.replaceChildren(...linesIn(body));
+  body.replaceChildren(...linesIn(body, lists));
   return body.innerHTML;
 }
 
@@ -206,7 +206,7 @@ function clean(body: HTMLElement, has: Has, pictures: PastedPicture[]): void {
   // Its icon is in the callout's own attribute too.
   for (const icon of body.querySelectorAll("[data-callout] > span")) icon.remove();
   for (const lines of body.querySelectorAll("td, th, blockquote, [data-callout] > div")) {
-    lines.replaceChildren(...linesIn(lines));
+    lines.replaceChildren(...linesIn(lines, !lines.matches("td, th")));
   }
   for (const link of body.querySelectorAll("a:not([data-attachment])")) {
     if (!link.matches(ownLink)) {
@@ -348,11 +348,11 @@ function dissolveLayout(table: Element): void {
   table.remove();
 }
 
-/** All that is in an element as lines, each in a paragraph, with the links in them. */
-function linesIn(element: Element): HTMLElement[] {
+/** All that is in an element as lines, each in a paragraph, with the links in them. With `lists` those stay as they are. */
+function linesIn(element: Element, lists = false): Element[] {
   const doc = element.ownerDocument;
-  const lines: HTMLElement[] = [];
-  let line: HTMLElement | null = null;
+  const lines: Element[] = [];
+  let line: Element | null = null;
   const write = (text: string, from: Node) => {
     if (!line && text.trim() === "") return;
     if (!line) lines.push((line = doc.createElement("p")));
@@ -381,6 +381,11 @@ function linesIn(element: Element): HTMLElement[] {
     if ((node as Element).matches?.(ownBreak)) {
       if (!line) lines.push((line = doc.createElement("p")));
       line.append(node.cloneNode());
+      return;
+    }
+    if (lists && (node as Element).matches?.("ul:has(> li), ol:has(> li)")) {
+      lines.push(node as Element);
+      line = null;
       return;
     }
     const isApart = isBlock(node) || node.nodeName === "BR";

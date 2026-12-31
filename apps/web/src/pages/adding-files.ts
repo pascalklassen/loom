@@ -14,7 +14,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { NotAddedError, prepareFile } from "../attachments/prepare-file.ts";
 import { blockComes, blockGoes, sendAttachment, useSending } from "../attachments/sending.ts";
-import { blockAt, held, holdsBlocks, isBare, put } from "./blocks.ts";
+import { blockAt, held, holdsBlocks, isBare, isBox, put } from "./blocks.ts";
 import { columnAt, columnOf, rectAt } from "./drawn-blocks.ts";
 
 /** Where files go: above or below the block that starts at `at`, or in its place when it has no words. */
@@ -62,7 +62,12 @@ function placeOfCaret(state: EditorState): Place | null {
   const blocks = held(state);
   if (!blocks) return null;
   const { from, to } = blocks;
-  const isOne = state.doc.nodeAt(from)!.nodeSize === to - from;
+  // Under all of a quote or a callout, which stays whole.
+  const $from = state.doc.resolve(from);
+  for (let { depth } = $from; depth > 0; depth -= 1) {
+    if (isBox($from.node(depth))) return { at: $from.before(depth), above: false };
+  }
+  const isOne = $from.nodeAfter!.nodeSize === to - from;
   return { at: isOne ? from : (blockAt(state.doc, to - 1) ?? from), above: false };
 }
 

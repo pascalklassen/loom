@@ -2,6 +2,7 @@
 // said before, is the caller's to know.
 
 import {
+  firstDay,
   pageTitle,
   type DatabaseSetup,
   type Day,
@@ -107,8 +108,8 @@ export function dueReminders(
     if (!property.remind || !givesDays(property)) return [];
     const last = asTheyCome(property.remind).toReversed();
     return rows.flatMap(({ page, values }): DueReminder[] => {
-      const day = values[property.id];
-      if (typeof day !== "string" || day < dayAt(to) || isDone(setup, values)) return [];
+      const day = firstDay(values[property.id]);
+      if (day === null || day < dayAt(to) || isDone(setup, values)) return [];
       const reminder = last.find((each) => {
         const moment = momentOf(day, each);
         return moment > from && moment <= to;
@@ -138,8 +139,8 @@ export function comingReminders(
   const rowsBy = new Map<string, Set<ValuesOfRow>>();
   for (const row of table.rows) {
     for (const { id } of dates) {
-      const day = row.values[id];
-      if (typeof day !== "string") continue;
+      const day = firstDay(row.values[id]);
+      if (day === null) continue;
       const those = rowsBy.get(day) ?? new Set();
       rowsBy.set(day, those.add(row));
     }

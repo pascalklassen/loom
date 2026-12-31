@@ -18,7 +18,7 @@ import {
 } from "@loom/contract";
 import { neededBy, setsToday } from "@loom/databases";
 import { namedIn, valuesNamedIn } from "@loom/formula";
-import { takenBack, viewsIn, type NameOf, type WrittenRun } from "@loom/pages";
+import { everyViewIn, takenBack, type NameOf, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
 import type { Edit } from "./pages.ts";
 
@@ -89,7 +89,7 @@ export function takenBackTogether(
     all.filter(({ id }) => !going.has(id));
   const editsOf = (id: string) => backs.get(id)?.edits ?? [];
   const texts = stay(elsewhere.textsNaming(goes)).flatMap(({ id, text }) =>
-    viewsIn(textOnceBack(text, editsOf(id))).flatMap(neededBy),
+    everyViewIn(textOnceBack(text, editsOf(id))).flatMap(neededBy),
   );
   const databases = stay(elsewhere.databases());
   const asked = [...texts];

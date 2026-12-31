@@ -394,6 +394,25 @@ export const view = viewSettings.extend({
 });
 export type View = z.infer<typeof view>;
 
+/** The most Views that one block of a Page's text has. */
+export const maxViewsInBlock = 50;
+/** One line that says something. */
+const nameInBlock = z.string().trim().min(1).max(maxViewName);
+/** A View beside the first one of a block in a Page's text. */
+const viewInBlock = viewSettings.extend({ name: nameInBlock });
+
+/** The Views of a Database that a block in a Page's text shows, one at a time: the first one, and `more`. */
+export const viewBlockSettings = viewSettings.extend({
+  /** What the first one is called; without a name it goes by its layout. */
+  name: nameInBlock.nullable().default(null),
+  /** The others, in order. A setting that Loom didn't have yet when one was kept isn't in it. */
+  more: z
+    .array(viewInBlock)
+    .max(maxViewsInBlock - 1)
+    .default([]),
+});
+export type ViewBlockSettings = z.infer<typeof viewBlockSettings>;
+
 /** The longest words a button for new rows has on it. */
 export const maxNewRowLabel = 80;
 /** The most a button for new rows asks for, a title included. */

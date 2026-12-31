@@ -17,7 +17,7 @@ import {
   viewsThatLost,
   type WorkedOut,
 } from "@loom/databases";
-import { newRowsIn, viewsIn } from "@loom/pages";
+import { everyViewIn, newRowsIn, viewsIn } from "@loom/pages";
 import { asContent, linkToPage } from "./content.ts";
 import { formulaTold } from "./formula-lines.ts";
 import { propertyForAgent, templatesForAgent } from "./row-values.ts";
@@ -111,9 +111,12 @@ function sideEffects(
     const text = pages.read(other.id);
     const views = viewsIn(text).filter(({ database }) => database === page.id);
     const buttons = newRowsIn(text).filter(({ database }) => database === page.id);
-    for (const view of views) {
+    for (const view of everyViewIn(text).filter(({ database }) => database === page.id)) {
       const lost = lostFrom(view, { before, after });
-      if (lost.length > 0) lines.push(`A View in ${linkToPage(other)} ${lost.join(", ")}`);
+      if (lost.length > 0) {
+        const called = view.name === null ? "A View" : `The View “${view.name}”`;
+        lines.push(`${called} in ${linkToPage(other)} ${lost.join(", ")}`);
+      }
     }
     const isOther =
       views.some((view) => readsOtherwise(view, { before, after })) ||

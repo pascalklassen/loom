@@ -24,6 +24,7 @@ import {
   groupsFrom,
   groupsOf,
   holdsValues,
+  layoutName,
   propertiesOf,
   rowsAsDrawn,
   rowsOf,
@@ -43,6 +44,7 @@ import {
 import {
   attachmentOf,
   fileLinksIn,
+  viewsOfBlock,
   type FileAttrs,
   type FileLinkIn,
   type ViewAttrs,
@@ -208,7 +210,10 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
       return [
         lineOf(pageOf(viewed.id)),
         ...forThePerson(db, () =>
-          viewWritten(shown, { database, rows, pageOf, today: source.today, page }),
+          viewsOfBlock(shown).flatMap((each, _, { length }) => [
+            ...(length > 1 ? [lineOf(plainWords(each.name ?? layoutName(each.layout)))] : []),
+            ...viewWritten(each, { database, rows, pageOf, today: source.today, page }),
+          ]),
         ),
       ];
     };

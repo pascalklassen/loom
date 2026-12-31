@@ -98,13 +98,18 @@ const setup = setupOf(properties, views);
 
 /** A block with a View like this one, of the jobs in the garden unless told. */
 const viewOf = (asked: Partial<ViewAttrs> = {}) => {
+  const { name = null, ...others } = asked;
   const {
     id: _id,
-    name: _name,
     position: _at,
     ...settings
-  } = newView({ name: "", shown: [], ...asked }, 0, "");
-  return { type: "view", attrs: { database: garden.id, ...settings } };
+  } = newView({ shown: [], ...others, name: "" }, 0, "");
+  return { type: "view", attrs: { database: garden.id, ...settings, name } };
+};
+/** One View more in such a block. */
+const oneMore = (name: string, asked: Partial<ViewAttrs> = {}) => {
+  const { database: _id, more: _more, ...settings } = viewOf(asked).attrs as ViewAttrs;
+  return { ...settings, name };
 };
 const threeColumns = [state.id, jobs.who.id, jobs.due.id];
 const aTable = viewOf({ shown: threeColumns });
@@ -132,7 +137,7 @@ function planning(
     beforeEach: ({ loaded }: { loaded: Loaded }) => {
       const undo = story.beforeEach({ loaded });
       const queryClient = loaded.queryClient as QueryClient;
-      useShownRows.setState({ most: {}, aside: {}, column: {} });
+      useShownRows.setState({ most: {}, aside: {}, column: {}, tab: {} });
       queryClient.setQueryData(pagesQuery.queryKey, [
         plan,
         ...databases,
@@ -189,9 +194,16 @@ const blocks = async (canvas: Canvas): Promise<HTMLElement[]> => {
   const text: HTMLElement = await textOf(canvas);
   return [...text.querySelectorAll<HTMLElement>(".view-block")];
 };
-/** Its name, which the sidebar has too. */
-const nameOf = async (canvas: Canvas, title = garden.title) =>
+/** The link to this row, which the sidebar has too. */
+const nameOf = async (canvas: Canvas, title: string) =>
   within(await textOf(canvas)).findByRole("link", { name: title });
+/** The way to its Database's own page. */
+const wayTo = (canvas: Canvas, title = garden.title) => nameOf(canvas, `Open ${title}`);
+/** Its tabs. */
+const tabsOf = async (canvas: Canvas) =>
+  within(await canvas.findByRole("tablist", { name: `Views of ${garden.title}` }));
+const tab = async (canvas: Canvas, name: string) =>
+  (await tabsOf(canvas)).findByRole("tab", { name });
 const more = (canvas: Canvas) =>
   canvas.findByRole("button", { name: `More for the View ${garden.title}` });
 const item = (name: string | RegExp) => body().findByRole("menuitem", { name });
@@ -273,6 +285,7 @@ export const PickedByTheKeyboard = meta.story({
       expect(viewsNow(loaded)).toEqual([
         expect.objectContaining({
           database: garden.id,
+          name: "Still to do",
           filters: views[1]!.filters,
           sorts: views[1]!.sorts,
         }),
@@ -302,7 +315,7 @@ export const NewDatabaseInThisPage = meta.story({
       "New Database “Seeds to buy”in this Page",
     ]);
     await userEvent.keyboard("{Enter}");
-    await nameOf(canvas, "Seeds to buy");
+    await wayTo(canvas, "Seeds to buy");
     const pages = (loaded.queryClient as QueryClient).getQueryData(pagesQuery.queryKey)!;
     const made = pages.find(({ title }) => title === "Seeds to buy")!;
     await expect(made).toMatchObject({ parentId: plan.id, database: true });
@@ -313,13 +326,18 @@ export const NewDatabaseInThisPage = meta.story({
 
 // ---------------------------------------------------------------- in a Page
 
-/** Its name leads to the Database, a row to its Page; ten show, and the words go on under them. */
+/**
+ * No title of its own: its one View is a tab, as on the Database's page. A row leads to its
+ * Page; ten show, and the words go on under them.
+ */
 export const ATable = meta.story({
   ...planning(around(aTable)),
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
     await expect(rowTitles(canvas)).toHaveLength(10);
-    await expect(await nameOf(canvas)).toHaveAttribute("href", `/pages/${garden.id}`);
+    await expect(await wayTo(canvas)).toHaveAttribute("href", `/pages/${garden.id}`);
+    await expect(await tab(canvas, "Table")).toHaveAttribute("aria-selected", "true");
+    await expect(within(await textOf(canvas)).queryByText(garden.title)).toBeNull();
     await expect(await nameOf(canvas, mended)).toHaveAttribute(
       "href",
       `/pages/${tenRows[1]!.page.id}`,
@@ -332,7 +350,7 @@ export const ATable = meta.story({
 export const ABoard = meta.story({
   ...planning(around(viewOf({ layout: "board", by: state.id, shown: [jobs.who.id, jobs.due.id] }))),
   play: async ({ canvas }) => {
-    await expect(await nameOf(canvas)).toBeVisible();
+    await expect(await wayTo(canvas)).toBeVisible();
     await expect(await canvas.findByText("Under way")).toBeVisible();
   },
 });
@@ -341,7 +359,7 @@ export const ABoard = meta.story({
 export const ACalendar = meta.story({
   ...planning(around(viewOf({ layout: "calendar", on: jobs.due.id, shown: [jobs.who.id] }))),
   play: async ({ canvas }) => {
-    await expect(await nameOf(canvas)).toBeVisible();
+    await expect(await wayTo(canvas)).toBeVisible();
     await expect(await canvas.findByRole("button", { name: "Today" })).toBeVisible();
     await expect(await canvas.findByRole("link", { name: /^Mend the fence/ })).toBeVisible();
   },
@@ -515,6 +533,136 @@ export const NoRowForThisPage = meta.story({
   },
 });
 
+// ---------------------------------------------------------------- several Views, as tabs
+
+const withTabs = viewOf({
+  name: "Everything",
+  shown: threeColumns,
+  more: [
+    oneMore("Done", { shown: [state.id], filters: [isDone] }),
+    oneMore("Board", { layout: "board", by: state.id, shown: [jobs.who.id] }),
+  ],
+});
+const tabNames = async (canvas: Canvas) =>
+  (await tabsOf(canvas)).getAllByRole("tab").map((each) => each.textContent);
+
+/** Under a heading that is the Page's: tabs and buttons on one line, and a press shows another View. */
+export const SeveralViews = meta.story({
+  ...planning(docOf(line(before), heading(1, "Jobs"), withTabs, line(after))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await expect(await tabNames(canvas)).toEqual(["Everything", "Done", "Board"]);
+    await waitFor(() => expect(rowTitles(canvas)).toHaveLength(10));
+    await userEvent.click(await tab(canvas, "Done"));
+    await waitFor(() => expect(rowTitles(canvas)).toHaveLength(3));
+    // Which one shows is no change of the Page.
+    await expect(viewsNow(loaded)[0]).toMatchObject({ name: "Everything", filters: [] });
+  },
+});
+
+/** What is set while another one shows is that one's. */
+export const SetUpBehindTheFirst = meta.story({
+  ...planning(around(withTabs)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await userEvent.click(await tab(canvas, "Done"));
+    await userEvent.click(await more(canvas));
+    (await item("Layout")).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.click(await item("Board"));
+    await waitFor(() =>
+      expect(viewsNow(loaded)[0]).toMatchObject({
+        layout: "table",
+        more: [{ name: "Done", layout: "board", filters: [isDone] }, { name: "Board" }],
+      }),
+    );
+  },
+});
+
+/** "+" makes one more, which shows and gets its name. The first one had none until then. */
+export const OneMoreView = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a View" }));
+    await userEvent.click(await item("Table"));
+    const panel = within(await screen.findByRole("dialog", { name: "New View" }));
+    const name = await panel.findByRole("textbox", { name: "Name" });
+    await expect(name).toHaveValue("Table 2");
+    await userEvent.clear(name);
+    await userEvent.type(name, "This month{Enter}");
+    await waitFor(async () => expect(await tabNames(canvas)).toEqual(["Table", "This month"]));
+    await expect(await tab(canvas, "This month")).toHaveAttribute("aria-selected", "true");
+    await expect(viewsNow(loaded)).toHaveLength(1);
+    // The Database's own Views stay as they are.
+    await expect(known(loaded).setup.views).toHaveLength(3);
+  },
+});
+
+/** Or a copy of one that the Database has. */
+export const CopiedFromTheDatabase = meta.story({
+  ...planning(around(aTable)),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a View" }));
+    (await item(`Copy from ${garden.title}`)).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.click(await item("Still to do"));
+    await waitFor(() =>
+      expect(viewsNow(loaded)[0]!.more).toEqual([
+        expect.objectContaining({ name: "Still to do", filters: views[1]!.filters }),
+      ]),
+    );
+  },
+});
+
+/** In another order, also when the first one goes back; it stays the one that shows and has the focus. */
+export const TabsInAnotherOrder = meta.story({
+  ...planning(around(withTabs)),
+  play: async ({ canvas, userEvent }) => {
+    (await tab(canvas, "Everything")).focus();
+    await userEvent.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    await waitFor(async () =>
+      expect(await tabNames(canvas)).toEqual(["Done", "Everything", "Board"]),
+    );
+    const moved = await tab(canvas, "Everything");
+    await expect(moved).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(moved).toHaveFocus());
+    await userEvent.keyboard("{ArrowLeft}");
+    await waitFor(() => expect(rowTitles(canvas)).toHaveLength(3));
+  },
+});
+
+/** The first one deleted: the next one is the first then. Undo has it back. */
+export const AViewDeleted = meta.story({
+  ...planning(around(withTabs)),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await more(canvas));
+    await userEvent.click(await item("Delete this View"));
+    await waitFor(async () => expect(await tabNames(canvas)).toEqual(["Done", "Board"]));
+    await waitFor(() => expect(rowTitles(canvas)).toHaveLength(3));
+    (await textOf(canvas)).focus();
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await waitFor(async () =>
+      expect(await tabNames(canvas)).toEqual(["Everything", "Done", "Board"]),
+    );
+  },
+});
+
+/** On a phone the tabs wrap, and the buttons stand under them. */
+export const SeveralViewsOnAPhone = meta.story({
+  ...planning(docOf(heading(1, "Jobs"), withTabs, line(after))),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await tabNames(canvas)).toHaveLength(3);
+    await expect(await canvas.findByRole("button", { name: "New row" })).toBeVisible();
+  },
+});
+
+export const SeveralViewsInGerman = meta.story({
+  ...planning(docOf(heading(1, "Arbeiten"), withTabs, line(after))),
+  globals: { language: "de-DE" },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("link", { name: `${garden.title} öffnen` })).toBeVisible();
+  },
+});
+
 // ---------------------------------------------------------------- as a block
 
 /** The caret stops on it, and typing never replaces it. Tab goes into it, Esc comes back. */
@@ -529,7 +677,7 @@ export const HeldByTheKeyboard = meta.story({
     await userEvent.keyboard("beans");
     await becomes(loaded, before, aView, after);
     await userEvent.tab();
-    await expect(await nameOf(canvas)).toHaveFocus();
+    await expect(await tab(canvas, "Table")).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     await expect(await textOf(canvas)).toHaveFocus();
     await isHeld(block!);
@@ -557,6 +705,7 @@ export const ItsMenu = meta.story({
       "Colors",
       "Due date",
       "Quick note",
+      "Rename",
       expect.stringMatching(/^Move up/),
       expect.stringMatching(/^Move down/),
       "Remove from this Page",
@@ -582,13 +731,13 @@ export const MovedAndRemoved = meta.story({
   },
 });
 
-/** The grip beside its name holds it, with the menu every block has. */
+/** The grip beside its first tab holds it, with the menu every block has. */
 export const HeldByItsGrip = meta.story({
   ...planning(around(aTable)),
   play: async ({ canvas }) => {
     await table(canvas);
     const [block] = await blocks(canvas);
-    const name = (await nameOf(canvas)).getBoundingClientRect();
+    const name = (await tab(canvas, "Table")).getBoundingClientRect();
     const mouse = { pointerId: 1, pointerType: "mouse", button: 0 };
     // Over a row in its middle, which has nothing to do with where the grip goes.
     await fireEvent.pointerMove(await nameOf(canvas, mended), {
@@ -859,6 +1008,24 @@ export const InAnOldVersion = meta.story({
   },
 });
 
+/** Its tabs show another View there too, and nothing in them can be changed. */
+export const TabsInAnOldVersion = meta.story({
+  ...planning(around(aTable), {
+    more: (queryClient, loaded) =>
+      seedHistory(queryClient, plan, server(loaded), [
+        { at: day(12), content: { title: plan.title, doc: around(withTabs) } },
+        { at: day(14), content: { title: plan.title, doc: around(aTable) } },
+      ]),
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const version = within(await openVersion(canvas, userEvent, "Sat, 12 Dec"));
+    await userEvent.click(await version.findByRole("tab", { name: "Done" }));
+    await waitFor(() => expect(version.getAllByRole("listitem")).toHaveLength(3));
+    await expect(version.queryByRole("button", { name: "Add a View" })).toBeNull();
+  },
+});
+
 /** What a Formula gives stands there too, and why where one doesn't work any more. */
 export const FormulasInAnOldVersion = meta.story({
   ...planning(around(specsShown), {
@@ -926,9 +1093,9 @@ export const TakenOutSince = meta.story({
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
     const version = within(await openVersion(canvas, userEvent, "Yesterday"));
-    const shown = await version.findAllByRole("link", { name: garden.title });
-    await expect(shown).toHaveLength(2);
-    await expect(shown[0]!.closest("[data-change=removed], del")).not.toBeNull();
+    const removed = await version.findByRole("link", { name: garden.title });
+    await expect(removed.closest("[data-change=removed], del")).not.toBeNull();
+    await expect(version.getByRole("link", { name: `Open ${garden.title}` })).toBeVisible();
     await expect(version.getAllByRole("listitem")).toHaveLength(10);
   },
 });
@@ -1016,7 +1183,7 @@ export const ABoardOnAPhone = meta.story({
   ...planning(around(viewOf({ layout: "board", by: state.id, shown: [jobs.who.id, jobs.due.id] }))),
   globals: phone,
   play: async ({ canvas }) => {
-    await expect(await nameOf(canvas)).toBeVisible();
+    await expect(await tab(canvas, "Board")).toBeVisible();
     await expect(await canvas.findByRole("button", { name: "New row" })).toBeVisible();
   },
 });
@@ -1025,7 +1192,9 @@ export const ItsMenuOnAPhone = meta.story({
   ...planning(around(aTable)),
   globals: phone,
   play: async ({ canvas, userEvent }) => {
+    // There is no room for the way to its Database beside the "…", so it is in there.
     await userEvent.click(await more(canvas));
+    await expect(await item(`Open ${garden.title}`)).toBeVisible();
     await expect(await item("Remove from this Page")).toBeVisible();
   },
 });

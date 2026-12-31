@@ -22,6 +22,8 @@ import {
   type Page,
   type PropertyType,
   type StoredValue,
+  viewSettings,
+  type ViewBlockSettings,
   type ViewSettings,
 } from "@loom/contract";
 import { DatabaseSync } from "node:sqlite";
@@ -583,7 +585,7 @@ All rows:
 `);
 });
 
-const view = (database: string, setup: Partial<ViewSettings> = {}): Block => ({
+const view = (database: string, setup: Partial<ViewBlockSettings> = {}): Block => ({
   type: "view",
   attrs: { database, ...setup },
 });
@@ -628,6 +630,13 @@ test("what Formulas give is written out as it is on that day, errors too, and no
   await writtenPage(loom, { projectId }, "To buy", [
     view(databaseId, { filters: [{ property: isDear, test: "ticked" }], shown: [total] }),
   ]);
+  await writtenPage(loom, { projectId }, "To compare", [
+    view(databaseId, {
+      layout: "figures",
+      totals: [{ property: "title", total: "count" }],
+      more: [{ ...viewSettings.parse({ shown: [total] }), name: "All of it" }],
+    }),
+  ]);
 
   const { text } = await read({ kind: "project", id: projectId });
   expect(text("Parts.csv").trim().split(/\r?\n/)).toEqual([
@@ -646,6 +655,16 @@ test("what Formulas give is written out as it is on that day, errors too, and no
 | Part | Total |
 | --- | --- |
 | [Screw](Parts/Screw.md) | 8 |
+`);
+  expect(text("To compare.md")).toContain(`[Parts](Parts.md)
+
+Figures
+
+- **Rows:** 2
+
+All of it
+
+| Part | Total |
 `);
   expect(text("Parts/Hinge.md")).toBe(`# Hinge
 

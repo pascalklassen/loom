@@ -1,6 +1,7 @@
-// A View in a Page's text as an agent reads it and writes it: a block of the language
-// "view", with the address of its Database and a line for each setting, by the names of
-// the Properties and in the words of `views` in Change a Database.
+// The Views of a Database in a Page's text as an agent reads and writes them: a block of
+// the language "view", with the address of the Database and a line for each setting, by the
+// names of the Properties and in the words of `views` in Change a Database. A line "tab"
+// starts another View of the same block, and has its name.
 //
 // A Session gets those names only of a Database it sees, and can point no View at
 // another (docs/adr/0007-agents-see-one-project.md). One that a text has already stays as it
@@ -10,16 +11,19 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   day,
+  maxViewsInBlock,
   noValueColumn,
   pageAddressOf,
   pageIdFrom,
   titleColumn,
+  viewBlockSettings,
   viewInText,
   type DatabaseSetup,
   type Page,
   type StatusPart,
   type ViewCondition,
   type ViewInText,
+  type ViewSettings,
 } from "@loom/contract";
 import {
   titleNameOf,
@@ -42,9 +46,17 @@ import {
   isInLines,
   stepStart,
   totalsShown,
+  viewNamed,
   type GroupedBy,
 } from "@loom/databases";
-import { newRowsIn, viewsIn, type NewRowAttrs, type ViewAttrs } from "@loom/pages";
+import {
+  newRowsIn,
+  viewsIn,
+  viewsOfBlock,
+  type NewRowAttrs,
+  type ViewAttrs,
+  type ViewInBlock,
+} from "@loom/pages";
 import type { ViewWords } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal } from "../agents/agent-tool.ts";
@@ -54,7 +66,7 @@ import { aboutNewRows, newRowWords } from "./new-row-in-text.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, gallery, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. Its rows are never in the text. ' +
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, gallery, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
   aboutNewRows;
 
 type Line = keyof ViewInText;
@@ -95,21 +107,37 @@ export function databasesSeen({ sight, databases }: Tools): (id: string) => Seen
   };
 }
 
-const asText = (lines: ReadonlyMap<string, string>) =>
-  [...lines].map(([name, value]) => `${name}: ${value}`).join("\n");
+/** The lines of one View by their names; `name` is there where it has one. */
+type Lines = ReadonlyMap<string, string>;
+/** A block as it is written: what it says of its Database, and the lines of each of its Views. */
+interface Written {
+  /** "database", and "kept" where the Session doesn't see that. */
+  block: Lines;
+  views: readonly [Lines, ...Lines[]];
+}
+
+const asLines = (lines: Lines, called = "name") =>
+  [...lines].map(([name, value]) => `${name === "name" ? called : name}: ${value}`);
+const asText = ({ block, views: [first, ...others] }: Written) =>
+  [...asLines(block), ...asLines(first), ...others.flatMap((each) => asLines(each, "tab"))].join(
+    "\n",
+  );
+
+/** The settings by their ids. What the Views are called may be the Database's words, so it isn't said. */
+function keptOf({ database: _id, name: _name, more, ...first }: ViewAttrs): string {
+  const others = more.map(({ name: _its, ...settings }) => settings);
+  return JSON.stringify(others.length > 0 ? { ...first, more: others } : first);
+}
 
 /** `there` are the texts that have Views already: what stands in one of them may stay. */
 export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): ViewWords {
   const databaseOf = databasesSeen(tools);
-  const linesOf = (view: ViewAttrs): Map<string, string> => {
-    const database = databaseOf(view.database);
-    const { database: id, ...settings } = view;
-    return new Map([
-      ["database", pageAddressOf(id)],
-      ...(database
-        ? settingLines(view, database.setup)
-        : ([["kept", JSON.stringify(settings)]] satisfies [string, string][])),
-    ]);
+  const linesOf = (block: ViewAttrs): Written => {
+    const seen = databaseOf(block.database);
+    const address = ["database", pageAddressOf(block.database)] as const;
+    if (!seen) return { block: new Map([address, ["kept", keptOf(block)]]), views: [new Map()] };
+    const [first, ...others] = viewsOfBlock(block).map((view) => viewLines(view, seen.setup));
+    return { block: new Map([address]), views: [first!, ...others] };
   };
   return {
     ...newRowWords(tools, {
@@ -117,10 +145,10 @@ export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): 
       named: (address) => named(tools, address, "a button for its rows"),
       there,
     }),
-    write: (view) => asText(linesOf(view)),
+    write: (block) => asText(linesOf(block)),
     read: (text) => {
       const lines = /^\s*database\s*:/.test(text) ? linesIn(text) : null;
-      const address = lines?.get("database");
+      const address = lines?.block.get("database");
       if (!lines || address === undefined) {
         throw new ToolRefusal(
           "A block in the language “view” is a View of a Database, and starts with “database: /pages/<id>”. For code, name another language.",
@@ -129,20 +157,61 @@ export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): 
       const id = pageIdFrom(address);
       const standing = there()
         .flatMap((doc) => (doc ? viewsIn(doc) : []))
-        .filter((view) => view.database === id)
-        .map((view) => ({ view, lines: linesOf(view) }));
+        .filter((block) => block.database === id)
+        .map((block) => ({ block, lines: linesOf(block) }));
       const same = standing.find((each) => asText(each.lines) === asText(lines));
-      if (same) return same.view;
+      if (same) return same.block;
       const { database, setup } = named(tools, address);
-      const like = standing
-        .map((each) => ({
-          ...each,
-          equal: [...lines].filter(([name, value]) => each.lines.get(name) === value).length,
-        }))
-        .toSorted((a, b) => b.equal - a.equal)[0];
-      return { database, ...settingsIn(lines, setup, like, refusingUnseen(tools, database)) };
+      if (lines.block.has("kept")) throw noSuchLine();
+      if (lines.views.length > maxViewsInBlock) {
+        throw new ToolRefusal(`A block has ${maxViewsInBlock} Views at most.`);
+      }
+      const known = standing.flatMap((each) =>
+        viewsOfBlock(each.block).map((view, index) => ({ view, lines: each.lines.views[index]! })),
+      );
+      const settings = lines.views.map((asked) => {
+        const like = known
+          .map((each) => ({
+            ...each,
+            equal: [...asked].filter(([name, value]) => each.lines.get(name) === value).length,
+          }))
+          .toSorted((a, b) => b.equal - a.equal)[0];
+        return settingsIn(asked, setup, like, refusingUnseen(tools, database));
+      });
+      const names = namesIn(lines.views);
+      const more = settings.slice(1).map((each, index) => ({ ...each, name: names[index + 1]! }));
+      return { database, ...settings[0]!, name: names[0] ?? null, more };
     },
   };
+}
+
+/** What the Views of a block are called; only the first can be without a name. */
+function namesIn(views: readonly Lines[]): (string | null)[] {
+  const names = views.map((lines) => {
+    const written = lines.get("name");
+    if (written === undefined) return null;
+    const read = viewBlockSettings.shape.name.safeParse(wordsOf(written));
+    if (read.success && read.data !== null) return read.data;
+    throw new ToolRefusal("The name of a View is one line of up to 100 letters.");
+  });
+  for (const [index, name] of names.entries()) {
+    const before = names.slice(0, index).flatMap((each) => (each === null ? [] : { name: each }));
+    if (name !== null && viewNamed(name, { views: before })) {
+      throw new ToolRefusal(`Two Views of one block can't both be called “${name}”.`);
+    }
+  }
+  return names;
+}
+
+/** A name as JSON has it, or as it stands there. */
+function wordsOf(written: string): string {
+  try {
+    const value = JSON.parse(written) as unknown;
+    if (typeof value === "string") return value.replaceAll(/\s+/g, " ");
+  } catch {
+    // `tab: This month`, say.
+  }
+  return written;
 }
 
 /** Refused as Read refuses it, when the Session doesn't see it. */
@@ -173,27 +242,32 @@ export function refuseUnseenViews(tools: Tools, text: Node, before?: Node): void
   }
 }
 
-/** Its lines by their names; what goes on in the next line belongs to the one before. */
-function linesIn(text: string): Map<string, string> {
-  const lines = new Map<string, string>();
-  let last: string | undefined;
+/** What a block says, View by View; what goes on in the next line belongs to the one before. */
+function linesIn(text: string): Written {
+  const block = new Map<string, string>();
+  const first = new Map<string, string>();
+  const others: Map<string, string>[] = [];
+  let last: { of: Map<string, string>; name: string } | undefined;
   for (const line of text.split("\n")) {
-    const [, name, value = ""] = /^\s*([a-zA-Z]+)\s*:\s*(.*?)\s*$/.exec(line) ?? [];
-    if (name !== undefined) {
-      if (name !== "database" && name !== "kept" && !isLine(name)) throw noSuchLine();
-      last = name;
-      lines.set(name, value);
+    const [, said, value = ""] = /^\s*([a-zA-Z]+)\s*:\s*(.*?)\s*$/.exec(line) ?? [];
+    if (said !== undefined) {
+      if (said === "tab") others.push(new Map());
+      const isOfBlock = said === "database" || said === "kept";
+      const name = said === "tab" ? "name" : said;
+      if (!isOfBlock && name !== "name" && !isLine(name)) throw noSuchLine();
+      last = { of: isOfBlock ? block : (others.at(-1) ?? first), name };
+      last.of.set(name, value);
     } else if (line.trim() !== "") {
       if (last === undefined) throw noSuchLine();
-      lines.set(last, `${lines.get(last)} ${line.trim()}`);
+      last.of.set(last.name, `${last.of.get(last.name)} ${line.trim()}`);
     }
   }
-  return lines;
+  return { block, views: [first, ...others] };
 }
 
 const noSuchLine = () =>
   new ToolRefusal(
-    `Each line of a View is “database: ” and its address, or one of these with its value as JSON: ${lineNames.join(", ")}.`,
+    `Each line of a View is “database: ” and its address, or one of these with its value as JSON: ${["name", ...lineNames, "tab"].join(", ")}.`,
   );
 
 /** Whether these words, which a Page doesn't have, are a View's: they go by its Database's setup. */
@@ -201,15 +275,24 @@ export const areOfView = (words: string): boolean =>
   /^\s*(```+\s*(?:view|new-row)\s*$|database\s*:\s*\/pages\/)/m.test(words) ||
   words.split("\n").some((line) => isLine(/^\s*([a-zA-Z]+)\s*:/.exec(line)?.[1] ?? ""));
 
-/** Whether a View reads otherwise once its Database is set up as `after`. */
+/** Whether a block of Views reads otherwise once its Database is set up as `after`. */
 export const readsOtherwise = (
-  view: ViewAttrs,
+  block: ViewAttrs,
   { before, after }: { before: DatabaseSetup; after: DatabaseSetup },
 ): boolean =>
-  JSON.stringify(settingLines(view, before)) !== JSON.stringify(settingLines(view, after));
+  viewsOfBlock(block).some(
+    (view) =>
+      JSON.stringify(settingLines(view, before)) !== JSON.stringify(settingLines(view, after)),
+  );
+
+const viewLines = (view: ViewInBlock, setup: DatabaseSetup): Lines =>
+  new Map<string, string>([
+    ...(view.name === null ? [] : [["name", JSON.stringify(view.name)] as const]),
+    ...settingLines(view, setup),
+  ]);
 
 /** What differs from a plain table, but for its layout and what it shows, which are always said. */
-function settingLines(view: ViewAttrs, setup: DatabaseSetup): [Line, string][] {
+function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][] {
   const nameOf = (id: string) => propertiesOf(setup).find((each) => each.id === id)?.name;
   const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
   const isChart = view.layout === "chart";
@@ -325,12 +408,11 @@ const asWas = <Asked extends ViewCondition>(all: readonly Asked[], skipped: Aske
  * kept in that, with whatever it names that is gone by now.
  */
 function settingsIn(
-  lines: ReadonlyMap<string, string>,
+  lines: Lines,
   setup: DatabaseSetup,
-  like: { view: ViewAttrs; lines: ReadonlyMap<string, string> } | undefined,
+  like: { view: ViewSettings; lines: Lines } | undefined,
   refuseUnseen: ReturnType<typeof refusingUnseen>,
-): Omit<ViewAttrs, "database"> {
-  if (lines.has("kept")) throw noSuchLine();
+): ViewSettings {
   const plain = { ...plainView, shown: shownAtFirst(setup) };
   const { filters: had = [], sorts = [], colours: coloured = [] } = like?.view ?? {};
   const isAsThere = (name: Line) => like !== undefined && like.lines.get(name) === lines.get(name);
@@ -415,5 +497,5 @@ function settingsIn(
           on: like.view.on,
         }
       : laidOut()),
-  } as Omit<ViewAttrs, "database">;
+  } as ViewSettings;
 }

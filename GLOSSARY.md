@@ -100,7 +100,7 @@ A Block that adds a row to one Database with a press, and asks for a few of its 
 _Avoid_: button alone (that is a Property), form
 
 **View**:
-A way of looking at one Database, as a table, a list, a board, a gallery, a calendar, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; one in another Page's body is separate and belongs to that Page. It holds no rows, so deleting it deletes nothing else.
+A way of looking at one Database, as a table, a list, a board, a gallery, a calendar, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; those in another Page's body, one or several side by side as tabs, are separate and belong to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **View's layout**:
 Whether a View shows its rows as a table, as a list, as a board, as a gallery or as a calendar, or its Totals alone, as figures or, for each Group, as a chart. In the View's own settings, where nothing else could be meant, it is just "Layout".

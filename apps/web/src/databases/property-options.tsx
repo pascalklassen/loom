@@ -1,12 +1,27 @@
 // The values a Choice, Tags or a Status can have, in the Property's panel: renamed,
-// put in order and deleted right in a list, by dragging, by Alt+↑ and Alt+↓, or by
+// given a colour, put in order and deleted right in a list, by dragging, by Alt+↑ and Alt+↓, or by
 // "…". A Status has one list for each part, and each keeps at least one.
 
-import { statusParts, type Option, type Property, type StatusPart } from "@loom/contract";
-import { isLastOfPart, optionsOf, optionTrouble, partName } from "@loom/databases";
+import {
+  optionColours,
+  statusParts,
+  type Option,
+  type OptionColour,
+  type Property,
+  type StatusPart,
+} from "@loom/contract";
+import {
+  isLastOfPart,
+  optionColourName,
+  optionsOf,
+  optionTrouble,
+  partName,
+  takesColours,
+} from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
+import { ColourSwatch } from "@loom/ui/components/status";
 import { cn } from "@loom/ui/lib/class-names";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,10 +31,19 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { NameField, OtherName } from "./name-field.tsx";
+import { Picker } from "./picker.tsx";
 import { addOption, changeOption, removeOption } from "./property-changes.ts";
 import { OptionTag } from "./values/option-tag.tsx";
 
 const platform = detectPlatform();
+
+/** Each colour as a tag has it, and grey for none. */
+const swatches = () =>
+  [null, ...optionColours].map((id) => ({
+    id,
+    name: id ? optionColourName(id) : t("databases.setup.noColor"),
+    sign: <ColourSwatch colour={id ?? "quiet"} />,
+  }));
 
 /** Where a dragged one would go: into this list, in front of this one or last. */
 interface Spot {
@@ -173,6 +197,18 @@ export function PropertyOptions({
                   troubleWith={(words) => optionTrouble(words, property, option.id)}
                   keep={(words) => move(option, { name: words })}
                 />
+                {takesColours(property) && (
+                  <span className="mt-0.5 flex shrink-0 touch:mt-0">
+                    <Picker<OptionColour | null>
+                      bySign
+                      quiet
+                      label={t("databases.setup.optionColor", { option: option.name })}
+                      now={option.colour ?? null}
+                      choices={swatches()}
+                      onPick={(colour) => move(option, { colour })}
+                    />
+                  </span>
+                )}
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <Button

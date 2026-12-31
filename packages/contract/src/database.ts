@@ -16,6 +16,7 @@ import {
   maxSets,
   maxViewName,
   option,
+  optionColour,
   property,
   propertyId,
   propertyType,
@@ -346,13 +347,15 @@ export const databaseContract = defineContract({
     .output(did.extend({ option })),
   /**
    * Changes what is given. `before` puts it in front of another one, or with null
-   * last; of a Status within its part, which `part` changes.
+   * last; of a Status within its part, which `part` changes. `colour` is for those of a
+   * Choice or Tags, null for none.
    */
   changeOption: procedure({ permission: "operate", callers: ["person"] })
     .input(
       oneOption.extend({
         name: optionName.optional(),
         part: statusPart.optional(),
+        colour: optionColour.nullable().optional(),
         before: option.shape.id.nullable().optional(),
       }),
     )

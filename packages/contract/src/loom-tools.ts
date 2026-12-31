@@ -19,6 +19,7 @@ import {
   maxWordsAsked,
   mostDecimals,
   numberLook,
+  optionColour,
   propertyType,
   reminders,
   maxFollowed,
@@ -223,6 +224,9 @@ const values = z.record(propertyName, givenValue.nullable());
 
 const optionName = z.string().max(maxOptionName);
 const optionNames = z.array(optionName).max(200);
+const colourOfOption = optionColour.describe(
+  "Of a Choice or of Tags: the colour its tag has, which only helps the person tell values apart. Give one where they ask for it or the others have them; without one it is grey. A status has that of its part.",
+);
 const onlyFrom = pageAddress("For Pages: links lead only to the rows of this Database");
 const single = z.boolean().describe("For Pages: a row links to one Page at most.");
 const look = numberLook.describe(
@@ -296,10 +300,12 @@ const newProperty = z.strictObject({
   type: propertyType.describe(
     "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value.",
   ),
-  choices: optionNames
+  choices: z
+    .array(z.union([optionName, z.strictObject({ name: optionName, colour: colourOfOption })]))
+    .max(200)
     .optional()
     .describe(
-      "For a Choice or Tags: the values a row can have, in order. More can be added later.",
+      "For a Choice or Tags: the values a row can have, in order, each a name, or a name and a `colour`. More can be added later.",
     ),
   statuses: z
     .strictObject({ todo: optionNames, doing: optionNames, done: optionNames })
@@ -916,6 +922,10 @@ export const loomToolInputs = {
                 part: statusPart
                   .optional()
                   .describe("Of a Status: whether it counts as to do, in progress or done."),
+                colour: colourOfOption
+                  .nullable()
+                  .optional()
+                  .describe(`${colourOfOption.description} Null for none.`),
                 before: optionName
                   .nullable()
                   .optional()

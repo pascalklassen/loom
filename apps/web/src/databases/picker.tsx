@@ -27,6 +27,7 @@ export function Picker<Id extends string | null>({
   now,
   words,
   bySign = false,
+  quiet = false,
   size = "sm",
   disabled = false,
   choices,
@@ -39,6 +40,8 @@ export function Picker<Id extends string | null>({
   words?: string | undefined;
   /** The button shows the sign of what is picked alone, at the end of its line. */
   bySign?: boolean;
+  /** That sign is all there is of the button, where each line of a list has one. */
+  quiet?: boolean;
   size?: "sm" | "default";
   disabled?: boolean;
   choices: readonly Choice<Id>[];
@@ -50,15 +53,15 @@ export function Picker<Id extends string | null>({
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="outline"
-          size={size}
+          variant={quiet ? "ghost" : "outline"}
+          size={quiet ? "icon-sm" : size}
           disabled={disabled}
           aria-label={`${label}: ${says}`}
           title={bySign ? says : undefined}
           className={cn("min-w-0", !bySign && "shrink")}
         >
           {bySign ? picked?.sign : <span className="truncate">{says}</span>}
-          <ChevronDown />
+          {!quiet && <ChevronDown />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={bySign ? "end" : "start"} className="max-w-72">

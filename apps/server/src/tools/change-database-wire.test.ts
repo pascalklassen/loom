@@ -289,6 +289,49 @@ test("Change a Database adds and renames Properties and values, and the chat is 
   expect(again.text).toContain("It was so already.");
 });
 
+test("Claude gives values colours, and reads which have one", async () => {
+  const { chat, window, call } = await yard("Paint");
+  const answer = await did(
+    chat,
+    ...call({
+      change: [
+        {
+          property: "Wood",
+          choices: [
+            { choice: "Oak", colour: "orange" },
+            { name: "Larch", colour: "red" },
+          ],
+        },
+      ],
+      add: [
+        { name: "Size", type: "choice", choices: ["Small", { name: "Large", colour: "blue" }] },
+      ],
+    }),
+  );
+  expect(answer.text).toContain("Oak, Ash, Larch; colors: Oak is orange, Larch is red");
+  expect(answer.pages![0]!.change).toMatchObject({
+    did: ["Changed the colors of the values of Wood", "Added Larch to Wood", "Added Size"],
+  });
+  await vi.waitFor(() =>
+    expect(
+      window.setup!.properties.at(-1)!.options!.map(({ name, colour }) => [name, colour]),
+    ).toEqual([
+      ["Small", undefined],
+      ["Large", "blue"],
+    ]),
+  );
+  await did(
+    chat,
+    ...call({ change: [{ property: "Wood", choices: [{ choice: "Oak", colour: null }] }] }),
+  );
+  expect(
+    await refused(
+      chat,
+      ...call({ change: [{ property: "State", choices: [{ choice: "Sawing", colour: "red" }] }] }),
+    ),
+  ).toContain("Only the values of a Choice or of Tags can be given a color.");
+});
+
 test("what a Pages Property links to can be limited once every link fits", async () => {
   const { chat, plan, database, rows, property, call } = await yard("Rudder", [
     { title: "Skiff" },

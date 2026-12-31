@@ -52,6 +52,7 @@ import {
   remindersInWords,
   tidyReminders,
   rulesInWords,
+  takesColours,
   takesRules,
   tidyRules,
   tidyTodayWhen,
@@ -478,16 +479,16 @@ function optionsGiven(
             part,
           })),
         )
-      : choices.map((name) => ({ name }));
+      : choices.map((each) => (typeof each === "string" ? { name: each } : each));
   const property = { ...startOf("choice", randomUUID), type };
   const options = property.options!;
-  for (const [position, { name: words, ...part }] of asked.entries()) {
+  for (const [position, { name: words, ...more }] of asked.entries()) {
     const name = asLine(words);
     if (name === "") throw new ToolRefusal(`${which}: each value needs a name.`);
     if (optionTrouble(name, property) !== null) {
       throw new ToolRefusal(`${which}: two of its values have the same name.`);
     }
-    options.push({ id: randomUUID(), position, name, ...part, deleted: false });
+    options.push({ id: randomUUID(), position, name, ...more, deleted: false });
   }
   return { options };
 }
@@ -500,7 +501,7 @@ const longestInList = 200;
 /** How many values of a Property are named; the others are counted. */
 const optionsNamed = 200;
 
-/** "To read, Reading, Read", and a Status's by what they count as. */
+/** "To read, Reading, Read", a Status's by what they count as, and the colours that some have. */
 function optionsInWords(property: Property): string {
   const options = optionsOf(property);
   const shown = options.slice(0, optionsNamed);
@@ -512,7 +513,13 @@ function optionsInWords(property: Property): string {
           .join("; ")
       : names(shown);
   const more = options.length - shown.length;
-  return more > 0 ? `${words}, and ${more} more` : words;
+  const coloured = takesColours(property)
+    ? shown.flatMap(({ name, colour }) => (colour ? [`${name} is ${colour}`] : []))
+    : [];
+  return [
+    more > 0 ? `${words}, and ${more} more` : words,
+    ...(coloured.length > 0 ? [`colors: ${coloured.join(", ")}`] : []),
+  ].join("; ");
 }
 
 type ToldProperties = Pick<WorkedOut<DatabaseSetup>, "setup" | "formulas" | "namesUnseen">;

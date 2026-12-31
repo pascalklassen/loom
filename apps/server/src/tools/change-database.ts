@@ -26,6 +26,7 @@ import {
   newRepeat,
   optionNamed,
   propertiesOf,
+  takesColours,
   takesRules,
   repeatOf,
   sameValue,
@@ -425,7 +426,7 @@ function losing(
 function changeOption(
   told: Told,
   propertyId: string,
-  { choice, name, part: to, before: beforeName, delete: goes }: AskedOfOption,
+  { choice, name, part: to, colour, before: beforeName, delete: goes }: AskedOfOption,
 ): void {
   const { pages, databaseId } = told;
   const property = told.property(propertyId);
@@ -435,13 +436,20 @@ function changeOption(
     return option.id;
   };
   const before = beforeName == null ? beforeName : idOf(beforeName);
+  if (colour && !takesColours(property)) {
+    throw new ToolRefusal("Only the values of a Choice or of Tags can be given a color.");
+  }
   if (choice === undefined) {
     if (!name?.trim()) throw new ToolRefusal("A new value needs a `name`.");
     if (optionNamed(property, name)) {
       throw new ToolRefusal("This Property has a value of that name already.");
     }
     told.run(() => {
-      const { id } = addOptionTo(pages, databaseId, propertyId, { name, part: to });
+      const { id } = addOptionTo(pages, databaseId, propertyId, {
+        name,
+        part: to,
+        colour: colour ?? undefined,
+      });
       if (before) changeOptionOf(pages, databaseId, propertyId, id, { before });
     });
     return;
@@ -449,6 +457,6 @@ function changeOption(
   const id = idOf(choice);
   told.run(() => {
     if (goes) removeOptionOf(pages, databaseId, propertyId, id);
-    else changeOptionOf(pages, databaseId, propertyId, id, { name, part: to, before });
+    else changeOptionOf(pages, databaseId, propertyId, id, { name, part: to, colour, before });
   });
 }

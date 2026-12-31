@@ -470,6 +470,50 @@ export const OnlyTheControlsMove = meta.story({
   },
 });
 
+/**
+ * The panel follows the pointer: a move that takes nothing out of the line over the rows changes
+ * nothing in the View itself. Each change there would style all of its rows anew, and the panel lags.
+ */
+export const DraggedBesideATable = meta.story({
+  ...gardenJobs({
+    views: ["Everything", "This week", "Kim's jobs", "Not done yet"].map((name) => ({ name })),
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await openFromTable(canvas, userEvent, mended);
+    const beside = await card(canvas);
+    await canvas.findByRole("button", { name: /^\d more$/ });
+    const view = canvas.getByRole("tabpanel").parentElement!;
+    const pills = canvas.getByRole("tablist", { name: "Views" });
+    const changed: string[] = [];
+    const seen = new MutationObserver((records) =>
+      changed.push(...records.map(({ attributeName }) => attributeName!)),
+    );
+    seen.observe(view, { attributeFilter: ["style", "class"] });
+    seen.observe(pills, { attributeFilter: ["hidden"], subtree: true });
+    const edge = within(beside).getByRole("separator", { name: "Width of the row" });
+    const { left, width } = beside.getBoundingClientRect();
+    const to = (clientX: number) => ({ target: edge, coords: { clientX } });
+    await userEvent.pointer([{ keys: "[MouseLeft>]", ...to(left) }]);
+    for (const by of [2, 4, 6]) {
+      await userEvent.pointer([to(left + by)]);
+      await waitFor(() =>
+        expect(Math.round(beside.getBoundingClientRect().width)).toBe(Math.round(width - by)),
+      );
+      // What measures it does so after the layout of this frame.
+      await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+    }
+    await userEvent.pointer([{ keys: "[/MouseLeft]", ...to(left + 6) }]);
+    await expect(changed).toEqual([]);
+    seen.disconnect();
+    // The line and the table still go along with it.
+    await expect(
+      Math.round(
+        canvas.getByRole("table").parentElement!.parentElement!.getBoundingClientRect().right,
+      ),
+    ).toBe(Math.round(beside.getBoundingClientRect().left));
+  },
+});
+
 /** The columns of a board are as wide as before too, and it scrolls by itself. */
 export const NoColumnOfABoardMoves = meta.story({
   ...gardenJobs({

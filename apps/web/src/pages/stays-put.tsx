@@ -3,7 +3,7 @@
 // there is anything: the room beside the text isn't. What is pressed over a View comes along
 // into sight by itself (`databases/use-room.ts`).
 
-import type { CSSProperties, ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 export function StaysPut({
   besides,
@@ -16,21 +16,33 @@ export function StaysPut({
   widest: string;
   children: ReactNode;
 }) {
+  const shown = useRef<HTMLDivElement>(null);
+  const laidOut = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The room that the page and the panel share.
+    const both = shown.current!.closest<HTMLElement>("[data-page-and-beside]");
+    if (!besides || !both) return;
+    const [outer, inner] = [shown.current!.style, laidOut.current!.style];
+    // As widths and not as properties of CSS: what is in the Page would inherit those, and all
+    // of it would be styled anew with every step of a sidebar that slides.
+    const measure = () => {
+      const alone = `(${both.clientWidth}px - var(--scrollbar))`;
+      inner.width = `calc${alone}`;
+      // The column has 3.5rem free at its sides (`Writing` in open-page.tsx), and 1.5rem of it
+      // come along, so that the text doesn't end at the panel's very edge.
+      outer.width = `calc(${alone} - (${alone} - min(${alone}, ${widest})) / 2 - 2rem)`;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(both);
+    return () => {
+      observer.disconnect();
+      outer.width = inner.width = "";
+    };
+  }, [besides, widest]);
   return (
-    <div
-      className={besides ? "w-(--with-text) min-w-full overflow-x-clip" : undefined}
-      style={besides ? laidOut(widest) : undefined}
-    >
-      <div className={besides ? "w-(--as-alone)" : undefined}>{children}</div>
+    <div ref={shown} className={besides ? "min-w-full overflow-x-clip" : undefined}>
+      <div ref={laidOut}>{children}</div>
     </div>
   );
 }
-
-/** `--frame-alone` is the room the page and the panel share (globals.css). */
-const laidOut = (widest: string) =>
-  ({
-    "--as-alone": "calc(var(--frame-alone) - var(--scrollbar))",
-    // The column has 3.5rem free at its sides (`Writing` in open-page.tsx), and 1.5rem of it
-    // come along, so that the text doesn't end at the panel's very edge.
-    "--with-text": `calc(var(--as-alone) - (var(--as-alone) - min(var(--as-alone), ${widest})) / 2 - 2rem)`,
-  }) as CSSProperties;

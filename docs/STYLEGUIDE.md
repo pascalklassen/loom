@@ -780,7 +780,9 @@ no Save button and nothing that says "saved".
   same three. Its one caption stands under it in secondary text and is its `alt`.
   A click shows it large in a dialog.
 - A file is a line on the sidebar's tone: sign, name, size. A PDF opens in the
-  browser, anything else is saved.
+  browser, anything else is saved. A video or a sound plays over its line with the browser's
+  own controls, never by itself; one the browser can't play has its line alone. So it is
+  too in a chat, on paper and in a picture of the Page.
 - Both stand in the text as soon as they are added. A line shows how far one is
   sent once that takes over a second, and what waits for a connection says "Not
   sent yet". What Loom or this device refuses has a line under it, "Not sent", with

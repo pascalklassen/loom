@@ -138,6 +138,15 @@ export const withoutReminder = (value: string): string => {
   const { remind, ...span } = spanOf(value) ?? {};
   return remind === undefined ? value : dateOf(span as DateSpan);
 };
+/** With the reminder that a row has there, unless it has one itself or it can't go with it. */
+export function keepingReminder(value: string, held: unknown): string {
+  const span = spanOf(value);
+  const remind = spanOf(held)?.remind;
+  if (!span || span.remind || !remind) return value;
+  const reminding = dateOf({ ...span, remind });
+  // Minutes before a time need one.
+  return spanOf(reminding) ? reminding : value;
+}
 
 /** Whether any of its days is one of these, the first and the last one included. */
 export const isWithin = ({ from, to }: DateSpan, first?: Day, last?: Day): boolean =>

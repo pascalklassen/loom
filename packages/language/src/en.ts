@@ -3417,7 +3417,7 @@ export const en = {
     trouble: "Something in this block failed:",
     atLine: "{{words}} (line {{line}})",
     notPressed:
-      "Nothing changed: a Custom block changes rows only in the first seconds after you press in it.",
+      "Nothing changed: the last press in this Custom block was too long ago. Try once more.",
     onlyShows: "Nothing changed: here this Custom block only shows rows.",
     otherProject:
       "Nothing changed: this Custom block shows something out of another Project, so it only shows rows.",

@@ -1,5 +1,5 @@
 // Custom blocks for the stories: a week of habits, one that draws the jobs in the garden,
-// one with a fault in its code, and one that changes rows by itself.
+// one with a fault in its code, and two that change rows by themselves.
 
 export const habits = `<style>
   table { border-collapse: separate; border-spacing: 6px; }
@@ -75,4 +75,15 @@ export const jobTiles = `<style>
 
 export const eager = `<script>
   loom.onRows(({ rows }) => loom.set(rows[0].id, { Who: null }));
+</script>`;
+
+/** It wants to change a row as soon as the focus comes to it, without any press. */
+export const onFocus = `<script>
+  addEventListener("focus", () =>
+    loom.set("9a000000-0000-4000-8000-000000000001", { Who: null }));
+</script>`;
+
+/** The same with a new row. */
+export const addsOnFocus = `<script>
+  addEventListener("focus", () => loom.add("Weed the path"));
 </script>`;

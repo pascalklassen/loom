@@ -2,7 +2,13 @@ import type { Page } from "@loom/contract";
 import { newView } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within, type UserEventObject } from "storybook/test";
-import { gardenJobs, phone, rowTitles, table } from "../../.storybook/database-story.ts";
+import {
+  gardenJobs,
+  openFromTable,
+  phone,
+  rowTitles,
+  table,
+} from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { textOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
 import { pressEsc } from "../../.storybook/press-esc.ts";
@@ -52,12 +58,12 @@ const step = (beside: HTMLElement, name: "Next row" | "Previous row") =>
   within(beside).getByRole("button", { name });
 const rowOf = (canvas: Canvas, title: string) => canvas.findByRole("link", { name: title });
 
-/** A press on a title opens the row, the list stays as it was, and Esc goes back to it. */
+/** "Open" at a title opens the row, the list stays as it was, and Esc goes back to it. */
 export const BesideATable = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent, step: part }) => {
     const width = (await table(canvas)).offsetWidth;
-    await userEvent.click(await rowOf(canvas, mended));
+    await openFromTable(canvas, userEvent, mended);
     const beside = await card(canvas);
     await shows(beside, mended, "2 of 10");
     await expect(rowTitles(canvas)).toEqual(titles);
@@ -75,7 +81,7 @@ export const BesideATable = meta.story({
       await expect(step(beside, "Previous row")).toBeDisabled();
     });
     await part("Another title takes its place", async () => {
-      await userEvent.click(await rowOf(canvas, last));
+      await openFromTable(canvas, userEvent, last);
       await shows(beside, last, "10 of 10");
       await expect(step(beside, "Next row")).toBeDisabled();
     });
@@ -92,7 +98,7 @@ export const BesideATable = meta.story({
 export const ClosedAgain = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await rowOf(canvas, mended));
+    await openFromTable(canvas, userEvent, mended);
     await userEvent.click(step(await card(canvas), "Next row"));
     await shows(await card(canvas), ordered);
     await pressEsc();
@@ -105,7 +111,7 @@ export const ClosedAgain = meta.story({
 export const DeletedThere = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await rowOf(canvas, mended));
+    await openFromTable(canvas, userEvent, mended);
     const beside = await card(canvas);
     await userEvent.click(within(beside).getByRole("button", { name: `More for ${mended}` }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
@@ -123,7 +129,7 @@ export const GoneThroughAFilter = meta.story({
   ...onlyOpen,
   play: async ({ canvas, userEvent }) => {
     const open = titles.filter((title) => title !== pruned && title !== "Turn the compost");
-    await userEvent.click(await rowOf(canvas, mended));
+    await openFromTable(canvas, userEvent, mended);
     const beside = await card(canvas);
     await shows(beside, mended, "1 of 8");
     await userEvent.click(within(beside).getByRole("checkbox", { name: `Done of ${mended}` }));
@@ -144,7 +150,7 @@ export const GoneThroughAFilter = meta.story({
 export const FitsNoMore = meta.story({
   ...onlyOpen,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await rowOf(canvas, mended));
+    await openFromTable(canvas, userEvent, mended);
     const beside = await card(canvas);
     await userEvent.click(within(beside).getByRole("checkbox", { name: `Done of ${mended}` }));
     await userEvent.click(canvas.getAllByRole("textbox", { name: "Page title" })[0]!);
@@ -251,7 +257,7 @@ export const AtItsNarrowest = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent }) => {
     useSideWidth.setState({ row: 360 });
-    await userEvent.click(await rowOf(canvas, mended));
+    await openFromTable(canvas, userEvent, mended);
     const beside = await card(canvas);
     await shows(beside, mended, "2 of 10");
     await expect(beside.getBoundingClientRect().width).toBe(360);
@@ -268,7 +274,7 @@ export const PastWhatShows = meta.story({
       expect(all).toHaveLength(50);
       return all;
     });
-    await userEvent.click(await rowOf(canvas, shown.at(-1)!));
+    await openFromTable(canvas, userEvent, shown.at(-1)!);
     const beside = await card(canvas);
     await within(beside).findByRole("heading", { name: "50 of 60" });
     await userEvent.click(step(beside, "Next row"));
@@ -287,13 +293,13 @@ export const InPlaceOfAChat = meta.story({
     await table(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "Ask Claude" }));
     await canvas.findByRole("complementary", { name: "Chat" });
-    await userEvent.click(await rowOf(canvas, pruned));
+    await openFromTable(canvas, userEvent, pruned);
     const beside = await card(canvas);
     await expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull();
     await userEvent.click(within(beside).getByRole("button", { name: "Close the row" }));
     await canvas.findByRole("complementary", { name: "Chat" });
     await part("A chat about the row stands beside its page", async () => {
-      await userEvent.click(await rowOf(canvas, mended));
+      await openFromTable(canvas, userEvent, mended);
       const again = await card(canvas);
       await userEvent.click(
         within(again).getByRole("button", { name: "Ask Claude about this row" }),
@@ -312,7 +318,7 @@ export const InPlaceOfAChat = meta.story({
 export const ItsHistory = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await rowOf(canvas, mended));
+    await openFromTable(canvas, userEvent, mended);
     const beside = await card(canvas);
     await userEvent.click(within(beside).getByRole("button", { name: `More for ${mended}` }));
     const items = (await screen.findAllByRole("menuitem")).map(({ textContent }) => textContent);
@@ -355,7 +361,7 @@ export const BesideAPage = meta.story({
   },
   play: async ({ canvas, userEvent }) => {
     await textOf(canvas);
-    await userEvent.click(await rowOf(canvas, mended));
+    await openFromTable(canvas, userEvent, mended);
     const beside = await card(canvas);
     await shows(beside, mended, "2 of 10");
     await expect(canvas.getAllByRole("textbox", { name: "Page title" })[0]).toHaveValue(plan.title);
@@ -380,7 +386,7 @@ export const InGerman = meta.story({
   ...gardenJobs(),
   globals: { language: "de-DE" },
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await rowOf(canvas, mended));
+    await openFromTable(canvas, userEvent, mended);
     const beside = await canvas.findByRole("complementary", { name: "Zeile" });
     await within(beside).findByRole("heading", { name: "2 von 10" });
   },

@@ -20,6 +20,17 @@ export const Checked = meta.story({
   },
 });
 
+/** A dash: some of what it stands for are ticked. A press asks for all of them. */
+export const SomeOfThem = meta.story({
+  args: { checked: "indeterminate", children: "All rows" },
+  play: async ({ canvas, userEvent, args }) => {
+    const box = canvas.getByRole("checkbox", { name: "All rows" });
+    await expect(box).toBePartiallyChecked();
+    await userEvent.click(box);
+    await expect(args.onCheckedChange).toHaveBeenLastCalledWith(true);
+  },
+});
+
 /** A click on the box, or on its label, ticks it or clears it. */
 export const Ticking = meta.story({
   play: async ({ canvas, userEvent, args }) => {

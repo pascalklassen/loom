@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
 import { cornerMore } from "../../.storybook/app-at.ts";
-import { gardenJobs, rowTitles, table } from "../../.storybook/database-story.ts";
+import { gardenJobs, openFromTable, rowTitles, table } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import {
   textOf,
@@ -182,7 +182,7 @@ export const ARow = meta.story({
 export const ARowBesideItsList = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("link", { name: mended }));
+    await openFromTable(canvas, userEvent, mended);
     const card = await canvas.findByRole("complementary", { name: "Row" });
     await userEvent.click(within(card).getByRole("button", { name: `More for ${mended}` }));
     await userEvent.click(await item());

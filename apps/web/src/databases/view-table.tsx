@@ -26,12 +26,12 @@ import { useNamesOverTable } from "./names-over-table.ts";
 import { FirstValue, isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
 import { useSetupStays } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
-import { RenamePencil, RowTitleField, useIsRenamed } from "./rename-row.tsx";
+import { RowTitleField, useIsRenamed } from "./rename-row.tsx";
 import { colouredRow } from "./row-colours.ts";
-import { RowHandles } from "./row-handle.tsx";
-import { RowLink } from "./row-link.tsx";
+import { besideMark, BesideRows, besideScope } from "./row-handle.tsx";
+import { OpenRow, RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
-import { RowTick, SelectButton } from "./selected-rows.tsx";
+import { RowsPicked, TickForAll, TickInRow } from "./selected-rows.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { OnPaper, useShownRows } from "./shown-rows.ts";
 import { AtItsPlace, FoldedAway, NewAtItsPlace, startOf } from "./sub-item-parts.tsx";
@@ -100,6 +100,7 @@ export function ViewTable({
   const queryClient = useQueryClient();
   const stays = useSetupStays();
   const onPaper = use(OnPaper);
+  const pickedRows = use(RowsPicked);
   const names = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
@@ -166,7 +167,8 @@ export function ViewTable({
   const allSet = [titleColumn, ...ids].every(isSet);
 
   const unfolded = groups?.all.filter(({ isFolded }) => !isFolded);
-  const drawnIds = (unfolded?.flatMap(({ shown }) => shown) ?? rows).map(({ id }) => id);
+  const drawnRows = unfolded?.flatMap(({ shown }) => shown) ?? rows;
+  const drawnIds = drawnRows.map(({ id }) => id);
   const cells = useCells({
     viewId: view.id,
     databaseId,
@@ -199,10 +201,12 @@ export function ViewTable({
         {...moving}
         {...(itsPlace && { "data-place": itsPlace })}
         data-line={line ?? undefined}
+        style={besideMark(row.id)}
         className={cn(
           rowByItself,
           "group/row",
           colour && colouredRow[colour],
+          pickedRows?.has(row.id) && "picked-row",
           isDragged && "opacity-50",
         )}
       >
@@ -228,7 +232,7 @@ export function ViewTable({
             />
           )}
           <span className="flex min-w-0 items-center in-data-wraps:items-start">
-            <RowTick row={row} />
+            <TickInRow row={row} />
             <AtItsPlace row={row} sub={sub}>
               <RowTitle row={row} sub={sub} />
             </AtItsPlace>
@@ -263,60 +267,63 @@ export function ViewTable({
 
   return (
     <>
-      <div ref={frame} className="group/table relative">
-        <RowHandles frame={frame} source={groups ? moves.source : order.source} />
-        <div
-          ref={names}
-          role="group"
-          aria-label={t("things.properties")}
-          data-on-screen=""
-          className="sticky top-0 z-20 overflow-clip border-b bg-background"
-        >
-          <div className="grid">
-            <div className={cn(atLeft, "relative")}>
-              <TitleName
-                view={view}
-                change={change}
-                title={askedTitle(database.setup)}
-                isEdited={panels.isTitleOpen}
-                edit={panels.openTitle}
-                resize={resize}
-              />
-            </div>
-            {properties.map((property) => (
-              <ColumnName
-                key={property.id}
-                databaseId={databaseId}
-                view={view}
-                change={change}
-                property={property}
-                ids={ids}
-                order={columns}
-                place={place}
-                broken={broken.get(property.id)}
-                isEdited={panels.isOpen(property)}
-                edit={(at, asks) => panels.open(property, at, { asks })}
-                focusAfter={focusAfter}
-                resize={resize}
-                due={dueDateItems(queryClient, { databaseId, setup: database.setup }, property)}
-              />
-            ))}
-            <div className={cn(atRight, "relative flex items-center justify-end py-1")}>
-              {!stays && (
-                <Button
-                  variant="ghost"
-                  size={properties.length === 0 ? "sm" : "icon-sm"}
-                  aria-label={t("databases.setup.add")}
-                  title={t("databases.setup.add")}
-                  data-add-property=""
-                  aria-expanded={panels.isOpen(null)}
-                  className={cn(properties.length === 0 && "mr-auto")}
-                  onClick={(event) => panels.open(null, event.currentTarget)}
-                >
-                  <Plus />
-                  {properties.length === 0 && t("databases.setup.add")}
-                </Button>
-              )}
+      <div ref={frame} style={besideScope} className="group/table relative">
+        <BesideRows frame={frame} rows={drawnRows} source={groups ? moves.source : order.source} />
+        <div data-on-screen="" className="group/names sticky top-0 z-20">
+          {/* The ticks of the rows go by under it, as the rows do under the names. */}
+          <TickForAll className="absolute inset-y-0 right-full bg-background touch:hidden" />
+          <div
+            ref={names}
+            role="group"
+            aria-label={t("things.properties")}
+            className="overflow-clip border-b bg-background"
+          >
+            <div className="grid">
+              <div className={cn(atLeft, "relative")}>
+                <TitleName
+                  view={view}
+                  change={change}
+                  title={askedTitle(database.setup)}
+                  isEdited={panels.isTitleOpen}
+                  edit={panels.openTitle}
+                  resize={resize}
+                />
+              </div>
+              {properties.map((property) => (
+                <ColumnName
+                  key={property.id}
+                  databaseId={databaseId}
+                  view={view}
+                  change={change}
+                  property={property}
+                  ids={ids}
+                  order={columns}
+                  place={place}
+                  broken={broken.get(property.id)}
+                  isEdited={panels.isOpen(property)}
+                  edit={(at, asks) => panels.open(property, at, { asks })}
+                  focusAfter={focusAfter}
+                  resize={resize}
+                  due={dueDateItems(queryClient, { databaseId, setup: database.setup }, property)}
+                />
+              ))}
+              <div className={cn(atRight, "relative flex items-center justify-end py-1")}>
+                {!stays && (
+                  <Button
+                    variant="ghost"
+                    size={properties.length === 0 ? "sm" : "icon-sm"}
+                    aria-label={t("databases.setup.add")}
+                    title={t("databases.setup.add")}
+                    data-add-property=""
+                    aria-expanded={panels.isOpen(null)}
+                    className={cn(properties.length === 0 && "mr-auto")}
+                    onClick={(event) => panels.open(null, event.currentTarget)}
+                  >
+                    <Plus />
+                    {properties.length === 0 && t("databases.setup.add")}
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -527,7 +534,7 @@ type Moving = Pick<ComponentProps<"tr">, "onKeyDown"> &
     menu: ReactNode;
   };
 
-/** The way to a row, and under the pointer what picks it and what changes its title. */
+/** A row's title, which a press types, and under the pointer what opens the row. */
 function RowTitle({ row, sub }: { row: Page; sub: SubItems | null }) {
   if (useIsRenamed(row.id)) return <RowTitleField row={row} />;
   return (
@@ -535,6 +542,7 @@ function RowTitle({ row, sub }: { row: Page; sub: SubItems | null }) {
       <RowLink
         row={row}
         as="line"
+        isTyped
         title={pageTitle(row)}
         className="flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring in-data-wraps:items-start in-data-wraps:py-1.25 touch:min-h-11"
       >
@@ -542,10 +550,7 @@ function RowTitle({ row, sub }: { row: Page; sub: SubItems | null }) {
         <span className={cn("truncate", wrapping)}>{pageTitle(row)}</span>
         <FoldedAway row={row} sub={sub} />
       </RowLink>
-      <span className="hidden group-hover/row:flex touch:hidden">
-        <SelectButton row={row} />
-        <RenamePencil row={row} />
-      </span>
+      <OpenRow row={row} />
     </span>
   );
 }

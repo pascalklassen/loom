@@ -15,7 +15,7 @@ import {
   treeRow,
 } from "./fixtures.ts";
 
-/** A press on its title would open it beside the list. */
+/** "Open" at its title would open it beside the list. */
 async function openAsPage(window: Page, title: string): Promise<void> {
   const main = window.getByRole("main");
   await main.getByRole("link", { name: title, exact: true }).hover();
@@ -59,11 +59,10 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
   await expect(row("Mend the fence")).toContainText("Kim");
   await expect(row("Mend the fence").getByRole("button", { name: /^Hours/ })).toHaveText("3");
   // Its title too is changed where it stands, and Ctrl+Z takes that back.
-  await row("Mend the fence").hover();
-  await row("Mend the fence").getByRole("button", { name: "Rename Mend the fence" }).click();
+  await main.getByRole("link", { name: "Mend the fence", exact: true }).click();
   await window.keyboard.type("Mend the gate");
   await window.keyboard.press("Enter");
-  await expect(row("Mend the gate").getByRole("link")).toBeFocused();
+  await expect(main.getByRole("link", { name: "Mend the gate", exact: true })).toBeFocused();
   await window.keyboard.press("ControlOrMeta+z");
   await expect(row("Mend the fence")).toContainText("Kim");
   await openAsPage(window, "Mend the fence");
@@ -128,7 +127,7 @@ test("several rows are changed, moved and deleted in one act each, which comes b
   const bar = main.getByRole("group", { name: "Selected rows" });
 
   await row("Fence").hover();
-  await row("Fence").getByRole("button", { name: "Select Fence" }).click();
+  await main.getByRole("checkbox", { name: "Select Fence" }).click();
   await link("Path").click({ modifiers: ["Shift"] });
   await expect(bar.getByRole("status")).toHaveText("3 rows selected");
   await bar.getByRole("button", { name: "Change" }).click();
@@ -387,7 +386,7 @@ test("a Database is seen in several Views, which the person and Claude make", as
   const nav = await addPlainProject(window, "Garden");
   const jobs = await addDatabase(window, "Jobs");
   const main = window.getByRole("main");
-  const titles = main.getByRole("rowheader");
+  const titles = main.locator("[data-row-title]");
   for (const [name, type] of [
     ["Done", "Checkbox"],
     ["Who", "Text"],
@@ -630,7 +629,8 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
   await expect(main.getByText("a day", { exact: true })).toBeVisible();
 
   // The row's own history has its value, too. The row takes the place of the history first.
-  await main.getByRole("link", { name: "Lay the path" }).click();
+  await main.getByRole("link", { name: "Lay the path", exact: true }).hover();
+  await main.getByRole("link", { name: "Open Lay the path", exact: true }).click();
   await main.getByRole("link", { name: "Open Lay the path as a page" }).click();
   await claudes("Lay the path");
   await expect(old.getByText("a day", { exact: true })).toHaveRole("deletion");

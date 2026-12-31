@@ -19,7 +19,7 @@ import { useFactsAndBars, useRowFacts } from "./row-facts.ts";
 import { RowHandle } from "./row-handle.tsx";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
-import { RowTick } from "./selected-rows.tsx";
+import { ListTick, useIsPicked } from "./selected-rows.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { AtItsPlace, FoldedAway, NewAtItsPlace, startOf } from "./sub-item-parts.tsx";
 import { cardsOf } from "./use-board-columns.ts";
@@ -244,19 +244,23 @@ export function ListRow({
   sub?: SubItems | null;
 }) {
   const isRenamed = useIsRenamed(row.id);
+  const isPicked = useIsPicked(row.id);
   return (
     <li
       {...rowMark(row.id)}
       {...props}
+      data-filled={isPicked || (colour && colour !== "faint") || undefined}
       className={cn(
         "group/row relative flex items-center gap-1 border-b",
         colour && colouredListRow[colour],
+        // Its fill goes past its words, as a colour does.
+        isPicked && "-mx-2 px-2 picked-row",
         isDragged && "opacity-50",
       )}
     >
       <DropLine edge={line} start={startOf(depth)} />
       {"data-drag-source" in props && <RowHandle />}
-      <RowTick row={row} />
+      <ListTick row={row} />
       <AtItsPlace row={row} sub={sub}>
         {isRenamed ? (
           <div

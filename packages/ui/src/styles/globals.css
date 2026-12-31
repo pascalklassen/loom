@@ -236,6 +236,20 @@
 }
 
 /*
+ * A row that is picked, of a table or a list: the fill of what is selected, over the colour a
+ * rule gives it. In a table each cell has it, since those at its ends are set on the page's own.
+ */
+@utility picked-row {
+  &:is(li),
+  & > :is(td, th) {
+    background-image: linear-gradient(var(--selected), var(--selected));
+  }
+  & > * {
+    --muted-foreground: var(--foreground);
+  }
+}
+
+/*
  * A cell of a table that is picked with others (table-cell.tsx): the fill of what is selected
  * over whatever the cell is set on, and a line around all of them, which each cell at an
  * edge draws its part of. That lies over the row's hairline too, so it has no gaps.

@@ -1,13 +1,11 @@
-// Another title for a row, typed where the title stands in a table or a list: from the
-// pencil beside it, with F2, or by "Rename" in the row's "…". Enter and leaving the field
+// Another title for a row, typed where the title stands in a table or a list: by a
+// press on it in a table, with F2, or by "Rename" in the row's "…". Enter and leaving the field
 // keep it, Tab keeps it and goes on, Esc leaves it as it was.
 
 import { maxPageTitle, pageTitle, type Page } from "@loom/contract";
 import { t } from "@loom/language";
-import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { useQueryClient } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
 import { createContext, use, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { renamePage } from "../pages/pages-query.ts";
@@ -33,22 +31,10 @@ export function RenamesRows({ children }: { children: ReactNode }) {
 
 export const useIsRenamed = (rowId: string): boolean => use(RowRenames)?.row === rowId;
 
-export function RenamePencil({ row }: { row: Page }) {
+/** Starts typing a row's title; null where it stays as it is. */
+export function useRename(row: Page): (() => void) | null {
   const renames = use(RowRenames);
-  if (!renames || row.locked) return null;
-  return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
-      // Not one more stop in each row: F2 on the title does the same.
-      tabIndex={-1}
-      aria-label={t("databases.view.renameRow", { row: pageTitle(row) })}
-      title={t("databases.view.rename")}
-      onClick={() => renames.start(row.id)}
-    >
-      <Pencil />
-    </Button>
-  );
+  return renames && !row.locked ? () => renames.start(row.id) : null;
 }
 
 /** In place of the way to it. */

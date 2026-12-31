@@ -17,6 +17,8 @@ import {
   rowsAsDrawn,
   rowsOf,
   addsUp,
+  hasDays,
+  untilOf,
   sortsOf,
   toldIn,
   type WorkedOut,
@@ -146,10 +148,11 @@ export function rowsOfViews(
     const worked = tools.databases.workedOut(database.page.id, { sees, held })!;
     const { setup, valuesOf } = worked;
     const all = rowsIn(seen, database.page);
-    const days = view.layout === "calendar" ? daysFrom(setup, view).on : null;
+    const days = hasDays(view.layout) ? daysFrom(setup, view).on : null;
+    const until = view.layout === "timeline" ? untilOf(setup, view) : null;
     const goesBy = [
       ...[...conditionsOf(setup, view), ...sortsOf(setup, view)].map(({ property }) => property),
-      ...(days ? [days.id] : []),
+      ...[days, until].flatMap((each) => each?.id ?? []),
     ];
     if (goesBy.some((property) => goesByUnseen(worked, property, all))) {
       return untold(

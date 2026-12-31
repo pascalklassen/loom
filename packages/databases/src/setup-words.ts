@@ -19,7 +19,7 @@ import { daysFrom } from "./calendars.ts";
 import { colourName, coloursOf } from "./colours.ts";
 import { lineOf } from "./formulas.ts";
 import { groupsFrom } from "./groups.ts";
-import { addsUp, hasGroups, hasTotals } from "./layout-kinds.ts";
+import { addsUp, hasDays, hasGroups, hasTotals } from "./layout-kinds.ts";
 import { hasOptions, optionsOf, partName } from "./options.ts";
 import { isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts";
 import { remindersInWords } from "./reminders.ts";
@@ -118,6 +118,8 @@ export function setupInWords(
           return drawnNow(view, edit.to as ViewChart);
         case "gallery":
           return t("databases.did.gallery", { view });
+        case "timeline":
+          return t("databases.did.timeline", { view });
         case "totals":
           return t("databases.did.totals", { view });
         case "colours":
@@ -424,7 +426,7 @@ const columnsBy = (setup: DatabaseSetup, view: ViewSettings) =>
 
 /** "Table", "Table grouped by State", "Board by State", "Calendar by Due" */
 function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
-  const by = view.layout === "calendar" ? daysFrom(setup, view).on : columnsBy(setup, view);
+  const by = hasDays(view.layout) ? daysFrom(setup, view).on : columnsBy(setup, view);
   if (by)
     return t("databases.holds.layoutBy", { layout: layoutName(view.layout), property: by.name });
   const groups = groupsInWords(setup, view);

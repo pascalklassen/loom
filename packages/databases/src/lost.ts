@@ -7,8 +7,9 @@ import { t } from "@loom/language";
 import { columnsFrom } from "./boards.ts";
 import { daysFrom } from "./calendars.ts";
 import { groupsFrom } from "./groups.ts";
-import { hasGroups } from "./layout-kinds.ts";
+import { hasDays, hasGroups } from "./layout-kinds.ts";
 import { totalInFull, totalsShown } from "./setup-words.ts";
+import { untilOf } from "./timelines.ts";
 import { conditionInWords, skippedBecause, viewsOf } from "./views.ts";
 
 /**
@@ -42,7 +43,12 @@ export function lostFrom(
     if (by && !columnsFrom(after, view).by)
       lost.push(t("databases.lost.columns", { property: by.name }));
   }
-  if (view.layout === "calendar") {
+  if (view.layout === "timeline") {
+    const until = untilOf(before, view);
+    if (until && !untilOf(after, view))
+      lost.push(t("databases.lost.until", { property: until.name }));
+  }
+  if (hasDays(view.layout)) {
     const { on } = daysFrom(before, view);
     if (on && !daysFrom(after, view).on) lost.push(t("databases.lost.days", { property: on.name }));
   }

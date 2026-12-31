@@ -117,7 +117,7 @@ export {
   type ToWorkOut,
   type WorkedOut,
 } from "./formulas.ts";
-export { addsUp, hasGroups, hasTotals, isInLines } from "./layout-kinds.ts";
+export { addsUp, hasDays, hasGroups, hasTotals, isInLines } from "./layout-kinds.ts";
 export { layoutSet, rowsAsDrawn, toldIn } from "./layouts.ts";
 export { fromLooms, loomTemplateNamed, loomTemplates } from "./loom-templates.ts";
 export {
@@ -235,6 +235,18 @@ export {
   type ReadValue,
 } from "./values.ts";
 export { colourIn, colourName, colourOfTotal, coloursOf } from "./colours.ts";
+export {
+  daysIn,
+  movedBy,
+  onTimeline,
+  placeOf,
+  spanInWords,
+  ticksOf,
+  untilOf,
+  type OnTimeline,
+  type Span,
+  type Tick,
+} from "./timelines.ts";
 export {
   chartAsTable,
   chartName,

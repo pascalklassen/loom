@@ -4,7 +4,7 @@
 
 import type { ViewCondition, ViewSettings } from "@loom/contract";
 import { titleColumn } from "@loom/contract";
-import { hasGroups, hasTotals } from "./layout-kinds.ts";
+import { hasDays, hasGroups, hasTotals } from "./layout-kinds.ts";
 
 /** The View without what names a Property that isn't `there`. */
 export function withoutGone<Of extends ViewSettings>(
@@ -20,6 +20,11 @@ export function withoutGone<Of extends ViewSettings>(
     sorts: view.sorts.filter(isThere),
     by: view.by !== null && there.has(view.by) ? view.by : null,
     on: view.on !== null && there.has(view.on) ? view.on : null,
+    timeline: {
+      ...view.timeline,
+      until:
+        view.timeline.until !== null && there.has(view.timeline.until) ? view.timeline.until : null,
+    },
     groups: view.groups && isThere(view.groups) ? view.groups : null,
     totals: view.totals.filter(isThere),
     colours: view.colours.filter(isThere),
@@ -31,13 +36,14 @@ export function withoutGone<Of extends ViewSettings>(
  * shows in it isn't among them, nor what only counts in another layout.
  */
 export function neededBy(view: ViewSettings): Pick<ViewCondition, "property" | "value">[] {
-  const { layout, by, on, groups } = view;
+  const { layout, by, on, groups, timeline } = view;
   return [
     ...view.filters,
     ...view.sorts,
     ...view.colours,
     ...(layout === "board" && by !== null ? [{ property: by }] : []),
-    ...(layout === "calendar" && on !== null ? [{ property: on }] : []),
+    ...(hasDays(layout) && on !== null ? [{ property: on }] : []),
+    ...(layout === "timeline" && timeline.until !== null ? [{ property: timeline.until }] : []),
     ...(hasGroups(layout) && groups ? [{ property: groups.property }] : []),
     ...(hasTotals(layout) ? view.totals.filter(({ property }) => property !== titleColumn) : []),
   ];

@@ -4,6 +4,7 @@ import type { ViewLayout } from "@loom/contract";
 import {
   CalendarDays,
   ChartColumn,
+  ChartNoAxesGantt,
   Hash,
   LayoutGrid,
   List,
@@ -18,6 +19,7 @@ const signs: Record<ViewLayout, typeof Table2> = {
   board: SquareKanban,
   gallery: LayoutGrid,
   calendar: CalendarDays,
+  timeline: ChartNoAxesGantt,
   feed: Newspaper,
   figures: Hash,
   chart: ChartColumn,

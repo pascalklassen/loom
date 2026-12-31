@@ -52,7 +52,7 @@ _Avoid_: IDE, workbench (for all of Loom)
 
 **Layout**:
 How a workbench is arranged: its groups, splits and tabs. The server keeps one for each Workspace and one for each Main checkout.
-_Avoid_: layout (for the sidebar or a page; whether a View is a table, a list, a board, a gallery, a calendar, a feed, figures or a chart is the View's layout)
+_Avoid_: layout (for the sidebar or a page; whether a View is a table, a list, a board, a gallery, a calendar, a timeline, a feed, figures or a chart is the View's layout)
 
 **Draft**:
 A file's unsaved edits in the workbench; it survives a reload and is never written until the person saves.
@@ -100,10 +100,10 @@ A Block that adds a row to one Database with a press, and asks for a few of its 
 _Avoid_: button alone (that is a Property), form
 
 **View**:
-A way of looking at one Database, as a table, a list, a board, a gallery, a calendar, a feed, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; those in another Page's body, one or several side by side as tabs, are separate and belong to that Page. It holds no rows, so deleting it deletes nothing else.
+A way of looking at one Database, as a table, a list, a board, a gallery, a calendar, a timeline, a feed, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; those in another Page's body, one or several side by side as tabs, are separate and belong to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **View's layout**:
-Whether a View shows its rows as a table, as a list, as a board, as a gallery, as a calendar or as a feed, or its Totals alone, as figures or, for each Group, as a chart. In the View's own settings, where nothing else could be meant, it is just "Layout".
+Whether a View shows its rows as a table, as a list, as a board, as a gallery, as a calendar, as a timeline or as a feed, or its Totals alone, as figures or, for each Group, as a chart. In the View's own settings, where nothing else could be meant, it is just "Layout".
 _Avoid_: layout (for it, away from a View: that is a workbench's)
 
 **Group**:

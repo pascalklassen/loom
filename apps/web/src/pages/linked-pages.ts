@@ -32,7 +32,7 @@ import {
   nameOfLinked,
   type Linkable,
 } from "./linked.ts";
-import { makePage } from "./pages-query.ts";
+import { makePage, openAtTitle } from "./pages-query.ts";
 
 // ---------------------------------------------------------------- what "@" lists
 
@@ -272,6 +272,12 @@ export interface PagesAround {
   choices: (words: string) => readonly LinkChoice[];
   /** Makes a Page inside this one; null when that failed, which the person was told. */
   make: (title: string) => Promise<Page | null>;
+  /** The same without a title, for `openNew`: nothing was typed that could be lost. */
+  makeEmpty: () => Promise<Page | null>;
+  /** Opens a Page that was just made, at its title. */
+  openNew: (page: Page) => void;
+  /** Why no Page can be made inside this one now, or null. */
+  whyNoPage: () => string | null;
 }
 
 /** What is known of what a text links to; all that one that is only read needs. */
@@ -294,6 +300,7 @@ export function pagesAround(
   router: AnyRouter,
   pageId: string,
 ): PagesAround {
+  const pageHere = () => linkableNow(queryClient).pages?.find(({ id }) => id === pageId);
   return {
     ...pagesLinked(queryClient, router, pageId),
     wordsOf: async (to) => {
@@ -309,9 +316,15 @@ export function pagesAround(
       return linkChoices(linkable, files?.paths, pageId, words);
     },
     make: async (title) => {
-      const here = linkableNow(queryClient).pages?.find(({ id }) => id === pageId);
+      const here = pageHere();
       const left = t("pages.failed.typedStays");
       return here ? makePage(queryClient, insideOf(here), { title }, left) : null;
     },
+    makeEmpty: async () => {
+      const here = pageHere();
+      return here ? makePage(queryClient, insideOf(here)) : null;
+    },
+    openNew: (page) => void openAtTitle(router, page),
+    whyNoPage: () => whyNoNewPage(linkableNow(queryClient).workspaces ?? [], pageHere()),
   };
 }

@@ -44,6 +44,7 @@ import {
   type PageGlance,
   type PageOpening,
   type PagePlace,
+  type PageSendBlocks,
   type PageSnapshot,
   type PageStyle,
   type PageTarget,
@@ -67,6 +68,7 @@ import {
   pageSchema,
   pagesLinkedIn,
   readPage,
+  stepAtEnd,
   stepsBetween,
   type PageDoc,
   type PageMigration,
@@ -1543,14 +1545,36 @@ export class Pages {
       const { version: newest } = this.#row(pageId);
       if (this.#takenBefore(by)) return { accepted: true };
       if (newest !== version || restoredAt !== this.#restoredAt) return { accepted: false };
-      let read: Step[];
-      try {
-        read = steps.map((step) => Step.fromJSON(pageSchema, step));
-      } catch {
-        throw new PageError("invalid", () => t("refused.pages.unknownChange"));
-      }
-      change(pageId, { type: "steps", steps: read }, by);
+      change(pageId, { type: "steps", steps: stepsFrom(steps) }, by);
       return { accepted: true };
+    });
+  }
+
+  /** Has blocks go from one text to the end of another, or into a new Page inside the first. */
+  sendBlocks(
+    { pageId, version, restoredAt = this.#restoredAt, steps, blocks, to }: PageSendBlocks,
+    by: ChangedBy,
+  ): { accepted: boolean; changes: number[] } {
+    return this.#change((change, _tx, make, made) => {
+      const from = this.#row(pageId);
+      this.#refuseInTrash(from);
+      if (from.version !== version || restoredAt !== this.#restoredAt) {
+        return { accepted: false, changes: [] };
+      }
+      const doc = asKnown(() => readPage(blocks));
+      if ("pageId" in to) {
+        if (to.pageId === pageId) throw unknownChange();
+        const row = this.#row(to.pageId);
+        this.#refuseInTrash(row);
+        if (row.database) throw noTextInDatabase();
+        const step = stepAtEnd(this.#docOf(row), doc.children);
+        change(to.pageId, { type: "steps", steps: [step] }, by);
+      } else {
+        const { newPage: id, title } = to;
+        make({ ...insideOf(fromRow(from)), id, title, doc }, by);
+      }
+      change(pageId, { type: "steps", steps: stepsFrom(steps) }, by);
+      return { accepted: true, changes: idsOfChanges(made) };
     });
   }
 
@@ -2452,6 +2476,19 @@ const spotOf = ({ projectId, workspaceId, parentId, position }: Page) => ({
 });
 
 const noTemplateThere = () => new PageError("conflict", () => t("refused.pages.templateStays"));
+
+const unknownChange = () => new PageError("invalid", () => t("refused.pages.unknownChange"));
+
+/** What a window sent, read; refused when this Loom knows no such thing. */
+function asKnown<Read>(read: () => Read): Read {
+  try {
+    return read();
+  } catch {
+    throw unknownChange();
+  }
+}
+const stepsFrom = (steps: readonly unknown[]): Step[] =>
+  asKnown(() => steps.map((step) => Step.fromJSON(pageSchema, step)));
 
 const noTextInDatabase = () => new PageError("conflict", () => t("refused.pages.noTextInDatabase"));
 

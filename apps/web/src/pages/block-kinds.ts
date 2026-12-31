@@ -9,6 +9,7 @@ import {
   Code,
   Columns2,
   Columns3,
+  FileText,
   Heading1,
   Heading2,
   Heading3,
@@ -43,6 +44,7 @@ type KindId =
   | "callout"
   | "code"
   | "fold"
+  | "page"
   | "columns-2"
   | "columns-3"
   | "table"
@@ -71,6 +73,11 @@ export interface OwnKind extends Named {
   put: (schema: Schema) => Node;
 }
 
+/** Makes something in Loom, and is a link to that. */
+export interface MakingKind extends Named {
+  makes: "page";
+}
+
 /** Made of files the person picks. */
 export interface PickedKind extends Named {
   /** What the browser offers to pick, as for an `<input>`. */
@@ -84,7 +91,7 @@ export interface LeadingKind extends Named {
   puts: "view" | "newRow";
 }
 
-export type BlockKind = LineKind | OwnKind | PickedKind | LeadingKind;
+export type BlockKind = LineKind | OwnKind | PickedKind | LeadingKind | MakingKind;
 
 const textMade =
   (type: string, attrs?: Record<string, unknown>): Make =>
@@ -272,7 +279,10 @@ const newRowKind: LeadingKind = {
   puts: "newRow",
 };
 
-/** What "Turn into" offers. */
+/** An empty Page inside this one, with a link to it here. */
+export const pageKind: MakingKind = { id: "page", sign: FileText, makes: "page" };
+
+/** What "Turn into" offers of kinds; `pageKind` stands beside them. */
 export const turnsInto = lineKinds;
 
 /** What blocks are; `now` is missing when they are of several kinds. */
@@ -292,15 +302,18 @@ export const nameOfKind = ({ id }: Named): string => t(`pages.kinds.${id}`);
 /** What it is found by, in the person's language and in English, which other apps have taught. */
 const wordsOf = ({ id }: Named): string =>
   [t, inEnglish]
-    .map((say) => `${say(`pages.kinds.${id}`)} ${say(`pages.kindWords.${id}`)}`)
+    .flatMap((say) => [say(`pages.kinds.${id}`), say(`pages.kindWords.${id}`)])
+    // Where a language has no more words, it answers with what was asked for.
+    .filter((words) => words !== `pages.kindWords.${id}`)
     .join(" ");
 
 /** What "/" and "+" list for these words: by the name, or by what a word of it starts with. */
 export function kindsFor(words: string): BlockKind[] {
   const asked = fold(words.trim());
-  return [...lineKinds, ...pickedKinds, ...ownKinds, viewKind, newRowKind].filter((kind) =>
-    fold(wordsOf(kind))
-      .split(" ")
-      .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),
+  return [...lineKinds, pageKind, ...pickedKinds, ...ownKinds, viewKind, newRowKind].filter(
+    (kind) =>
+      fold(wordsOf(kind))
+        .split(" ")
+        .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),
   );
 }

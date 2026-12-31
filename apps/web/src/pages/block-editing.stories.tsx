@@ -149,6 +149,7 @@ export const TheList = meta.story({
       "Callout",
       "Code",
       "Folding section",
+      "Page",
       "Picture",
       "File",
       "2 columns",
@@ -251,7 +252,7 @@ export const AddedWithPlus = meta.story({
   play: async ({ canvas, loaded, userEvent }) => {
     await gripOf(canvas, "Peas, the early ones");
     await userEvent.click(canvas.getByRole("button", { name: "Add a block below" }));
-    await expect(await offered()).toHaveLength(19);
+    await expect(await offered()).toHaveLength(20);
     await expect(await textOf(canvas)).toHaveFocus();
     await userEvent.keyboard("{Escape}Mint");
     await gripOf(canvas, /^The row nearest/);
@@ -283,7 +284,7 @@ export const TheListOnAPhone = meta.story({
   play: async ({ canvas, userEvent }) => {
     await caretAfter(canvas, "What grows by the fence: ");
     await userEvent.keyboard("/");
-    await expect(await offered()).toHaveLength(19);
+    await expect(await offered()).toHaveLength(20);
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBe(main.clientWidth);
   },
@@ -304,7 +305,7 @@ export const TheListWithLittleRoom = meta.story({
     const fits = async (start: string) => {
       await caretAfter(canvas, start);
       await userEvent.keyboard(" /");
-      await expect(await offered()).toHaveLength(19);
+      await expect(await offered()).toHaveLength(20);
       const box = (await list()).parentElement!;
       const [shown, room] = [box.getBoundingClientRect(), main.getBoundingClientRect()];
       await expect(shown.top).toBeGreaterThanOrEqual(room.top);
@@ -342,7 +343,15 @@ export const TheGripsMenu = meta.story({
       within(menu)
         .getAllByRole("menuitem")
         .map((each) => each.textContent!.replace(/Alt.*$|⌥.*$/, "")),
-    ).toEqual(["Turn into", "Duplicate", "Move up", "Move down", "Ask Claude", "Delete"]);
+    ).toEqual([
+      "Turn into",
+      "Duplicate",
+      "Move to…",
+      "Move up",
+      "Move down",
+      "Ask Claude",
+      "Delete",
+    ]);
     // It says which block it is about.
     await expect(await marked(canvas)).toEqual(["Peas, the early ones"]);
   },
@@ -356,7 +365,7 @@ export const TurnInto = meta.story({
     await userEvent.keyboard("{ArrowDown}{ArrowRight}");
     const kinds = await screen.findByRole("menu", { name: "Turn into" });
     await expect(menu).toBeVisible();
-    await expect(within(kinds).getAllByRole("menuitem")).toHaveLength(11);
+    await expect(within(kinds).getAllByRole("menuitem")).toHaveLength(12);
     await expect(within(kinds).getByRole("menuitem", { name: "Bullets Now" })).toBeVisible();
     await expect(outline(serverOf(loaded, page.id).doc)).toContain("- Peas, the early ones");
   },
@@ -803,7 +812,7 @@ export const TheListInGerman = meta.story({
     await userEvent.keyboard("{Backspace>11/}todo");
     await waitFor(async () => expect(await foundInGerman()).toEqual(["Checkliste"]));
     await userEvent.keyboard("{Backspace>4/}");
-    await waitFor(async () => expect(await foundInGerman()).toHaveLength(19));
+    await waitFor(async () => expect(await foundInGerman()).toHaveLength(20));
   },
 });
 

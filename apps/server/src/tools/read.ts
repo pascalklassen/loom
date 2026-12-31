@@ -70,7 +70,7 @@ export function readTool(
         return readAttachment(tools, { of: tools.message, attachment, part });
       }
       const asked = sight.page(address);
-      if (look) return lookAtBlock(asked, tools.drawBlock);
+      if (look) return lookAtBlock(asked, tools);
       const before = textOf(pages, asked.id);
       if (attachment !== undefined) {
         return readAttachment(tools, { of: { page: asked, doc: before }, attachment, part });

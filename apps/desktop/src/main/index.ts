@@ -99,7 +99,7 @@ async function run(): Promise<void> {
         windows?.show(path);
       });
     },
-    drawBlock: (pageId) => pictureBlock(pageId, () => appOrigin),
+    drawBlock: (pageId, rows) => pictureBlock({ pageId, rows }, () => appOrigin),
     onReady: async (info) => {
       appOrigin = devOrigin ?? `http://127.0.0.1:${info.port}`;
       await setSessionCookie(appOrigin, info);

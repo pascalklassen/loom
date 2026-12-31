@@ -4,7 +4,7 @@
 // so "Later" loses nothing.
 
 import { longDay } from "@loom/databases";
-import { pageTitle, type QuickNoteAsks, type TaskDatabase } from "@loom/contract";
+import { firstDay, pageTitle, type QuickNoteAsks, type TaskDatabase } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useQuery } from "@tanstack/react-query";
@@ -118,7 +118,7 @@ function TaskQuestion({
           {asks === "database"
             ? t("quickNote.noTasks", { database: name })
             : task?.due
-              ? t("quickNote.noDueDateFor", { database: name, day: longDay(task.due) })
+              ? t("quickNote.noDueDateFor", { database: name, day: longDay(firstDay(task.due)!) })
               : t("quickNote.noDueDateForIts", { database: name })}
         </p>
       </div>

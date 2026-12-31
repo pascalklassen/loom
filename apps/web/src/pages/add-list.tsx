@@ -22,12 +22,13 @@ import {
   pick,
   pointAt,
   type AddChoice,
+  type AroundBlocks,
 } from "./block-editing.ts";
 import { nameOfKind } from "./block-kinds.ts";
 import { Aside, CaretList, FootList, type CaretOption, type ListToPick } from "./caret-list.tsx";
 import { PageIcon } from "./page-icon.tsx";
 import { usePages } from "./pages-query.ts";
-import { viewChoices, type DatabasesAround } from "./view-choices.ts";
+import { viewChoices } from "./view-choices.ts";
 
 export function AddList({
   editor,
@@ -41,7 +42,7 @@ export function AddList({
   frame: RefObject<HTMLDivElement | null>;
   /** The Page that is written in. */
   pageId: string;
-  around: DatabasesAround;
+  around: AroundBlocks;
   /** What a View starts from stands over a phone's bar, where "+" leads to it too. */
   atFoot: boolean;
 }) {
@@ -68,7 +69,9 @@ export function AddList({
         : step.is === "views"
           ? t("pages.add.startFromView", { title: titleIn(pages, step.of) })
           : t(step.is === "blocks" ? "pages.add.pickBlock" : "pages.add.pickDatabase"),
-    options: (choices ?? []).map((choice) => optionOf(choice, { projects, here })),
+    options: (choices ?? []).map((choice) =>
+      optionOf(choice, { projects, here, noPage: around.pages.whyNoPage() }),
+    ),
     onPoint: (at) => pointAt(editor.view, at),
     onPick: (at) => pick(editor.view, choices![at]!, around),
   };
@@ -106,7 +109,16 @@ const titleIn = (pages: readonly Page[], id: string): string => {
 
 function optionOf(
   choice: AddChoice,
-  { projects, here }: { projects: readonly Project[]; here: string | null | undefined },
+  {
+    projects,
+    here,
+    noPage,
+  }: {
+    projects: readonly Project[];
+    here: string | null | undefined;
+    /** Why no Page can be made here now, or null. */
+    noPage: string | null;
+  },
 ): CaretOption {
   const id = addOptionId(choice);
   const named = (sign: ReactNode, name: string, aside?: string): CaretOption => ({
@@ -119,9 +131,23 @@ function optionOf(
       </>
     ),
   });
+  const withheld = (sign: ReactNode, name: string, why: string): CaretOption => ({
+    id,
+    content: (
+      <>
+        {sign}
+        <Withheld why={why}>{name}</Withheld>
+      </>
+    ),
+  });
   switch (choice.kind) {
-    case "block":
-      return named(<choice.block.sign aria-hidden />, nameOfKind(choice.block));
+    case "block": {
+      const { block } = choice;
+      const sign = <block.sign aria-hidden />;
+      return "makes" in block && noPage !== null
+        ? { ...withheld(sign, nameOfKind(block), noPage), disabled: true }
+        : named(sign, nameOfKind(block));
+    }
     case "database": {
       const { page } = choice;
       const project = projects.find((each) => each.id === page.projectId);
@@ -140,21 +166,12 @@ function optionOf(
       return named(<LayoutSign layout={layout} />, name, name === what ? undefined : what);
     }
     case "new-database": {
-      const { title, withheld } = choice;
+      const { title, withheld: why } = choice;
       const name = title ? t("pages.add.newDatabase", { title }) : t("shell.newDatabase");
-      const isNew = { separated: true, disabled: withheld !== null };
-      if (withheld === null)
+      const isNew = { separated: true, disabled: why !== null };
+      if (why === null)
         return { ...named(<Plus aria-hidden />, name, t("pages.add.inThisPage")), ...isNew };
-      return {
-        id,
-        ...isNew,
-        content: (
-          <>
-            <Plus aria-hidden />
-            <Withheld why={withheld}>{name}</Withheld>
-          </>
-        ),
-      };
+      return { ...withheld(<Plus aria-hidden />, name, why), ...isNew };
     }
   }
 }

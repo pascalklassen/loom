@@ -12,6 +12,8 @@ export const de = {
     todayWithin: "heute",
     yesterdayWithin: "gestern",
     fromTo: "{{from}} bis {{to}}",
+    at: "{{day}}, {{time}}",
+    times: "{{from}}–{{to}}",
     justNow: "gerade eben",
   },
   common: {
@@ -165,6 +167,8 @@ export const de = {
       databaseNewFrom: "Neue Datenbank: {{template}}",
       databaseUndo: "In der Datenbank rückgängig machen",
       databaseRedo: "In der Datenbank wiederholen",
+      rowNext: "Nächste Zeile",
+      rowPrevious: "Vorherige Zeile",
       workspaceNewFrom: "Neuer Workspace aus {{item}}",
     },
     keywords: {
@@ -173,6 +177,7 @@ export const de = {
       goBack: "verlauf vorheriger ort",
       goForward: "verlauf nächster ort",
       pageMove: "anderes projekt workspace hinein reihenfolge",
+      rowStep: "schritt liste daneben datenbank",
       pagePrint: "Papier PDF Drucker speichern",
       viewFiles: "explorer baum ordner code",
       viewChanges: "git staged unstaged diff commit status code",
@@ -653,6 +658,7 @@ export const de = {
 
     chat: { name: "Chat", width: "Breite des Chats", close: "Chat schließen" },
     history: { name: "Verlauf", width: "Breite des Verlaufs", close: "Verlauf schließen" },
+    row: { name: "Zeile", width: "Breite der Zeile", close: "Zeile schließen" },
   },
   ui: {
     closeNamed: "{{title}} schließen",
@@ -1008,6 +1014,15 @@ export const de = {
     moreOf: "aus {{group}}",
   },
   databases: {
+    /** A row beside its list. */
+    beside: {
+      at: "{{at}} von {{all}}",
+      next: "Nächste Zeile",
+      previous: "Vorherige Zeile",
+      ask: "Claude zu dieser Zeile fragen",
+      open: "Als Seite öffnen",
+      openNamed: "{{title}} als Seite öffnen",
+    },
     dueDate: "Fälligkeit",
     quickNoteHas: "Eine Zeile aus der Schnellnotiz hat {{title}} und das, wonach du hier fragst.",
     quickNoteOnly:
@@ -1119,7 +1134,8 @@ export const de = {
       notANumber: "Das ist keine Zahl.",
       notYesOrNo: "Das ist weder ja noch nein.",
       notADay: "Das ist kein Tag.",
-      notADayLike: "Das ist kein Tag. Schreib ihn so: 5. Jan.",
+      notADayLike:
+        "Das ist kein Datum. Schreib es so: 5. Jan., 5. Jan. 14:30 oder 5. Jan. bis 8. Jan.",
       notAnAddress: "Das ist keine Webadresse.",
       noSuchValue: "Diesen Wert gibt es nicht.",
       noSuchStatus: "Diesen Status gibt es nicht.",
@@ -3449,6 +3465,16 @@ export const de = {
       width: "Die Breite konnte nicht geändert werden",
       cover: "Das Titelbild konnte nicht geändert werden",
       typedStays: "Was du getippt hast, ist noch da.",
+      sendBlocks: "Das konnte nicht verschoben werden. Es ist noch hier.",
+    },
+    sent: {
+      madePage: "„{{title}}“ ist jetzt eine Seite",
+      moved: "Nach „{{title}}“ verschoben",
+      othersWrite: "Hier wird gerade noch geschrieben. Versuch es gleich noch einmal.",
+      where: "Verschieben nach …",
+      help: "Tippe, um zu filtern. Enter verschiebt es ans Ende dieser Seite.",
+      search: "Seiten durchsuchen",
+      none: "Keine Seite mit diesem Namen.",
     },
     movedWithout: "„{{title}}“ wurde ohne {{names}} verschoben",
     movedWithoutWhy_one:
@@ -3642,6 +3668,7 @@ export const de = {
       callout: "Hinweis",
       code: "Code",
       fold: "Aufklappbarer Abschnitt",
+      page: "Seite",
       "columns-2": "2 Spalten",
       "columns-3": "3 Spalten",
       table: "Tabelle",
@@ -3664,6 +3691,7 @@ export const de = {
       callout: "kasten notiz info",
       code: "",
       fold: "einklappen zuklappen",
+      page: "neue unterseite dokument",
       "columns-2": "nebeneinander",
       "columns-3": "nebeneinander",
       table: "zeilen spalten",
@@ -3879,6 +3907,7 @@ export const de = {
       noFit: "Diese Änderung passt nicht zur Seite.",
       carriedOn: "Ein anderes Fenster hat hier schon weitergeschrieben.",
       versionGone: "Diese Version ist nicht mehr im Verlauf der Seite.",
+      notesWholeDay: "Eine Tagesnotiz ist für einen ganzen Tag, ohne Uhrzeit und Ende.",
       dayTaken: "Für {{day}} gibt es schon eine Notiz, und ein Tag hat nur eine.",
     },
     databases: {

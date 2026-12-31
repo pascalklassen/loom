@@ -141,7 +141,7 @@
   place-items: center;
   height: var(--first-line);
 }
-.page-text .callout p + p {
+.page-text .callout [data-node-view-content-react] > * + * {
   margin-top: 0.5rem;
 }
 .page-text .code-block {

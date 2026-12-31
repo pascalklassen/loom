@@ -3,8 +3,8 @@
 // cards, which is the one order by hand. Alt and an arrow does the same, and so does its
 // "…". A drop is one act, so one Undo takes back both what it holds and where it stands.
 
-import type { BesidePage, Page, Property, StoredValue } from "@loom/contract";
-import type { NamedGroup } from "@loom/databases";
+import type { BesidePage, Page, Property, RowValues, StoredValue } from "@loom/contract";
+import { valuePutInto, type NamedGroup } from "@loom/databases";
 import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, type DragEvent, type KeyboardEvent } from "react";
@@ -57,6 +57,7 @@ export function useCardMoves({
   by,
   columns,
   into,
+  valuesOf,
   isSorted,
   stay,
   letGo,
@@ -66,6 +67,7 @@ export function useCardMoves({
   columns: readonly MoveColumn[];
   /** All a card can be put into, also those that don't show while they are empty. */
   into: readonly NamedGroup[];
+  valuesOf: (rowId: string) => RowValues;
   /** Whether the View sorts its rows: then cards go from column to column alone. */
   isSorted: boolean;
   /** The card stays there in sight, until the person is at something else. It holds `value` now. */
@@ -97,7 +99,9 @@ export function useCardMoves({
     const row = from?.rows.find((each) => each.id === id);
     if (!from || !row) return;
     const isInOrder = column === from.id;
-    const value = isInOrder ? undefined : valueIn(column);
+    const its = isInOrder ? undefined : valueIn(column);
+    const value =
+      by && its !== undefined ? valuePutInto(by, valuesOf(id)[by.id] ?? null, its) : its;
     stay(id, to, value);
     if (isInOrder ? !to : !by || value === undefined) return;
     const isDone = isInOrder

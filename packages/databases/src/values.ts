@@ -1,8 +1,10 @@
 // A row's value: read from what someone typed or an agent gave, and shown in words.
 
 import {
+  dateOf,
   maxInValue,
   maxTextValue,
+  spanOf,
   typedAddress,
   type Day,
   type NumberLook,
@@ -10,10 +12,9 @@ import {
   type PropertyType,
   type StoredValue,
 } from "@loom/contract";
-import { dayFrom } from "@loom/formula";
 import { t } from "@loom/language";
 import { asLine } from "./conditions.ts";
-import { dayInWords, readDay } from "./days.ts";
+import { dateInWords, readDate } from "./dates.ts";
 import type { Gives } from "./formulas.ts";
 import { inLook, numberInWords, numberToEdit, readNumber } from "./numbers.ts";
 import { hasOptions, heldValue, optionNamed, optionOf } from "./options.ts";
@@ -66,7 +67,7 @@ const readers: Record<
   text: (text) => (text.length > maxTextValue ? undefined : text),
   number: (text, _, { look }) => readNumber(text, look),
   checkbox: (text) => (yes.test(text) ? true : no.test(text) ? null : undefined),
-  date: (text, today) => readDay(text, today) ?? undefined,
+  date: (text, today) => readDate(text, today) ?? undefined,
   web: (text) => addressIn(text),
   choice: (name, _, property) => byName(property, name),
   status: (name, _, property) => byName(property, name),
@@ -137,8 +138,10 @@ export function fittingValue(
       return typeof value === "number" && Number.isFinite(value) ? value + 0 : undefined;
     case "checkbox":
       return typeof value === "boolean" ? value || null : undefined;
-    case "date":
-      return typeof value === "string" && dayFrom(value) !== null ? value : undefined;
+    case "date": {
+      const span = spanOf(value);
+      return span ? dateOf(span) : undefined;
+    }
     case "web":
       if (typeof value !== "string") return undefined;
       return asLine(value) === "" ? null : addressIn(asLine(value));
@@ -189,7 +192,7 @@ export function valueInWords(
   if (typeof value === "number") return numberInWords(value, property, whole);
   switch (shownType(property)) {
     case "date":
-      return dayInWords(String(value), today);
+      return dateInWords(String(value), today);
     case "web":
       return siteOf(String(value));
     case "choice":

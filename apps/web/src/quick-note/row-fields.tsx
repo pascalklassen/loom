@@ -97,10 +97,10 @@ function RowField({
         return (
           <DayButton
             property={property}
-            day={value.words || null}
+            value={value.words || null}
             today={today}
             disabled={disabled}
-            keep={(day) => keep(day ?? "")}
+            keep={(given) => keep(given ?? "")}
           />
         );
       case "choice":

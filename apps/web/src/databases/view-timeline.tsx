@@ -23,16 +23,14 @@ import { inFigures, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { weekdays } from "@loom/ui/lib/month";
-import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef, type DragEvent } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
-import { pageLink } from "../shell/links.ts";
 import { TodayButton, WithoutDay, type CalendarProps } from "./month-parts.tsx";
-import { titleMark } from "./new-row.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
 import { useRowFacts } from "./row-facts.ts";
+import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
@@ -76,13 +74,8 @@ export function ViewTimeline({
   const placed = onTimeline(rows, { on, until, valuesOf, stretch });
   const moves = useDayMoves({
     on,
-    ends: until && {
-      on: until,
-      of: (id) => {
-        const held = valuesOf(id)[until.id];
-        return typeof held === "string" ? held : null;
-      },
-    },
+    ends: until ?? on,
+    valuesOf,
     byDay: rowsByDay(rows, { on, valuesOf }),
     today,
     stay,
@@ -158,7 +151,7 @@ export function ViewTimeline({
                 colour={props.colourOf(row.id)}
                 properties={props.properties}
                 mayMove={isDaySettable(on)}
-                mayEnd={until !== null && isDaySettable(until)}
+                mayEnd={isDaySettable(until ?? on)}
               />
             ))}
           </ul>
@@ -354,11 +347,10 @@ function Line({
       onClickCapture={drag.onClickCapture}
       className={cn("group/row relative h-9 touch:h-11", colour && colouredCard[colour])}
     >
-      <Link
-        {...pageLink(row)}
-        {...titleMark(row.id)}
+      <RowLink
+        row={row}
+        as="line"
         title={[pageTitle(row), spanInWords(held, today), ...facts].join(", ")}
-        draggable={false}
         className="flex h-full w-full items-center rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <span className="flex shrink-0 justify-end" style={{ width: share(at) }}>
@@ -393,7 +385,7 @@ function Line({
           )}
         </span>
         {!isRoomy && !isAtEnd && words}
-      </Link>
+      </RowLink>
       <span className="absolute top-1/2 right-0 z-10 flex -translate-y-1/2 items-center gap-1 rounded-md touch:-right-11">
         <RowButtons
           row={row}

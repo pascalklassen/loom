@@ -80,14 +80,17 @@ export const checklist = (...items: [string, boolean, ...Block[]][]): Block => (
 });
 export const bullets = (...items: [string, ...Block[]][]): Block => list("bulletList", ...items);
 export const numbers = (...items: [string, ...Block[]][]): Block => list("orderedList", ...items);
-export const quote = (...lines: string[]): Block => ({
+/** Lines by their words, and lists. */
+const linesOf = (inside: (string | Block)[]): Block[] =>
+  inside.map((each) => (typeof each === "string" ? line(each) : each));
+export const quote = (...inside: (string | Block)[]): Block => ({
   type: "blockquote",
-  content: lines.map(line),
+  content: linesOf(inside),
 });
-export const callout = (icon: string, ...lines: string[]): Block => ({
+export const callout = (icon: string, ...inside: (string | Block)[]): Block => ({
   type: "callout",
   attrs: { icon },
-  content: lines.map(line),
+  content: linesOf(inside),
 });
 export const code = (language: string | null, ...lines: string[]): Block => ({
   type: "codeBlock",
@@ -243,6 +246,14 @@ export class SamplePageServers {
   readonly of = (pageId: string): SamplePageServer =>
     this.#servers.get(pageId) ?? this.put(pageId, new SamplePageServer(this.#listed(pageId)));
 
+  /** Remembers each text as it is now, and has it again. */
+  textsNow(): () => void {
+    const texts = [...this.#servers.values()].map((server) => [server, textAt(server)] as const);
+    return () => {
+      for (const [server, doc] of texts) server.restoreElsewhere({ title: server.title, doc });
+    };
+  }
+
   #listed(pageId: string): string {
     const pages = this.#queryClient.getQueryData(pagesQuery.queryKey);
     return pages?.find(({ id }) => id === pageId)?.title ?? "";
@@ -301,6 +312,11 @@ export class SamplePageServer implements PageServer {
     this.#add("elsewhere", [
       stepAtEnd(this.#doc, [paragraph!.create(null, this.#doc.type.schema.text(words))]),
     ]);
+  }
+
+  /** Blocks from another Page go to the end. */
+  addElsewhere(blocks: PageDoc): void {
+    this.#add("elsewhere", [stepAtEnd(this.#doc, readPage(blocks).children)]);
   }
 
   /** Someone goes back to this: the title and the text become what they were. */

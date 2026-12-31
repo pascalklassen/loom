@@ -383,8 +383,10 @@ function read({ type = "", text, attrs, marks = [], content = [] }: JSONContent,
   const fitting = kind.inlineContent
     ? inside.flatMap((node) => (node.isInline ? [node] : wordsIn(node)))
     : inside.flatMap((node) => (node.isInline ? [paragraph(node)] : [node]));
-  // A quote, a callout and a cell hold lines alone.
-  const node = made(kind, attrs, fitting) ?? made(kind, attrs, fitting.flatMap(asLines));
+  // A cell holds lines alone, a quote and a callout lists as well.
+  const lines = () =>
+    fitting.flatMap((each) => (kind.contentMatch.matchType(each.type) ? [each] : asLines(each)));
+  const node = made(kind, attrs, fitting) ?? made(kind, attrs, lines());
   return node ? [node] : inside;
 }
 

@@ -1,7 +1,7 @@
 // Which Database keeps the daily notes, and which note a day has. That a day has at most
 // one is kept in `Pages`, whatever makes, changes, moves or restores a row: it asks here.
 
-import { isTemplate, type Page, type StoredValue } from "@loom/contract";
+import { firstDay, isTemplate, type Page, type StoredValue } from "@loom/contract";
 import { t } from "@loom/language";
 import { dayInWords } from "@loom/databases";
 import type { WriteTransaction } from "../db/database.ts";
@@ -61,8 +61,8 @@ export function noteOf(
 }
 
 /**
- * Whether a row can't have a value, since it is the day of another note. A Template can
- * have any.
+ * Whether a row can't have a value, since it is the day of another note, or more than a
+ * day: a note is for a whole one. A Template can have any.
  */
 export function isTakenDay(
   db: Reader,
@@ -73,12 +73,17 @@ export function isTakenDay(
   if (value === null || isTemplate(row)) return false;
   const kept = markedDatabase(db);
   if (kept?.databaseId !== row.parentId || kept?.dayProperty !== property) return false;
-  return noteOf(db, value, row.id) !== undefined;
+  return !isWholeDay(value) || noteOf(db, value, row.id) !== undefined;
 }
 
-/** Throws when a row would get the day of another note. */
+const isWholeDay = (value: StoredValue): boolean => firstDay(value) === value;
+
+/** Throws when a row would get the day of another note, or no day. */
 export function refuseTakenDay(...row: Parameters<typeof isTakenDay>): void {
   if (!isTakenDay(...row)) return;
+  if (!isWholeDay(row[3]!)) {
+    throw new PageError("conflict", () => t("refused.pages.notesWholeDay"));
+  }
   const day = dayInWords(String(row[3]));
   throw new PageError("conflict", () => t("refused.pages.dayTaken", { day }));
 }

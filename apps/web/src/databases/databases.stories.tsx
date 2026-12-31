@@ -530,6 +530,28 @@ export const DateTyped = meta.story({
   },
 });
 
+/** A time and an end are typed after the day, and stay when another day is picked. */
+export const TimeTyped = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const due = () => value(canvas, "Due of Order seed potatoes");
+    const held = () => valueOf(loaded, tenRows[2]!, jobs.due);
+    await userEvent.click(await due());
+    await body().findByRole("dialog", { name: "Due of Order seed potatoes" });
+    await userEvent.keyboard("{Control>}a{/Control}tomorrow 14:30 to 16:00{Enter}");
+    await waitFor(() => expect(held()).toBe("2026-12-16T14:30/2026-12-16T16:00"));
+    await expect(await due()).toHaveTextContent("Tomorrow, 14:30–16:00");
+    await userEvent.click(await due());
+    await userEvent.click(await body().findByRole("button", { name: "In a week" }));
+    await waitFor(() => expect(held()).toBe("2026-12-22T14:30/2026-12-22T16:00"));
+    await userEvent.click(await due());
+    await userEvent.keyboard("{Control>}a{/Control}5 Jan 25:00{Enter}");
+    await expect(await body().findByRole("alert")).toHaveTextContent("This isn't a date.");
+    await userEvent.keyboard("{Control>}a{/Control}5 Jan to 8 Jan{Enter}");
+    await waitFor(() => expect(held()).toBe("2027-01-05/2027-01-08"));
+  },
+});
+
 /** What someone else wrote while a field was only open stays: nothing was typed over it. */
 export const LeftWithoutTyping = meta.story({
   ...gardenJobs(),
@@ -612,7 +634,7 @@ export const ARowsMenu = meta.story({
   play: async ({ canvas, userEvent }) => {
     const more = await canvas.findByRole("button", { name: "More for Mend the fence" });
     await userEvent.click(more);
-    for (const name of ["Open", "Move to…", "Delete"]) {
+    for (const name of ["Open as a page", "Move to…", "Delete"]) {
       await expect(await body().findByRole("menuitem", { name })).toBeVisible();
     }
   },
@@ -693,7 +715,8 @@ export const BackFromARow = meta.story({
     const main = canvas.getByRole("main");
     const was = main.scrollTop;
     await expect(was).toBeGreaterThan(500);
-    await userEvent.click(row);
+    await userEvent.click(canvas.getByRole("button", { name: "More for Bed 55" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Open as a page" }));
     await waitFor(async () => expect(await titleOf(canvas)).toHaveValue("Bed 55"));
     await waitFor(() => expect(main.scrollTop).toBe(0));
     await userEvent.click(canvas.getByRole("button", { name: "Back" }));

@@ -12,6 +12,7 @@ import { isInTable } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
 import { isCopiedFromLoom } from "../shell/marked-copies.ts";
 import { addFiles, filesIn } from "./adding-files.ts";
+import { isBox } from "./blocks.ts";
 import { fetchPictures } from "./fetching-pictures.ts";
 import { linkWords, selectedWords } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
@@ -78,9 +79,13 @@ function linesLinkIn(html: string, address: string, schema: Schema): Node | null
 const isFromElsewhere = (data: DataTransfer, html: string): boolean =>
   html === data.getData("text/html") && copiedCode(data) === null && !isCopiedFromLoom(html);
 
-/** Whether the caret is where only lines fit: in a cell, a quote or a callout. */
-const takesOnlyLines = ({ selection: { $from } }: EditorState): boolean =>
-  $from.depth > 1 && $from.node(-1).type.spec.content === "paragraph+";
+/** What fits where the caret is, unless all does: in a cell lines, in a quote or a callout lists too. */
+function takesOnly({ selection: { $from } }: EditorState): "lines" | "lists" | null {
+  if ($from.depth < 2) return null;
+  const around = $from.node(-1);
+  if (isBox(around)) return "lists";
+  return around.type.spec.content === "paragraph+" ? "lines" : null;
+}
 
 /** Pastes HTML into the text, and says which pictures on websites are links in it now. */
 type PasteHtml = (view: EditorView, html: string, event: ClipboardEvent) => PastedPicture[];
@@ -113,10 +118,11 @@ function paste(
   }
   const isCode = state.selection.$from.parent.type.spec.code;
   const html = wordsAlone || isCode ? null : shapeOf(data);
+  const only = takesOnly(state);
   if (html === null) {
     view.pasteText(data.getData("text/plain") || wordsOf(data.getData("text/html")), event);
-  } else if (takesOnlyLines(state) && !(isInTable(state) && isTable(html))) {
-    view.pasteHTML(cleanedToLines(html, around.has), event);
+  } else if (only && !(only === "lines" && isInTable(state) && isTable(html))) {
+    view.pasteHTML(cleanedToLines(html, around.has, { lists: only === "lists" }), event);
   } else {
     const before = state.doc;
     const pictures = pasteHtml(view, html, event);

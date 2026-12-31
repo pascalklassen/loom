@@ -9,18 +9,17 @@ import {
   type ViewGallery,
 } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
-import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useAttachment } from "../attachments/attachment-query.ts";
 import { notText } from "../find/drawn-text.ts";
 import { useGlance } from "../pages/glance-query.ts";
 import { Emoji } from "../pages/page-icon.tsx";
-import { pageLink } from "../shell/links.ts";
-import { NewRowTitle, titleMark } from "./new-row.tsx";
+import { NewRowTitle } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
 import { useFactsAndBars } from "./row-facts.ts";
+import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { DropLine } from "./use-drag-order.tsx";
 import type { RowOrder } from "./use-row-order.ts";
@@ -117,11 +116,9 @@ function GalleryCard({
       <div className="group/row relative flex min-w-0 flex-1 flex-col rounded-xl bg-popover shadow-card">
         {preview}
         <div className="flex items-start gap-1 py-1.5 pr-1.5 pl-3">
-          <Link
-            {...pageLink(row)}
-            {...titleMark(row.id)}
-            // The card is dragged, not the way to its page.
-            draggable={false}
+          <RowLink
+            row={row}
+            as="card"
             className="flex min-w-0 flex-1 flex-col gap-0.5 py-1 outline-none after:absolute after:inset-0 after:rounded-xl hover:after:bg-accent focus-visible:after:ring-2 focus-visible:after:ring-ring"
           >
             <span className="flex items-baseline gap-2 font-medium wrap-anywhere text-strong">
@@ -134,7 +131,7 @@ function GalleryCard({
               </span>
             )}
             {bars}
-          </Link>
+          </RowLink>
           {/* Over the way to its page, which fills the card. */}
           <span className="relative z-10">
             <RowMenu row={row} order={order} />

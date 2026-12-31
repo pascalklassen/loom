@@ -7,6 +7,7 @@
 // Titles and days leave Loom with it, and nothing else; the log has none of it.
 
 import {
+  firstDay,
   isTemplate,
   rowsIn,
   type DatabaseSetup,
@@ -285,7 +286,7 @@ export class Reminders {
       if (!databaseId || !its) return false;
       const values =
         its.type === "formula" ? workedOut(databaseId)?.valuesOf(page) : valuesOf(db, page);
-      return values?.[property] === day && !isDone(setup, values);
+      return values !== undefined && firstDay(values[property]) === day && !isDone(setup, values);
     };
   }
 }

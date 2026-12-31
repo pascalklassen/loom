@@ -4,6 +4,7 @@
 // that waited on a phone overnight still goes into the note of its own day.
 
 import { z } from "zod";
+import { dateValue } from "./date-value.ts";
 import { day, maxTextValue, property, propertyId } from "./database-setup.ts";
 import { liveOutput } from "./live.ts";
 import { maxMessageAttachments, sentAttachment } from "./message-attachment.ts";
@@ -49,7 +50,7 @@ export const quickNote = z
     /** Attachments, which may still be on their way: they stand in the Page meanwhile. */
     files: z.array(sentAttachment).max(maxMessageAttachments),
     /** Null for a note, which goes to the end of the day's. */
-    task: z.object({ databaseId: pageId, due: day.nullable() }).nullable(),
+    task: z.object({ databaseId: pageId, due: dateValue.nullable() }).nullable(),
     /** Of one that becomes a row, of any Database. */
     row: quickRow.optional(),
   })

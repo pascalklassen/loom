@@ -14,6 +14,7 @@ import {
   type ViewTotal,
 } from "@loom/contract";
 import { t } from "@loom/language";
+import { beginOf, endOf } from "./dates.ts";
 import type { Failure, Gives } from "./formulas.ts";
 import { inLook } from "./numbers.ts";
 import { heldValue } from "./options.ts";
@@ -73,7 +74,7 @@ export function totalsIn(
   });
 }
 
-/** What came out: a number, a day, null for nothing to work it out from, or why there is none. */
+/** What came out: a number, a day that may have a time, null for nothing to work it out from, or why there is none. */
 export type Total = CountingTotal &
   ({ value: number | Day | null } | { failure: Failure; row: string | null });
 
@@ -124,14 +125,14 @@ const behind: Partial<Record<TotalKind, (held: unknown, value: unknown) => boole
   ticked: (held) => held === true,
   smallest: isIt,
   largest: isIt,
-  earliest: isIt,
-  latest: isIt,
+  earliest: (held, value) => typeof held === "string" && beginOf(held) === value,
+  latest: (held, value) => typeof held === "string" && endOf(held) === value,
 };
 
 const numbers = (values: readonly unknown[]) =>
   values.filter((value): value is number => typeof value === "number");
-const days = (values: readonly unknown[]) =>
-  values.filter((value): value is string => typeof value === "string").toSorted();
+const moments = (values: readonly unknown[], part: (value: string) => string) =>
+  values.flatMap((value) => (typeof value === "string" ? part(value) : [])).toSorted();
 
 /** Without the noise that adding up decimals leaves: 0.1 + 0.2 is 0.3. */
 const clean = (value: number, digits = 15) => Number(value.toPrecision(digits)) + 0;
@@ -150,8 +151,8 @@ const worked: Record<TotalKind, (values: readonly unknown[], of: number) => numb
   },
   smallest: (values) => furthest(numbers(values), Math.min),
   largest: (values) => furthest(numbers(values), Math.max),
-  earliest: (values) => days(values)[0] ?? null,
-  latest: (values) => days(values).at(-1) ?? null,
+  earliest: (values) => moments(values, beginOf)[0] ?? null,
+  latest: (values) => moments(values, endOf).at(-1) ?? null,
   ticked: (values) => values.filter((value) => value === true).length,
 };
 

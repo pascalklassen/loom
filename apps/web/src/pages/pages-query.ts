@@ -86,6 +86,12 @@ export async function makePage(
   }
 }
 
+/** Opens a Page that was just made, with the caret in its title. */
+export async function openAtTitle(router: AnyRouter, page: Page): Promise<void> {
+  justMade.set(page.id, "title");
+  await router.navigate(pageLink(page));
+}
+
 /** Makes a Page there and opens it: an empty one, or as `made` says. */
 export async function newPage(
   router: AnyRouter,

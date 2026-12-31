@@ -14,6 +14,9 @@ export const en = {
     todayWithin: "today",
     yesterdayWithin: "yesterday",
     fromTo: "{{from}} to {{to}}",
+    /** "Tomorrow, 14:30", and "14:30–15:30" for the time. */
+    at: "{{day}}, {{time}}",
+    times: "{{from}}–{{to}}",
     justNow: "just now",
   },
   common: {
@@ -168,6 +171,8 @@ export const en = {
       databaseNewFrom: "New Database: {{template}}",
       databaseUndo: "Undo in the Database",
       databaseRedo: "Redo in the Database",
+      rowNext: "Next row",
+      rowPrevious: "Previous row",
       workspaceNewFrom: "New Workspace from {{item}}",
     },
     keywords: {
@@ -176,6 +181,7 @@ export const en = {
       goBack: "history previous place",
       goForward: "history next place",
       pageMove: "another Project Workspace inside order",
+      rowStep: "step list beside database",
       pagePrint: "paper PDF printer save",
       viewFiles: "explorer tree folders code",
       viewChanges: "git staged unstaged diff commit status code",
@@ -642,6 +648,7 @@ export const en = {
 
     chat: { name: "Chat", width: "Width of the chat", close: "Close the chat" },
     history: { name: "History", width: "Width of the history", close: "Close the history" },
+    row: { name: "Row", width: "Width of the row", close: "Close the row" },
   },
   ui: {
     closeNamed: "Close {{title}}",
@@ -986,6 +993,15 @@ export const en = {
     moreOf: "of {{group}}",
   },
   databases: {
+    /** A row beside its list. */
+    beside: {
+      at: "{{at}} of {{all}}",
+      next: "Next row",
+      previous: "Previous row",
+      ask: "Ask Claude about this row",
+      open: "Open as a page",
+      openNamed: "Open {{title}} as a page",
+    },
     dueDate: "Due date",
     quickNoteHas: "A row from Quick note has its {{title}}, and what you ask for here.",
     quickNoteOnly:
@@ -1103,7 +1119,7 @@ export const en = {
       notANumber: "This isn't a number.",
       notYesOrNo: "This is neither yes nor no.",
       notADay: "This isn't a day.",
-      notADayLike: "This isn't a day. Write it like 5 Jan.",
+      notADayLike: "This isn't a date. Write it like 5 Jan, 5 Jan 14:30 or 5 Jan to 8 Jan.",
       notAnAddress: "This isn't a web address.",
       noSuchValue: "There is no such value.",
       noSuchStatus: "There is no such status.",
@@ -3414,6 +3430,16 @@ export const en = {
       width: "Couldn't change the width",
       cover: "Couldn't change the cover",
       typedStays: "What you typed is still there.",
+      sendBlocks: "Couldn't move this. It is still here.",
+    },
+    sent: {
+      madePage: "“{{title}}” is a Page now",
+      moved: "Moved to “{{title}}”",
+      othersWrite: "Something else is writing here. Try again in a moment.",
+      where: "Move this to…",
+      help: "Type to filter; Enter moves it to the end of that Page.",
+      search: "Search Pages",
+      none: "No Page by that name.",
     },
     movedWithout: "“{{title}}” moved without {{names}}",
     movedWithoutWhy_one:
@@ -3606,6 +3632,7 @@ export const en = {
       callout: "Callout",
       code: "Code",
       fold: "Folding section",
+      page: "Page",
       "columns-2": "2 columns",
       "columns-3": "3 columns",
       table: "Table",
@@ -3628,6 +3655,7 @@ export const en = {
       callout: "note box",
       code: "",
       fold: "toggle details",
+      page: "new subpage document",
       "columns-2": "side by side",
       "columns-3": "side by side",
       table: "rows columns",
@@ -3836,6 +3864,7 @@ export const en = {
       noFit: "This change doesn't fit the Page.",
       carriedOn: "What this window had was carried on by another one.",
       versionGone: "This Version is no longer in the Page's history.",
+      notesWholeDay: "A daily note is for a whole day, without a time or an end.",
       dayTaken: "{{day}} has a note already, and a day has only one.",
     },
     databases: {

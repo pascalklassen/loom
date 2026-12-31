@@ -240,8 +240,8 @@ export function BlockGrip({
     closeMenu(view);
     const before = focused.current;
     focused.current = null;
-    // The caption is being written now.
-    if (grippedIn(view.state)?.by === "caption") return;
+    // The caption is being written now, or it is asked where the block goes.
+    if (["caption", "where"].includes(grippedIn(view.state)?.by ?? "")) return;
     // A chat that was asked has it, and keeps it.
     if (document.activeElement?.closest("[data-side-place]")) return;
     // The title, say.

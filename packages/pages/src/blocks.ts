@@ -38,9 +38,15 @@ const PageHeading = Heading.extend({
 /** In Markdown a callout is a quote that starts with an emoji and a space. */
 const startsWithIcon = /^ {0,3}> +(\p{RGI_Emoji})(?: |\n|$)/v;
 
-/** It holds lines of text alone, so that it is moved and changed as one block. */
+/**
+ * What a quote and a callout hold: lines, and lists of any kind. No other block, so that
+ * each is moved and changed as one.
+ */
+const linesAndLists = "(paragraph | list)+";
+const isList = (type: string | undefined): boolean => type?.endsWith("List") ?? false;
+
 const Quote = Blockquote.extend({
-  content: "paragraph+",
+  content: linesAndLists,
   renderMarkdown(node, helpers, context) {
     const quote = this.parent?.(node, helpers, context) ?? "";
     // The space after ">" can go: a quote it stays then.
@@ -51,19 +57,24 @@ const Quote = Blockquote.extend({
     const icon = startsWithIcon.exec(raw)?.[1];
     if (icon === undefined) return helpers.createNode("blockquote", {}, lines);
     const words = lines[0]?.content?.[0];
+    // By itself over a list, it is no line.
+    const isOverList = lines[0]?.content?.length === 1 && isList(lines[1]?.type);
+    const isAlone = isOverList && words?.text === icon;
     if (words?.text?.startsWith(icon)) words.text = words.text.slice(icon.length).trimStart();
-    return helpers.createNode("callout", { icon }, lines);
+    // How an empty line over a list is written.
+    if (isOverList && words?.text === "&nbsp;") words.text = "";
+    return helpers.createNode("callout", { icon }, isAlone ? lines.slice(1) : lines);
   },
 });
 
 /** The icon a new callout starts with. */
 const calloutIcon = "💡";
 
-/** Lines set apart, with an icon the person picks. As HTML the icon is written out, for other programs. */
+/** Lines and lists set apart, with an icon the person picks. As HTML the icon is written out, for other programs. */
 const Callout = Node.create({
   name: "callout",
   group: "block",
-  content: "paragraph+",
+  content: linesAndLists,
   defining: true,
   addAttributes: () => ({
     icon: {
@@ -85,12 +96,16 @@ const Callout = Node.create({
     const icon = node.attrs["icon"] as string;
     return ["div", { "data-callout": icon }, ["span", icon], ["div", 0]];
   },
-  // A quote that starts with the icon.
-  renderMarkdown: (node, { renderChildren }) =>
-    `${node.attrs?.["icon"]} ${renderChildren(node.content ?? [], "\n\n")}`
+  // A quote that starts with the icon, which stands by itself over a list.
+  renderMarkdown({ attrs, content = [] }, { renderChildren }) {
+    const [first, second] = content;
+    const isEmpty = !first?.content?.length;
+    const before = isList(first?.type) ? "\n\n" : isEmpty && isList(second?.type) ? " &nbsp;" : " ";
+    return `${attrs?.["icon"]}${before}${renderChildren(content, "\n\n")}`
       .split("\n")
       .map((line) => (line === "" ? ">" : `> ${line}`))
-      .join("\n"),
+      .join("\n");
+  },
 });
 
 /** Lines of code: one text with line breaks. "```" and a space make it, or "```ts" with its language. */

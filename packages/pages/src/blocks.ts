@@ -21,6 +21,7 @@ import { Text } from "@tiptap/extension-text";
 import { attachmentBlocks } from "./attachment-blocks.ts";
 import { LineBreak } from "./line-break.ts";
 import { linkBlocks } from "./links.ts";
+import { CustomBlockInText } from "./custom-block-in-text.ts";
 import { NewRowBlock } from "./new-row-block.ts";
 import { sectionBlocks } from "./section-blocks.ts";
 import { tableBlocks } from "./table-blocks.ts";
@@ -220,6 +221,7 @@ export const pageBlocks: Extensions = [
   ...attachmentBlocks,
   ViewBlock,
   NewRowBlock,
+  CustomBlockInText,
   HorizontalRule,
   BulletList,
   OrderedList,

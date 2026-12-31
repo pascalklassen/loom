@@ -115,7 +115,7 @@ One number or day that a View works out over a Property of all its rows, such as
 _Avoid_: aggregate, summary, rollup
 
 **Custom block**:
-A small web app that Claude writes for the person: a way of showing rows, or a tool, that Loom has no View or Block for. It runs in a locked frame, gets only the rows of the Databases it is connected to, and wears the Theme. Where a kind of Block could be meant, it is never "block" alone.
+A small web app that Claude writes for the person: a way of showing rows, or a tool, that Loom has no View or Block for. It has a Page of its own, which holds its code; a View can have it draw its rows, and any Page of its Project can have it in its text. It runs in a locked frame, gets only the rows of the Databases it is connected to, and wears the Theme. Where a kind of Block could be meant, it is never "block" alone.
 _Avoid_: widget, plugin, extension, app, embed
 
 **Template**:

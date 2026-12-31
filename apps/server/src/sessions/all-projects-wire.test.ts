@@ -228,7 +228,7 @@ test("it moves Pages from one Project to another, deletes them, and says where t
 });
 
 /** A new Database with the Property From, which holds Text. */
-async function databaseIn(chat: AgentChat, where: string, title: string) {
+async function aboutIn(chat: AgentChat, where: string, title: string) {
   const database = { properties: [{ name: "From", type: "text" }] };
   const made = await chat.calls("create", { pages: [{ title, in: where, database }] });
   return made.pages![0]!;
@@ -240,7 +240,7 @@ test("it keeps a Database in each of two Projects, and finds and changes rows of
     ["Garden", "Kim"],
     ["blog", "Robin"],
   ] as const) {
-    const { id } = await databaseIn(chat, where, `Lent in ${where}`);
+    const { id } = await aboutIn(chat, where, `Lent in ${where}`);
     const at = `/pages/${id}`;
     const { pages } = await chat.calls("create", {
       pages: [
@@ -458,7 +458,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
   const page = await writtenPage(loom, { projectId: garden.id }, "Diary", ["Dear diary"]);
   const chat = await AgentChat.start(loom, null, "full-access");
   await chat.calls("read", { page: page.id });
-  const { id: list } = await databaseIn(chat, "Garden", "Seeds");
+  const { id: list } = await aboutIn(chat, "Garden", "Seeds");
   const row = { title: "Peas", in: `/pages/${list}` };
   const { id: peas } = (await chat.calls("create", { pages: [row] })).pages![0]!;
 

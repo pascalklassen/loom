@@ -22,7 +22,7 @@ import { markedChanges } from "./marked-changes.ts";
 import { linkedBy, type NameOf } from "./links.ts";
 import { receive } from "./receive.ts";
 import { stepsBetween } from "./steps-between.ts";
-import { databaseIn } from "./set-up-steps.ts";
+import { aboutIn } from "./set-up-steps.ts";
 
 export type StepJson = { stepType: string };
 
@@ -179,7 +179,7 @@ export function lostIn(state: EditorState, received: Transaction, taken = 0): Lo
 }
 
 /** Whether a block is something of its own, which no words can stand for. */
-const isApart = (node: Node): boolean => attachmentOf(node) !== null || databaseIn(node) !== null;
+const isApart = (node: Node): boolean => attachmentOf(node) !== null || aboutIn(node) !== null;
 
 function holds(doc: Node, block: Node): boolean {
   const file = attachmentOf(block);

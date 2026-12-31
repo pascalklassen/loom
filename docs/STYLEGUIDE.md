@@ -638,6 +638,9 @@ no Save button and nothing that says "saved".
   any layout, and `Mod+Z` takes it back. What Loom doesn't let it change it says in a toast,
   “Nothing changed: …”, with the reason. On the block's own Page the first such View's rows
   show, only to look at, with a link to it over them.
+- A Custom block in a Page's text stands under one quiet line: its icon and name in secondary
+  text, which lead to its own Page, and its "…" at the end. "/" and "+" list those of the
+  Project under "Custom block".
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).

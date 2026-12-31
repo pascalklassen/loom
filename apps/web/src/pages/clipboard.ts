@@ -148,6 +148,7 @@ function linesOf(node: Node): string[] {
       return [attrs["name"] as string];
     case "view":
     case "newRow":
+    case "customBlock":
       return [textContent];
     case "blockquote":
       return inside().map((line) => `> ${line}`);

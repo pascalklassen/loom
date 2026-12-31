@@ -6,6 +6,7 @@ import { fold } from "@loom/contract";
 import { inEnglish, t } from "@loom/language";
 import { Fragment, type Node, type NodeType, type Schema } from "@tiptap/pm/model";
 import {
+  Blocks,
   Code,
   Columns2,
   Columns3,
@@ -30,6 +31,7 @@ import {
 } from "lucide-react";
 import type { EditorState } from "@tiptap/pm/state";
 import { hasLines, kindsIn, type Gather, type Held, type Line, type Make } from "./blocks.ts";
+import type { ViewStep } from "./view-choices.ts";
 
 /** Its name is `pages.kinds` in packages/language, and `kindWords` what else it is found by. */
 type KindId =
@@ -52,7 +54,8 @@ type KindId =
   | "picture"
   | "file"
   | "view"
-  | "new-row";
+  | "new-row"
+  | "custom-block";
 
 interface Named {
   id: KindId;
@@ -84,11 +87,9 @@ export interface PickedKind extends Named {
   accept: string;
 }
 
-/** Leads on to lists of its own (view-choices.ts), as it needs to know more first. */
+/** Leads on to lists of its own, as it needs to know more first. */
 export interface LeadingKind extends Named {
-  leadsTo: "databases";
-  /** What is put in once a Database is picked: a View of it, or a button for new rows in it. */
-  puts: "view" | "newRow";
+  leadsTo: ViewStep;
 }
 
 export type BlockKind = LineKind | OwnKind | PickedKind | LeadingKind | MakingKind;
@@ -285,8 +286,7 @@ const viewKind: LeadingKind = {
 
   sign: Table2,
 
-  leadsTo: "databases",
-  puts: "view",
+  leadsTo: { is: "databases", puts: "view" },
 };
 
 const newRowKind: LeadingKind = {
@@ -294,8 +294,13 @@ const newRowKind: LeadingKind = {
 
   sign: SquarePlus,
 
-  leadsTo: "databases",
-  puts: "newRow",
+  leadsTo: { is: "databases", puts: "newRow" },
+};
+
+const customBlockKind: LeadingKind = {
+  id: "custom-block",
+  sign: Blocks,
+  leadsTo: { is: "blocks" },
 };
 
 /** An empty Page inside this one, with a link to it here. */
@@ -333,10 +338,17 @@ const wordsOf = ({ id }: Named): string =>
 /** What "/" and "+" list for these words: by the name, or by what a word of it starts with. */
 export function kindsFor(words: string): BlockKind[] {
   const asked = fold(words.trim());
-  return [...lineKinds, pageKind, ...pickedKinds, ...ownKinds, viewKind, newRowKind].filter(
-    (kind) =>
-      fold(wordsOf(kind))
-        .split(" ")
-        .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),
+  return [
+    ...lineKinds,
+    pageKind,
+    ...pickedKinds,
+    ...ownKinds,
+    viewKind,
+    newRowKind,
+    customBlockKind,
+  ].filter((kind) =>
+    fold(wordsOf(kind))
+      .split(" ")
+      .some((word, index, all) => all.slice(index).join(" ").startsWith(asked)),
   );
 }

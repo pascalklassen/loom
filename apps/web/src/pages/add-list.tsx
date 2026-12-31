@@ -66,9 +66,9 @@ export function AddList({
     label:
       step === null
         ? t("pages.add.block")
-        : step.is === "databases"
-          ? t("pages.add.pickDatabase")
-          : t("pages.add.startFromView", { title: titleIn(pages, step.of) }),
+        : step.is === "views"
+          ? t("pages.add.startFromView", { title: titleIn(pages, step.of) })
+          : t(step.is === "blocks" ? "pages.add.pickBlock" : "pages.add.pickDatabase"),
     options: (choices ?? []).map((choice) =>
       optionOf(choice, { projects, here, noPage: around.pages.whyNoPage() }),
     ),
@@ -81,7 +81,13 @@ export function AddList({
       aria-busy={choices === null || undefined}
       className="px-2 py-1 text-muted-foreground"
     >
-      {choices === null ? t("pages.add.loadingViews") : t("pages.add.nothing")}
+      {t(
+        choices === null
+          ? "pages.add.loadingViews"
+          : step?.is === "blocks" && words.trim() === ""
+            ? "pages.add.noBlocks"
+            : "pages.add.nothing",
+      )}
     </p>
   );
   const note = choices?.length ? null : nothing;
@@ -152,6 +158,8 @@ function optionOf(
         project && project.id !== here ? project.name : undefined,
       );
     }
+    case "custom-block":
+      return named(<PageIcon icon={choice.page.icon} block />, pageTitle(choice.page));
     case "view": {
       const { name, layout } = choice.view;
       const what = layoutName(layout);

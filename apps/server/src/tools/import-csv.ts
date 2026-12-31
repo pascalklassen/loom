@@ -55,7 +55,7 @@ export function importCsvTool(tools: SessionTools): AgentTool {
     description: `Makes rows of a Database out of a CSV file, a line each: into the Database you name, or into a new one, which is called \`title\`. Use it for a CSV file the person sent, or one in this chat's Worktree, rather than \`create\` row by row. Call it without \`columns\` first: that makes nothing and tells you what is in each column, where Loom would put it and what the file leaves open. Then call it with \`columns\`. A line whose row is there already is passed over, so the same file can come again. All of a call is done or none. It doesn't ask the person first; they see the rows at once and can take them all back. Ask them where neither the file nor the Database tells you what a column means.`,
     readOnly: false,
     run: async (asked) => {
-      const page = asked.database === undefined ? null : databaseIn(tools, asked.database);
+      const page = asked.database === undefined ? null : aboutIn(tools, asked.database);
       if (page && (asked.title !== undefined || asked.in !== undefined)) {
         throw new ToolRefusal(
           "`title` and `in` are for a new Database: leave them out, or `database`.",
@@ -117,7 +117,7 @@ interface Into {
   there: readonly RowsThere[];
 }
 
-function databaseIn({ sight }: SessionTools, address: string): Page {
+function aboutIn({ sight }: SessionTools, address: string): Page {
   const page = sight.pageToChange(address);
   if (page.database) return page;
   throw new ToolRefusal("This Page is no Database.");

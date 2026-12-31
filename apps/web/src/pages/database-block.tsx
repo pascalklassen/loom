@@ -1,5 +1,5 @@
-// What a View and a button for new rows share as blocks of a Page's text: each looks at a
-// Database, which may be gone, is moved and removed from its own menu, and keeps how it is
+// What a View, a button for new rows and a Custom block share as blocks of a Page's text: each
+// is about a Page of its own, a Database or the block's, which may be gone, is moved and removed from its own menu, and keeps how it is
 // set up in the text, where Undo and the Page's Versions have it.
 //
 // Only what can be pressed in one answers a press. It is held by the grip, by Esc from
@@ -7,7 +7,7 @@
 
 import { pageTitle, type Page, type TrashEntry } from "@loom/contract";
 import { t } from "@loom/language";
-import { databaseIn } from "@loom/pages";
+import { aboutIn } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
@@ -40,6 +40,8 @@ function heldAt(doc: Node, at: number): Held {
   return { from, to: from + doc.nodeAt(from)!.nodeSize };
 }
 
+type What = "view" | "button" | "customBlock";
+
 /** Marks the block's first line, which the grip stands beside. */
 export const firstLine = { "data-first-line": "" };
 
@@ -66,11 +68,11 @@ export function DatabaseBlock({
   children,
 }: {
   block: ReactNodeViewProps;
-  what: "view" | "button";
+  what: What;
   inWords: (database: Page) => ReactNode;
   children: (database: Page) => ReactNode;
 }) {
-  const id = databaseIn(node)!;
+  const id = aboutIn(node)!;
   const linked = databaseOfBlock(id, usePages(), useTrash());
   const inPage = use(TextOf) !== null;
   /** During a press that takes the focus from the text for nothing. */
@@ -120,7 +122,7 @@ export function DatabaseBlock({
   );
 }
 
-/** The Database's name, the way to its page. */
+/** The name of the Page it is about, the way there. */
 export const DatabaseName = ({ database }: { database: Page }) => (
   <Link
     {...firstLine}
@@ -128,7 +130,7 @@ export const DatabaseName = ({ database }: { database: Page }) => (
     draggable={false}
     className="-mx-1.5 flex min-h-8 max-w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-md px-1.5 text-base font-semibold text-strong outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0"
   >
-    <PageIcon icon={database.icon} database />
+    <PageIcon icon={database.icon} database={database.database} block={database.block} />
     <span className="truncate">{pageTitle(database)}</span>
   </Link>
 );
@@ -148,7 +150,7 @@ function Deleted({
   canRestore,
 }: {
   id: string;
-  what: "view" | "button";
+  what: What;
   /** Whether it is known to be deleted; until then nothing is said. */
   known: boolean;
   canRestore: boolean;

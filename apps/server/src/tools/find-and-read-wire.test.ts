@@ -300,6 +300,7 @@ test("Read gives every kind of block as Markdown", async () => {
     // What it says of one it sees: new-row-in-text-wire.test.ts and views-in-text-wire.test.ts.
     { type: "newRow", attrs: { database: nowhere } },
     { type: "view", attrs: { database: nowhere } },
+    { type: "customBlock", attrs: { block: nowhere } },
   ];
   // A new kind belongs in here, or an agent may never see it.
   const written = JSON.stringify({ type: "doc", content: blocks });
@@ -392,6 +393,9 @@ kept: {"label":"","asks":null,"template":null}
 \`\`\`view
 database: /pages/${nowhere}
 `,
+  );
+  expect((await chat.calls("read", { page: page.id })).text).toContain(
+    `\n\n\`\`\`custom-block\nblock: /pages/${nowhere}\n\`\`\`\n`,
   );
   const empty = await writtenPage(loom, { projectId, parentId: page.id }, "");
   expect((await chat.calls("read", { page: empty.id })).text).toContain(

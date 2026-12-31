@@ -56,7 +56,7 @@ function tableInWords(setup: DatabaseSetup, view: View): string {
   const skipped = skippedGroups(setup, view);
   const totals = totalsShown(setup, view).map(totalInFull);
   return [
-    `a table${groups ? ` with rows in groups by ${groups}` : ""}${skipped ? ` without groups [skipped: ${skipped.name} was deleted, or can't make groups now]` : ""}`,
+    `a ${view.layout}${groups ? ` with rows in groups by ${groups}` : ""}${skipped ? ` without groups [skipped: ${skipped.name} was deleted, or can't make groups now]` : ""}`,
     ...(totals.length > 0 ? [`totals: ${totals.join(", ")}`] : []),
   ].join(", ");
 }
@@ -89,6 +89,7 @@ function drawnInWords(setup: DatabaseSetup, view: View): string {
 
 const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => string> = {
   table: tableInWords,
+  list: tableInWords,
   board: boardInWords,
   calendar: calendarInWords,
   figures: figuresInWords,

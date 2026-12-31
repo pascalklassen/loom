@@ -29,6 +29,7 @@ import { Fragment, type ReactNode } from "react";
 
 export interface TreeMenuItem {
   label: string;
+  icon?: ReactNode;
   run: () => void;
   /** Why it can't run now; the item shows disabled with these words. */
   withheld?: string | null;
@@ -66,6 +67,7 @@ const Now = () => <Check aria-label={t("shell.now")} className="ml-auto" />;
 function Label({ item }: { item: TreeMenuItem }) {
   return (
     <>
+      {item.icon}
       {item.withheld ? <Withheld why={item.withheld}>{item.label}</Withheld> : item.label}
       {item.keys && (
         <span className="ml-auto flex pl-4 touch:hidden">

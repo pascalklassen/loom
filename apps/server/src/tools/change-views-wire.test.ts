@@ -329,7 +329,22 @@ test("Claude makes figures and reads what they say", async () => {
   expect(await no([{ view: name, folded: ["Oak"] }])).toContain("Figures have nothing to fold");
   expect(
     await no([{ view: name, layout, totals: [{ property: "Hours", total: "sum" }] }]),
-  ).toContain("“table”, “figures” or “chart”");
+  ).toContain("“table”, “list”, “figures” or “chart”");
+});
+
+test("Claude makes a list, with groups as a table has them", async () => {
+  const { chat, databaseId, idOf, view, call } = await yard("Skiffs");
+  const [name, groups] = ["By wood", { property: "Wood" }];
+  await did(chat, ...call([{ name, layout: "list", groups, folded: [null] }]));
+  await vi.waitFor(() =>
+    expect(view(name)).toMatchObject({
+      layout: "list",
+      groups: { property: idOf("Wood") },
+      folded: ["none"],
+    }),
+  );
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain("By wood: a list with rows in groups by Wood; all rows");
 });
 
 test("Claude makes a chart and reads its numbers", async () => {

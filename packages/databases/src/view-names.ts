@@ -4,6 +4,7 @@
 
 import type { ViewCondition, ViewSettings } from "@loom/contract";
 import { titleColumn } from "@loom/contract";
+import { hasGroups, hasTotals } from "./layout-kinds.ts";
 
 /** The View without what names a Property that isn't `there`. */
 export function withoutGone<Of extends ViewSettings>(
@@ -37,11 +38,7 @@ export function neededBy(view: ViewSettings): Pick<ViewCondition, "property" | "
     ...view.colours,
     ...(layout === "board" && by !== null ? [{ property: by }] : []),
     ...(layout === "calendar" && on !== null ? [{ property: on }] : []),
-    ...((layout === "table" || layout === "chart") && groups
-      ? [{ property: groups.property }]
-      : []),
-    ...(layout === "table" || layout === "figures" || layout === "chart"
-      ? view.totals.filter(({ property }) => property !== titleColumn)
-      : []),
+    ...(hasGroups(layout) && groups ? [{ property: groups.property }] : []),
+    ...(hasTotals(layout) ? view.totals.filter(({ property }) => property !== titleColumn) : []),
   ];
 }

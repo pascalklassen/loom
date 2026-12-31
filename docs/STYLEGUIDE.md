@@ -813,11 +813,14 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   title and up to three of its values, and a press opens the row (`useNarrow`). It
   has no names of columns, so "Properties" in the View's "…" leads to their setup.
 - The Views are pills over the rows (`Button`'s `pill`), with "+" after the last,
-  which makes a table, a board, a calendar, figures or a chart. The first one opens first; which one shows is in the
+  which has every layout with its sign (`LayoutSign`). The first one opens first; which one shows is in the
   address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
   right, and wrap under the pills where it is narrow; there Filter and Sort have their
   count in place of their sign. A pill, a column's name and a row
   are dragged, or moved with `Alt` and an arrow, or from their menu.
+- A list is a line of `h-list-row` for each row: its title, and at the end the values the View
+  shows, in words, as many as have room. It has the Groups, the totals and the order by hand
+  that a table has, and no names of columns. On a narrow screen it is what a table is there.
 - "New Database" leads on to "Empty" and to Loom's own Templates by their icons
   (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command
   of its own, "New Database: Tasks". One from a Template has its name and icon already,
@@ -842,7 +845,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   those under "Show 50 more", and says "…" as long as a Formula does. One that can't be
   worked out has Excel's code, and names the row and why on top of its menu. Without rows
   there is no line. Under a list each total is a line of its own, "Hours: 12".
-- "Group by" in the View's "…" puts a table's rows under a line for each Group that has
+- "Group by" in the View's "…" puts a table's or a list's rows under a line for each Group that has
   any: its name, a Status's or a Choice's as its tag, the count, and its totals in ink under
   the names of their columns. A press folds it to that line. Days go together by month until
   "One group for each" says otherwise. The Groups stand in the person's order, the earliest

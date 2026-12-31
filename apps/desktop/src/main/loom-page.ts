@@ -2,7 +2,14 @@
 // it is loaded.
 
 import { join } from "node:path";
-import { app, shell, type BrowserWindow, type Session, type WebPreferences } from "electron";
+import {
+  app,
+  shell,
+  type BrowserWindow,
+  type HandlerDetails,
+  type Session,
+  type WebPreferences,
+} from "electron";
 import { isPlace, mayHave, mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
 
 export function pagePreferences(): WebPreferences {
@@ -15,25 +22,27 @@ export function pagePreferences(): WebPreferences {
 }
 
 /**
- * The window stays on the server's origin. A place in Loom that a link asks a new window
- * for, as Ctrl+click and the middle button do, goes to `openPlace`.
+ * The window stays on the server's origin. A place in Loom that a link asks to open beside
+ * the page goes to `openPlace`, with how a browser would open it: in a tab behind this one for
+ * Ctrl+click and the middle button, in one that shows with Shift as well, and in a window for
+ * Shift+click.
  */
 export function keepInLoom(
   window: BrowserWindow,
   origin: () => string,
-  openPlace: (address: string) => void,
+  openPlace: (address: string, how: HandlerDetails["disposition"]) => void,
 ): void {
   window.webContents.on("will-navigate", (event, url) => {
     if (!mayNavigate(url, origin())) event.preventDefault();
   });
-  window.webContents.setWindowOpenHandler(({ url }) => {
+  window.webContents.setWindowOpenHandler(({ url, disposition }) => {
     if (opensInLoom(url, origin())) {
       // Without the preload, and `plugins` is what shows a PDF.
       const webPreferences = { contextIsolation: true, sandbox: true, plugins: true };
       return { action: "allow", overrideBrowserWindowOptions: { webPreferences } };
     }
     if (isPlace(url, origin())) {
-      openPlace(url);
+      openPlace(url, disposition);
       return { action: "deny" };
     }
     const address = opensExternally(url, origin());

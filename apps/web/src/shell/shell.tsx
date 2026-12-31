@@ -1,5 +1,6 @@
 // Loom's frame: the sidebar, and one page at a time beside it under the top
-// bar (docs/adr/0004-one-page-at-a-time.md). The route renders the page. What
+// bar, and in the desktop app under a line of tabs, each of which holds a page
+// (docs/adr/0004-one-page-at-a-time.md). The route renders the page. What
 // opens over any page lives here too: the palette, the dialogs that make
 // something new, move a Page, export or take a Project out of Loom, the quick note,
 // and the toasts.
@@ -39,8 +40,10 @@ import { useRememberThings } from "./recent-things.ts";
 import { useSamePlace } from "./same-place.ts";
 import { toggleSidebar, useSidebar } from "./sidebar-store.ts";
 import { Sidebar } from "./sidebar.tsx";
+import { TabLine } from "./tab-line.tsx";
 import { TopBar, TopBarEndContext } from "./top-bar.tsx";
 import { useWideScreen } from "./use-wide-screen.ts";
+import { useHasTabs } from "./window-tabs.ts";
 import { useWindowTitle } from "./window-title.ts";
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -58,6 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useWindowTitle();
   useDrawerMakesWay();
   const docked = wide && !hidden;
+  const hasTabs = useHasTabs();
   useSamePlace(main);
 
   return (
@@ -75,35 +79,43 @@ export function Shell({ children }: { children: ReactNode }) {
           </DrawerContent>
         </Drawer>
       )}
-      <div data-page-and-beside {...underCenter} className="flex min-w-0 flex-1">
-        <div data-frame className="@container/frame flex min-w-0 flex-1 flex-col">
-          <TopBar
-            sidebarShown={docked}
-            toggleSidebar={toggleSidebar}
-            setEnd={setEnd}
-            setCorner={setCorner}
-          />
-          <SomethingMissing />
-          <KeepingTrouble main={main} />
-          <TopBarEndContext value={ends}>
-            <FootContext value={foot}>
-              <BesideContext value={beside}>
-                <CenterContext value={center}>
-                  {/* What is as high as the frame scrolls in itself, and has no use for the room. */}
-                  <main
-                    ref={main}
-                    className="min-h-0 flex-1 scroll-room-0 overflow-auto has-[>.h-full]:[scrollbar-gutter:auto] print:overflow-visible"
-                  >
-                    {children}
-                  </main>
-                </CenterContext>
-              </BesideContext>
-            </FootContext>
-          </TopBarEndContext>
-          {/* Last too, as what KeepingTrouble says may be: that stands over it. */}
-          <div ref={setFoot} className="order-last flex shrink-0 flex-col empty:hidden" />
+      <div className="flex min-w-0 flex-1 flex-col print:block">
+        {hasTabs && <TabLine sidebarShown={docked} toggleSidebar={toggleSidebar} />}
+        <div
+          data-page-and-beside
+          data-below-tabs={hasTabs ? "" : undefined}
+          {...underCenter}
+          className="flex min-h-0 min-w-0 flex-1"
+        >
+          <div data-frame className="@container/frame flex min-w-0 flex-1 flex-col">
+            <TopBar
+              sidebarShown={docked}
+              toggleSidebar={toggleSidebar}
+              setEnd={setEnd}
+              setCorner={setCorner}
+            />
+            <SomethingMissing />
+            <KeepingTrouble main={main} />
+            <TopBarEndContext value={ends}>
+              <FootContext value={foot}>
+                <BesideContext value={beside}>
+                  <CenterContext value={center}>
+                    {/* What is as high as the frame scrolls in itself, and has no use for the room. */}
+                    <main
+                      ref={main}
+                      className="min-h-0 flex-1 scroll-room-0 overflow-auto has-[>.h-full]:[scrollbar-gutter:auto] print:overflow-visible"
+                    >
+                      {children}
+                    </main>
+                  </CenterContext>
+                </BesideContext>
+              </FootContext>
+            </TopBarEndContext>
+            {/* Last too, as what KeepingTrouble says may be: that stands over it. */}
+            <div ref={setFoot} className="order-last flex shrink-0 flex-col empty:hidden" />
+          </div>
+          <div ref={setBeside} data-beside="" className="contents print:hidden" />
         </div>
-        <div ref={setBeside} data-beside="" className="contents print:hidden" />
       </div>
       <div ref={setCenter} className="contents print:hidden" />
       <WaitingAnnouncement />

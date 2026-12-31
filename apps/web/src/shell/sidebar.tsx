@@ -32,6 +32,7 @@ import { useNew } from "./new-store.ts";
 import { useSidebar } from "./sidebar-store.ts";
 import { step, useTrail } from "./trail.ts";
 import { useTreeNodes } from "./tree-nodes.tsx";
+import { useHasTabs } from "./window-tabs.ts";
 import { DraggedAmongTrees, Tree, type TreeNode } from "./tree.tsx";
 
 export function Sidebar() {
@@ -39,6 +40,7 @@ export function Sidebar() {
   const todaysId = useDailyNotes()?.todaysId;
   const todays = todaysId ? step.page(todaysId) : step.today;
   const trail = useTrail();
+  const hasTabs = useHasTabs();
   const tree = useRef<HTMLDivElement>(null);
   const treeEnd = useRef<HTMLSpanElement>(null);
   const more = useOutOfView(treeEnd, tree);
@@ -50,10 +52,13 @@ export function Sidebar() {
       aria-label={t("shell.sidebar")}
       className="flex h-full min-h-0 flex-col bg-sidebar text-sidebar-foreground"
     >
-      {/* Level with the top bar; on Windows it moves the window too. */}
+      {/* Level with the line of tabs or the top bar; on Windows it moves the window too. */}
       <div
         data-window-drag
-        className="flex min-h-11.5 shrink-0 items-center justify-between pr-2 pl-4"
+        className={cn(
+          "flex shrink-0 items-center justify-between pr-2 pl-4",
+          hasTabs ? "min-h-10" : "min-h-11.5",
+        )}
       >
         <span className="text-chat font-semibold text-strong">Loom</span>
         <NewMenu />

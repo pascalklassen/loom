@@ -16,7 +16,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Role | Tokens | For |
 |---|---|---|
 | Content | `background`, `foreground` | a page: a chat, a Workspace, Settings; in Code, a file or a diff with its row of tabs and the status line |
-| Side areas | `sidebar` | the sidebar; Code's right sidebar with Files, Changes and Search; code blocks |
+| Side areas | `sidebar` | the sidebar; the line of tabs in the desktop app; Code's right sidebar with Files, Changes and Search; code blocks |
 | Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, callouts, shortcut keys |
 | Chips | `chip` | a picked item or an attached file, on the page or in a dialog; the question in a `Panel` |
 | Floating | `popover` | dialogs, menus, Search, toasts |
@@ -262,7 +262,7 @@ Every action has a quiet way back:
   chat, and from a Page's history or an old Version it goes back to now.
 - Back undoes a change of place, or of the tab in Code: every place has an
   address.
-- A tab and a group have a Close. Closing a tab with a draft asks
+- A tab and a group in Code have a Close. Closing a tab with a draft asks
   Save, Don't save or Cancel; Cancel is the default.
 - Deleting a Page is immediate and a toast offers Undo; so is removing a Project,
   which asks first only to say what goes along when it holds Pages. Neither is
@@ -339,8 +339,16 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   every "…" is "More for" and what it is about: "More for Beds". The row
   of the place that shows is a `chosen-row`; a place without a row marks the
   nearest one above it.
-- The top bar holds the sidebar's button, Back, Forward and the way to the
-  place, whose last step is the place itself. A page's own actions go at its
+- A window of the desktop app has a line of tabs over the page (`TabLine`,
+  `apps/web/src/shell/tab-line.tsx`), 2.5rem high, in the sidebar's tone: the sidebar's button,
+  Back and Forward, which are the shown tab's, then the tabs and "+". A browser has its own and
+  no such line. A tab is the place's icon and its name, up to 12.5rem wide, with a hairline after
+  it. The one that shows has the page's background and no line under it, so it goes on into its
+  page. Its "✕" is always there, another's under the pointer. Many tabs get narrower, and never
+  scroll; the one that shows keeps room for its "✕". The last tab has none, since a window
+  always has one.
+- The top bar holds the sidebar's button, Back, Forward, unless the line of tabs has them, and
+  the way to the place, whose last step is the place itself. A page's own actions go at its
   end, through `TopBarEnd`: first its buttons, then the star that makes the
   place a favourite, which the shell draws, and in the corner (`TopBarEnd
   corner`) the page's "…". A page has no second bar; an old Version, which lies over its
@@ -381,11 +389,13 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   while that Database is in a Template or a Workspace. With it in the Trash it is that
   Database's page there, with "Pick another Project" beside Restore. Home's "Today"
   section leads to the same note, once a Project was picked.
-- On Windows the top bar is the window's title bar: it drags the window, its
+- On Windows the line of tabs is the window's title bar: it drags the window, its tabs and
   controls don't, and Windows' buttons cover its right end, which stays clear.
-- In the desktop app "Open in new window" stands before "Copy link" in the "…" of whatever
-  opens as a page, and after "Open", or "Open as a page", in a row's (`newWindowItems`). A browser has no such
-  line: it opens a link in a tab by itself.
+- In the desktop app "Open in new tab" and "Open in new window" stand before "Copy link" in the
+  "…" of whatever opens as a page, and after "Open", or "Open as a page", in a row's
+  (`elsewhereItems`). A browser has no such lines: it opens a link in a tab by itself.
+- A tab opened from a menu, by "+" or by its keys shows at once. One opened by Ctrl+click or the
+  middle button waits behind, right after the tab it came from. Shift+click opens a window.
 - In the desktop app a right-click on text opens the system's own menu
   (`apps/desktop/src/main/text-menu.ts`), as a browser does: corrections for a word that is
   spelled wrong in both German and English, Cut, Copy and Paste. A menu of Loom's own for a
@@ -396,16 +406,16 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   one the person is at is ink with the page's colour on it. "Find in Page" is in
   the page's "…" too (`CornerMenu`), since a phone has no `Ctrl+F`; there a chat
   over the page has a "…" of its own (`MoreMenu`).
-- Tabs that close, groups and their drags are for Code alone. A tab is a soft pill, filled while
-  it shows; there is no line under or over it. Code lies on the page's own
+- Groups, splits and their drags are for Code alone. A tab there is a soft pill, filled while
+  it shows, so that it isn't taken for one of the window's; there is no line under or over it. Code lies on the page's own
   background, with its status line below.
-- Code's right sidebar is a panel as high as the window, like all that stands beside a page.
+- Code's right sidebar is a panel as high as the window, up to its tabs, like all that stands beside a page.
   It is as wide as the person drags it (`sideWidth`), and "»" at its start hides it; the top
   bar's button shows it again.
 - The way in a narrow bar leaves out the Project before it shortens what
   is in it: the stories' `small-window` with both sidebars still names the Workspace.
 - What goes with a page opens beside it, in `SidePlace`
-  (`apps/web/src/shell/side-place.tsx`): a panel as high as the window, with a hairline before
+  (`apps/web/src/shell/side-place.tsx`): a panel as high as the window, up to its tabs, with a hairline before
   it and no shadow. Its head is as high as the top bar, which ends at the panel: "»" closes it,
   then come its name and, at the end, its own buttons, though a row has some before its name; on a phone Close is an "✕" at the end.
   It leaves the page the larger part, and a list half, until the person drags its edge
@@ -1272,8 +1282,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   "Full page". Each View has its own, in "Open rows" of its "…"; until the person picks one it is
   the usual one of the layout (`usualOpening`): centered in a calendar and a gallery, a page in a
   View that a Custom block draws, else the side panel. Over an open row, "How it opens"
-  (`OpeningMenu`) turns that one alone, or opens it in a new tab, which is a new window in the
-  desktop app; "Always in “Board”" in it sets the View's. A phone has no such button: there a row
+  (`OpeningMenu`) turns that one alone, or opens it in a new tab; "Always in “Board”" in it sets the View's. A phone has no such button: there a row
   covers the list either way.
 - Centered (`CenterPlace`), a row lies over the whole window, 60rem wide at most, with the page
   dimmed around it. Its head is that of the side panel, with an "✕" at its end. Esc, "✕" and a
@@ -1524,7 +1533,8 @@ Shortcuts are actions in `apps/web/src/keyboard/actions.ts`. Show a chip with
 `shortcutLabel(actionId)`, or `formatChord` for a chord with no action, so it
 matches the platform (`⌘,` or `Ctrl+,`); `pnpm lint` refuses one written out.
 An action's `shortcuts` are the defaults, which the person can change in Settings. It shows in Search and its keys work only
-where it can do something: what moves tabs and groups, in Code alone.
+where it can do something: what moves Code's tabs and groups, in Code alone, and what opens and
+closes the window's tabs, in the desktop app alone.
 A Page's text has the usual keys for words and blocks (`text-keys.ts`), which are
 no actions. It keeps `Mod+K` while words are selected; everywhere else that is
 Search.
@@ -1543,7 +1553,7 @@ so its keys show in Settings and in the row's menu.
   between tabs shows a line, all in ink.
 - In what has one order, the others make room while something is dragged (`room.ts`): they glide
   aside and leave a gap where it would land. So it is in a panel's list, among rows, columns, View
-  tabs and cards of a gallery, and in a plain table on a Page. Where rows have sub-items a line
+  tabs, the window's tabs and cards of a gallery, and in a plain table on a Page. Where rows have sub-items a line
   in the gap says how deep it will stand.
 - Blocks on a Page and the rows of the tree stay where they are, as the words around them are to
   be read meanwhile. They show the place by a line in `landing` (`DropLine`), 4 px wide, and the row
@@ -1552,7 +1562,7 @@ so its keys show in Settings and in the row's menu.
 - What stands one under the other is taken hold of by its six dots, `DragHandle` in the kit, at
   its left: always there in a panel's list, and under the pointer beside a block and a row
   (`RowHandle`), in the room beside them. What stands side by side, and a card, is dragged as a
-  whole: View tabs, columns, tiles. So is a row of the tree, which has its fold at its left.
+  whole: View tabs, the window's tabs, columns, tiles. So is a row of the tree, which has its fold at its left.
 - What is dragged stays where it is, faint, or leaves its gap, while a copy of it follows the
   pointer (`lift` in `packages/ui/src/lib/motion.ts`). Let go, it glides from there to its place,
   and what hasn't made room yet glides too (`glide`); so it does when a key moves it. Esc sends the

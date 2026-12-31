@@ -29,7 +29,7 @@ import { PageChip } from "../pages/page-chip.tsx";
 import { orpc } from "../rpc/client.ts";
 import { CodeButton } from "../shell/code-button.tsx";
 import { copyLinkItem } from "../shell/copy-link.ts";
-import { newWindowItems } from "../shell/open-in-window.ts";
+import { elsewhereItems } from "../shell/open-in-window.ts";
 import { CornerMenu } from "../shell/corner-menu.tsx";
 import { chatLink, newChatLink, workspaceLink, type Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
@@ -182,7 +182,7 @@ function WorkspaceMenu({
   const findItem = useFindItem();
   const widthItems = useFullWidthItems();
   const items = [
-    ...newWindowItems(router, workspaceLink(workspace)),
+    ...elsewhereItems(router, workspaceLink(workspace)),
     copyLinkItem(router, workspaceLink(workspace)),
     ...widthItems,
     ...workspaceMenu(router, workspace, session),

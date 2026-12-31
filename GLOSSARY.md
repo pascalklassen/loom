@@ -76,6 +76,10 @@ _Avoid_: file (that is one in a repository), upload, media
 A place in a Page's body that leads to another Page, a Workspace, a Chat or a file, or to some lines of one, and always shows its current name. A file is meant as it is today, not as it was when it was linked: the Link follows one that is moved.
 _Avoid_: reference, link (for a website: that is a web link)
 
+**Date in a text**:
+A day among the words of a Page's body, with a time, an end and a Reminder of its own if the person gives it those. It says "Today" on its day, and holds the same as a Date Property does.
+_Avoid_: date mention (a Mention is a Page), timestamp
+
 **Mention**:
 A Page the person names in a message to an agent. It lets that Session see and change the Page and everything in it, whichever Project it is in. In an All Projects chat, which sees every Page, it only says which one is meant.
 _Avoid_: link (for a Mention: a link is part of a Page's body)
@@ -142,7 +146,7 @@ The Date Property that says when a Database's Tasks are due, or a Formula that g
 _Avoid_: deadline
 
 **Reminder**:
-That a Date Property, or a Formula that gives a Date, says when a row's day is near, so many days before and at a time, or so many minutes before the time a Date has. One Date can have a reminder of its own beside those. It goes once to each Device with notifications on and to the desktop app, and stays in an open Loom until the person has seen it. A row that is done has none.
+That a Date Property, or a Formula that gives a Date, says when a row's day is near, so many days before and at a time, or so many minutes before the time a Date has. One Date can have a reminder of its own beside those, and so can a Date in a text: it says the line it stands in. It goes once to each Device with notifications on and to the desktop app, and stays in an open Loom until the person has seen it. A row that is done has none, nor has a to-do in a text once it is checked.
 _Avoid_: alarm, alert, notification (that is how it reaches a Device)
 
 **Trial**:
@@ -261,6 +265,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Page          | die Seite                  |                                                       |
 | Block         | der Block                  |                                                       |
 | Attachment    | der Anhang                 |                                                       |
+| Date in a text | das Datum im Text         |                                                       |
 | Mention       | die Erwähnung              |                                                       |
 | Database      | die Datenbank              |                                                       |
 | Row           | die Zeile                  |                                                       |

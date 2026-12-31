@@ -87,14 +87,31 @@ const monthNames = [
   "januar februar märz april mai juni juli august september oktober november dezember",
 ].map((names) => names.split(" "));
 
+const weekdays = [
+  "monday tuesday wednesday thursday friday saturday sunday",
+  "montag dienstag mittwoch donnerstag freitag samstag sonntag",
+  "mon tue wed thu fri sat sun",
+].map((names) => names.split(" "));
+
+/** The next such weekday after today, as `dayInWords` says it: today is "today". */
+function weekdayAfter(text: string, today: Day): Day | null {
+  const names = weekdays.find((each) => each.includes(text));
+  if (!names) return null;
+  // 1970 began on a Thursday.
+  const now = (dayFrom(today)! + 3) % 7;
+  return addDays(today, ((names.indexOf(text) - now + 6) % 7) + 1);
+}
+
 /**
  * The day that words name, or null when they name none. Without a year it is the
- * next such day, today included.
+ * next such day, today included; a weekday is one of the next seven days.
  */
 export function readDay(words: string, today: Day): Day | null {
   const text = words.trim().toLowerCase().replaceAll(/\s+/g, " ");
   const said = near.find(({ words: names }) => names.includes(text));
   if (said) return addDays(today, said.days);
+  const next = weekdayAfter(text, today);
+  if (next !== null) return next;
   const forms = [...written, isMonthFirst() ? slashed.monthFirst : slashed.dayFirst];
   const found = forms.map((form) => form.exec(text)?.groups).find((groups) => groups);
   if (!found) return null;

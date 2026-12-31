@@ -673,6 +673,12 @@ no Save button and nothing that says "saved".
   than three words. Where only Workspaces, chats or files have words that end with such
   a sign, the list stays with none of them marked: Enter ends the line, an arrow key
   marks one. With such a sign, a slip in a file's name isn't forgiven.
+- A Date in the text is a quiet chip with its words, "Today" or "Friday, 14:30", and a small
+  bell after them where it reminds (`DateInTextView`). A press opens the panel of a row's
+  Date, and "No date" there takes it out. "@" offers days beside Pages: "@friday 14:30", "@5
+  Jan", "@remind me tomorrow at 9:00". One that is said in full stands first; what may be the
+  beginning of a name comes after the Pages. "/" has "Date" and "Reminder", which open their
+  panel at once.
 - A link to a Page, a Workspace, a chat or a file is its sign and its name, in ink
   over a quiet line; lines of a file follow its name, as "landing.ts:40–52". A link to
   a website has the link colour. One to something deleted is in secondary text, with
@@ -1216,7 +1222,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   front (`apps/desktop/src/main/reminders.ts`). In an open Loom a
   reminder is a toast that stays, with "Open" and a quiet "Dismiss" (`RemindersInLoom`):
   "Tomorrow: Return the books" or "Today, 14:30: Dentist" over the Database's name, or "3 for tomorrow" over the
-  titles. Seen in one window, it goes from all.
+  titles. A Date in a text says the line it stands in, over its Page's name. Seen in one
+  window, it goes from all.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

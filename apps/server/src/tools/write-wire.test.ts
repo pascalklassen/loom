@@ -605,6 +605,8 @@ Linking words to [Tide \\[1\\] \\*high\\*](${page}), **bold words [Tide \\[1\\] 
 
 Other words: ${others}, **bold ${others}**
 
+Dated words: [5 Jan 2027](/dates/2027-01-05), **by [5 Jan 2027, 14:30](/dates/2027-01-05T14:30?remind=30m)**
+
 *Italic words*, ~~struck words~~, \`code words * <b>\`, \`\`a \` tick\`\`, **bold *and italic words***, [**bold linked words**](https://example.com/)
 
 Broken words<br>**in** two lines

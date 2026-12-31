@@ -282,6 +282,8 @@ test("Read gives every kind of block as Markdown", async () => {
       linkOf({ kind: "chat", id: talk.id }),
       styled(" on "),
       linkOf({ kind: "file", projectId, path: "src/beds [old].ts", lines: { from: 4, to: 9 } }),
+      styled(" by "),
+      { type: "date", attrs: { value: "2027-01-05T14:30 -30m" } },
     ),
     {
       type: "fold",
@@ -364,7 +366,7 @@ See [the seeds](https://example.com/seeds_\\(old\\)).
 
 [Seed order.pdf](/attachments/${"b".repeat(64)}/Seed%20order.pdf "348000 bytes")
 
-[Dig the beds](/workspaces/${work.id}) and [About the beds](/chats/${talk.id}) on [src/beds \\[old\\].ts:4–9](/projects/${projectId}/files/src/beds%20%5Bold%5D.ts#L4-L9)
+[Dig the beds](/workspaces/${work.id}) and [About the beds](/chats/${talk.id}) on [src/beds \\[old\\].ts:4–9](/projects/${projectId}/files/src/beds%20%5Bold%5D.ts#L4-L9) by [5 Jan 2027, 14:30](/dates/2027-01-05T14:30?remind=30m)
 
 <details>
 <summary>What is **left**</summary>

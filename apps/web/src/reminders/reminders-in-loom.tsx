@@ -24,7 +24,7 @@ export function RemindersInLoom() {
   const showing = useRef(new Set<string>());
 
   const show = useEffectEvent((reminded: Reminded) => {
-    const { id, rows, database } = reminded;
+    const { id, rows, in: place } = reminded;
     const { title, body } = remindedInWords(reminded, today!);
     const see = () => {
       showing.current.delete(id);
@@ -39,7 +39,7 @@ export function RemindersInLoom() {
         label: t("reminders.open"),
         onClick: () => {
           see();
-          void navigate(pageLink({ id: rows.length === 1 ? rows[0]!.id : database.id }));
+          void navigate(pageLink({ id: rows.length === 1 ? rows[0]!.id : place.id }));
         },
       },
       cancel: { label: t("reminders.dismiss"), onClick: see },

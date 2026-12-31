@@ -3,7 +3,7 @@
 // is drawn for it is in add-list.tsx and block-grip.tsx.
 
 import type { DatabaseSetup, Page, View } from "@loom/contract";
-import { aboutIn, linkNode } from "@loom/pages";
+import { aboutIn, dateNode, linkNode } from "@loom/pages";
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node, Schema } from "@tiptap/pm/model";
@@ -47,6 +47,8 @@ import {
 } from "./blocks.ts";
 import { caretIn, listHeld, signTyped, typedSince, type CaretTyping } from "./caret-typing.ts";
 import { isOpen } from "./folds.ts";
+import { putInLine, takesLink } from "./link-editing.ts";
+import { openingItself } from "./date-in-text.tsx";
 import type { PagesAround } from "./linked-pages.ts";
 import { cellIn } from "./table-editing.ts";
 import type { DatabasesAround, ViewChoice, ViewStep } from "./view-choices.ts";
@@ -171,6 +173,13 @@ export function pick(view: EditorView, choice: AddChoice, around: AroundBlocks):
 function pickKind(view: EditorView, adding: Adding, kind: BlockKind, pages: PagesAround): void {
   if ("leadsTo" in kind) return goTo(view, adding, kind.leadsTo);
   const { tr } = view.state;
+  if ("dated" in kind) {
+    const today = pages.today();
+    if (today === undefined) return;
+    const date = openingItself(dateNode(tr.doc.type.schema, kind.dated(today)));
+    view.dispatch(set(closeHistory(putInLine(tr, adding, date)), { adding: null }));
+    return;
+  }
   tr.delete(adding.from, adding.to);
   if ("makes" in kind) {
     if (pages.whyNoPage() === null) void startPage(view, tr, adding.from, pages);
@@ -300,6 +309,13 @@ export function addHere(view: EditorView, kind: BlockKind, pages: PagesAround): 
   }
   const { tr } = view.state;
   const { from, to } = tr.selection;
+  if ("dated" in kind) {
+    const today = pages.today();
+    if (today === undefined || !takesLink(view.state, to)) return;
+    const date = dateNode(tr.doc.type.schema, kind.dated(today));
+    view.dispatch(closeHistory(putInLine(tr, { from: to, to }, date)).scrollIntoView());
+    return;
+  }
   const at = blockAt(tr.doc, Math.max(from, to - 1));
   if (at === null) return;
   if ("leadsTo" in kind) {

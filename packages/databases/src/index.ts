@@ -71,6 +71,7 @@ export {
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { misfitsCounted, rowsCounted, whatComes, withCommas } from "./import-words.ts";
 export { oneCalled, sameName, typeName } from "@loom/formula";
+export { datesFor, type DateChoice } from "./date-choices.ts";
 export {
   anHourLong,
   clockInWords,
@@ -199,6 +200,7 @@ export {
   isDone,
   mayBeDue,
   momentsOf,
+  dueAt,
   remindedInWords,
   sameReminder,
   tidyReminders,

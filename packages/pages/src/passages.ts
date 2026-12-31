@@ -4,7 +4,8 @@
 // smallest steps. If it doesn't read as the agent knows it any more, nothing is
 // changed (docs/adr/0008-pages-live-in-looms-database.md).
 
-import { linkAddressOf, linkTargetAt, type LinesSaid } from "@loom/contract";
+import { dateAddressOf, dateAt, linkAddressOf, linkTargetAt, type LinesSaid } from "@loom/contract";
+import { dateInWords } from "@loom/databases";
 import { Fragment, type Node } from "@tiptap/pm/model";
 import { Mapping, StepMap, type Step } from "@tiptap/pm/transform";
 import type { PageDoc } from "./format.ts";
@@ -22,6 +23,9 @@ const blocksMarkdown = (blocks: readonly Node[], views?: ViewWords) =>
 const withLinkWords = (text: string) =>
   text.replaceAll(/\[(?:\\.|[^\\[\]])*\]\((\/[^\s()\\]+)\)/g, (link, address: string) => {
     const to = linkTargetAt(address);
+    const date = dateAt(address);
+    // As it is written out, whatever an agent calls the day.
+    if (date !== null) return `[${dateInWords(date)}](${dateAddressOf(date)})`;
     return to ? `[${linkWords}](${linkAddressOf(to)})` : link;
   });
 

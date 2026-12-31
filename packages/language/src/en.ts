@@ -1270,6 +1270,8 @@ export const en = {
       at: "{{when}} at {{time}}",
       /** Counted back from a Date's own time. */
       atItsTime: "at its time",
+      /** Offered in a text; the time may be missing. */
+      meAt: "Remind me: {{when}}",
       minutesBefore_one: "{{count}} minute before",
       minutesBefore_other: "{{count}} minutes before",
       hourBefore: "an hour before",
@@ -3852,6 +3854,8 @@ export const en = {
       divider: "Divider",
       picture: "Picture",
       file: "File",
+      date: "Date",
+      reminder: "Reminder",
       view: "View of a Database",
       "new-row": "Button for new rows",
       "custom-block": "Custom block",
@@ -3875,10 +3879,13 @@ export const en = {
       divider: "line rule",
       picture: "photo image",
       file: "attachment pdf upload",
+      date: "today day time",
+      reminder: "remind me",
       view: "table board database tasks",
       "new-row": "add entry form database",
       "custom-block": "widget app tool claude",
     },
+    date: { name: "Date" },
     inText: {
       viewOf: "View of {{title}}",
       viewsOf: "Views of {{title}}",

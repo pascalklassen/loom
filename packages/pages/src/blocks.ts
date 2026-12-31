@@ -19,6 +19,7 @@ import { Paragraph } from "@tiptap/extension-paragraph";
 import { Strike } from "@tiptap/extension-strike";
 import { Text } from "@tiptap/extension-text";
 import { attachmentBlocks } from "./attachment-blocks.ts";
+import { DateInText } from "./dates-in-text.ts";
 import { LineBreak } from "./line-break.ts";
 import { linkBlocks } from "./links.ts";
 import { CustomBlockInText } from "./custom-block-in-text.ts";
@@ -232,6 +233,7 @@ export const pageBlocks: Extensions = [
     a11y: { checkboxLabel: (node) => node.firstChild?.textContent || "Empty item" },
   }),
   ...linkBlocks,
+  DateInText,
   WebLink,
   ...looks,
 ];

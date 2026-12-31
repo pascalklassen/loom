@@ -7,8 +7,8 @@
 import { Fragment, Slice, type Node } from "@tiptap/pm/model";
 import { ReplaceStep, StepMap, Transform, type Step } from "@tiptap/pm/transform";
 import { align } from "./align.ts";
-import { saysBreak } from "./line-break.ts";
-import { linkTargetOf, type NameOf } from "./links.ts";
+import { leafWords } from "./leaf-words.ts";
+import type { NameOf } from "./links.ts";
 import { differences, stepsBetween } from "./steps-between.ts";
 import { customBlockIn } from "./custom-block-in-text.ts";
 import { newRowIn } from "./new-row-block.ts";
@@ -353,10 +353,7 @@ const said = (node: Node, nameOf: NameOf, from = 0, to = node.content.size): str
   if (custom) return `the Custom block ${nameOf({ kind: "page", id: custom.block })}`;
   return node.isText
     ? node.text!
-    : node.textBetween(from, to, "\n", (leaf) => {
-        const target = linkTargetOf(leaf);
-        return target ? nameOf(target) : saysBreak(leaf);
-      });
+    : node.textBetween(from, to, "\n", (leaf) => leafWords(leaf, nameOf));
 };
 
 /** Where the sentence starts and ends. */

@@ -3,10 +3,10 @@
 // drawn for it is in link-list.tsx, selection-bar.tsx and link-card.tsx.
 
 import type { LinkTarget } from "@loom/contract";
-import { linkNode, loomAddressed, typedAddress, type TextRange } from "@loom/pages";
+import { dateNode, linkNode, loomAddressed, typedAddress, type TextRange } from "@loom/pages";
 import { Extension, getMarkRange } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
-import type { ResolvedPos } from "@tiptap/pm/model";
+import type { Node, ResolvedPos } from "@tiptap/pm/model";
 import {
   AllSelection,
   Plugin,
@@ -70,7 +70,8 @@ const isSentence = (words: string): boolean =>
  * end with them, unless a Page has them. The arrows still go to one then.
  */
 const firstAt = (words: string, choices: readonly LinkChoice[]): number =>
-  sentenceSign.test(words.trimEnd().slice(-1)) && !choices.some(({ kind }) => kind === "page")
+  sentenceSign.test(words.trimEnd().slice(-1)) &&
+  !choices.some(({ kind }) => kind === "page" || kind === "date")
     ? -1
     : 0;
 
@@ -87,7 +88,7 @@ function nextLinking(tr: Transaction, before: Linking | null, around: PagesAroun
   if (!since) return null;
   const { from, to, typed } = since;
   const words = typed.slice(1);
-  if (!typed.startsWith("@") || /^\s|[\n\ufffc]|[.!?]\s/.test(words)) return null;
+  if (!typed.startsWith("@") || /^\s|[\n\ufffc]|(?<!\d)[.!?]\s/.test(words)) return null;
   if (words.length > longest) return null;
   if (words === before.words) return { ...before, from, to };
   const choices = around.choices(words);
@@ -134,11 +135,14 @@ export function leaveLinkList(view: EditorView): void {
   view.dispatch(set(tr, { linking: null }));
 }
 
-/** Puts a link in the place of what was typed for it, with a space to go on after. */
-function putLink(tr: Transaction, { from, to }: TextRange, target: LinkTarget): Transaction {
+const putLink = (tr: Transaction, range: TextRange, target: LinkTarget): Transaction =>
+  putInLine(tr, range, linkNode(tr.doc.type.schema, target));
+
+/** Puts a link, or a Date, in the place of what was typed for it, with a space to go on after. */
+export function putInLine(tr: Transaction, { from, to }: TextRange, node: Node): Transaction {
   const { $head } = tr.selection;
   const goesOn = $head.pos === to && !/^\s/.test($head.nodeAfter?.text ?? "");
-  tr.replaceWith(from, to, linkNode(tr.doc.type.schema, target));
+  tr.replaceWith(from, to, node);
   if (goesOn) tr.insertText(" ", from + 1);
   return tr;
 }
@@ -150,7 +154,10 @@ export function pickLink(view: EditorView, choice: LinkChoice, around: PagesArou
   const { from, to } = linking;
   const { tr } = view.state;
   if (choice.kind !== "new") {
-    const link = putLink(tr, linking, targetOf(choice));
+    const link =
+      choice.kind === "date"
+        ? putInLine(tr, linking, dateNode(tr.doc.type.schema, choice.date.value))
+        : putLink(tr, linking, targetOf(choice));
     view.dispatch(set(closeHistory(link), { linking: null }));
     view.dispatch(view.state.tr.scrollIntoView());
     return;

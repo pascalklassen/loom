@@ -5,15 +5,17 @@
 // own: no window needs it.
 
 import {
+  dateAddressOf,
+  dateAt,
   linkAddressOf,
   linkTargetAt,
   pageAddressOf,
-  type LinkTarget,
   type LinesSaid,
 } from "@loom/contract";
+import { dateInWords } from "@loom/databases";
 import { Extension, type Extensions, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
-import { Fragment, type Node, type NodeType } from "@tiptap/pm/model";
+import { Fragment, type Mark, type Node, type NodeType } from "@tiptap/pm/model";
 import {
   pictureWidths,
   wordsOfAttachment,
@@ -22,9 +24,10 @@ import {
   type PictureWidth,
 } from "./attachment-blocks.ts";
 import { pageBlocks } from "./blocks.ts";
+import { dateNode, dateValueIn, dateValueOf } from "./dates-in-text.ts";
 import { pageSchema } from "./format.ts";
 import { LineBreakAlone } from "./line-break.ts";
-import { linkedBy, linkNode, type NameOf } from "./links.ts";
+import { linkedBy, linkNode, linkTargetOf, type NameOf } from "./links.ts";
 import { linesIn, pictureLinesIn } from "./picture-lines.ts";
 import type { CustomBlockAttrs } from "./custom-block-in-text.ts";
 import type { NewRowAttrs } from "./new-row-block.ts";
@@ -91,13 +94,13 @@ const forPages: Record<string, (block: Extensions[number]) => Extensions[number]
   link: (mark) =>
     mark.extend({
       parseMarkdown(token, helpers) {
-        const to = targetAt(token["href"]);
-        if (!to) return this.parent?.(token, helpers) ?? [];
+        const own = ownAt(token["href"]);
+        if (!own) return this.parent?.(token, helpers) ?? [];
         const [first, ...others] = helpers.parseInline(token.tokens ?? []);
         const marks = (first?.marks ?? []).filter(({ type }) =>
           others.every((words) => words.marks?.some((other) => other.type === type)),
         );
-        return { type: "text", text: "Link", marks: [...marks, linkMark(to)] };
+        return { type: "text", text: "Link", marks: [...marks, ownMark(addressIn(own)!)] };
       },
     }),
   // The languages of a View and of a button (below) are taken: code that is really in one
@@ -224,18 +227,30 @@ markdown.instance.use({ tokenizer: { url: () => undefined } });
 type MarkJson = NonNullable<JSONContent["marks"]>[number];
 
 /**
- * The mark that stands for a link of Loom's own while it is words, which lead to its
+ * The mark that stands for a link of Loom's own, or a Date, while it is words, which lead to its
  * address: so a name is escaped as any words are, and bold words around it stay bold
  * as one. Each is one of its own, or two beside each other would be read as one.
  */
-const linkMark = (to: LinkTarget): MarkJson => ({
+const ownMark = (address: string): MarkJson => ({
   type: "link",
-  attrs: { href: linkAddressOf(to), apart: Symbol("link") },
+  attrs: { href: address, apart: Symbol("link") },
 });
 
-/** What a link of Loom's own leads to: by its address in Loom, not by one of a website. */
-const targetAt = (href: unknown): LinkTarget | null =>
-  typeof href === "string" ? linkTargetAt(href) : null;
+/** A link of Loom's own or a Date, by its address in Loom, not by one of a website. */
+function ownAt(href: unknown, looks: readonly Mark[] = []): Node | null {
+  if (typeof href !== "string") return null;
+  const to = linkTargetAt(href);
+  if (to) return linkNode(pageSchema, to, looks);
+  const date = dateAt(href);
+  return date === null ? null : dateNode(pageSchema, date).mark(looks);
+}
+
+/** The address of what `ownAt` finds; null for any other node. */
+export function addressIn(node: Node): string | null {
+  const to = linkTargetOf(node);
+  const date = dateValueIn(node);
+  return to ? linkAddressOf(to) : date === null ? null : dateAddressOf(date);
+}
 
 const inOwnLanguage = (language: string, text: string): JSONContent => ({
   type: "codeBlock",
@@ -255,15 +270,18 @@ function withNames(node: JSONContent, nameOf: NameOf, views: Writes): JSONConten
     return inOwnLanguage(blockLanguage, `block: ${pageAddressOf(block)}`);
   }
   const to = linkedBy(node.type, node.attrs);
-  if (!to) {
+  const date = dateValueOf(node.type, node.attrs);
+  if (!to && date === null) {
     return node.content
       ? { ...node, content: node.content.map((inside) => withNames(inside, nameOf, views)) }
       : node;
   }
   return {
     type: "text",
-    text: nameOf(to, node.attrs?.["words"] as LinesSaid | null | undefined),
-    marks: [...(node.marks ?? []), linkMark(to)],
+    text: to
+      ? nameOf(to, node.attrs?.["words"] as LinesSaid | null | undefined)
+      : dateInWords(date!),
+    marks: [...(node.marks ?? []), ownMark(to ? linkAddressOf(to) : dateAddressOf(date!))],
   };
 }
 
@@ -368,11 +386,9 @@ function lineOf(
 function read({ type = "", text, attrs, marks = [], content = [] }: JSONContent, inCode: boolean) {
   if (type === "text") {
     const link = marks.find((mark) => mark.type === "link");
-    const to = targetAt(link?.attrs?.["href"]);
-    if (to) {
-      const looks = marks.filter((mark) => mark !== link).flatMap(readMark);
-      return [linkNode(pageSchema, to, looks)];
-    }
+    const looks = marks.filter((mark) => mark !== link).flatMap(readMark);
+    const own = ownAt(link?.attrs?.["href"], looks);
+    if (own) return [own];
     // A line of Markdown that goes on in the next one is one line of text.
     const words = inCode ? text : text?.replaceAll(/ *\n */g, " ");
     return words ? [pageSchema.text(words, marks.flatMap(readMark))] : [];

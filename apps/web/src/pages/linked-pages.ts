@@ -9,6 +9,7 @@ import {
   pagesInReachOf,
   searchWords,
   workspaceStateFacts,
+  type Day,
   type FileTree,
   type LinkedFile,
   type LinkTarget,
@@ -17,10 +18,12 @@ import {
   type Workspace,
   type LinesSaid,
 } from "@loom/contract";
+import { datesFor, type DateChoice } from "@loom/databases";
 import { t } from "@loom/language";
 import type { NameOf } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
+import { todayQuery } from "../databases/database-query.ts";
 import { fileNowQuery } from "../files/file-now-query.ts";
 import { checkoutOf, fileTreeKey } from "../files/files-query.ts";
 import {
@@ -42,6 +45,8 @@ export type LinkChoice =
   | { kind: "chat"; id: string; chat: Session }
   /** A file of the Page's own Project; `id` is one a list's option can have. */
   | { kind: "file"; id: string; projectId: string; path: string }
+  /** A Date for the text itself, with a reminder or without. */
+  | { kind: "date"; id: string; date: DateChoice }
   /** Makes a Page with this title inside the one that is written in; `withheld` says why it can't. */
   | { kind: "new"; id: "new"; title: string; withheld: string | null };
 
@@ -218,11 +223,12 @@ export function linkChoices(
   files: readonly string[] | undefined,
   pageId: string,
   words: string,
+  today: Day | undefined,
 ): readonly LinkChoice[] {
   const { pages, workspaces, sessions, projects } = linkable;
-  const asked = [pages, workspaces, sessions, projects, files, pageId, words];
+  const asked = [pages, workspaces, sessions, projects, files, pageId, words, today];
   if (!last || asked.some((each, index) => each !== last!.asked[index])) {
-    last = { asked, choices: choicesFor(linkable, files ?? [], pageId, words) };
+    last = { asked, choices: choicesFor(linkable, files ?? [], pageId, words, today) };
   }
   return last.choices;
 }
@@ -232,16 +238,22 @@ function choicesFor(
   files: readonly string[],
   pageId: string,
   words: string,
+  today: Day | undefined,
 ): LinkChoice[] {
   const { pages = [], workspaces = [] } = linkable;
   const here = pages.find(({ id }) => id === pageId);
+  const dates = (today === undefined ? [] : datesFor(words, today)).map(
+    (date) => ({ kind: "date", id: `date-${encodeURIComponent(date.value)}`, date }) as const,
+  );
   return [
+    ...dates.filter(({ date }) => date.isSaid),
     ...pagesToLink(pages, words, {
       projectId: here?.projectId,
       except: pageId,
       template: here?.template,
     }).map((page) => ({ kind: "page", id: page.id, page }) as const),
     ...othersToLink(linkable, files, words, here?.projectId),
+    ...dates.filter(({ date }) => !date.isSaid),
     {
       kind: "new",
       id: "new",
@@ -252,7 +264,7 @@ function choicesFor(
 }
 
 /** Where a choice leads that is there already. */
-export function targetOf(choice: Exclude<LinkChoice, { kind: "new" }>): LinkTarget {
+export function targetOf(choice: Exclude<LinkChoice, { kind: "new" | "date" }>): LinkTarget {
   if (choice.kind !== "file") return { kind: choice.kind, id: choice.id };
   const { projectId, path } = choice;
   return { kind: "file", projectId, path, lines: null };
@@ -270,6 +282,8 @@ export interface PagesAround {
   /** Whether Loom has it, in the Trash too. */
   has: (to: LinkTarget) => boolean;
   choices: (words: string) => readonly LinkChoice[];
+  /** Undefined until it is known. */
+  today: () => Day | undefined;
   /** Makes a Page inside this one; null when that failed, which the person was told. */
   make: (title: string) => Promise<Page | null>;
   /** The same without a title, for `openNew`: nothing was typed that could be lost. */
@@ -301,6 +315,7 @@ export function pagesAround(
   pageId: string,
 ): PagesAround {
   const pageHere = () => linkableNow(queryClient).pages?.find(({ id }) => id === pageId);
+  const today = () => queryClient.getQueryData(todayQuery.queryKey);
   return {
     ...pagesLinked(queryClient, router, pageId),
     wordsOf: async (to) => {
@@ -313,8 +328,9 @@ export function pagesAround(
       const place = checkoutOfPage(pageId, linkable);
       const checkout = place && checkoutOf(place);
       const files = checkout && queryClient.getQueryData<FileTree>(fileTreeKey(checkout));
-      return linkChoices(linkable, files?.paths, pageId, words);
+      return linkChoices(linkable, files?.paths, pageId, words, today());
     },
+    today,
     make: async (title) => {
       const here = pageHere();
       const left = t("pages.failed.typedStays");

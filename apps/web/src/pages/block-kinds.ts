@@ -2,11 +2,14 @@
 // "Turn into" those that are made from lines. This is the one place that names
 // them. A new kind (its node is in `pageBlocks` in @loom/pages) is one more entry.
 
-import { fold } from "@loom/contract";
+import { fold, type Day } from "@loom/contract";
+import { addDays, remindedOf } from "@loom/databases";
 import { inEnglish, t } from "@loom/language";
 import { Fragment, type Node, type NodeType, type Schema } from "@tiptap/pm/model";
 import {
+  Bell,
   Blocks,
+  CalendarDays,
   Code,
   Columns2,
   Columns3,
@@ -53,6 +56,8 @@ type KindId =
   | "divider"
   | "picture"
   | "file"
+  | "date"
+  | "reminder"
   | "view"
   | "new-row"
   | "custom-block";
@@ -92,7 +97,12 @@ export interface LeadingKind extends Named {
   leadsTo: ViewStep;
 }
 
-export type BlockKind = LineKind | OwnKind | PickedKind | LeadingKind | MakingKind;
+/** A Date in the line that is written in, not a block of its own. */
+export interface DateKind extends Named {
+  dated: (today: Day) => string;
+}
+
+export type BlockKind = DateKind | LineKind | OwnKind | PickedKind | LeadingKind | MakingKind;
 
 const textMade =
   (type: string, attrs?: Record<string, unknown>): Make =>
@@ -281,6 +291,15 @@ const pickedKinds: readonly PickedKind[] = [
   { id: "file", sign: Paperclip, accept: "" },
 ];
 
+const dateKinds: readonly DateKind[] = [
+  { id: "date", sign: CalendarDays, dated: (today) => today },
+  {
+    id: "reminder",
+    sign: Bell,
+    dated: (today) => remindedOf(addDays(today, 1), { before: 0, at: "09:00" }),
+  },
+];
+
 const viewKind: LeadingKind = {
   id: "view",
 
@@ -343,6 +362,7 @@ export function kindsFor(words: string): BlockKind[] {
     pageKind,
     ...pickedKinds,
     ...ownKinds,
+    ...dateKinds,
     viewKind,
     newRowKind,
     customBlockKind,

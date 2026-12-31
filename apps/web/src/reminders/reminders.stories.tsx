@@ -228,7 +228,7 @@ export const OnAPhone = meta.story({
 
 const about = (day: string, ...those: SampleRow[]): Reminded => ({
   id: `${jobs.due.id}:${day}`,
-  database: { id: databasePage.id, title: databasePage.title },
+  in: { id: databasePage.id, title: databasePage.title },
   propertyId: jobs.due.id,
   day,
   rows: those.map(({ page: { id, title } }) => ({ id, title })),
@@ -258,6 +258,25 @@ export const SaidWithItsTime = meta.story({
   play: async () => {
     const says = await body().findByText("Today, 14:30: Mend the fence");
     await waitFor(() => expect(says).toBeVisible());
+  },
+});
+
+/** A line of a text by its words, with its Page under it. */
+export const SaidByAText = meta.story({
+  ...reminding([], {
+    open: [
+      {
+        id: `${databasePage.id}:2026-12-15`,
+        in: { id: databasePage.id, title: "Beds for next year" },
+        day: "2026-12-15",
+        rows: [{ id: databasePage.id, title: "Sow the garlic, then rest.", at: "14:30" }],
+      },
+    ],
+  }),
+  play: async () => {
+    const says = await body().findByText("Today, 14:30: Sow the garlic, then rest.");
+    await waitFor(() => expect(says).toBeVisible());
+    await expect(body().getByText("Beds for next year")).toBeVisible();
   },
 });
 

@@ -6,6 +6,7 @@
 // On an entry of its own: no window needs it.
 
 import { webAddress, type LinkTarget, type LinesSaid } from "@loom/contract";
+import { dateInWords } from "@loom/databases";
 import type { JSONContent } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import {
@@ -14,6 +15,8 @@ import {
   type FileAttrs,
   type PictureAttrs,
 } from "./attachment-blocks.ts";
+import { dateValueIn } from "./dates-in-text.ts";
+import { leafWords } from "./leaf-words.ts";
 import { saysBreak } from "./line-break.ts";
 import { linkTargetOf } from "./links.ts";
 import { textMarkdown } from "./markdown.ts";
@@ -99,6 +102,8 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
       const words = (node.attrs["words"] as LinesSaid | null | undefined) ?? null;
       return leading(how.link(to, words), marksOf(node));
     }
+    const date = dateValueIn(node);
+    if (date !== null) return [{ type: "text", text: dateInWords(date), marks: marksOf(node) }];
     if (
       node.isText &&
       !inCode &&
@@ -131,12 +136,14 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
 const titleWritten = (title: Node, how: WrittenOut): Block => ({
   type: title.type.name,
   attrs: { plain: true },
-  content: title.children.map((node): Block => {
-    if (saysBreak(node)) return node.toJSON() as Block;
-    const to = linkTargetOf(node);
-    const said = (node.attrs["words"] as LinesSaid | null | undefined) ?? null;
-    return { type: "text", text: to ? how.link(to, said).text : (node.text ?? "") };
-  }),
+  content: title.children.map((node): Block =>
+    saysBreak(node)
+      ? (node.toJSON() as Block)
+      : {
+          type: "text",
+          text: node.text ?? leafWords(node, (to, said = null) => how.link(to, said).text),
+        },
+  ),
 });
 
 const marksOf = (node: Node): Marks => node.marks.map((mark) => mark.toJSON() as Marks[number]);

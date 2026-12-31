@@ -1,8 +1,15 @@
 // What a condition asks of a Property, picked in a line of a panel: the question, and the
 // value, the number or the words it takes. A View's filter has such lines, and so have its colours.
 
-import { statusParts, type ConditionTest, type Property, type ViewCondition } from "@loom/contract";
 import {
+  statusParts,
+  type Day,
+  type ConditionTest,
+  type Property,
+  type ViewCondition,
+} from "@loom/contract";
+import {
+  asksForDay,
   asksForNumber,
   asksForValue,
   asksForWords,
@@ -14,6 +21,8 @@ import {
   testInWords,
 } from "@loom/databases";
 import { t } from "@loom/language";
+import { useToday } from "./database-query.ts";
+import { DayAsked } from "./day-asked.tsx";
 import { NumberAsked } from "./number-asked.tsx";
 import { Picker } from "./picker.tsx";
 import { WordsAsked } from "./words-asked.tsx";
@@ -30,13 +39,16 @@ export function ConditionAsked({
   inPage: boolean;
   keep: (next: ViewCondition) => void;
 }) {
+  const today = useToday();
   return (
     <>
       <Picker
         label={t("databases.lines.whatMustBe", { property: property.name })}
         now={asked.test}
         choices={testsOf(property, inPage).map((id) => ({ id, name: testInWords(id) }))}
-        onPick={(test) => keep(retested(property, asked, test))}
+        onPick={(test) => {
+          if (today) keep(retested(property, asked, test, today));
+        }}
       />
       {asksForValue(asked.test) && (
         <Picker
@@ -50,6 +62,14 @@ export function ConditionAsked({
         <NumberAsked
           property={property}
           value={Number(asked.value)}
+          keep={(value) => keep({ ...asked, value })}
+        />
+      )}
+      {asksForDay(asked.test) && today && (
+        <DayAsked
+          property={property}
+          value={String(asked.value)}
+          today={today}
           keep={(value) => keep({ ...asked, value })}
         />
       )}
@@ -73,7 +93,15 @@ const testsOf = (property: Property, inPage: boolean): ConditionTest[] => {
 };
 
 /** The same condition with another question, and the value it had if that takes one. */
-function retested(property: Property, was: ViewCondition, test: ConditionTest): ViewCondition {
+function retested(
+  property: Property,
+  was: ViewCondition,
+  test: ConditionTest,
+  today: Day,
+): ViewCondition {
+  if (asksForDay(test)) {
+    return { property: was.property, test, value: asksForDay(was.test) ? was.value : today };
+  }
   if (asksForNumber(test)) return { property: was.property, test, value: Number(was.value ?? 0) };
   if (asksForWords(test)) {
     return { property: was.property, test, value: asksForWords(was.test) ? was.value : "" };

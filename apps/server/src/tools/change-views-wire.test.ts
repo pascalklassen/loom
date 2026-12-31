@@ -149,7 +149,7 @@ test("Claude changes, renames and deletes Views, and is told what can't be", asy
   expect(await filter({ property: "Wood", test: "is", value: "Teak" })).toContain("Wood: Oak, Ash");
   expect(await filter({ property: "Wood", test: "is" })).toContain("need the name of a `value`");
   expect(await filter({ property: "Due", test: "ticked" })).toContain(
-    "A Date is asked one of: today, before-today",
+    "A Date is asked one of: today, tomorrow, before-today",
   );
   expect(await no([{ view: "Ash", sorts: [{ property: "Plans" }] }])).toContain("Pages Property");
 
@@ -199,6 +199,40 @@ test("Claude asks for words and by the rows' titles, and reads both back", async
   expect(await no({ property: "Title", test: "empty", words: "raft" })).toContain("`words` is for");
   expect(await no({ property: "Wood", test: "contains", words: "Oak" })).toContain(
     "A Choice is asked one of: is, not",
+  );
+});
+
+test("Claude asks for days, one that it names too, and reads them back", async () => {
+  const { chat, databaseId, view, call } = await yard("Keel");
+  await did(chat, "change_database", {
+    database: databaseId,
+    add: [{ name: "Launch", type: "date" }],
+  });
+  await did(
+    chat,
+    ...call([
+      {
+        name: "Soon",
+        filters: [
+          { property: "Launch", test: "this-year" },
+          { property: "Launch", test: "after", day: "2026-12-05" },
+        ],
+      },
+    ]),
+  );
+  await vi.waitFor(() => expect(view("Soon")).toBeDefined());
+  expect(view("Soon")?.filters).toMatchObject([
+    { test: "this-year" },
+    { test: "after", value: "2026-12-05" },
+  ]);
+  expect((await did(chat, "read", { page: databaseId })).text).toContain(
+    "Launch is this year, Launch is after 5 Dec 2026",
+  );
+  const no = (condition: NonNullable<NonNullable<Views>[number]["filters"]>[number]) =>
+    refused(chat, ...call([{ view: "Soon", filters: [condition] }]));
+  expect(await no({ property: "Launch", test: "on" })).toContain("need a `day`");
+  expect(await no({ property: "Launch", test: "today", day: "2026-12-05" })).toContain(
+    "`day` is for",
   );
 });
 

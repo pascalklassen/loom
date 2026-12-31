@@ -211,7 +211,7 @@ const askedCondition = z.strictObject({
   test: conditionTest
     .exclude(["this-page"])
     .describe(
-      "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, “less-than”, “more-than” and “exactly” for a Number, with `number`, and “contains” and “lacks” for a Text, a Web address or the title, with `words`. A Formula is asked what the type it gives is asked.",
+      "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days, weeks, months and the year are for a Date and counted from the day it is, “on”, “before” and “after” for a Date too, with `day`, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, “less-than”, “more-than” and “exactly” for a Number, with `number`, and “contains” and “lacks” for a Text, a Web address or the title, with `words`. A Formula is asked what the type it gives is asked.",
     ),
   value: optionName.optional().describe("The name of one of the Property's values."),
   part: statusPart
@@ -229,6 +229,9 @@ const askedCondition = z.strictObject({
     .describe(
       "What a text has in it, or lacks, one after the other. Case and accents don't count.",
     ),
+  day: day
+    .optional()
+    .describe("What a Date is compared with, such as 2027-01-05, for “on”, “before” and “after”."),
 });
 const changedView = z.strictObject({
   view: viewName

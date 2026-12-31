@@ -354,7 +354,7 @@
   font-weight: 550;
 }
 .page-text .selectedCell {
-  background-color: var(--chosen);
+  background-color: var(--selected);
 }
 
 /* -- how words look */
@@ -808,35 +808,74 @@
 }
 
 /*
- * -- what is marked, or held by the grip (block-editing.ts). A block without text
- * the caret has stopped at looks the same.
+ * -- what is marked, or held by the grip (block-editing.ts): all of the block is under one
+ * soft fill, whatever it has of its own, pictures, code and Views included. A block
+ * without text the caret has stopped at looks the same. Marked items of a list touch.
+ *
+ * Once the keys are in a View, what has them is marked instead. A text that begins with one
+ * has it for its selection before anybody writes there, which isn't shown.
  */
 .page-text :is([data-marked], .ProseMirror-selectednode):where(:not(.database-block)) {
   --muted-foreground: var(--foreground);
+}
+.page-text :is([data-marked], .ProseMirror-selectednode) {
+  position: relative;
+}
+.page-text :is([data-marked], .ProseMirror-selectednode):where(:not(.database-block))::after,
+.page-text .database-block[data-marked]:not(:focus-within)::after,
+.page-text.ProseMirror-focused .database-block.ProseMirror-selectednode:not(:focus-within)::after {
+  position: absolute;
+  z-index: 1;
+  inset: -0.125rem -0.25rem;
   border-radius: var(--radius-sm);
-  background-color: var(--chosen);
-  box-shadow: 0 0 0 0.125rem var(--chosen);
+  background-color: var(--selected);
+  content: "";
+  pointer-events: none;
+  animation: marked 100ms ease-out;
 }
-
-/* A fill would lie behind a picture, so a line in ink goes around it, and around a file's own fill. */
-.page-text :is(.picture, .attached-file):is([data-marked], .ProseMirror-selectednode) {
-  background-color: transparent;
-  box-shadow: none;
+@keyframes marked {
+  from {
+    opacity: 0;
+  }
 }
-/*
- * What stays in sight in a View covers a fill too, so the line goes around all of it.
- * Once the keys are in it, what has them is marked instead. A text that begins with one
- * has it for its selection before anybody writes there, which isn't shown.
- */
-.page-text .database-block[data-marked]:not(:focus-within),
-.page-text.ProseMirror-focused .database-block.ProseMirror-selectednode:not(:focus-within) {
+/* With its bullet or its number, and a quote with its line. */
+.page-text :is(ul, ol):not([data-type="taskList"]) > li[data-marked]::after {
+  inset-inline-start: -1.75rem;
+}
+.page-text blockquote[data-marked]::after {
+  inset-inline-start: calc(-0.25rem - 3px);
+}
+.page-text hr[data-marked] {
+  overflow: visible;
+}
+/* These have a fill or a line of their own up to their edge. */
+.page-text :is(.callout, .code-block, .database-block)[data-marked]::after {
   border-radius: var(--radius-lg);
-  outline: 2px solid var(--strong);
-  outline-offset: 0.25rem;
 }
-.page-text :is([data-marked], .ProseMirror-selectednode) :is(.picture-frame, .file-line) {
-  outline: 2px solid var(--strong);
-  outline-offset: 2px;
+/* The names over its rows stay in sight above the rows, and are under the fill too. */
+.page-text .database-block:is([data-marked], .ProseMirror-selectednode) {
+  isolation: isolate;
+}
+.page-text .database-block:is([data-marked], .ProseMirror-selectednode)::after {
+  z-index: 30;
+}
+/* Its box scrolls, so the fill goes with the table in it. */
+.page-text .table-scroll[data-marked]::after {
+  content: none;
+}
+.page-text .table-scroll[data-marked] > table {
+  position: relative;
+}
+.page-text .table-scroll[data-marked] > table::after {
+  position: absolute;
+  inset: 0;
+  background-color: var(--selected);
+  content: "";
+  pointer-events: none;
+}
+.page-text :is(td, th)[data-marked]::after {
+  inset: 0;
+  border-radius: 0;
 }
 
 /*

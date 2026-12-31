@@ -25,6 +25,8 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Main action | `primary` | the one main action of a view, in the Theme's own button colour; a ticked box, a switch that is on, the picked day, how far something is |
 | Hover | `accent` | the row or button under the pointer |
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
+| Selected | `selected` | what is selected to be moved or changed, over all of it: blocks of a Page and cells of a table |
+| Landing | `landing` | the line where a dragged block goes |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, for the keyboard, and nothing else |
 | Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late; the sign at a Formula that stopped working, and at what a Custom block says went wrong in it |
@@ -39,9 +41,9 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
 
-- Blue text is a link, and a blue ring the focus. A fill in `primary` is the main
-  action. What is active, picked or about to take a drop is marked in ink or by the
-  chosen fill.
+- Blue text is a link, a blue ring the focus, and a soft blue fill what is selected. A fill
+  in `primary` is the main action. What is active or picked is marked in ink or by the
+  chosen fill, which says where the person is; the blue one says what an action is about.
 - A few choices side by side are `choice` buttons with `aria-pressed`.
 - A status is `StatusTag` (in words, beside a title) or `StatusMark` (at a
   row's end). Each mark has its own shape: a dot, a ring, a check, and for what
@@ -717,8 +719,9 @@ no Save button and nothing that says "saved".
 - A press beside the text that is dragged marks every block its box touches (`mark-by-mouse.tsx`).
   Shift and a click mark on to that block, and with words selected in several blocks the grip of
   any of them is about all of them.
-- Marked blocks have the chosen fill, and what is marked is what an action is
-  about. A drag shows where it lands as a line in ink, as far in as the list.
+- Marked blocks are under the `selected` fill, all of each and whatever it has of its own:
+  pictures, code and Views too. What is marked is what an action is about. A drag shows
+  where it lands as a line in `landing`, as far in as the list.
 - A section that folds is its title in the text's size, `font-semibold`, with a chevron before
   it, and what is in it one step in, whichever block that is (`section-blocks.ts`,
   `fold-view.ts`). Which are open is each device's own (`open-sections.ts`) and no change to
@@ -1332,6 +1335,12 @@ so its keys show in Settings and in the row's menu.
   half it would split into, its centre lights the whole group, and a gap
   between tabs shows a line, all in ink. In the tree a line shows the place
   between two rows, and an outline the row the Page goes into.
+- What is put in another order is taken hold of by its six dots, `DragHandle` in the kit, at
+  its left.
+- In a Page the block stays where it is while a faint copy of it follows the pointer
+  (`lift` in `packages/ui/src/lib/motion.ts`). Let go, it glides from there to its place, and
+  what makes room for it glides too (`glide`); so it does when a key moves it. Esc sends the
+  copy back. For someone who asked for less motion all of it is there at once.
 - Every drag has a menu entry and a keyboard action that does the same.
 - A drop that Loom doesn't accept (bare text, say) does nothing, and says
   nothing.

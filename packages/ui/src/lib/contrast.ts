@@ -81,14 +81,14 @@ export function textPairs(tokens: ReadonlyMap<string, string>): TextPair[] {
   const onSurfaces = surfaceText.flatMap((text) =>
     textSurfaces.flatMap((surface) => pair(text, surface)),
   );
-  // A chosen row's captions step up to the body text (the `chosen-row` utility):
+  // The captions of a chosen row, and of a selected block, step up to the body text (`chosen-row`):
   // secondary text would miss AA on its fill.
   const onRows = rowSurfaces.flatMap((surface) => [
     ...surfaceText.flatMap((text) => onRow(text, "accent", surface)),
     ...onRow("foreground", "chip", surface),
     ...surfaceText
       .filter((text) => text !== "muted-foreground")
-      .flatMap((text) => onRow(text, "chosen", surface)),
+      .flatMap((text) => [...onRow(text, "chosen", surface), ...onRow(text, "selected", surface)]),
   ]);
   // A Project's initial on its mark's swatch.
   const marks = names
@@ -161,6 +161,7 @@ const surfaceWords: Record<string, () => string> = {
 const rowWords: Record<string, () => string> = {
   accent: () => t("contrast.surfaces.rowUnderPointer"),
   chosen: () => t("contrast.surfaces.chosenRow"),
+  selected: () => t("contrast.surfaces.selected"),
   chip: () => t("contrast.surfaces.chip"),
 };
 const roleWords: Record<(typeof textRoles)[number], () => string> = {

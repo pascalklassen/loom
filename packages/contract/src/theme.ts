@@ -79,6 +79,8 @@ const themeSide = z
     hover: tint,
     chosen: tint,
     chip: tint,
+    /** What is selected to be moved or changed, such as a block of a Page: over all of it. */
+    selected: tint,
     line: colour,
     /** A field's outline, which is no line: a field can always be found. */
     outline: colour,

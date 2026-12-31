@@ -59,6 +59,7 @@
     "hover": "#656c7626",
     "chosen": "#656c7633",
     "chip": "#656c7633",
+    "selected": "#2383e224",
     "line": "#3d444d",
     "outline": "#656c76",
     "link": "#6aa9fe",

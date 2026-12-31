@@ -77,6 +77,8 @@ const buttonVariants = cva(
         icon: "size-control touch:min-w-11",
         "icon-xs":
           "size-6 touch:min-w-11 [&_svg:not([class*='size-'])]:size-3 touch:[&_svg:not([class*='size-'])]:size-4",
+        // The six dots something is dragged by (drag-handle.tsx).
+        grip: "h-6 w-4.5 rounded-md",
         "icon-sm": "size-control-sm touch:min-w-11",
         "icon-lg": "size-control-lg touch:min-w-11",
         // New over a Database's rows and the arrow beside it (apps/web/src/databases/

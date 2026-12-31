@@ -390,6 +390,7 @@ export const de = {
       greenRow: "einer grünen Zeile",
       rowUnderPointer: "einer Zeile unter dem Mauszeiger",
       chosenRow: "einer ausgewählten Zeile",
+      selected: "etwas Markiertem",
       chip: "einem Chip",
       mark: "dem Zeichen eines Projekts",
       codeBlock: "einem Codeblock",

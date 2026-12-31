@@ -1,4 +1,5 @@
 import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
+import { settling } from "@loom/ui/lib/motion";
 import {
   caretIn,
   outline,
@@ -17,6 +18,7 @@ import {
   columns,
   divider,
   docOf,
+  everyBlock,
   heading,
   line,
   numbers,
@@ -121,6 +123,7 @@ async function drag(
   }
   return button;
 }
+const lifted = () => document.querySelector<HTMLElement>("[data-slot=lifted]");
 const landing = () => document.querySelector<HTMLElement>("[data-slot=landing]");
 const top = async (canvas: Canvas, text: string) =>
   (await words(canvas, text)).getBoundingClientRect().top;
@@ -428,7 +431,7 @@ export const TheMenuGivesTheFocusBack = meta.story({
   },
 });
 
-/** Held over a gap: a line shows where the block will land. */
+/** Held over a gap: a line shows where the block will land, and a faint copy of it is at the pointer. */
 export const ADrag = meta.story({
   ...writingOn(page, beds),
   play: async ({ canvas }) => {
@@ -437,6 +440,41 @@ export const ADrag = meta.story({
     const shown = landing()!.getBoundingClientRect();
     await expect(Math.abs(shown.top - (await top(canvas, "Runner beans")))).toBeLessThan(6);
     await expect(await marked(canvas)).toEqual(["Peas, the early ones"]);
+    await expect(lifted()).toHaveTextContent(/^Peas, the early ones$/);
+    // It came as far as the pointer did, and the block itself stays.
+    const [copy, block] = [
+      lifted()!.querySelector("li")!,
+      await words(canvas, "Peas, the early ones"),
+    ];
+    await expect(copy.getBoundingClientRect().top).toBeLessThan(
+      block.getBoundingClientRect().top - 20,
+    );
+  },
+});
+
+/** Several blocks go together, and all of each is under one blue fill, whatever it has of its own. */
+export const SeveralDragged = meta.story({
+  ...writingOn(
+    page,
+    docOf(
+      line("Before the frost"),
+      quote("Plant peas and potatoes by the first of April."),
+      numbers(["Order seeds"], ["Mend the fence"]),
+      divider,
+      line("After it"),
+    ),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "Plant peas");
+    await userEvent.keyboard("{Escape}{Shift>}{ArrowDown}{ArrowDown}{/Shift}");
+    await waitFor(async () => expect(await marked(canvas)).toHaveLength(3));
+    await drag(canvas, "Order seeds", {
+      y: (await top(canvas, "Before the frost")) - 2,
+      right: 60,
+    });
+    await waitFor(() => expect(landing()).toBeVisible());
+    await expect(lifted()!.children).toHaveLength(3);
+    await expect(lifted()!.querySelector("[id], [data-marked]")).toBeNull();
   },
 });
 
@@ -451,6 +489,7 @@ export const ADragCancelled = meta.story({
     await waitFor(() => expect(landing()).toBeVisible());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(landing()).toBeNull());
+    await waitFor(() => expect(lifted()).toBeNull());
     await fireEvent.pointerUp(button, mouse);
     await expect(await marked(canvas)).toEqual([]);
     await expect(screen.queryByRole("menu")).toBeNull();
@@ -476,6 +515,9 @@ export const ADrop = meta.story({
       await waitFor(() => expect(landing()).toBeVisible());
       await fireEvent.pointerUp(button, mouse);
       await waitFor(() => expect(landing()).toBeNull());
+      await expect(lifted()).toBeNull();
+      // The others are measured once they are there.
+      await settling(await textOf(canvas));
     };
     const under = async (text: string) =>
       (await words(canvas, text)).getBoundingClientRect().bottom;
@@ -679,6 +721,18 @@ export const ThreeBlocksMarked = meta.story({
     await userEvent.keyboard("{Escape}{Shift>}{ArrowDown}{ArrowDown}{/Shift}");
     await waitFor(async () => expect(await marked(canvas)).toHaveLength(3));
     await expect((await marked(canvas))[2]).toMatch(/^Squash/);
+  },
+});
+
+/** Every kind of block is under the same fill, whatever it has of its own. */
+export const EveryKindMarked = meta.story({
+  ...writingOn(page, everyBlock),
+  play: async ({ canvas, userEvent }) => {
+    const text = await textOf(canvas);
+    caretIn(text.querySelector("h1, h2, h3, p")!, 1);
+    await userEvent.keyboard("{Escape}{Shift>}{ArrowDown>30/}{/Shift}");
+    await waitFor(async () => expect((await marked(canvas)).length).toBeGreaterThan(8));
+    await expect((await marked(canvas)).length).toBe(text.children.length);
   },
 });
 

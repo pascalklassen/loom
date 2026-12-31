@@ -382,6 +382,7 @@ export const en = {
       greenRow: "a green row",
       rowUnderPointer: "a row under the pointer",
       chosenRow: "a chosen row",
+      selected: "something selected",
       chip: "a chip",
       mark: "a Project's mark",
       codeBlock: "a code block",

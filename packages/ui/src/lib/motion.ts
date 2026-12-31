@@ -1,0 +1,148 @@
+// How things move when their order changes: what is dragged follows the pointer as a faint
+// copy, and once it is let go everything glides from where it was to where it is. For
+// someone who asked their system for less motion, all of it is there at once.
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+const glides = { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" } as const;
+const gliding = "glide";
+/** How much of the copy shows. */
+const faint = 0.5;
+/** A copy higher than this fades out below, so that the page shows where it would land. */
+const highest = 320;
+
+const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Lets something that stands at its new place come there from `by` beside it. */
+export function glide(element: Element, by: Point, from: { opacity?: number } = {}): void {
+  if (isStill() || (Math.abs(by.x) < 1 && Math.abs(by.y) < 1)) return;
+  element.animate(
+    [{ transform: `translate(${by.x}px, ${by.y}px)`, ...from }, { transform: "none" }],
+    { ...glides, id: gliding },
+  );
+}
+
+/** Resolves once nothing in here glides any more; null when nothing does, so that all of it can be measured. */
+export function settling(within: Element): Promise<unknown> | null {
+  const all = within.getAnimations({ subtree: true }).filter(({ id }) => id === gliding);
+  return all.length > 0 ? Promise.allSettled(all.map(({ finished }) => finished)) : null;
+}
+
+export interface Lifted {
+  /** Takes the copy to where the pointer is now. */
+  follow: (pointer: Point) => void;
+  /** Where its top left corner is in the window. */
+  corner: () => Point;
+  /** Takes it away: what it is a copy of glides on from there. */
+  drop: () => void;
+  /** Lets it go back to where it came from. */
+  putBack: () => void;
+}
+
+/**
+ * Makes a copy of these elements that follows the pointer. It is put into `within`, whose
+ * fonts and colours it takes, but lies over everything there is.
+ */
+export function lift(
+  elements: readonly HTMLElement[],
+  { within, pointer, className = "" }: { within: HTMLElement; pointer: Point; className?: string },
+): Lifted {
+  const boxes = elements.map((element) => element.getBoundingClientRect());
+  const left = Math.min(...boxes.map((box) => box.left));
+  const top = Math.min(...boxes.map((box) => box.top));
+  const width = Math.max(...boxes.map((box) => box.right)) - left;
+  const height = Math.max(...boxes.map((box) => box.bottom)) - top;
+
+  const copy = document.createElement("div");
+  copy.className = className;
+  copy.dataset["slot"] = "lifted";
+  copy.ariaHidden = "true";
+  copy.inert = true;
+  // In the browser's top layer nothing cuts it off, and what it stands in can't move it.
+  copy.popover = "manual";
+  Object.assign(copy.style, {
+    position: "fixed",
+    inset: "auto",
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+    minHeight: "0",
+    margin: "0",
+    padding: "0",
+    border: "0",
+    overflow: "visible",
+    background: "none",
+    color: "inherit",
+    opacity: String(faint),
+    pointerEvents: "none",
+  });
+  for (const [index, element] of elements.entries()) {
+    const box = boxes[index]!;
+    const own = copyOf(element);
+    Object.assign(own.style, {
+      position: "absolute",
+      left: `${box.left - left}px`,
+      top: `${box.top - top}px`,
+      width: `${box.width}px`,
+      margin: "0",
+    });
+    copy.append(own);
+  }
+  if (height > highest) {
+    // A mask cuts off what stands beside the box too, such as the bullets of a list.
+    copy.style.maskImage = `linear-gradient(black ${highest / 2}px, transparent ${highest}px)`;
+    copy.style.maskClip = "no-clip";
+  }
+  within.append(copy);
+  copy.showPopover();
+
+  let by: Point = { x: 0, y: 0 };
+  return {
+    follow: ({ x, y }) => {
+      by = { x: x - pointer.x, y: y - pointer.y };
+      copy.style.transform = `translate(${by.x}px, ${by.y}px)`;
+    },
+    corner: () => ({ x: left + by.x, y: top + by.y }),
+    drop: () => copy.remove(),
+    putBack: () => {
+      if (isStill()) return copy.remove();
+      const back = copy.animate({ transform: "none", opacity: 0 }, glides);
+      for (const end of ["finish", "cancel"]) back.addEventListener(end, () => copy.remove());
+    },
+  };
+}
+
+/** What it looks like, without what makes it one of its kind: ids, names, and what runs in it. */
+function copyOf(element: HTMLElement): HTMLElement {
+  const copy = element.cloneNode(true) as HTMLElement;
+  for (const each of [copy, ...copy.querySelectorAll<HTMLElement>("*")]) {
+    // A second radio button by the same name would take the first one's mark away.
+    for (const name of ["id", "name", "contenteditable", "data-marked"]) each.removeAttribute(name);
+    each.classList.remove("ProseMirror-selectednode");
+  }
+  for (const frame of copy.querySelectorAll("iframe")) {
+    const box = document.createElement("div");
+    box.className = frame.className;
+    box.style.cssText = frame.style.cssText;
+    frame.replaceWith(box);
+  }
+  const drawn = element.querySelectorAll("canvas");
+  for (const [index, canvas] of copy.querySelectorAll("canvas").entries()) {
+    canvas.getContext("2d")?.drawImage(drawn[index]!, 0, 0);
+  }
+  if (!(element instanceof HTMLLIElement) || !element.parentElement) return copy;
+  // An item has its bullet or its number from the list it is in.
+  const list = element.parentElement;
+  const around = list.cloneNode(false) as HTMLElement;
+  around.style.padding = "0";
+  if (list instanceof HTMLOListElement) {
+    (copy as HTMLLIElement).value = list.start + [...list.children].indexOf(element);
+  }
+  copy.style.margin = "0";
+  around.append(copy);
+  return around;
+}

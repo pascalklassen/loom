@@ -39,7 +39,7 @@ since no test can press a key outside Loom.
    Loom does that itself (`leave`).
 3. The same with Loom in the tray, with a program that fills the screen, and with one
    that runs as administrator: Windows may keep a shortcut from Loom there.
-4. Two screens with different scales: it opens on the one with the pointer, 520 by 420.
+4. Two screens with different scales: it opens on the one with the pointer, 520 by 440.
 5. No flash as it opens, with Loom dark while Windows is light.
 6. Another program that has the shortcut before Loom starts: Settings says so.
 

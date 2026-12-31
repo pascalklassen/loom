@@ -227,9 +227,9 @@ export const TablesWithTotals = meta.story({
       await expect(found).toHaveLength(3);
       return found;
     });
-    for (const table of tables) {
-      const names = table.closest('[role="region"]')!.previousElementSibling!;
-      const [first] = table.tBodies[0]!.rows;
+    for (const each of tables) {
+      const names = each.closest('[role="region"]')!.previousElementSibling!;
+      const [first] = each.tBodies[0]!.rows;
       await expect(first!.getBoundingClientRect().top).toBeCloseTo(
         names.getBoundingClientRect().bottom,
         0,

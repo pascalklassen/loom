@@ -153,6 +153,57 @@ export const BeingSetUp = meta.story({
   },
 });
 
+/** A day so many days after the press, and a number that goes up by one. */
+export const CountedFromThePress = meta.story({
+  ...toFinish({ properties: plain }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await addOne(canvas, userEvent);
+    await setOneMore(userEvent, "Finished");
+    await setOneMore(userEvent, "Hours");
+    const its = await panel();
+    await userEvent.click(its.getByRole("button", { name: /^Which day Finished is set to/ }));
+    await userEvent.click(await item("Days after the press"));
+    const days = await its.findByRole("textbox", { name: /^How many days after it Finished/ });
+    await expect(days).toHaveValue("7");
+    await userEvent.clear(days);
+    await userEvent.type(days, "2.5{Enter}");
+    await expect(its.getByRole("alert")).toHaveTextContent("It takes whole days");
+    await userEvent.clear(days);
+    await userEvent.type(days, "14{Enter}");
+    await userEvent.click(its.getByRole("button", { name: "How Hours is set: Set to" }));
+    await userEvent.click(await item("Add"));
+    await expect(
+      await its.findByRole("textbox", { name: "How much is added to Hours" }),
+    ).toHaveValue("1");
+    await waitFor(() =>
+      expect(setsOf(loaded)).toEqual([
+        { property: finished.id, to: { today: true, plus: 14 } },
+        { property: jobs.hours.id, to: { add: 1 } },
+      ]),
+    );
+  },
+});
+
+const later: Property = {
+  ...finish,
+  name: "Later",
+  sets: [
+    { property: finished.id, to: { today: true, plus: 7 } },
+    { property: jobs.hours.id, to: { add: 1 } },
+  ],
+};
+/** One that counts is never done: each press adds one more. */
+export const PressedTwice = meta.story({
+  ...toFinish({ properties: [finished, jobs.hours, later] }),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const before = Number(valueOf(loaded, fence!, jobs.hours) ?? 0);
+    await userEvent.click(await button(canvas, "Later of Mend the fence"));
+    await waitFor(() => expect(valueOf(loaded, fence!, finished)).toBe("2026-12-22"));
+    await userEvent.click(await button(canvas, "Later of Mend the fence"));
+    await waitFor(() => expect(valueOf(loaded, fence!, jobs.hours)).toBe(before + 2));
+  },
+});
+
 /** Another value by the list it is picked from elsewhere, over the panel, which stays. */
 export const PickingWhatItSets = meta.story({
   ...toFinish(),

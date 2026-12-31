@@ -16,7 +16,7 @@ import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal, type ToolAnswer } from "../agents/agent-tool.ts";
 import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
 import type { Attachments } from "../attachments/attachments.ts";
-import type { DrawBlock } from "../blocks/drawing.ts";
+import type { Pictures } from "../blocks/pictures.ts";
 import type { Databases } from "../databases/databases.ts";
 import type { Imports } from "../databases/imports.ts";
 import { PageError } from "../pages/page-error.ts";
@@ -54,8 +54,8 @@ export interface SessionTools {
   photos: Pick<Photos, "search" | "small" | "take"> | undefined;
   /** What Loom will remind the person of, and how many Devices of theirs it reaches. */
   reminders: Pick<Reminders, "coming"> & { devices: () => number };
-  /** Takes pictures of a Custom block, where there is a window for it. */
-  drawBlock?: DrawBlock | undefined;
+  /** Takes pictures of a Page, where there is a window for it. */
+  pictures?: Pictures | undefined;
   /** The day it is where Loom runs. */
   today: () => Day;
   /** The Session's agent, in the turn it is in. */

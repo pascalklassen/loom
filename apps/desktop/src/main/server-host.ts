@@ -8,11 +8,12 @@ import { utilityProcess, type UtilityProcess } from "electron";
 import {
   serverToHost,
   type HostReminder,
-  type DrawnBlock,
+  type Drawn,
   type HostToServer,
   type ServerToHost,
   type Settings,
 } from "@loom/contract";
+import type { ToDraw } from "./pictures.ts";
 
 export interface ServerInfo {
   port: number;
@@ -29,8 +30,8 @@ export interface ServerHostOptions {
   onLanguage: (language: Settings["language"]) => void;
   /** A day is near. It may come before the server is ready. */
   onRemind: (reminder: HostReminder) => void;
-  /** Takes pictures of a Custom block, for the agent that wrote it. */
-  drawBlock: (pageId: string, rows: string | null) => Promise<DrawnBlock>;
+  /** Takes pictures of a Page, for the agent that wrote it. */
+  draw: (pageId: string, what: ToDraw) => Promise<Drawn>;
   /** Called after every start, the first included, before anything else talks to it. */
   onReady: (info: ServerInfo) => Promise<void> | void;
 }
@@ -102,16 +103,16 @@ export class ServerHost {
           this.#options.onLanguage(message.data.language);
         } else if (message.data.type === "remind") {
           this.#options.onRemind(message.data);
-        } else if (message.data.type === "draw-block") {
-          const { requestId, pageId, rows } = message.data;
+        } else if (message.data.type === "draw") {
+          const { requestId, pageId, what } = message.data;
           void this.#options
-            .drawBlock(pageId, rows)
+            .draw(pageId, what)
             .catch((error: unknown) => {
-              console.error("[desktop] No pictures of a Custom block:", error);
+              console.error("[desktop] No pictures of a Page:", error);
               return null;
             })
             .then((drawn) => {
-              const answer: HostToServer = { type: "drawn-block", requestId, drawn };
+              const answer: HostToServer = { type: "drawn", requestId, drawn };
               // As in #request: there is no target origin.
               // oxlint-disable-next-line unicorn/require-post-message-target-origin
               if (this.#child === child) child.postMessage(answer);
@@ -164,7 +165,7 @@ export class ServerHost {
   }
 
   #request(
-    type: Exclude<HostToServer["type"], "clock" | "drawn-block" | "reminder-seen">,
+    type: Exclude<HostToServer["type"], "clock" | "drawn" | "reminder-seen">,
   ): Promise<ServerToHost> {
     const child = this.#child;
     if (!child) return Promise.reject(new Error("The server is not running"));

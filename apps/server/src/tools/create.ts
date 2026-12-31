@@ -22,6 +22,7 @@ import { coverFrom, coversBrought } from "./cover.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
+import { lookFirst } from "./look-at-page.ts";
 import { looksMissing, newStyle } from "./page-look.ts";
 import { rememberLines } from "./lines-said.ts";
 import {
@@ -190,13 +191,11 @@ export function createTool(tools: SessionTools): AgentTool {
       wroteOn(done.map(({ page }) => page.id));
       const isAnyUnread = done.some(({ knows }) => knows.text === null);
       await rememberLines(tools, new Map(done.map(({ page }) => [page.id, null])));
-      return answered(
-        isAnyUnread
-          ? "Made. Read one that came from a Template before you change it."
-          : "Made. You know what they say, so you can change them right away.",
-        done,
-        all,
-      );
+      const isStyled = done.some(({ page }) => page.style && !page.block);
+      const next = isAnyUnread
+        ? "Made. Read one that came from a Template before you change it."
+        : "Made. You know what they say, so you can change them right away.";
+      return answered(`${next}${isStyled ? lookFirst(tools) : ""}`, done, all);
     },
   });
 }

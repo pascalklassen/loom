@@ -6,7 +6,7 @@ import {
   pageAddressOf,
   pageTitle,
   rowsIn,
-  type BlockView,
+  type DrawnView,
   type Page,
 } from "@loom/contract";
 import { blockRows, colourIn, conditionsOf, rowsOf, sortsOf } from "@loom/databases";
@@ -15,7 +15,7 @@ import { asContent, linkToPage } from "./content.ts";
 import type { SessionTools } from "./session-tools.ts";
 import { goesByUnseen } from "./sight.ts";
 
-const viewInWords: Record<BlockView, string> = {
+const viewInWords: Record<DrawnView, string> = {
   light: "in light, 900 pixels wide",
   dark: "in dark, 900 pixels wide",
   narrow: "as narrow as on a phone, 390 pixels wide",
@@ -23,17 +23,15 @@ const viewInWords: Record<BlockView, string> = {
 
 export async function lookAtBlock(
   page: Page,
-  tools: Pick<SessionTools, "sight" | "databases" | "today" | "drawBlock">,
+  tools: Pick<SessionTools, "sight" | "databases" | "today" | "pictures">,
 ): Promise<ToolAnswer> {
-  if (!page.block) throw new ToolRefusal("`look` is for a Custom block, and that Page is none.");
-  const { drawBlock } = tools;
-  if (!drawBlock) {
+  if (!tools.pictures) {
     throw new ToolRefusal(
       "Pictures of a Custom block can only be taken where Loom runs as the desktop app, and never on a copy. Tell the person that you haven't seen it.",
     );
   }
   const drew = rowsFor(page, tools);
-  const drawn = await drawBlock(page.id, drew.rows);
+  const drawn = await tools.pictures.block(page.id, drew.rows);
   if (!drawn) {
     throw new ToolRefusal(
       "It gave no picture in time. Its code may go on without end; look for a loop that never stops.",

@@ -5,6 +5,16 @@ import { z } from "zod";
 import { reminded } from "./reminder.ts";
 import { language } from "./settings.ts";
 
+/** A Page to take pictures of, as far as the agent that asks sees what is in it. */
+export const pageDrawn = z.object({
+  kind: z.literal("page"),
+  /** The Databases and Custom blocks it may see all of, by their Pages; others are only said to be there. */
+  mayDraw: z.array(z.uuid()),
+  /** Which part of a long one, from its top. */
+  part: z.int().positive(),
+});
+export type PageDrawn = z.infer<typeof pageDrawn>;
+
 export const serverToHost = z.discriminatedUnion("type", [
   /** Sent once, when the server listens. */
   z.object({ type: z.literal("ready"), port: z.int().positive(), secret: z.string().min(1) }),
@@ -32,29 +42,38 @@ export const serverToHost = z.discriminatedUnion("type", [
   }),
   /** The clock stands where it was set, and what fell due by then is done. */
   z.object({ type: z.literal("clock"), requestId: z.string() }),
-  /** Asks for pictures of what a Custom block draws, for the agent that wrote it. */
+  /** Asks for pictures of a Page, for the agent that wrote it. */
   z.object({
-    type: z.literal("draw-block"),
+    type: z.literal("draw"),
     requestId: z.string(),
     pageId: z.uuid(),
-    /** The rows it draws (`BlockRows` of `@loom/blocks`) as JSON, as far as that agent sees them; null for none. */
-    rows: z.string().nullable(),
+    what: z.discriminatedUnion("kind", [
+      z.object({
+        /** A Custom block: what its code draws. */
+        kind: z.literal("block"),
+        /** The rows it draws (`BlockRows` of `@loom/blocks`) as JSON, as far as that agent sees them; null for none. */
+        rows: z.string().nullable(),
+      }),
+      pageDrawn,
+    ]),
   }),
 ]);
 export type ServerToHost = z.infer<typeof serverToHost>;
 
-/** How a Custom block looks: as wide as on a Page in light and in dark, and as narrow as on a phone. */
-export const blockView = z.enum(["light", "dark", "narrow"]);
-export type BlockView = z.infer<typeof blockView>;
+/** How it looks: in light and in dark, and as narrow as on a phone. */
+export const drawnView = z.enum(["light", "dark", "narrow"]);
+export type DrawnView = z.infer<typeof drawnView>;
 
-/** What a Custom block draws. */
-export const drawnBlock = z.object({
+/** What a Page, or the code of a Custom block, draws. */
+export const drawn = z.object({
   /** PNGs in base64; none where it drew nothing in time. */
-  pictures: z.array(z.object({ view: blockView, data: z.string() })),
+  pictures: z.array(z.object({ view: drawnView, data: z.string() })),
   /** What failed in it, in its own words, each once. */
   troubles: z.array(z.string()),
+  /** In how many parts the longest of its views comes; one for a block. */
+  parts: z.int().positive(),
 });
-export type DrawnBlock = z.infer<typeof drawnBlock>;
+export type Drawn = z.infer<typeof drawn>;
 
 export const hostToServer = z.discriminatedUnion("type", [
   /** Asks for a one-time login code for "Open in browser". */
@@ -68,11 +87,11 @@ export const hostToServer = z.discriminatedUnion("type", [
   z.object({ type: z.literal("reminder-seen"), id: reminded.shape.id }),
   /** Sets the clock of a server started with `--clock`, for tests; milliseconds since the epoch. */
   z.object({ type: z.literal("clock"), requestId: z.string(), at: z.int() }),
-  /** The pictures that `draw-block` asked for; null when the host couldn't make them. */
+  /** The pictures that `draw` asked for; null when the host couldn't make them. */
   z.object({
-    type: z.literal("drawn-block"),
+    type: z.literal("drawn"),
     requestId: z.string(),
-    drawn: drawnBlock.nullable(),
+    drawn: drawn.nullable(),
   }),
 ]);
 export type HostToServer = z.infer<typeof hostToServer>;

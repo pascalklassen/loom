@@ -179,10 +179,10 @@ export const SelectedText = meta.story({
       "Bold",
       "Italic",
       "Strikethrough",
+      "Highlight",
       "Code",
       "Link",
       "Ask Claude about this",
-      "Put the keyboard away",
     ]);
     const { height, bottom } = shown.getBoundingClientRect();
     await expect([height, bottom]).toEqual([48, window.innerHeight]);

@@ -86,6 +86,9 @@
   --row-amber: #faf0da;
   --row-green: #e6f3e8;
 
+  /* Under highlighted words in a Page, as a marker leaves it. */
+  --highlight: #fbe9a0;
+
   /* A value of a Choice or of Tags that the person gave a colour, in --foreground. */
   --tag-red: oklch(0.925 0.038 22);
   --tag-orange: oklch(0.925 0.038 52);
@@ -181,6 +184,8 @@
   --row-red: #372321;
   --row-amber: #31271a;
   --row-green: #1c2d22;
+
+  --highlight: #4c4014;
 
   --tag-red: oklch(0.37 0.055 22);
   --tag-orange: oklch(0.37 0.055 52);

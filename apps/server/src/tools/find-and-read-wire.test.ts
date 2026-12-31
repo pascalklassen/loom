@@ -256,6 +256,8 @@ test("Read gives every kind of block as Markdown", async () => {
       styled("at noon", "bold", "italic"),
       styled(", "),
       styled("not", "strike"),
+      styled(" "),
+      styled("ever", "highlight"),
       styled(" with "),
       styled("hose*", "code"),
       styled(". "),
@@ -348,7 +350,7 @@ const own = '\`\`\`';
 
 See [the seeds](https://example.com/seeds_\\(old\\)).
 
-**Never** *water **at noon***, ~~not~~ with \`hose*\`. **Along the [Fence](/pages/${fence.id}) only**.
+**Never** *water **at noon***, ~~not~~ ==ever== with \`hose*\`. **Along the [Fence](/pages/${fence.id}) only**.
 
 | Bed | What |
 | --- | --- |

@@ -13,7 +13,14 @@ import {
   toHex,
   type LinearRgb,
 } from "./colour.ts";
-import { readable, rowFills, rowSurfaces, surfaceText, textSurfaces } from "./contrast.ts";
+import {
+  highlightedText,
+  readable,
+  rowFills,
+  rowSurfaces,
+  surfaceText,
+  textSurfaces,
+} from "./contrast.ts";
 import { onButton, pageFonts, type Side, type Theme } from "./theme.ts";
 
 type Tokens = Record<string, string>;
@@ -108,6 +115,7 @@ function coloursAt(
     ...pages,
     ...filled("accent"),
     ...(name === "foreground" ? filled("chip") : []),
+    ...(highlightedText.includes(name) ? [solid("highlight")] : []),
     ...(name === "muted-foreground"
       ? ["added-line", "removed-line"].map(solid)
       : [

@@ -35,6 +35,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
+| Highlight | `highlight` | under words the person highlights in a Page, and nothing else; there is one, so a Page stays calm. What is written on it is `foreground`, captions too, and a link keeps its colour |
 | Coloured values | `tag-red`, `tag-orange`, `tag-yellow`, `tag-green`, `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | the tag of a Choice's or a Tag's value that the person gave a colour (`OptionTag`), with `foreground` on it, and nothing else. In a `row-faint` they are all `chip` |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
@@ -681,7 +682,7 @@ no Save button and nothing that says "saved".
   another Page (`send-blocks-dialog.tsx`): the ones changed last first, and rows once they
   are searched for. A line says that either is done, with Undo, which `Ctrl+Z` does too.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
-  block, bold, italic, strikethrough, code and link, each with its shortcut in
+  block, bold, italic, strikethrough, highlight, code and link, each with its shortcut in
   its tooltip, and last Ask Claude. It waits until the pointer lets go, goes below
   where there is no room above, and at the top of what is seen of words that go on
   past both edges. It never shows over code.
@@ -797,7 +798,8 @@ no Save button and nothing that says "saved".
   takes its room from the page. "+" and "⠿" open a panel where the keyboard was, as high
   as that was, with rows as high as the bar (`panel-row`); a panel stays while what it does can be done again.
   The list for "@" stands over the bar, and the field for an address in its place, each
-  with a Close. What a panel is about is drawn in the text: the block, and the selected
+  with a Close. Over selected words the bar is full on a narrow phone, so the button that
+  puts the keyboard away is there only without any. What a panel is about is drawn in the text: the block, and the selected
   words.
 - Whatever takes room from a Page, the caret or the marked block stays in sight
   (`showCaret`), and so does a caption that is written. A tap on the bar never takes the

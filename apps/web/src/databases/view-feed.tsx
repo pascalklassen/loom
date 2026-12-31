@@ -98,7 +98,7 @@ function Post({
       <DropLine edge={order.lineAt(row.id)} />
       {/* It is dragged by this, so that the words under it can be picked. */}
       <div {...source} className="relative flex items-start gap-1">
-        {source.onPointerDown && <RowHandle className="top-0 -left-5" />}
+        {source.onPointerDown && <RowHandle className="top-0 -left-6.5" />}
         <RowLink
           row={row}
           as="line"

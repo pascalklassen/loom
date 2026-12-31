@@ -269,8 +269,9 @@ const signs: readonly [string, string][] = [
   ["<", "&lt;"],
   [">", "&gt;"],
 ];
-const inTag = (text: string) => signs.reduce((all, [sign, as]) => all.replaceAll(sign, as), text);
-const outOfTag = (text: string) =>
+export const inTag = (text: string) =>
+  signs.reduce((all, [sign, as]) => all.replaceAll(sign, as), text);
+export const outOfTag = (text: string) =>
   signs.toReversed().reduce((all, [sign, as]) => all.replaceAll(as, sign), text);
 
 /** The look a node of the text gives what is in it; null for any other node. */
@@ -310,7 +311,7 @@ export const sectionBlocks = [Fold, FoldTitle, Columns, Column, Styled, Synced];
 const emptyLine = "&nbsp;";
 
 /** The blocks between two tags, with an empty line around each. */
-const within = (
+export const within = (
   blocks: readonly JSONContent[],
   render: (nodes: JSONContent[]) => string,
 ): string[] => [
@@ -318,7 +319,7 @@ const within = (
   ...blocks.flatMap((block) => [render([block]).replaceAll(/^\n+|\n+$/g, "") || emptyLine, ""]),
 ];
 
-interface TaggedToken extends MarkdownToken {
+export interface TaggedToken extends MarkdownToken {
   /** What is in `<summary>`. */
   title?: MarkdownToken[];
   /** Of the heading that is all of `<summary>`. */
@@ -326,13 +327,13 @@ interface TaggedToken extends MarkdownToken {
   inside: MarkdownToken[];
 }
 
-const blocksIn = (tokens: MarkdownToken[], helpers: MarkdownParseHelpers): JSONContent[] => {
+export const blocksIn = (tokens: MarkdownToken[], helpers: MarkdownParseHelpers): JSONContent[] => {
   const blocks = helpers.parseChildren(tokens);
   return blocks.length > 0 ? blocks : [helpers.createNode("paragraph")];
 };
 
 /** Reads a tag that starts a line, to the end tag that belongs to it. Without one it stays words. */
-function tagged(name: string, tag: string): MarkdownTokenizer {
+export function tagged(name: string, tag: string): MarkdownTokenizer {
   const opens = new RegExp(`^ {0,3}<${tag}(?:\\s[^<>]*)?>`, "i");
   return {
     name,

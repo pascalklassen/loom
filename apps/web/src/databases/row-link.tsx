@@ -109,7 +109,7 @@ export function OpenRow({ row }: { row: Page }) {
   if (!useRename(row)) return null;
   return (
     <span className="mr-1 hidden shrink-0 group-hover/row:flex touch:hidden">
-      <Button asChild variant="outline" size="xs">
+      <Button asChild variant="toggle" size="xs">
         <Link
           {...way}
           {...notText}

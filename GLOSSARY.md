@@ -51,8 +51,12 @@ Putting a Workspace's change onto its base branch as one squash commit, locally 
 _Avoid_: merging, shipping
 
 **Workbench**:
-What "Code" opens for a Workspace or a Main checkout: its files, and a Workspace's changes, in tabs and groups the person can dock, split and drag. Everything else in Loom shows one at a time, with nothing to dock.
+What "Code" opens for a Workspace or a Main checkout: its files, and a Workspace's changes, in tabs and groups the person can dock, split and drag. Everything else in Loom shows one at a time in a Window tab, with nothing to dock.
 _Avoid_: IDE, workbench (for all of Loom)
+
+**Window tab**:
+One of the places open in a window of the desktop app, with its own Back and Forward; one of them shows at a time. A browser has its own tabs instead. The person reads "tab".
+_Avoid_: page tab (it can be at a chat or Settings too), tab (where Code's or a View's could be meant)
 
 **Layout**:
 How a workbench is arranged: its groups, splits and tabs. The server keeps one for each Workspace and one for each Main checkout.
@@ -69,12 +73,16 @@ Something written in Loom: a title, an icon and a body. It has exactly one place
 _Avoid_: document, note, page (for any other place in Loom, such as a chat or Settings)
 
 **Block**:
-One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View, a New row button. A folding section, columns and a Synced block hold Blocks themselves.
+One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View, a New row button. A folding section, columns, a Card and a Synced block hold Blocks themselves.
 _Avoid_: element, section, line
 
 **Synced block**:
 Blocks that stand in several Pages, or several times in one, and say the same everywhere: written in one place, they change in all. No place is the original.
 _Avoid_: mirror, embed, transclusion, copy (that is one that goes its own way)
+
+**Card**:
+A box around Blocks of any kind that a Page's body has by itself, white with a line around it or filled with a colour. It needs no Page style.
+_Avoid_: card (for the columns, sections and Views that a Page style draws as cards, without this Block: those stand in cards), callout (that is lines and lists beside an icon), panel
 
 **Attachment**:
 A picture or another file in a Page's body, on its cover or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.
@@ -293,6 +301,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Base branch   | der Basis-Branch           |                                                       |
 | Main checkout | der Haupt-Checkout         |                                                       |
 | Callout       | der Hinweis                |                                                       |
+| Card (a Block) | die Karte                |                                                       |
 | Folding section | der aufklappbare Abschnitt |                                                     |
 | Source        | die Quelle                 |                                                       |
 | Result        | das Ergebnis               |                                                       |
@@ -341,6 +350,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Inbox | der Posteingang | |
 | Favorites | die Favoriten | |
 | Sidebar | die Seitenleiste | |
+| Window tab | der Tab | "Fenster-Tab" where Code's could be meant |
 | Shortcut | das Tastenkürzel | never Shortcut or Kurzbefehl |
 | Device | das Gerät | |
 | Needs you | braucht dich | the status; "arbeitet" and "bereit zum Übernehmen" beside it |

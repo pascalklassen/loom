@@ -558,7 +558,8 @@ type Moving = Pick<ComponentProps<"tr">, "onKeyDown"> &
 function RowTitle({ row, sub }: { row: Page; sub: SubItems | null }) {
   if (useIsRenamed(row.id)) return <RowTitleField row={row} />;
   return (
-    <span className="flex min-w-0 flex-1 items-center rounded-md hover:bg-accent">
+    // One of the two is lit, the one that a press would be on.
+    <span className="flex min-w-0 flex-1 items-center rounded-md not-has-[[data-open-row]:hover]:hover:bg-accent">
       <RowLink
         row={row}
         as="line"

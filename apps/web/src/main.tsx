@@ -23,6 +23,7 @@ import { detectPlatform } from "./keyboard/platform.ts";
 import { createAppRouter } from "./router.ts";
 import { registerSettingsMutation, settingsQuery } from "./settings/settings-query.ts";
 import { markCopies } from "./shell/marked-copies.ts";
+import { followMouseButtons, openTab, tabsHistory } from "./shell/window-tabs.ts";
 import { followLanguage } from "./settings/chosen-language.ts";
 import { followFormats, InChosenFormats } from "./settings/formats.ts";
 import { followLook } from "./settings/look.ts";
@@ -35,7 +36,10 @@ followFormats(queryClient);
 followLanguage(queryClient);
 followKeyboard();
 styleScrollbars();
-const router = createAppRouter({ queryClient });
+const router = createAppRouter({
+  queryClient,
+  history: host.tabs ? tabsHistory() : undefined,
+});
 installKeyboardRouter(
   { router },
   detectPlatform(),
@@ -50,6 +54,8 @@ registerServiceWorker(
   (path) => void router.navigate({ href: path }),
   () => client.session.openWaiting(),
 );
+host.tabs?.onOpen((path, behind) => openTab(path, { behind }));
+followMouseButtons(router.history);
 host.onOpen((path) => void router.navigate({ href: path }));
 startPresenceReporter({
   send: (report) => client.presence.report(report),

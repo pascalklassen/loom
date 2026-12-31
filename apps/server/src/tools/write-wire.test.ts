@@ -326,9 +326,14 @@ test("Edit changes a title and an icon, but not a title that was changed since",
   expect(await refused(chat, "edit", { edits: [{ page: page.id, icon: "tools" }] })).toContain(
     "one emoji",
   );
-  for (const icon of [":shed:", ":wrench/beige:"]) {
+  // It hears of those that come close, by their names or what they are found by.
+  for (const [icon, close] of [
+    [":palm:", "tree-palm"],
+    [":birthday:", "cake"],
+    [":wrench/beige:", "wrench"],
+  ]) {
     const said = await refused(chat, "edit", { edits: [{ page: page.id, icon }] });
-    expect(said).toContain("wrench");
+    expect(said).toMatch(new RegExp(`Close to what you gave: .*\\b${close}\\b`));
   }
   await did(chat, "edit", { edits: [{ page: page.id, icon: ":wrench/blue:" }] });
   expect(await pageOf(page.id)).toMatchObject({ icon: ":wrench/blue:" });
@@ -788,6 +793,18 @@ Shared words
 - Same words
 
 </synced>
+
+<card>
+
+Card words
+
+</card>
+
+<card color="green">
+
+- Green words
+
+</card>
 
 <columns>
 <column>

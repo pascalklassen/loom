@@ -1,5 +1,6 @@
-// Several windows of Loom in the desktop app: a place in Loom opens in another by
-// Ctrl+click, the middle button and the menus, and only the last one stays in the tray.
+// Tabs and several windows of Loom in the desktop app: a place in Loom opens in a tab by
+// Ctrl+click and the middle button, in another window by Shift+click and the menus, and only the
+// last window stays in the tray.
 
 import type { ElectronApplication, Page } from "@playwright/test";
 import {
@@ -56,7 +57,7 @@ test("a Page opens in a window of its own beside the one it was opened from", as
     }
 
     const second = await windowFrom(app, () =>
-      treeRow(nav, "Beds").click({ modifiers: ["Control"] }),
+      treeRow(nav, "Beds").click({ modifiers: ["Shift"] }),
     );
     await expect(titleOf(second)).toHaveValue("Beds");
     // The first stays where it was.
@@ -71,7 +72,7 @@ test("a Page opens in a window of its own beside the one it was opened from", as
     const third = await windowFrom(app, () =>
       textOf(first)
         .getByRole("link", { name: "Beds" })
-        .click({ modifiers: ["Control"] }),
+        .click({ modifiers: ["Shift"] }),
     );
     await textOf(third).focus();
     await third.keyboard.type("Beans by the fence");
@@ -95,15 +96,79 @@ test("a Page opens in a window of its own beside the one it was opened from", as
   }
 });
 
-test("New Window in the File menu opens Home, and the middle button a Page", async ({
+const tabs = (page: Page) => page.getByRole("tablist", { name: "Tabs" }).getByRole("tab");
+/** The names of the tabs in their order, the one that shows in brackets. */
+const tabNames = (page: Page) =>
+  tabs(page).evaluateAll((all) =>
+    all.map((tab) => (tab.getAttribute("aria-selected") === "true" ? `[${tab.title}]` : tab.title)),
+  );
+
+test("a link opens in a tab of its window, each with its own Back and Forward", async ({
   app,
   window,
 }) => {
   const nav = await addPlainProject(window, "Garden");
+  for (const title of ["Beds", "Beans"]) {
+    await pickInRow(window, "Garden", "New Page");
+    await expect(titleOf(window)).toBeFocused();
+    await window.keyboard.type(title);
+    await expect(treeRow(nav, title)).toBeVisible();
+  }
+  await expect.poll(() => tabNames(window)).toEqual(["[Beans]"]);
+
+  // Behind the one that shows, whether a row or a link in a text is pressed.
+  await treeRow(nav, "Beds").click({ modifiers: ["Control"] });
+  await expect.poll(() => tabNames(window)).toEqual(["[Beans]", "Beds"]);
+  await textOf(window).focus();
+  await window.keyboard.type("See @Beds");
+  await window.getByRole("option", { name: "Beds", exact: true }).waitFor();
+  await window.keyboard.press("Enter");
+  const link = textOf(window).getByRole("link", { name: "Beds" });
+  await link.click({ modifiers: ["Control"] });
+  await expect.poll(() => tabNames(window)).toEqual(["[Beans]", "Beds", "Beds"]);
+  await treeRow(nav, "Garden").click({ button: "middle" });
+  await expect.poll(() => tabNames(window)).toEqual(["[Beans]", "Beds", "Beds", "Garden"]);
+  await expect(titleOf(window)).toHaveValue("Beans");
+
+  await tabs(window).nth(1).click();
+  await expect(titleOf(window)).toHaveValue("Beds");
+  const back = window.getByRole("button", { name: "Back", exact: true });
+  await expect(back).toBeDisabled();
+  await treeRow(nav, "Garden").click();
+  await expect(back).toBeEnabled();
+  await tabs(window).nth(0).click();
+  await expect(titleOf(window)).toHaveValue("Beans");
+  await expect(textOf(window)).toContainText("See");
+
+  // A reload has them all, where each was.
+  await window.reload();
+  await expect.poll(() => tabNames(window)).toEqual(["[Beans]", "Garden", "Beds", "Garden"]);
+  await tabs(window).nth(1).click();
+  await back.click();
+  await expect(titleOf(window)).toHaveValue("Beds");
+
+  // From a menu, and with Shift as well, it shows at once.
+  await pickInRow(window, "Beans", "Open in new tab");
+  await expect.poll(() => tabNames(window)).toEqual(["Beans", "Beds", "[Beans]", "Beds", "Garden"]);
+  await treeRow(nav, "Beds").click({ modifiers: ["Control", "Shift"] });
+  await expect
+    .poll(() => tabNames(window))
+    .toEqual(["Beans", "Beds", "Beans", "[Beds]", "Beds", "Garden"]);
+  await window.keyboard.press("Control+w");
+  await window.keyboard.press("Control+w");
+  await expect.poll(() => tabNames(window)).toEqual(["Beans", "Beds", "Beans", "[Garden]"]);
+  // All of it in the one window.
+  await expect.poll(() => windows(app)).toEqual(["Garden – Loom"]);
+});
+
+test("New Window in the File menu opens Home, in a window with one tab", async ({
+  app,
+  window,
+}) => {
+  await addPlainProject(window, "Garden");
   const home = await windowFrom(app, () =>
     app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById("new-window")?.click()),
   );
   expect(new URL(home.url()).pathname).toBe("/");
-  const project = await windowFrom(app, () => treeRow(nav, "Garden").click({ button: "middle" }));
-  await expect(project.getByRole("heading", { level: 1, name: "Garden" })).toBeVisible();
+  await expect.poll(() => tabNames(home)).toEqual(["[Home]"]);
 });

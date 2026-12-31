@@ -8,7 +8,7 @@
 
 import { pageTitle, type Page, type TrashEntry } from "@loom/contract";
 import { t } from "@loom/language";
-import { aboutIn, lookOf } from "@loom/pages";
+import { aboutIn, cardColourOf, lookOf } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,9 +27,9 @@ import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { restoreAndSay, useRestoring } from "../trash/deleting.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { entryTitle } from "../trash/trash-words.ts";
-import { around, blockAt, canMove, MarkedBlocks, moveBy, remove, type Held } from "./blocks.ts";
+import { blockAt, canMove, MarkedBlocks, moveBy, remove, type Held } from "./blocks.ts";
 import { NotForThisChat, useMayDraw } from "./may-draw.tsx";
-import { InBox } from "./page-look.tsx";
+import { InBoxes, type ColouredBox } from "./page-look.tsx";
 import { PageIcon } from "./page-icon.tsx";
 import { useClosedWorkspaceOf } from "./page-menu.tsx";
 import { usePages } from "./pages-query.ts";
@@ -41,6 +41,17 @@ const platform = detectPlatform();
 function heldAt(doc: Node, at: number): Held {
   const from = blockAt(doc, at)!;
   return { from, to: from + doc.nodeAt(from)!.nodeSize };
+}
+
+/** The boxes with colours of their own that the block at `at` stands in, the outermost first. */
+function boxesAround(doc: Node, at: number): ColouredBox[] {
+  const $at = doc.resolve(at);
+  return Array.from({ length: $at.depth }, (_, above) => $at.node(above + 1)).flatMap(
+    (node): ColouredBox[] => {
+      const [look, card] = [lookOf(node), cardColourOf(node)];
+      return look !== null ? [{ look }] : card !== null ? [{ card }] : [];
+    },
+  );
 }
 
 type What = "view" | "button" | "customBlock";
@@ -82,12 +93,11 @@ export function DatabaseBlock({
   const linked = databaseOfBlock(id, usePages(), useTrash());
   const inPage = use(TextOf) !== null;
   const mayDraw = useMayDraw(id);
-  const look = useEditorState({
+  const boxes = useEditorState({
     editor,
     selector: ({ editor: { state } }) => {
       const at = getPos();
-      const box = at === undefined ? null : around(state.doc, at, "styled");
-      return box === null ? null : lookOf(state.doc.nodeAt(box));
+      return at === undefined ? [] : boxesAround(state.doc, at);
     },
   });
   // What a change took away isn't there to be used, and in a chat there is no room for it.
@@ -126,7 +136,7 @@ export function DatabaseBlock({
       ) : isGone || !inPage ? (
         inWords(linked.page)
       ) : (
-        <InBox look={look}>{children(linked.page)}</InBox>
+        <InBoxes boxes={boxes}>{children(linked.page)}</InBoxes>
       )}
     </NodeViewWrapper>
   );

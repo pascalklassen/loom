@@ -1,8 +1,8 @@
-// Writing in a section, in columns and in a synced block: what Enter, Backspace and Delete do at their edges.
+// Writing in a section, in columns, in a card and in a synced block: what Enter, Backspace and Delete do at their edges.
 // In between, their blocks are written in as those of the text itself. Backspace before a
 // section's title is code-editing.ts's.
 
-import { syncedIdOf } from "@loom/pages";
+import { isCard, syncedIdOf } from "@loom/pages";
 import { Extension } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import { Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
@@ -11,7 +11,8 @@ import { isBare, removeColumn, unboxed } from "./blocks.ts";
 import { isOpen } from "./folds.ts";
 
 const isTitle = ({ type }: Node): boolean => type.name === "foldTitle";
-const isSynced = (node: Node): boolean => syncedIdOf(node) !== null;
+/** Holds blocks that don't leave it by a key at its edge, but for an empty last line. */
+const isClosed = (node: Node): boolean => syncedIdOf(node) !== null || isCard(node);
 const line = ({ schema }: EditorState, words?: Node["content"]) =>
   schema.nodes["paragraph"]!.create(null, words);
 
@@ -34,11 +35,11 @@ function leaveTitle(state: EditorState): Transaction | null {
   return tr.setSelection(Selection.near(tr.doc.resolve(next)));
 }
 
-/** Enter in an empty last line of a synced block goes on below it. */
-function leaveSynced(state: EditorState): Transaction | null {
+/** Enter in an empty last line of a card or a synced block goes on below it. */
+function leaveClosed(state: EditorState): Transaction | null {
   const { tr } = state;
   const { $from, empty } = state.selection;
-  if (!empty || $from.depth < 2 || !isSynced($from.node(-1))) return null;
+  if (!empty || $from.depth < 2 || !isClosed($from.node(-1))) return null;
   const holder = $from.node(-1);
   const isLast = $from.index(-1) === holder.childCount - 1;
   if (!isLast || holder.childCount === 1 || !isBare($from.parent)) return null;
@@ -80,10 +81,10 @@ function backspace(state: EditorState): Transaction | null {
     // Nothing goes out of a column that has words.
     return tr;
   }
-  if (isSynced(holder) && $from.index(-1) === 0) {
+  if (isClosed(holder) && $from.index(-1) === 0) {
     const isEmpty = holder.childCount === 1 && isBare($from.parent);
     if (isEmpty) unboxed(tr, $from.before(-1));
-    // Nothing goes out of one that has words: they would be gone from the other Pages.
+    // Nothing goes out of one that has words: out of a synced block they would be gone from the other Pages.
     return tr;
   }
   // An empty line under a section that is shut goes, and the section stays shut.
@@ -120,7 +121,7 @@ export const SectionEditing = Extension.create({
   // Before a list's keys, and after the lists that open at the caret.
   priority: 190,
   addKeyboardShortcuts: () => ({
-    Enter: doing((state) => leaveTitle(state) ?? leaveSynced(state)),
+    Enter: doing((state) => leaveTitle(state) ?? leaveClosed(state)),
     Backspace: doing(backspace),
     Delete: doing(forwardDelete),
   }),

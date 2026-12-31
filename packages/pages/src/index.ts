@@ -33,6 +33,7 @@ export {
 } from "./embed-block.ts";
 export * from "./embed-frame.ts";
 export { addressInCode, embeddedAs, type Embedded } from "./embedded-sites.ts";
+export { cardColourOf, isCard } from "./card-block.ts";
 export * from "./format.ts";
 export { glanceAt } from "./glance.ts";
 export { leafWords } from "./leaf-words.ts";

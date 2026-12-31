@@ -1,12 +1,19 @@
 // Whatever colour a Page is given, every word on it can be read: for each Theme Loom ships,
 // on both sides, with every tint and fill.
 
-import { boxFill, cardsOn, plainLook, styleTint, type PageStyle } from "@loom/contract";
+import {
+  boxFill,
+  cardColours,
+  cardsOn,
+  plainLook,
+  styleTint,
+  type PageStyle,
+} from "@loom/contract";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { contrastRatio, linearSrgbOf, over } from "./colour.ts";
 import { readable, surfaceText, textPairs } from "./contrast.ts";
-import { boxStyle, boxTokens, pageLook, pageTokens, standFor } from "./page-look.ts";
+import { boxStyle, boxTokens, cardStyle, pageLook, pageTokens, standFor } from "./page-look.ts";
 import { loomTheme, shippedThemes } from "./theme.ts";
 
 const byte = (value: number) => value.toString(16).padStart(2, "0");
@@ -89,6 +96,26 @@ test.each(
     }
   }
   expect(missed.slice(0, 5)).toEqual([]);
+});
+
+test.each(
+  Object.entries(shippedThemes).flatMap(([name, theme]) =>
+    (["light", "dark"] as const).map((side) => ({ name, theme, side })),
+  ),
+)("cards of every color read well and can be told apart in $name, $side", ({ theme, side }) => {
+  const missed: string[] = [];
+  const grounds = cardColours.map((colour) => {
+    const own = Object.entries(cardStyle(colour, {}, theme, side)).map(
+      ([name, value]) => [name.slice(2), value] as const,
+    );
+    const all = { ...theme[side].tokens, ...Object.fromEntries(own) };
+    for (const { text, on, row, ratio: is } of textPairs(new Map(Object.entries(all)))) {
+      if (is < readable) missed.push(`${text} on ${row ?? on}, ${is}: ${colour}`);
+    }
+    return all["background"];
+  });
+  expect(missed).toEqual([]);
+  expect(new Set([theme[side].tokens["background"], ...grounds]).size).toBe(cardColours.length + 1);
 });
 
 test("a box asks for the look by its name, and takes nothing from the box around it", () => {

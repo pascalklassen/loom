@@ -2107,6 +2107,8 @@ export class Pages {
   discard(pageId: string, by: PageAuthor): boolean {
     const madeUntil = this.#drafts.get(pageId);
     if (madeUntil === undefined || !this.find(pageId)) return false;
+    // One that stays now is a Page like any other.
+    this.#drafts.delete(pageId);
     if (this.#isWritten(pageId, madeUntil) || this.#isLedTo(pageId)) return false;
     this.#db.write((tx) => {
       const { tell } = this.remove([pageId], { by, at: this.#now() });
@@ -2116,7 +2118,6 @@ export class Pages {
         forgotten();
       });
     });
-    this.#drafts.delete(pageId);
     return true;
   }
 

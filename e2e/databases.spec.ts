@@ -686,8 +686,7 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
   await expect(main.getByText("a day", { exact: true })).toBeVisible();
 
   // The row's own history has its value, too. The row takes the place of the history first.
-  await main.getByRole("link", { name: "Lay the path" }).click();
-  // It stands beside the page, not in it.
+  await main.getByRole("link", { name: "Lay the path" }).press("Enter");
   await window.getByRole("link", { name: "Open Lay the path as a page" }).click();
   await claudes("Lay the path");
   await expect(old.getByText("a day", { exact: true })).toHaveRole("deletion");

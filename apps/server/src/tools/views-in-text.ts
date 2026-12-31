@@ -41,6 +41,9 @@ import {
   shownType,
   skippedBecause,
   sortsOf,
+  hasGroups,
+  hasTotals,
+  isInLines,
   stepStart,
   totalsShown,
   viewNamed,
@@ -292,7 +295,7 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
   const nameOf = (id: string) => propertiesOf(setup).find((each) => each.id === id)?.name;
   const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
   const isChart = view.layout === "chart";
-  const grouped = view.layout === "table" || isChart ? groupsFrom(setup, view) : { by: null };
+  const grouped = hasGroups(view.layout) ? groupsFrom(setup, view) : { by: null };
   const { on } = view.layout === "calendar" ? daysFrom(setup, view) : { on: null };
   const folded = by
     ? foldedOf(by, view).map(({ option }) => option?.name ?? null)
@@ -443,19 +446,18 @@ function settingsIn(
   const laidOut = () => {
     const { by, on, folded, groups, chart, totals } = like?.view ?? plain;
     const layout = of("layout") ?? "table";
-    const isTable = layout === "table";
+    const isFolding = isInLines(layout);
     const isChart = layout === "chart";
-    const hasTotals = isTable || isChart || layout === "figures";
     const asked = {
       layout,
       ...(layout === "board" ? { columnsFrom: of("columnsFrom"), folded: of("folded") } : {}),
       ...(layout === "calendar" ? { on: of("on") } : {}),
-      ...(isTable ? { groups: of("groups"), folded: of("folded") } : {}),
+      ...(isFolding ? { groups: of("groups"), folded: of("folded") } : {}),
       ...(isChart ? { groups: of("groups"), chart: of("chart") } : {}),
-      ...(hasTotals ? { totals: of("totals") } : {}),
+      ...(hasTotals(layout) ? { totals: of("totals") } : {}),
     };
     // What is folded of a table's groups is no line where it can't be said.
-    const isFoldedAsBefore = isTable
+    const isFoldedAsBefore = isFolding
       ? !lines.has("folded") && !lines.has("groups")
       : layout !== "board";
     return {
@@ -463,9 +465,9 @@ function settingsIn(
       // What only another layout goes by is there again once the View has that again.
       by,
       on,
-      groups: isTable || isChart ? null : groups,
+      groups: hasGroups(layout) ? null : groups,
       chart: isChart ? plain.chart : chart,
-      totals: hasTotals ? [] : totals,
+      totals: hasTotals(layout) ? [] : totals,
       folded: [],
       ...settingsGiven(asked, setup, { ...plain, by, on }, refuseUnseen),
       ...(isFoldedAsBefore ? { folded } : {}),

@@ -15,6 +15,7 @@ import { use, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactN
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
+import { LayoutSign } from "./layout-signs.tsx";
 import { OtherName } from "./name-field.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
@@ -164,6 +165,7 @@ export function useViewTabs({
               items={[
                 ...viewLayouts.map((layout) => ({
                   label: layoutName(layout),
+                  icon: <LayoutSign layout={layout} />,
                   run: () => void addOne(add(layout)),
                 })),
                 ...(copies && copies.views.length > 0
@@ -173,6 +175,7 @@ export function useViewTabs({
                         separated: true,
                         choices: copies.views.map((from) => ({
                           label: from.name,
+                          icon: <LayoutSign layout={from.layout} />,
                           run: () => void addOne(copies.add(from)),
                         })),
                       },

@@ -1027,6 +1027,7 @@ export const de = {
     colorsWithin: { red: "Rot", amber: "Orange", green: "Grün", faint: "Blass" },
     layouts: {
       table: "Tabelle",
+      list: "Liste",
       board: "Board",
       calendar: "Kalender",
       figures: "Kennzahlen",
@@ -1258,6 +1259,7 @@ export const de = {
       widths: "Spaltenbreiten von „{{view}}“ geändert",
       layouts: {
         table: "„{{view}}“ zur Tabelle gemacht",
+        list: "„{{view}}“ zur Liste gemacht",
         board: "„{{view}}“ zum Board gemacht",
         calendar: "„{{view}}“ zum Kalender gemacht",
         figures: "„{{view}}“ zu Kennzahlen gemacht",
@@ -2981,6 +2983,7 @@ export const de = {
         before: "„{{view}}“ vor „{{before}}“ setzen",
         layouts: {
           table: "„{{view}}“ zur Tabelle machen",
+          list: "„{{view}}“ zur Liste machen",
           board: "„{{view}}“ zum Board machen",
           calendar: "„{{view}}“ zum Kalender machen",
           figures: "„{{view}}“ zu Kennzahlen machen",

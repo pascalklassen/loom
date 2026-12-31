@@ -52,7 +52,7 @@ _Avoid_: IDE, workbench (for all of Loom)
 
 **Layout**:
 How a workbench is arranged: its groups, splits and tabs. The server keeps one for each Workspace and one for each Main checkout.
-_Avoid_: layout (for the sidebar or a page; whether a View is a table, a board, a calendar, figures or a chart is the View's layout)
+_Avoid_: layout (for the sidebar or a page; whether a View is a table, a list, a board, a calendar, figures or a chart is the View's layout)
 
 **Draft**:
 A file's unsaved edits in the workbench; it survives a reload and is never written until the person saves.
@@ -100,14 +100,14 @@ A Block that adds a row to one Database with a press, and asks for a few of its 
 _Avoid_: button alone (that is a Property), form
 
 **View**:
-A way of looking at one Database, as a table, a board, a calendar, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; those in another Page's body, one or several side by side as tabs, are separate and belong to that Page. It holds no rows, so deleting it deletes nothing else.
+A way of looking at one Database, as a table, a list, a board, a calendar, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; those in another Page's body, one or several side by side as tabs, are separate and belong to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **View's layout**:
-Whether a View shows its rows as a table, as a board or as a calendar, or its Totals alone, as figures or, for each Group, as a chart. In the View's own settings, where nothing else could be meant, it is just "Layout".
+Whether a View shows its rows as a table, as a list, as a board or as a calendar, or its Totals alone, as figures or, for each Group, as a chart. In the View's own settings, where nothing else could be meant, it is just "Layout".
 _Avoid_: layout (for it, away from a View: that is a workbench's)
 
 **Group**:
-The rows of a table or a chart that hold the same value of one Property, or a day in the same week, month, quarter or year, under one line with that value's name. A View has Groups by one Property at most, and a row stands in one of them.
+The rows of a table, a list or a chart that hold the same value of one Property, or a day in the same week, month, quarter or year, under one line with that value's name. A View has Groups by one Property at most, and a row stands in one of them.
 _Avoid_: section, category, bucket
 
 **Total**:

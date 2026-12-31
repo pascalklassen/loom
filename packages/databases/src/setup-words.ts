@@ -19,6 +19,7 @@ import { daysFrom } from "./calendars.ts";
 import { colourName, coloursOf } from "./colours.ts";
 import { lineOf } from "./formulas.ts";
 import { groupsFrom } from "./groups.ts";
+import { addsUp, hasGroups, hasTotals } from "./layout-kinds.ts";
 import { hasOptions, optionsOf, partName } from "./options.ts";
 import { isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts";
 import { remindersInWords } from "./reminders.ts";
@@ -437,9 +438,9 @@ function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
   return groups ? t("databases.holds.groupedBy", { layout, groups }) : layout;
 }
 
-/** What a table is grouped by and a chart goes by: "State", "the month of Due"; null for a View without groups. */
+/** What a table or a list is grouped by and a chart goes by: "State", "the month of Due"; null for a View without groups. */
 export function groupsInWords(setup: DatabaseSetup, view: ViewSettings): string | null {
-  if (view.layout !== "table" && view.layout !== "chart") return null;
+  if (!hasGroups(view.layout)) return null;
   const from = groupsFrom(setup, view);
   if (!from.by) return null;
   return from.step
@@ -450,13 +451,11 @@ export function groupsInWords(setup: DatabaseSetup, view: ViewSettings): string 
     : from.by.name;
 }
 
-/** The totals a View shows: a board shows none, and figures and a chart always one, of the rows if of nothing else. */
+/** The totals a View shows: a board, say, shows none, and figures and a chart always one, of the rows if of nothing else. */
 export function totalsShown(setup: DatabaseSetup, view: ViewSettings): CountingTotal[] {
-  if (view.layout === "board" || view.layout === "calendar") return [];
+  if (!hasTotals(view.layout)) return [];
   const totals = totalsIn(setup, view);
-  return view.layout !== "table" && totals.length === 0
-    ? [{ property: null, total: "count" }]
-    : totals;
+  return addsUp(view.layout) && totals.length === 0 ? [{ property: null, total: "count" }] : totals;
 }
 
 /** "Sum of Hours", "Count", "Sum of Cost, called “Spent”" */

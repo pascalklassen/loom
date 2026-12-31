@@ -259,11 +259,11 @@ export const titleColumn = "title";
 export const plainTitleName = "Title";
 
 /**
- * A table; a board: a column for each value of a Status or a Choice, with the rows as cards;
+ * A table; a list: each row a line, its values at the end of it; a board: a column for each value of a Status or a Choice, with the rows as cards;
  * a calendar: a month with the rows on their days; figures: its totals alone, large; or a
  * chart: its totals drawn, one group beside the other.
  */
-export const viewLayouts = ["table", "board", "calendar", "figures", "chart"] as const;
+export const viewLayouts = ["table", "list", "board", "calendar", "figures", "chart"] as const;
 export const viewLayout = z.enum(viewLayouts);
 export type ViewLayout = z.infer<typeof viewLayout>;
 

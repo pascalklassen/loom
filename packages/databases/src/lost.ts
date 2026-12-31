@@ -7,6 +7,7 @@ import { t } from "@loom/language";
 import { columnsFrom } from "./boards.ts";
 import { daysFrom } from "./calendars.ts";
 import { groupsFrom } from "./groups.ts";
+import { hasGroups } from "./layout-kinds.ts";
 import { totalInFull, totalsShown } from "./setup-words.ts";
 import { conditionInWords, skippedBecause, viewsOf } from "./views.ts";
 
@@ -31,7 +32,7 @@ export function lostFrom(
     const colour = t(`databases.colorsWithin.${each.colour}`);
     lost.push(t("databases.lost.color", { color: colour, asked: conditionInWords(before, each) }));
   }
-  if (view.layout === "table" || view.layout === "chart") {
+  if (hasGroups(view.layout)) {
     const { by } = groupsFrom(before, view);
     if (by && !groupsFrom(after, view).by)
       lost.push(t("databases.lost.groups", { property: by.name }));

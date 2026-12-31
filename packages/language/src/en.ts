@@ -1010,6 +1010,7 @@ export const en = {
     colorsWithin: { red: "red", amber: "amber", green: "green", faint: "faint" },
     layouts: {
       table: "Table",
+      list: "List",
       board: "Board",
       calendar: "Calendar",
       figures: "Figures",
@@ -1242,6 +1243,7 @@ export const en = {
       widths: "Changed how wide the columns of “{{view}}” are",
       layouts: {
         table: "Made “{{view}}” a table",
+        list: "Made “{{view}}” a list",
         board: "Made “{{view}}” a board",
         calendar: "Made “{{view}}” a calendar",
         figures: "Made “{{view}}” figures",
@@ -2944,6 +2946,7 @@ export const en = {
         before: "Put “{{view}}” before “{{before}}”",
         layouts: {
           table: "Make “{{view}}” a table",
+          list: "Make “{{view}}” a list",
           board: "Make “{{view}}” a board",
           calendar: "Make “{{view}}” a calendar",
           figures: "Make “{{view}}” figures",

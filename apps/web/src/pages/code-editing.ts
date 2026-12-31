@@ -1,5 +1,6 @@
 // Writing code in a Page: its keys. Its colours are code-colours.ts's.
 
+import { headingLevelOf } from "@loom/pages";
 import { Extension } from "@tiptap/core";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -45,7 +46,10 @@ function moveOut(state: EditorState): Transaction | null {
   return tr;
 }
 
-/** Backspace at the very start of code, of a callout or of a section makes it text again. */
+/**
+ * Backspace at the very start of code, of a callout or of a section makes it text again, or
+ * the heading that a section's title is.
+ */
 function backToText(state: EditorState): Transaction | null {
   const { tr, selection } = state;
   const { $from, empty } = selection;
@@ -55,10 +59,12 @@ function backToText(state: EditorState): Transaction | null {
     $from.parent.type.name === "foldTitle" ||
     ($from.node(-1).type.name === "callout" && $from.index(-1) === 0);
   if (!isStart) return null;
+  const level = headingLevelOf($from.parent);
+  const kind = level === null ? "text" : `heading-${level}`;
   turnInto(
     tr,
     held(tr)!,
-    turnsInto.find(({ id }) => id === "text")!,
+    turnsInto.find(({ id }) => id === kind)!,
   );
   return tr;
 }

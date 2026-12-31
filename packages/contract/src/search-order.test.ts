@@ -3,6 +3,7 @@
 import { expect, test } from "vitest";
 import { fold, searchWords } from "./search-match.ts";
 import { findThings, type Findable } from "./search-order.ts";
+import type { SearchNarrowing } from "./search.ts";
 
 /** Things by a short name each, with the words of their text. */
 const things: (Findable & { text?: string })[] = [
@@ -43,10 +44,14 @@ const texts = {
     new Set(keys.filter((key) => things.find(({ id }) => id === key)?.text?.includes(word))),
 };
 
-const find = (typed: string, at: { projectId?: string; recent?: string[] } = {}) =>
+const find = (
+  typed: string,
+  at: { projectId?: string; recent?: string[]; only?: SearchNarrowing } = {},
+) =>
   findThings(things, searchWords(typed), texts, {
     projectId: at.projectId ?? null,
     recent: at.recent ?? [],
+    only: at.only ?? {},
   }).map(({ thing: { id }, by }) => `${id} by ${by}`);
 
 test("names come before text, Pages' text before chats', and what is closed after its equals", () => {
@@ -118,4 +123,45 @@ test("a slip is forgiven in names, not in text", () => {
 
 test("nothing typed finds nothing", () => {
   expect(find("  ")).toEqual([]);
+});
+
+test.each<[what: string, typed: string, only: SearchNarrowing, found: string[]]>([
+  ["one Project", "übergabe", { projectId: "loom" }, ["asked by name", "talk by text"]],
+  ["Pages", "schlüssel", { kind: "page" }, ["diary by text", "lease by text"]],
+  // A Workspace is its current chat too.
+  ["chats", "uhr", { kind: "chat" }, ["work by text"]],
+  ["Workspaces", "übergabe", { kind: "workspace" }, []],
+  [
+    "what was changed since",
+    "übergabe",
+    { kind: "page", changedSince: 5 },
+    ["handover by name", "diary by text"],
+  ],
+  [
+    "all of it at once",
+    "übergabe",
+    { projectId: "umzug", kind: "page", changedSince: 6 },
+    ["diary by text"],
+  ],
+])("narrowed to %s, “%s” finds only that", (_what, typed, only, found) => {
+  expect(find(typed, { only })).toEqual(found);
+});
+
+test("narrowed, nothing typed finds all that is left, what was changed last first", () => {
+  expect(find("", { only: { projectId: "loom", changedSince: 1 } })).toEqual([
+    "talk by name",
+    "asked by name",
+  ]);
+  expect(find("", { only: { kind: "page" } })).toEqual([
+    "diary by name",
+    "handover by name",
+    "lease by name",
+  ]);
+});
+
+test("words in quotes are found as they stand together, and no slip in them is forgiven", () => {
+  expect(find('"um 9 uhr"')).toEqual(["diary by text"]);
+  expect(find('"9 um uhr"')).toEqual([]);
+  expect(find('"übergabe an"')).toEqual(["asked by name"]);
+  expect(find('"übergabe am claude"')).toEqual([]);
 });

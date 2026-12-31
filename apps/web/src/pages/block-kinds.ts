@@ -5,6 +5,7 @@
 import { fold, type Day } from "@loom/contract";
 import { addDays, remindedOf } from "@loom/databases";
 import { inEnglish, t } from "@loom/language";
+import { headingLevelOf, type FoldLevel } from "@loom/pages";
 import { Fragment, type Node, type NodeType, type Schema } from "@tiptap/pm/model";
 import {
   Bell,
@@ -33,7 +34,15 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { EditorState } from "@tiptap/pm/state";
-import { hasLines, kindsIn, type Gather, type Held, type Line, type Make } from "./blocks.ts";
+import {
+  hasLines,
+  kindsIn,
+  type Alter,
+  type Gather,
+  type Held,
+  type Line,
+  type Make,
+} from "./blocks.ts";
 import type { ViewStep } from "./view-choices.ts";
 
 /** Its name is `pages.kinds` in packages/language, and `kindWords` what else it is found by. */
@@ -49,6 +58,9 @@ type KindId =
   | "callout"
   | "code"
   | "fold"
+  | "fold-1"
+  | "fold-2"
+  | "fold-3"
   | "page"
   | "columns-2"
   | "columns-3"
@@ -74,6 +86,7 @@ export interface LineKind extends Named {
   make: Make;
   /** Holds whole blocks, not their lines. */
   gather?: Gather;
+  alter?: Alter;
 }
 
 /** Something of its own that is put in. */
@@ -173,7 +186,7 @@ const coded = gathered((lines, nodes, schema) => {
 });
 
 /** The first words are its title, and all that comes after them is in it. */
-const folded: Gather = ([first, ...others], schema) => {
+const folded = (level: FoldLevel, [first, ...others]: readonly Node[], schema: Schema): Node => {
   const { nodes } = schema;
   let title = first!.content;
   let inside: Node[];
@@ -188,17 +201,31 @@ const folded: Gather = ([first, ...others], schema) => {
   } else if (hasLines(first!) && !first!.isTextblock) {
     // A quote or a callout may start with a list.
     if (first!.firstChild!.type.isInGroup("list")) {
-      return folded([...first!.children, ...others], schema);
+      return folded(level, [...first!.children, ...others], schema);
     }
     title = first!.firstChild!.content;
     inside = first!.children.slice(1);
   } else [title, inside] = [Fragment.empty, [first!]];
   const blocks = [...inside, ...others];
   return nodes["fold"]!.create(null, [
-    nodes["foldTitle"]!.create(null, title),
+    nodes["foldTitle"]!.create({ level }, title),
     ...(blocks.length > 0 ? blocks : [nodes["paragraph"]!.create()]),
   ]);
 };
+
+const isFold = (block: Node | null): boolean => block?.type.name === "fold";
+/** A section with a title of this size. One of another size stays the section it is, and as open. */
+const foldOf = (level: FoldLevel): Pick<LineKind, "is" | "make" | "gather" | "alter"> => ({
+  is: (block) => isFold(block) && headingLevelOf(block.firstChild!) === level,
+  make: textMade("paragraph"),
+  gather: (blocks, schema) => folded(level, blocks, schema),
+  alter: (tr, { from, to }) => {
+    const block = tr.doc.nodeAt(from);
+    if (!isFold(block) || from + block!.nodeSize !== to) return false;
+    tr.setNodeAttribute(from + 1, "level", level);
+    return true;
+  },
+});
 
 const lineKinds: readonly LineKind[] = [
   {
@@ -243,13 +270,10 @@ const lineKinds: readonly LineKind[] = [
     is: ({ type }) => type.name === "codeBlock",
     make: coded,
   },
-  {
-    id: "fold",
-    sign: ListCollapse,
-    is: ({ type }) => type.name === "fold",
-    make: textMade("paragraph"),
-    gather: folded,
-  },
+  { id: "fold", sign: ListCollapse, ...foldOf(null) },
+  { id: "fold-1", sign: ListCollapse, ...foldOf(1) },
+  { id: "fold-2", sign: ListCollapse, ...foldOf(2) },
+  { id: "fold-3", sign: ListCollapse, ...foldOf(3) },
 ];
 
 /** Two columns under a row of headings, and room for two lines. */

@@ -22,7 +22,7 @@ import { linkTargetOf } from "./links.ts";
 import { textMarkdown } from "./markdown.ts";
 import { customBlockIn } from "./custom-block-in-text.ts";
 import { newRowIn } from "./new-row-block.ts";
-import { lookOf } from "./section-blocks.ts";
+import { headingLevelOf, lookOf } from "./section-blocks.ts";
 import { viewIn, type ViewAttrs } from "./view-block.ts";
 
 /** Words, and where they lead: an address as Markdown has it, or null for words alone. */
@@ -112,9 +112,8 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
       return wordsWritten(node.text!, marksOf(node));
     }
     const { content: _, ...own } = node.toJSON() as JSONContent;
-    // The title is the one heading of the first level.
     if (node.type.name === "heading") {
-      own.attrs = { ...own.attrs, level: (node.attrs["level"] as number) + 1 };
+      own.attrs = { ...own.attrs, level: oneBelow(headingLevelOf(node)) };
     }
     if (node.isLeaf) return [own];
     // Markdown has none, so they stand one under the other.
@@ -132,10 +131,13 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
   return doc.children.flatMap((block) => written(block, false));
 }
 
+/** The Page's title is the one heading of the first level, so its text's start under that. */
+const oneBelow = (level: number | null): number | null => level && level + 1;
+
 /** A section's title is HTML for readers of Markdown, where a sign for bold would show: so it is words alone. */
 const titleWritten = (title: Node, how: WrittenOut): Block => ({
   type: title.type.name,
-  attrs: { plain: true },
+  attrs: { plain: true, level: oneBelow(headingLevelOf(title)) },
   content: title.children.map((node): Block =>
     saysBreak(node)
       ? (node.toJSON() as Block)

@@ -97,7 +97,7 @@ A Property that Loom works out for each row, from the row's other Properties, th
 _Avoid_: rollup, calculated field
 
 **Button**:
-A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
+A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed, or a day so many days later. It can also add to a Number. Once a row holds all that its Button sets, the Button shows as done there; one that adds never does. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
 
 **Rule**:
 What a Status, a Choice or a Checkbox sets by itself in its row as it becomes one of its values, such as today in a Date as the Status becomes Done. Each value has one, and it sets what a Button could. What someone gives in the same change counts before it, and rows that come out of a file have none of it.
@@ -162,7 +162,7 @@ What the person puts into Loom in a few seconds, without opening a Page first. I
 _Avoid_: capture, memo, draft
 
 **Search**:
-The one place the person looks for anything in Loom, by its name or its text: Projects, Workspaces, Pages, chats, and a repository's files by name only. It leaves out Templates and old Versions, and only counts what is in the Trash.
+The one place the person looks for anything in Loom, by its name or its text: Projects, Workspaces, Pages, chats, and a repository's files by name only. It leaves out Templates and old Versions, and only counts what is in the Trash. Words in quotes are found only as they stand together. It can be narrowed to one Project, one kind of thing or what was changed lately, until it is closed.
 _Avoid_: palette, find (that is inside one open Page or chat)
 
 **Find in Page**:

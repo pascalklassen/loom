@@ -9,6 +9,10 @@ const heading = (level: number, text: string) => ({
   attrs: { level },
   ...words(text),
 });
+const section = (level: number | null, title: string, ...inside: object[]) => ({
+  type: "fold",
+  content: [{ type: "foldTitle", attrs: { level }, ...words(title) }, ...inside],
+});
 const column = (...content: object[]) => ({ type: "column", content });
 const outlineOf = (...content: object[]) =>
   headingsIn(pageSchema.nodeFromJSON({ type: "doc", content })).map(
@@ -25,6 +29,12 @@ test("headings are in the outline wherever they stand, and one that says nothing
       { type: "columns", content: [column(heading(3, "Left")), column(line("Right"))] },
     ),
   ).toEqual(["North", "  Slope", "    Left"]);
+});
+
+test("a section's title is in the outline when it is as large as a heading", () => {
+  expect(
+    outlineOf(section(1, "North", heading(2, "Slope")), section(null, "Later", line("Peas"))),
+  ).toEqual(["North", "  Slope"]);
 });
 
 test("a text without large headings has its largest at the start", () => {

@@ -179,12 +179,38 @@
 .page-text .fold {
   /* What a card adds around it. */
   --fold-room: 0px;
+  /* As high as the first line of its title. */
+  --title-line: calc(var(--text-document) * var(--text-document--line-height));
+  /* What a band behind it adds over that. */
+  --title-room: 0px;
   position: relative;
   padding-inline-start: calc(1.5rem + var(--fold-room));
 }
-.page-text .fold-title {
+.page-text p.fold-title {
   color: var(--strong);
   font-weight: 600;
+}
+/* One as large as a heading looks as that does, with the room over it on the section. */
+.page-text .fold-title {
+  margin-top: 0;
+}
+.page-text .fold:where([data-level="1"]) {
+  --title-size: calc(1.75rem * var(--text-scale) * var(--heading-size, 1));
+  --title-line: calc(var(--title-size) * 1.25);
+  margin-top: 2.25rem;
+}
+.page-text .fold:where([data-level="2"]) {
+  --title-size: calc(var(--text-section) * var(--heading-size, 1));
+  --title-line: calc(var(--title-size) * var(--text-section--line-height));
+  margin-top: 2rem;
+}
+.page-text .fold:where([data-level="3"]) {
+  --title-size: calc(var(--text-workspace-title) * var(--heading-size, 1));
+  --title-line: calc(var(--title-size) * var(--text-workspace-title--line-height));
+  margin-top: 1.5rem;
+}
+.page-text .fold:first-child {
+  margin-top: 0;
 }
 .page-text .fold-title:has(> .ProseMirror-trailingBreak:only-child)::before {
   float: left;
@@ -204,9 +230,8 @@
 }
 /* In the middle of the title's first line. */
 .page-text .fold-sign {
-  --first-line: calc(var(--text-document) * var(--text-document--line-height));
   position: absolute;
-  inset-block-start: calc((var(--first-line) - 1.5rem) / 2 + var(--fold-room));
+  inset-block-start: calc((var(--title-line) - 1.5rem) / 2 + var(--title-room) + var(--fold-room));
   inset-inline-start: calc(var(--fold-room) - 0.25rem);
   display: grid;
   place-items: center;
@@ -237,7 +262,9 @@
     padding-inline-start: calc(1.75rem + var(--fold-room));
   }
   .page-text .fold-sign {
-    inset-block-start: calc((var(--first-line) - var(--thumb)) / 2 + var(--fold-room));
+    inset-block-start: calc(
+      (var(--title-line) - var(--thumb)) / 2 + var(--title-room) + var(--fold-room)
+    );
     inset-inline-start: calc(1.75rem - var(--thumb) + var(--fold-room));
     width: var(--thumb);
     height: var(--thumb);
@@ -980,6 +1007,9 @@ del.page-change + ins.page-change {
   padding: 0.25em 0.625rem;
   border-radius: var(--radius-lg);
   background-color: var(--heading-band);
+}
+[data-heading-mark="band"] .page-text .fold[data-level] {
+  --title-room: calc(var(--title-size) * 0.25);
 }
 
 /* The names over the columns of a table. */

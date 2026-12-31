@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { utilityProcess, type UtilityProcess } from "electron";
 import {
   serverToHost,
+  type HostReminder,
   type DrawnBlock,
   type HostToServer,
   type ServerToHost,
@@ -26,6 +27,8 @@ export interface ServerHostOptions {
   extraArgs: readonly string[];
   /** The language Loom speaks, before anything else and whenever that changes. */
   onLanguage: (language: Settings["language"]) => void;
+  /** A day is near. It may come before the server is ready. */
+  onRemind: (reminder: HostReminder) => void;
   /** Takes pictures of a Custom block, for the agent that wrote it. */
   drawBlock: (pageId: string) => Promise<DrawnBlock>;
   /** Called after every start, the first included, before anything else talks to it. */
@@ -97,6 +100,8 @@ export class ServerHost {
           }, reject);
         } else if (message.data.type === "language") {
           this.#options.onLanguage(message.data.language);
+        } else if (message.data.type === "remind") {
+          this.#options.onRemind(message.data);
         } else if (message.data.type === "draw-block") {
           const { requestId, pageId } = message.data;
           void this.#options
@@ -150,7 +155,17 @@ export class ServerHost {
     return reply.token;
   }
 
-  #request(type: Exclude<HostToServer["type"], "clock" | "drawn-block">): Promise<ServerToHost> {
+  /** The person opened what a reminder is about, so it goes from every window. */
+  reminderSeen(id: string): void {
+    const message: HostToServer = { type: "reminder-seen", id };
+    // As in #request.
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin
+    this.#child?.postMessage(message);
+  }
+
+  #request(
+    type: Exclude<HostToServer["type"], "clock" | "drawn-block" | "reminder-seen">,
+  ): Promise<ServerToHost> {
     const child = this.#child;
     if (!child) return Promise.reject(new Error("The server is not running"));
     const requestId = randomUUID();

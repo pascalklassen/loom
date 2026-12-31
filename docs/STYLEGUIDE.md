@@ -1109,7 +1109,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - What a Date reminds of, or a Formula that gives one, is under "Remind me" in its
   `Panel`: a line for each reminder with its day, picked or typed as a number of days, and
   its time (`ReminderSetup`). While no
-  Device has notifications on it says so there, with the way to Settings. In an open Loom a
+  Device has notifications on it says so there, with the way to Settings, but not in the
+  desktop app: that shows a notification of the system's by itself, unless its window is in
+  front (`apps/desktop/src/main/reminders.ts`). In an open Loom a
   reminder is a toast that stays, with "Open" and a quiet "Dismiss" (`RemindersInLoom`):
   "Tomorrow: Return the books" over the Database's name, or "3 for tomorrow" over the
   titles. Seen in one window, it goes from all.

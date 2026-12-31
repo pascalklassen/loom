@@ -756,7 +756,7 @@ export const de = {
       title: "Geräte",
       note: "Browser, die in diesem Loom angemeldet sind. Jeder bleibt es, bis du ihn abmeldest oder er 30 Tage lang nicht benutzt wird.",
       loading: "Die Geräte werden geladen …",
-      none: "Noch keine Browser. Das Desktop-Fenster zählt nicht dazu.",
+      none: "Noch keine Browser. Die Desktop-App zählt nicht dazu, sie meldet Erinnerungen von selbst.",
       thisBrowser: "Dieser Browser",
       seen: "Angemeldet am {{day}} · zuletzt gesehen {{ago}}",
       seenFrom: "Angemeldet am {{day}} · zuletzt gesehen {{ago}} von {{address}}",
@@ -1565,7 +1565,7 @@ export const de = {
         timeTrouble: "Hier fehlt eine Uhrzeit, zum Beispiel 09:00.",
         remove: "Erinnerung {{when}} entfernen",
         nowhere:
-          "Kein Gerät hat Benachrichtigungen an, deshalb erscheint sie nur in einem offenen Loom. {{settings}}",
+          "Kein Gerät hat Benachrichtigungen an, deshalb erscheint sie nur in der Desktop-App und in einem offenen Loom. {{settings}}",
         turnOn: "In den Einstellungen einschalten",
       },
       formula: {

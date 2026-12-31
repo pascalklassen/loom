@@ -2,6 +2,7 @@
 // over `parentPort`, or any Node parent over IPC). Not part of the wire.
 
 import { z } from "zod";
+import { reminded } from "./reminder.ts";
 import { language } from "./settings.ts";
 
 export const serverToHost = z.discriminatedUnion("type", [
@@ -20,6 +21,14 @@ export const serverToHost = z.discriminatedUnion("type", [
     type: z.literal("github-token"),
     requestId: z.string(),
     token: z.string().nullable(),
+  }),
+  /** A day is near: for a notification of the system's, whose click opens `path`. */
+  z.object({
+    type: z.literal("remind"),
+    id: reminded.shape.id,
+    title: z.string(),
+    body: z.string(),
+    path: z.string(),
   }),
   /** The clock stands where it was set, and what fell due by then is done. */
   z.object({ type: z.literal("clock"), requestId: z.string() }),
@@ -49,6 +58,8 @@ export const hostToServer = z.discriminatedUnion("type", [
   /** Asks for the person's GitHub token, for the updater to read the private
    * releases. */
   z.object({ type: z.literal("github-token"), requestId: z.string() }),
+  /** The person opened what a reminder is about. */
+  z.object({ type: z.literal("reminder-seen"), id: reminded.shape.id }),
   /** Sets the clock of a server started with `--clock`, for tests; milliseconds since the epoch. */
   z.object({ type: z.literal("clock"), requestId: z.string(), at: z.int() }),
   /** The pictures that `draw-block` asked for; null when the host couldn't make them. */
@@ -59,6 +70,8 @@ export const hostToServer = z.discriminatedUnion("type", [
   }),
 ]);
 export type HostToServer = z.infer<typeof hostToServer>;
+/** What the desktop app shows of a reminder. */
+export type HostReminder = Omit<Extract<ServerToHost, { type: "remind" }>, "type">;
 
 /**
  * `server.json` in the data folder: the server that holds the folder. The

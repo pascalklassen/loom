@@ -205,7 +205,7 @@ function over(
     trash,
     clock,
     isClosed,
-    notifier: { remind: ({ title }) => void said.push({ day: today.day, title }) },
+    notifier: { remind: (_, { title }) => void said.push({ day: today.day, title }) },
   });
   reminders.start();
   const search = new Search({

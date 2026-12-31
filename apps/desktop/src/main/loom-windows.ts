@@ -11,10 +11,12 @@ import { titleBarOptions } from "./title-bar.ts";
 import { besideWindow } from "./window-placing.ts";
 
 export interface LoomWindows {
-  /** Brings the window the person was in last to the front, or opens the first one. */
-  show(): void;
+  /** Brings the window the person was in last to the front, or opens the first one: there, if a path is given. */
+  show(path?: string): void;
   /** Opens another, at a place in Loom, or at Home. */
   open(address?: string): void;
+  /** Whether the person is in one of them. */
+  isInFront(): boolean;
 }
 
 export function loomWindows({
@@ -72,16 +74,17 @@ export function loomWindows({
     });
   };
 
-  const show = () => {
+  const show = (path?: string) => {
     const window = windows.at(-1);
-    if (!window) return open();
+    if (!window) return open(path && new URL(path, origin()).href);
+    if (path !== undefined) window.webContents.send("loom:open", path);
     if (window.isMinimized()) window.restore();
     if (offScreen) return window.showInactive();
     window.show();
     window.focus();
   };
 
-  return { show, open };
+  return { show, open, isInFront: () => windows.some((window) => window.isFocused()) };
 }
 
 const beside = (window: BrowserWindow) => {

@@ -8,9 +8,10 @@ import { speak, spoken, t } from "@loom/language";
 import { app, dialog, globalShortcut, powerMonitor, session, shell } from "electron";
 import { pictureBlock } from "./block-pictures.ts";
 import { installHostCapabilities } from "./host-capabilities.ts";
-import { loomWindows } from "./loom-windows.ts";
+import { loomWindows, type LoomWindows } from "./loom-windows.ts";
 import { keepQuickNoteShortcut, withWindowReady } from "./quick-note-shortcut.ts";
 import { quickNoteWindow } from "./quick-note-window.ts";
+import { nameForNotifications, showReminder } from "./reminders.ts";
 import { checkSpelling } from "./right-click.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { onSessionEnd } from "./session-end.ts";
@@ -47,6 +48,8 @@ if (offScreen) {
   app.commandLine.appendSwitch("disable-renderer-backgrounding");
 }
 
+nameForNotifications();
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -59,8 +62,8 @@ async function run(): Promise<void> {
   let quitting = false;
   /** Started at sign-in: no window until the person asks for one. */
   let inTray = process.argv.includes(inTrayFlag);
-  /** Opens the window or brings it to the front; set once the server runs. */
-  let showWindow: (() => void) | null = null;
+  /** Set once the server runs. */
+  let windows: LoomWindows | null = null;
   /** Kept referenced: a collected Tray disappears. */
   let shellUi: ShellUi | null = null;
 
@@ -68,7 +71,7 @@ async function run(): Promise<void> {
   app.on("second-instance", (_event, argv) => {
     if (argv.includes(inTrayFlag)) return;
     inTray = false;
-    showWindow?.();
+    windows?.show();
   });
 
   await app.whenReady();
@@ -87,6 +90,14 @@ async function run(): Promise<void> {
       if (language === spoken()) return;
       speak(language);
       shellUi?.say();
+    },
+    onRemind: (reminder) => {
+      if (windows?.isInFront()) return;
+      showReminder(reminder, ({ id, path }) => {
+        inTray = false;
+        server.reminderSeen(id);
+        windows?.show(path);
+      });
     },
     drawBlock: (pageId) => pictureBlock(pageId, () => appOrigin),
     onReady: async (info) => {
@@ -115,7 +126,7 @@ async function run(): Promise<void> {
     origin: () => appOrigin,
     offScreen,
     quitting: () => quitting,
-    openPlace: (address) => windows.open(address),
+    openPlace: (address) => windows?.open(address),
   });
   const kept = keepQuickNoteShortcut(globalShortcut, {
     file: join(app.getPath("userData"), "quick-note-shortcut"),
@@ -135,13 +146,13 @@ async function run(): Promise<void> {
   /** Once Loom's own window has loaded, or stays away: it goes first. */
   const prepareQuickNote = () => void quickNoteShortcut.read();
 
-  const windows = loomWindows({
+  const opened = loomWindows({
     origin: () => appOrigin,
     offScreen,
     quitting: () => quitting,
     onSettled: prepareQuickNote,
   });
-  showWindow = windows.show;
+  windows = opened;
   // Linux ends a session with SIGTERM, which Electron takes as a quit; this is
   // the computer shutting down, which it tells sooner.
   powerMonitor.on("shutdown", () => app.quit());
@@ -151,8 +162,8 @@ async function run(): Promise<void> {
 
   let updater: Updater | null = null;
   shellUi = installShellUi({
-    showWindow,
-    newWindow: () => windows.open(),
+    showWindow: () => opened.show(),
+    newWindow: () => opened.open(),
     openInBrowser: () => void openInBrowser(server, appOrigin),
     restartToUpdate: () =>
       void updater?.restartToUpdate().then((why) => {
@@ -174,7 +185,7 @@ async function run(): Promise<void> {
 
   app.on("window-all-closed", () => app.quit());
   if (inTray) prepareQuickNote();
-  else windows.show();
+  else opened.show();
 }
 
 /**

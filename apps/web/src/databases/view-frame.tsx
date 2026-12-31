@@ -942,12 +942,16 @@ export function ViewFrame({
             </div>
           )}
           {hidesControls && findRows.under && <div className="flex pb-2.5">{findRows.under}</div>}
-          {/* The grip of the block stands beside the first line, which is one of the rows' own now. */}
+          {/* The grip of the block stands beside the first line, which is one of the rows' own now.
+              Where ticks and dots are beside that already, it stands at the block's upper edge. */}
           {hidesControls && !onPaper && (
             <span
               aria-hidden
               data-first-line=""
-              className="pointer-events-none absolute inset-x-0 top-0 h-control-sm touch:hidden"
+              className={cn(
+                "pointer-events-none absolute inset-x-0 touch:hidden",
+                inLines ? "-top-4 h-5" : "top-0 h-control-sm",
+              )}
             />
           )}
           {panels.panel}

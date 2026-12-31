@@ -796,7 +796,8 @@ no Save button and nothing that says "saved".
   (`link-card.tsx`), and in an old Version with Copy alone. A click opens it. Words
   that are selected have the bar, and no card.
 - "+" and the grip stand in the room beside the block under the pointer, and
-  never under touch. What the grip's menu and drag do, the keys do too: Esc marks
+  never under touch: beside its first line, or at the upper edge of rows that stand there alone
+  ("Hide controls"), whose own dots and ticks are beside that line. What the grip's menu and drag do, the keys do too: Esc marks
   the block, arrows go on, `Alt` with an arrow moves it.
 - A press beside the text that is dragged marks every block its box touches (`mark-by-mouse.tsx`).
   Shift and a click mark on to that block, and with words selected in several blocks the grip of
@@ -816,7 +817,7 @@ no Save button and nothing that says "saved".
 - Columns are two or three beside each other, equally wide at first, 2rem apart and without a
   line between them. Under a mouse the gap shows an edge (`columns-view.ts`), right beside the
   column on its left: the rest of the gap is for the grip, the dots and the ticks beside what
-  stands on its right, and none of them lies on that line. For a table or a list there the gap is
+  stands on its right, and none of them lies on that line. For a table, a list or a feed there the gap is
   3.75rem, in cards too as far as their padding doesn't have that room. The edge goes
   along with the pointer. Let go, it glides to the nearest twelfth of the room, and no column
   gets less than two of them; a double-click makes them equal again, and Esc lets go. "Column width" in the menu of a block in one has the quarters, thirds and half. Where the text is narrower than 28rem, or 40rem for three, they stand under
@@ -1266,8 +1267,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - Where a filter leaves nothing it says "No row fits this filter.", and never "No rows
   yet."
 - A press on a row's title in a list, or on its card, opens the row beside the list (`RowBeside`), and
-  in a table "Open" does, which shows at the end of the title's cell under the pointer (`OpenRow`),
-  as Enter on the title does. There a press on the title types it, as one on any value does; on a
+  in a table "Open" does, a quiet button without an outline that shows at the end of the title's cell under the
+  pointer (`OpenRow`); the cell is lit, or the button, whichever a press would be on. Enter
+  on the title does the same. There a press on the title types it, as one on any value does; on a
   touch screen, and where the title can't be changed, it opens the row. The row stands in the
   panel a chat has, and nothing in the list moves: only for a card that starts under
   the panel, as in a gallery, does the page go sideways. The list marks it as

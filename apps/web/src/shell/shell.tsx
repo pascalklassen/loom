@@ -31,6 +31,7 @@ import { useQuickNote } from "../quick-note/quick-note-store.ts";
 import { WaitingInLoom } from "../quick-note/waiting/waiting-in-loom.tsx";
 import { NewWorkspaceReady } from "../workspaces/new-workspace-ready.tsx";
 import { BesideContext } from "./beside.tsx";
+import { CenterContext, underCenter } from "./center-place.tsx";
 import { FootContext } from "./foot.tsx";
 import { NewDialogs } from "./new-dialogs.tsx";
 import { useNew } from "./new-store.ts";
@@ -49,6 +50,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [end, setEnd] = useState<HTMLElement | null>(null);
   const [corner, setCorner] = useState<HTMLElement | null>(null);
   const [beside, setBeside] = useState<HTMLElement | null>(null);
+  const [center, setCenter] = useState<HTMLElement | null>(null);
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   const ends = useMemo(() => ({ end, corner }), [end, corner]);
   const main = useRef<HTMLElement>(null);
@@ -62,7 +64,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="flex h-svh overflow-hidden bg-background text-foreground print:block print:h-auto print:overflow-visible">
       {/* At its end, so that it slides out of the window instead of being covered. */}
       <Fold open={docked} along="width" className="flex shrink-0 justify-end print:hidden">
-        <div className="w-66 shrink-0">
+        <div {...underCenter} className="w-66 shrink-0">
           <Sidebar />
         </div>
       </Fold>
@@ -73,7 +75,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </DrawerContent>
         </Drawer>
       )}
-      <div data-page-and-beside className="@container/both flex min-w-0 flex-1">
+      <div data-page-and-beside {...underCenter} className="@container/both flex min-w-0 flex-1">
         <div data-frame className="@container/frame flex min-w-0 flex-1 flex-col">
           <TopBar
             sidebarShown={docked}
@@ -86,13 +88,15 @@ export function Shell({ children }: { children: ReactNode }) {
           <TopBarEndContext value={ends}>
             <FootContext value={foot}>
               <BesideContext value={beside}>
-                {/* What is as high as the frame scrolls in itself, and has no use for the room. */}
-                <main
-                  ref={main}
-                  className="min-h-0 flex-1 scroll-room-0 overflow-auto has-[>.h-full]:[scrollbar-gutter:auto] print:overflow-visible"
-                >
-                  {children}
-                </main>
+                <CenterContext value={center}>
+                  {/* What is as high as the frame scrolls in itself, and has no use for the room. */}
+                  <main
+                    ref={main}
+                    className="min-h-0 flex-1 scroll-room-0 overflow-auto has-[>.h-full]:[scrollbar-gutter:auto] print:overflow-visible"
+                  >
+                    {children}
+                  </main>
+                </CenterContext>
               </BesideContext>
             </FootContext>
           </TopBarEndContext>
@@ -101,6 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         <div ref={setBeside} className="contents print:hidden" />
       </div>
+      <div ref={setCenter} className="contents print:hidden" />
       <WaitingAnnouncement />
       <CommandPalette />
       <NewDialogs />

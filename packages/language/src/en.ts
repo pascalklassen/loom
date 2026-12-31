@@ -1106,6 +1106,20 @@ export const en = {
       open: "Open as a page",
       openNamed: "Open {{title}} as a page",
     },
+    /** How a row opens. */
+    opening: {
+      side: "Side panel",
+      center: "Centered",
+      page: "Full page",
+      tab: "New tab",
+      window: "New window",
+      /** The button over an open row that has all of them. */
+      how: "How it opens",
+      /** In that: what counts for every row of its View. */
+      always: "Always in “{{view}}”",
+      /** In the "…" of a View. */
+      rows: "Open rows",
+    },
     dueDate: "Due date",
     /** Rows with some weeks of their own, which Tasks are put in. */
     sprints: {
@@ -1517,6 +1531,7 @@ export const en = {
       },
       totals: "Changed the totals of “{{view}}”",
       colors: "Changed the colors of “{{view}}”",
+      opens: "Changed how the rows of “{{view}}” open",
       gallery: "Changed the cards of “{{view}}”",
       calendar: "Changed what the calendar of “{{view}}” shows",
       timeline: "Changed what the timeline of “{{view}}” shows",

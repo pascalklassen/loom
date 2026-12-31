@@ -708,6 +708,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   block: null,
   totals: [],
   colours: [],
+  opens: null,
 };
 
 export const newView = (

@@ -1122,6 +1122,17 @@ export const de = {
       open: "Als Seite öffnen",
       openNamed: "{{title}} als Seite öffnen",
     },
+    /** Wie sich eine Zeile öffnet. */
+    opening: {
+      side: "Seitlich",
+      center: "Zentriert",
+      page: "Ganze Seite",
+      tab: "Neuer Tab",
+      window: "Neues Fenster",
+      how: "Art zu öffnen",
+      always: "Immer in „{{view}}“",
+      rows: "Zeilen öffnen",
+    },
     dueDate: "Fälligkeit",
     /** Zeilen mit einigen Wochen, in die Aufgaben kommen. */
     sprints: {
@@ -1528,6 +1539,7 @@ export const de = {
       },
       totals: "Auswertungen von „{{view}}“ geändert",
       colors: "Farben von „{{view}}“ geändert",
+      opens: "Geändert, wie sich Zeilen von „{{view}}“ öffnen",
       gallery: "Karten von „{{view}}“ geändert",
       calendar: "Kalender von „{{view}}“ geändert",
       timeline: "Zeitleiste von „{{view}}“ geändert",

@@ -61,7 +61,10 @@ export function useStayingRow(
 
   const cameTo = useEffectEvent((target: EventTarget | null) => {
     if (!(target instanceof Element) || target === document.body) return;
-    if (target === document.documentElement || target.closest(overThePage)) return;
+    if (target === document.documentElement) return;
+    const over = target.closest(overThePage);
+    // A row that is open in the center is one, and the person is at that row in it.
+    if (over && rowBesideOf(over) === undefined) return;
     const drawn = target.closest<HTMLElement>("[data-row]");
     // The same row in another View isn't this one's.
     const id = drawn && isInView(drawn, viewId) ? drawn.dataset["row"] : rowBesideOf(target);

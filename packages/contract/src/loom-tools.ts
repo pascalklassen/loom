@@ -37,6 +37,7 @@ import {
   totalKind,
   totalLabel,
   rowColour,
+  rowOpening,
   viewColour,
   filterMatch,
   viewCondition,
@@ -489,6 +490,12 @@ const changedView = z.strictObject({
     })
     .optional()
     .describe("Of a timeline, beside `on`."),
+  opens: rowOpening
+    .nullable()
+    .optional()
+    .describe(
+      "How a row opens when the person presses it: in a panel at the “side” of the list, in the “center” over it, or as a “page”. Null is what is usual for the layout, as in a new one: “center” in a gallery and a calendar, “page” in a custom one, else “side”. Figures, a chart and a dashboard have no rows of their own to open.",
+    ),
   tiles: z
     .array(
       z.strictObject({
@@ -626,6 +633,7 @@ export const viewInText = changedView
     tiles: true,
     block: true,
     totals: true,
+    opens: true,
   })
   .extend({
     filters: z

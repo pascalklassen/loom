@@ -172,6 +172,7 @@ export const viewPatch = z.object({
   block: viewSettings.shape.block.unwrap().optional(),
   totals: viewSettings.shape.totals.unwrap().optional(),
   colours: viewSettings.shape.colours.unwrap().optional(),
+  opens: viewSettings.shape.opens.unwrap().optional(),
 });
 export type ViewPatch = z.infer<typeof viewPatch>;
 

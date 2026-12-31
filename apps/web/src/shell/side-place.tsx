@@ -8,7 +8,7 @@ import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Leaving } from "@loom/ui/components/leaving";
 import { ChevronsRight, X } from "lucide-react";
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import {
   panelWidth,
   useDraggedWidth,
@@ -19,9 +19,20 @@ import {
 import { useWideScreen } from "./use-wide-screen.ts";
 import { WidthEdge } from "./width-edge.tsx";
 
+/** Esc closes such a place, unless something in it had a use for the key. */
+export const closesOnEscape = (close: () => void) => (event: KeyboardEvent<HTMLElement>) => {
+  // A menu opened from here takes its own Esc, though React passes it on.
+  const own = event.target instanceof Node && event.currentTarget.contains(event.target);
+  if (event.key !== "Escape" || !own || event.defaultPrevented) return;
+  if (event.nativeEvent.isComposing) return;
+  event.preventDefault();
+  close();
+};
+
 export function SidePlace({
   of,
   title,
+  lead,
   picker,
   actions,
   close,
@@ -31,6 +42,8 @@ export function SidePlace({
   of: Beside;
   /** The name of what it shows. */
   title: string;
+  /** Buttons before the name. */
+  lead?: ReactNode;
   /** The name as a button that changes what shows, where there is more than one. */
   picker?: ReactNode;
   /** Buttons about what it shows, at the end of its head. */
@@ -61,14 +74,7 @@ export function SidePlace({
       data-side-place
       style={{ "--panel-width": width } as CSSProperties}
       className="below-notice flex min-h-0 animate-in flex-col bg-background duration-200 fade-in-0 slide-in-from-right-4 max-md:absolute max-md:inset-0 md:relative md:w-(--panel-width) md:shrink-0 md:border-l"
-      onKeyDown={(event) => {
-        // A menu opened from here takes its own Esc, though React passes it on.
-        const own = event.target instanceof Node && event.currentTarget.contains(event.target);
-        if (event.key !== "Escape" || !own || event.defaultPrevented) return;
-        if (event.nativeEvent.isComposing) return;
-        event.preventDefault();
-        close();
-      }}
+      onKeyDown={closesOnEscape(close)}
     >
       <Leaving of={panel} to={{ transform: "translateX(1rem)" }} />
       <WidthEdge
@@ -86,6 +92,7 @@ export function SidePlace({
         className="flex min-h-11.5 shrink-0 items-center gap-0.5 pr-2 pl-4 md:pl-2"
       >
         {wide && closes}
+        {lead}
         <h2
           title={picker ? undefined : title}
           className="flex min-w-0 flex-1 text-row md:pl-1.5 font-medium text-strong"

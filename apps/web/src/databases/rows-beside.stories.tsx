@@ -229,7 +229,7 @@ export const BesideATimeline = meta.story({
 });
 
 export const BesideACalendar = meta.story({
-  ...gardenJobs({ views: [{ name: "Jobs", layout: "calendar", on: jobs.due.id }] }),
+  ...gardenJobs({ views: [{ name: "Jobs", layout: "calendar", on: jobs.due.id, opens: "side" }] }),
   play: async ({ canvas, userEvent }) => {
     await goThrough(canvas, userEvent);
   },
@@ -237,7 +237,7 @@ export const BesideACalendar = meta.story({
 
 /** Only for a card that starts under the row does the Page go sideways. */
 export const BesideAGallery = meta.story({
-  ...inLayout({ layout: "gallery", shown: [picked.state.id] }),
+  ...inLayout({ layout: "gallery", shown: [picked.state.id], opens: "side" }),
   play: async ({ canvas, userEvent }) => {
     await expect(await goThrough(canvas, userEvent)).toEqual([0, 0]);
     await userEvent.click(step(await card(canvas), "Next row"));

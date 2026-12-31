@@ -8,7 +8,7 @@ import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { atOnce } from "../databases/database-query.ts";
-import { openRow, useOrders } from "../databases/rows-beside.ts";
+import { openedIn, openRow, useOrders } from "../databases/rows-beside.ts";
 import { remember } from "../databases/ways-back.ts";
 import { sayWithReason } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
@@ -117,7 +117,7 @@ export function duplicateHere(router: AnyRouter, page: Page): Promise<void> {
     const { row }: PageSearch = router.state.location.search;
     const { pageId } = (router.state.matches.at(-1)?.params ?? {}) as { pageId?: string };
     if (pageId !== undefined && row === other.id) {
-      openRow(router, { id: pageId }, next.id, useOrders.getState().from);
+      openRow(router, { id: pageId }, next.id, useOrders.getState().from, openedIn(router));
     } else if (pageId === other.id) await router.navigate(pageLink(next));
   };
   return duplicatePage(router.options.context.queryClient, page, {

@@ -13,7 +13,7 @@ import { pagePlaceLink } from "../shell/links.ts";
 export function withBeside(
   router: AnyRouter,
   page: Pick<Page, "id">,
-  beside: Pick<PageSearch, "history" | "chat" | "row">,
+  beside: Pick<PageSearch, "history" | "chat" | "row" | "rowIn">,
 ) {
   const { pageId } = (router.state.matches.at(-1)?.params ?? {}) as { pageId?: string };
   const { view }: PageSearch = pageId === page.id ? router.state.location.search : {};

@@ -69,14 +69,15 @@ function Running({
     setTrouble((first) => first ?? where);
   });
   const [drew, setDrew] = useState(false);
-  const [measured] = useState(() => (height: number) => setDrew(height > 0));
+  // One that has nothing left to draw drew all the same.
+  const [measured] = useState(() => (height: number) => setDrew((before) => before || height > 0));
   const [wantsRows, setWantsRows] = useState(false);
   const isWithout = wantsRows && !hasRows;
   // It waits for them as long as Loom does.
   const waits = wantsRows && hasRows && !rows;
-  const nothingYet = !drew && trouble === null && !isWithout && !waits;
-  const takesLong = useAfter(nothingYet, spinnerAfterMs);
-  const takesLonger = useAfter(nothingYet, stageWordsAfterMs);
+  // Loom says of a View without rows that it has none.
+  const hasNone = rows?.rows.length === 0;
+  const nothingYet = !drew && trouble === null && !isWithout && !waits && !hasNone;
   const gaveUp = useAfter(nothingYet, givenUpAfterMs);
   return (
     <div className="flex flex-col gap-3">
@@ -92,12 +93,7 @@ function Running({
           {t("blocks.nothing")}
         </Failed>
       ) : (
-        takesLong && (
-          <p role="status" className="flex items-center gap-2 text-row text-muted-foreground">
-            <LoaderCircle aria-hidden className="size-4 animate-spin" />
-            {takesLonger && t("blocks.starting")}
-          </p>
-        )
+        <Starting waits={nothingYet} />
       )}
       <LockedFrame
         code={code}
@@ -112,7 +108,20 @@ function Running({
   );
 }
 
-const Failed = (props: { children: ReactNode; act?: ReactNode }) => (
+/** Before a block draws: a spinner, and words once it takes long. */
+export function Starting({ waits }: { waits: boolean }) {
+  const takesLong = useAfter(waits, spinnerAfterMs);
+  const takesLonger = useAfter(waits, stageWordsAfterMs);
+  if (!takesLong) return null;
+  return (
+    <p role="status" className="flex items-center gap-2 text-row text-muted-foreground">
+      <LoaderCircle aria-hidden className="size-4 animate-spin" />
+      {takesLonger && t("blocks.starting")}
+    </p>
+  );
+}
+
+export const Failed = (props: { children: ReactNode; act?: ReactNode }) => (
   <Says
     sign={
       <TriangleAlert aria-hidden className="mt-0.75 size-3.5 shrink-0 text-needs-you-foreground" />
@@ -128,7 +137,7 @@ export const AskButton = ({ ask }: { ask: () => void }) => (
 );
 
 /** What Loom says of a block, on a card in its place or over it. */
-export const Says = ({
+const Says = ({
   children,
   sign,
   act,

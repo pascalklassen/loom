@@ -1,17 +1,17 @@
 // A View that a Custom block draws: its rows go into the block's frame, and what the block
 // makes of them stands in the place of a layout of Loom's own.
 
-import { pageTitle, type Page } from "@loom/contract";
+import { pageTitle, type Page, type View } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { use } from "react";
 import { blockCodeQuery } from "../blocks/block-query.ts";
-import { AskButton, CustomBlock } from "../blocks/custom-block.tsx";
+import { AskButton, CustomBlock, Failed, Starting } from "../blocks/custom-block.tsx";
 import { useBlockRows } from "../blocks/use-block-rows.ts";
+import { withReason } from "../failure.ts";
 import { AskClaude } from "../pages/page-chat.ts";
-import { usePages } from "../pages/pages-query.ts";
 import { pageLink } from "../shell/links.ts";
 import { restore, useRestoring } from "../trash/deleting.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
@@ -23,13 +23,28 @@ import type { ShownRows } from "./view-frame.tsx";
 
 type Shown = ShownRows & ViewHandle & Pick<OpenDatabase, "setup">;
 
+/** The Custom block that draws a View, while it is there. */
+export const blockOf = (
+  { layout, block }: Pick<View, "layout" | "block">,
+  pages: readonly Page[],
+): Page | undefined =>
+  layout === "custom" ? pages.find((page) => page.block && page.id === block) : undefined;
+
 /** The Custom blocks that a View of this Database can have: those of its Project. */
 export const blocksFor = (pages: readonly Page[], { projectId }: Page): Page[] =>
   pages.filter((page) => page.block && page.projectId === projectId);
 
-export function ViewCustom({ blocks, ...shown }: Shown & { blocks: readonly Page[] }) {
+export function ViewCustom({
+  blocks,
+  block,
+  ...shown
+}: Shown & {
+  /** The one that draws it; undefined while it has none. */
+  block: Page | undefined;
+  /** Those it could have. */
+  blocks: readonly Page[];
+}) {
   const { view, change, naming } = shown;
-  const block = usePages()?.find(({ id, block: isBlock }) => isBlock && id === view.block);
   return (
     <div className="flex flex-col gap-3">
       {naming && (
@@ -57,18 +72,35 @@ function DrawnBy({
   today,
 }: Shown & { block: Page }) {
   const router = useRouter();
-  const { data: code } = useQuery(blockCodeQuery(block));
+  const ask = use(AskClaude);
+  const { data: code, error, refetch } = useQuery(blockCodeQuery(block));
   const given = useBlockRows({ setup, valuesOf, rows, colourOf, unsure, today });
-  if (code === undefined) return null;
+  if (code === undefined) {
+    if (!error) return <Starting waits />;
+    return (
+      <Failed
+        act={
+          <Button variant="outline" onClick={() => void refetch()}>
+            {t("common.tryAgain")}
+          </Button>
+        }
+      >
+        {withReason(t("blocks.notLoaded", { block: pageTitle(block) }), error)}
+      </Failed>
+    );
+  }
   return (
-    <CustomBlock
-      code={code}
-      title={label}
-      showCode={() => void router.navigate(pageLink(block))}
-      rows={given}
-      hasRows
-      openRow={(id) => void router.navigate(pageLink({ id }))}
-    />
+    // What is asked about is the block, not only the Database around it.
+    <AskClaude value={ask && ((words) => ask(words, block))}>
+      <CustomBlock
+        code={code}
+        title={label}
+        showCode={() => void router.navigate(pageLink(block))}
+        rows={given}
+        hasRows
+        openRow={(id) => void router.navigate(pageLink({ id }))}
+      />
+    </AskClaude>
   );
 }
 

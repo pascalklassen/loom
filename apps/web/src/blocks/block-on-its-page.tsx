@@ -63,7 +63,11 @@ function DrawingRows({
   return (
     <div className="flex flex-col gap-3">
       <p className="text-row text-muted-foreground">
-        <Link {...pageLink(of)} search={{ view: view.id }} className="text-link hover:underline">
+        <Link
+          {...pageLink(of)}
+          search={{ view: view.id }}
+          className="inline-flex items-center rounded-sm text-link underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
+        >
           {t("blocks.rowsOf", { view: view.name, database: pageTitle(of) })}
         </Link>
       </p>

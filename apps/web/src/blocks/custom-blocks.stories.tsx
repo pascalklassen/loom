@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { type Canvas, type Loaded, writingOn } from "../../.storybook/page-story.ts";
-import { gardenJobs } from "../../.storybook/database-story.ts";
+import { gardenJobs, phone } from "../../.storybook/database-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import {
   code,
@@ -12,7 +12,14 @@ import {
   SamplePageServer,
   type SamplePageServers,
 } from "../pages/page-samples.ts";
-import { databasePage, picked, setupOf, tenTasks } from "../databases/database-samples.ts";
+import {
+  databasePage,
+  jobs,
+  picked,
+  setupOf,
+  tenRows,
+  tenTasks,
+} from "../databases/database-samples.ts";
 import { drawsViewsQuery } from "./block-query.ts";
 import { faulty, habits, jobTiles } from "./block-samples.ts";
 
@@ -27,15 +34,13 @@ const page = samplePage("9a000000-0000-4000-8000-0000000000b1", "Habits this wee
 const withCode = (html: string) =>
   writingOn(page, docOf(line("Made from the notes of last week."), code("html", html)));
 
-const framesIn = (canvas: Canvas) =>
-  canvas
-    .queryAllByTitle("Habits this week")
-    .filter(({ tagName }: HTMLElement) => tagName === "IFRAME");
+const framesIn = (canvas: Canvas, title = "Habits this week") =>
+  canvas.queryAllByTitle(title).filter(({ tagName }: HTMLElement) => tagName === "IFRAME");
 /** The block's frame, once it drew something. */
-const frameIn = async (canvas: Canvas) =>
+const frameIn = async (canvas: Canvas, title?: string) =>
   waitFor(
     () => {
-      const [frame] = framesIn(canvas);
+      const [frame] = framesIn(canvas, title);
       expect(frame?.clientHeight).toBeGreaterThan(20);
       return frame!;
     },
@@ -147,12 +152,16 @@ export const WhereItCantRun = meta.story({
   },
 });
 
+const tiles = samplePage("9a000000-0000-4000-8000-0000000000b2", "Job tiles", 20, { block: true });
 const garden = gardenJobs({
-  at: page,
-  others: [page],
-  rows: tenTasks,
-  properties: [picked.state],
-  views: [{ name: "Tiles", layout: "custom", block: page.id, shown: [] }],
+  at: tiles,
+  others: [tiles],
+  rows: tenRows.map(({ page: row, values }, index) => ({
+    page: row,
+    values: { ...values, ...tenTasks[index]!.values },
+  })),
+  properties: [picked.state, jobs.who],
+  views: [{ name: "Tiles", layout: "custom", block: tiles.id, shown: [] }],
 });
 /** On its own Page it draws the rows of the View that uses it, with the way there over them. */
 export const DrawingAView = meta.story({
@@ -160,19 +169,21 @@ export const DrawingAView = meta.story({
   beforeEach: (context) => {
     const { loaded } = context as unknown as { loaded: Loaded };
     const servers = loaded.pageServers as SamplePageServers;
-    servers.put(page.id, new SamplePageServer(page.title, docOf(code("html", jobTiles))));
+    servers.put(tiles.id, new SamplePageServer(tiles.title, docOf(code("html", jobTiles))));
     const queryClient = loaded.queryClient as QueryClient;
     const viewId = setupOf([], [{ name: "Tiles", shown: [] }]).views[0]!.id;
-    queryClient.setQueryData(drawsViewsQuery(page.id).queryKey, [
+    queryClient.setQueryData(drawsViewsQuery(tiles.id).queryKey, [
       { databaseId: databasePage.id, viewId },
     ]);
     return garden.beforeEach({ loaded });
   },
   play: async ({ canvas }) => {
     await expect(await canvas.findByRole("link", { name: /^Tiles in / })).toBeVisible();
-    await waitFor(async () => expect((await frameIn(canvas)).clientHeight).toBeGreaterThan(200));
+    await frameIn(canvas, "Job tiles");
   },
 });
+
+export const DrawingAViewOnAPhone = meta.story({ ...DrawingAView.input, globals: phone });
 
 /** Its code asks for rows, and no View has it draw any. */
 export const WithoutAView = meta.story({

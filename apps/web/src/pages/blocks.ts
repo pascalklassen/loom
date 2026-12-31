@@ -4,7 +4,7 @@
 // or one item of a list with all that is in it. Every change is made on a transaction, and leaves the selection
 // on the words it was on.
 
-import { columnParts, ownWidths, saysBreak, widthsLike } from "@loom/pages";
+import { columnParts, headingLevelOf, ownWidths, saysBreak, widthsLike } from "@loom/pages";
 import {
   Fragment,
   NodeRange,
@@ -499,6 +499,24 @@ export type Make = (lines: readonly Line[], schema: Schema) => Node[];
 /** Makes one block that holds others as they are; items come in their list. */
 export type Gather = (blocks: readonly Node[], schema: Schema) => Node;
 
+/** Changes a block that differs from a kind in little, where it stands; false for any other. */
+export type Alter = (tr: Transaction, blocks: Held) => boolean;
+
+/** A heading alone with all that stands under it, down to the next one that isn't smaller. */
+function withWhatIsUnder(doc: Node, { from, to }: Held): Held {
+  const $from = doc.resolve(from);
+  const { nodeAfter: heading, parent } = $from;
+  if (heading?.type.name !== "heading" || from + heading.nodeSize !== to) return { from, to };
+  const level = headingLevelOf(heading)!;
+  let end = to;
+  for (const next of parent.children.slice($from.index() + 1)) {
+    const other = headingLevelOf(next.type.name === "fold" ? next.firstChild! : next);
+    if (other !== null && other <= level) break;
+    end += next.nodeSize;
+  }
+  return { from, to: end };
+}
+
 /** The lines a block falls into, and the blocks in it that have none, as they are. */
 function linesOf(block: Node): (Line | Node)[] {
   if (block.type.spec.code) {
@@ -713,11 +731,13 @@ function followWords(tr: Transaction, before: Node, selection: Selection, blocks
 export function turnInto(
   tr: Transaction,
   blocks: Held,
-  { make, gather }: { make: Make; gather?: Gather },
+  { make, gather, alter }: { make: Make; gather?: Gather; alter?: Alter },
 ): void {
   const { schema } = tr.doc.type;
+  if (alter?.(tr, blocks)) return;
   if (gather) {
-    replaceBlocks(tr, blocks, [gather(nodesOf(tr.doc, blocks), schema)]);
+    const all = withWhatIsUnder(tr.doc, blocks);
+    replaceBlocks(tr, all, [gather(nodesOf(tr.doc, all), schema)]);
     return;
   }
   const made: Node[] = [];

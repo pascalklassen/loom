@@ -1,4 +1,4 @@
-import type { ViewCondition } from "@loom/contract";
+import { titleColumn, type ViewCondition } from "@loom/contract";
 import { expect, waitFor, within } from "storybook/test";
 import { body, gardenJobs, phone } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
@@ -63,6 +63,9 @@ const setupOf = async (canvas: Canvas, userEvent: UserEvent, name: string) => {
   return panelCalled("Eigenschaft");
 };
 
+/** Asked of the titles, in the longer of the two tests. */
+const hasNoFence = { property: titleColumn, test: "lacks", value: "fence" } as const;
+
 /** A table and the menu of one of its columns. */
 export const MenuOfAColumn = meta.story({
   ...inViews({ name: "Alle", totals: [{ property: hours.id, total: "sum" }] }),
@@ -85,7 +88,7 @@ export const MenuOfAView = meta.story({
 
 /** "All of these" stands inside its sentence. */
 export const Filter = meta.story({
-  ...inViews({ name: "Klein und offen", filters: [isOpen, isSmall] }),
+  ...inViews({ name: "Klein und offen", filters: [isOpen, isSmall, hasNoFence] }),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await button(canvas, /^Filter/));
     const panel = await panelCalled("Filter");
@@ -208,7 +211,7 @@ export const BoardWithoutColumns = meta.story({
 
 /** The filter as a sheet on a phone. */
 export const FilterOnAPhone = meta.story({
-  ...inViews({ name: "Klein und offen", filters: [isOpen, isSmall] }),
+  ...inViews({ name: "Klein und offen", filters: [isOpen, isSmall, hasNoFence] }),
   globals: { ...german, ...phone },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await button(canvas, /^Filter/));

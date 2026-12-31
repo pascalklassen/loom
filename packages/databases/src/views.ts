@@ -4,6 +4,7 @@
 // is gone is skipped, and says so.
 
 import {
+  fold,
   maxViewName,
   statusParts,
   titleColumn,
@@ -25,17 +26,18 @@ import {
 import { oneCalled } from "@loom/formula";
 import { t } from "@loom/language";
 import { makesColumns } from "./boards.ts";
-import { fits, type Condition } from "./conditions.ts";
+import { asLine, fits, type Condition } from "./conditions.ts";
 import { addDays } from "./days.ts";
 import { takenBy } from "./names.ts";
 import { hasOptions, heldValue, optionOf, optionsOf, partName, settled } from "./options.ts";
 import { placedAmong } from "./order.ts";
+import { askedTitle, propertiesOf } from "./properties.ts";
 import type { Gives } from "./formulas.ts";
 import { makesGroups } from "./groups.ts";
 import { totalsOfColumn, withTotal } from "./totals.ts";
-import { givesDays, shownType, valueInWords } from "./values.ts";
+import { givesDays, shownType, siteOf, valueInWords } from "./values.ts";
 
-type Properties = Pick<DatabaseSetup, "properties">;
+type Properties = Pick<DatabaseSetup, "properties" | "titleName">;
 type Views = Pick<DatabaseSetup, "views">;
 /** What a call gives a row, by Property: null empties it. */
 export type GivenValues = Record<string, StoredValue | null>;
@@ -44,11 +46,11 @@ export type GivenValues = Record<string, StoredValue | null>;
 
 /** What can be asked of each type, the usual one first. */
 export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
-  text: ["empty", "filled"],
+  text: ["contains", "lacks", "empty", "filled"],
   number: ["less-than", "more-than", "exactly", "empty", "filled"],
   checkbox: ["ticked", "unticked"],
   date: ["today", "before-today", "next-7-days", "last-30-days", "empty", "filled"],
-  web: ["empty", "filled"],
+  web: ["contains", "lacks", "empty", "filled"],
   choice: ["is", "not", "empty", "filled"],
   tags: ["is", "not", "empty", "filled"],
   // A Task always has one.
@@ -76,6 +78,14 @@ export const asksForValue = (test: ConditionTest): boolean => test === "is" || t
 export const asksForNumber = (test: ConditionTest): boolean =>
   test === "less-than" || test === "more-than" || test === "exactly";
 
+/** Whether it asks for words to look for. */
+export const asksForWords = (test: ConditionTest): boolean =>
+  test === "contains" || test === "lacks";
+
+/** Whether it looks for words and has none yet: then it counts for nothing. */
+const isBlank = ({ test, value }: Pick<ViewCondition, "test" | "value">): boolean =>
+  asksForWords(test) && asLine(String(value ?? "")) === "";
+
 type Asked = ViewCondition["value"];
 const isPart = (value: Asked): value is StatusPart => statusParts.some((part) => part === value);
 
@@ -87,8 +97,24 @@ export function conditionValueInWords(property: Property, value: Asked): string 
   return options.find(({ id }) => id === value)?.name ?? null;
 }
 
-const propertyIn = ({ properties }: Properties, id: string): Property | undefined =>
-  properties.find((each) => each.id === id);
+/** The one of this id, or with `titleColumn` the rows' titles. */
+const propertyIn = (setup: Properties, id: string): Property | undefined =>
+  id === titleColumn ? askedTitle(setup) : setup.properties.find((each) => each.id === id);
+
+/** What a View can ask about or sort by, the rows' titles first. Of some Properties it can't: `isAskable`, `isSortable`. */
+export const titleAndProperties = (setup: Properties): Property[] => [
+  askedTitle(setup),
+  ...propertiesOf(setup),
+];
+
+/**
+ * What a row holds, with its title as one more value, by `titleColumn`. It isn't a copy: that
+ * would work out all of the row's Formulas.
+ */
+export const withTitle = (values: RowValues, title: string): RowValues =>
+  asLine(title) === ""
+    ? values
+    : Object.assign(Object.create(values) as RowValues, { [titleColumn]: title });
 
 /** Whether a View can ask anything of a Property: not of a Formula that doesn't work now. */
 export const isAskable = (property: Property): boolean => testsFor[shownType(property)].length > 0;
@@ -104,6 +130,7 @@ export function newCondition(property: Property, inPage = false): ViewCondition 
     test,
     ...(asksForValue(test) && first ? { value: first.id } : {}),
     ...(asksForNumber(test) ? { value: 0 } : {}),
+    ...(asksForWords(test) ? { value: "" } : {}),
   };
 }
 
@@ -123,8 +150,8 @@ export type ViewFault =
    * columns from it, or its calendar no days.
    */
   | { is: "value" | "pages" | "button" | "columns" | "days"; property: Property }
-  /** It compares with no number, its rows can't be grouped by it, or it has no such total. */
-  | { is: "number" | "groups" | "total"; property: Property }
+  /** It compares with no number, looks for no words, its rows can't be grouped by it, or it has no such total. */
+  | { is: "number" | "words" | "groups" | "total"; property: Property }
   /** Only a Date has days that go together, titles are only counted, and a Property has one total. */
   | { is: "step" | "total-of-titles" | "total-twice"; property?: undefined }
   /** A dashboard would show a View that isn't there, or one of them twice. */
@@ -142,6 +169,7 @@ function conditionFault(
   const tests = inPage ? testsInPage(type) : testsFor[type];
   if (!tests.includes(test)) return { is: "test", property, tests };
   if (asksForNumber(test)) return typeof value === "number" ? null : { is: "number", property };
+  if (asksForWords(test)) return typeof value === "string" ? null : { is: "words", property };
   if (!asksForValue(test)) return null;
   const known = isPart(value)
     ? property.type === "status"
@@ -176,6 +204,8 @@ function faultInWords(fault: ViewFault): string {
       return t("databases.faults.days", { property });
     case "number":
       return t("databases.faults.number", { property });
+    case "words":
+      return t("databases.faults.words", { property });
     case "groups":
       return t("databases.faults.groups", { property });
     case "step":
@@ -230,11 +260,15 @@ const noFitOf = (property: Property): string => {
   return isAskable(property) ? t("databases.skipped.givesElse") : t("databases.skipped.broken");
 };
 
-/** The conditions that count: none of a deleted Property or value. */
+/** Whether a condition counts: not one of a deleted Property or value, nor one that has no words to look for yet. */
+export const conditionCounts = (setup: Properties, asked: ViewCondition): boolean =>
+  !isBlank(asked) && skippedBecause(setup, asked) === null;
+
+/** The conditions that count. */
 export const conditionsOf = (
   setup: Properties,
   { filters }: Pick<View, "filters">,
-): ViewCondition[] => filters.filter((each) => skippedBecause(setup, each) === null);
+): ViewCondition[] => filters.filter((each) => conditionCounts(setup, each));
 
 /** What a day has to be, or a value that isn't picked. */
 const plainly = (test: ConditionTest, today: Day): Condition => {
@@ -270,6 +304,9 @@ function holds(
     if (test === "exactly") return held === value;
     return test === "less-than" ? held < value : held > value;
   }
+  if (asksForWords(test)) {
+    return (test === "contains") === hasWords(property, held, String(value));
+  }
   if (!asksForValue(test)) return fits(held, plainly(test, today));
   const has = isPart(value)
     ? optionOf(property, held)?.part === value
@@ -277,7 +314,19 @@ function holds(
   return has === (test === "is");
 }
 
-/** Whether one condition, which counts, is true for a row. */
+/** An address has them as it is shown, or as it is when it is copied. */
+function hasWords(property: Property, held: StoredValue | null, words: string): boolean {
+  if (contains(valueInWords(property, held), words)) return true;
+  if (shownType(property) !== "web" || typeof held !== "string") return false;
+  const short = siteOf(asLine(words));
+  return contains(held, words) || (short !== "" && contains(held, short));
+}
+
+/** Whether a text has these words in it, one after the other, as Search tells letters apart. */
+export const contains = (text: string, words: string): boolean =>
+  fold(asLine(text)).includes(fold(asLine(words)));
+
+/** Whether one condition, which counts, is true for a row that holds these values, with its title (`withTitle`). */
 export function holdsIn(
   setup: Properties,
   condition: ViewCondition,
@@ -378,7 +427,7 @@ export interface Viewed {
 }
 
 /** The rows that fit a View, sorted as it says. `rows` come in the order by hand, which those that tie keep. */
-export function rowsOf<Row extends { id: string }>(
+export function rowsOf<Row extends Pick<Page, "id" | "title">>(
   rows: readonly Row[],
   { setup, view, valuesOf, today, page }: Viewed,
 ): Row[] {
@@ -388,11 +437,17 @@ export function rowsOf<Row extends { id: string }>(
     down,
     keyOf: sortKey(propertyIn(setup, property)!),
   }));
-  const fitting = rows.filter(({ id }) => fit(valuesOf(id)));
+  const asksTitle = [
+    ...conditionsOf(setup, view),
+    ...sorts.map(({ id }) => ({ property: id })),
+  ].some(({ property }) => property === titleColumn);
+  const heldBy = ({ id, title }: Row) =>
+    asksTitle ? withTitle(valuesOf(id), title) : valuesOf(id);
+  const fitting = rows.filter((row) => fit(heldBy(row)));
   if (sorts.length === 0) return fitting;
   return fitting
     .map((row) => {
-      const values = valuesOf(row.id);
+      const values = heldBy(row);
       return { row, keys: sorts.map(({ id, keyOf }) => keyOf(values[id])) };
     })
     .toSorted((a, b) => {
@@ -645,7 +700,7 @@ export function viewFault(
   if (new Set(totalled).size < totalled.length) return { is: "total-twice" };
   for (const each of to.totals ?? []) {
     if (isKept(was.totals ?? [], each)) continue;
-    const property = propertyIn(setup, each.property);
+    const property = setup.properties.find(({ id }) => id === each.property);
     if (!property && each.property !== titleColumn) return { is: "gone" };
     if (totalsOfColumn(property).includes(each.total)) continue;
     return property ? { is: "total", property } : { is: "total-of-titles" };
@@ -673,7 +728,11 @@ export function viewTrouble(
 export function conditionInWords(setup: Properties, { property: id, test, value }: ViewCondition) {
   const property = propertyIn(setup, id);
   const asks = asksForValue(test) || asksForNumber(test);
-  const which = property && asks ? conditionValueInWords(property, value) : null;
+  const which = asksForWords(test)
+    ? t("common.quoted", { title: String(value ?? "") })
+    : property && asks
+      ? conditionValueInWords(property, value)
+      : null;
   return [property?.name ?? t("databases.deletedProperty"), testInWords(test), which]
     .filter(Boolean)
     .join(" ");

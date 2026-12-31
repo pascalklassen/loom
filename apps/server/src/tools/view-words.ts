@@ -20,6 +20,7 @@ import {
   skippedGroups,
   sortWays,
   tilesOf,
+  titleAndProperties,
   titleNameOf,
   totalInFull,
   totalsShown,
@@ -157,7 +158,7 @@ export function viewForAgent(setup: DatabaseSetup, view: View): string {
     sorts.length > 0
       ? `sorted by ${sorts
           .map((sort) => {
-            const property = propertyOf(sort.property);
+            const property = titleAndProperties(setup).find(({ id }) => id === sort.property);
             const way = property ? sortWays(property)[sort.down ? 1 : 0] : "";
             return `${property?.name ?? ""} (${way})${skipped(sort)}`;
           })

@@ -23,6 +23,7 @@ import {
 import {
   asksForNumber,
   asksForValue,
+  asksForWords,
   asLine,
   columnProperties,
   columnsFrom,
@@ -35,8 +36,10 @@ import {
   newGroups,
   newView,
   optionNamed,
+  askedTitle,
   propertiesOf,
   shownType,
+  titleAndProperties,
   totalsOfColumn,
   typeName,
   viewFault,
@@ -198,7 +201,7 @@ export function settingsGiven(
   const columnOf = (name: string) => (isTitleNamed(name, setup) ? titleColumn : idOf(name));
   const given: ViewPatch = {};
   if (match) given.match = match;
-  const propertyOf = (id: string) => properties.find((each) => each.id === id)!;
+  const propertyOf = (id: string) => titleAndProperties(setup).find((each) => each.id === id)!;
   const refuseFault = (to: ViewPatch) => {
     const fault = viewFault(setup, view, to);
     if (fault) throw faulty(fault);
@@ -220,7 +223,7 @@ export function settingsGiven(
   if (shown) given.shown = [...new Set(shown.map(idOf))];
   if (sorts) {
     given.sorts = sorts.map(({ property, down = false }): ViewSort => ({
-      property: idOf(property),
+      property: columnOf(property),
       down,
     }));
     refuseFault({ sorts: given.sorts });
@@ -515,6 +518,8 @@ function faulty(fault: ViewFault): ToolRefusal {
       );
     case "number":
       return new ToolRefusal("“less-than”, “more-than” and “exactly” need a `number`.");
+    case "words":
+      return new ToolRefusal("“contains” and “lacks” need `words`.");
     case "groups":
       return about(
         "Rows can't be grouped by this: `groups` takes a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick.",
@@ -539,20 +544,24 @@ function faulty(fault: ViewFault): ToolRefusal {
 /** `had` is what the View asks already. */
 export function conditionGiven(
   setup: DatabaseSetup,
-  { property: name, test, value, part, number }: AskedCondition,
+  { property: name, test, value, part, number, words }: AskedCondition,
   {
     inPage = false,
     had,
     refuseUnseen,
   }: { inPage?: boolean; had: ViewCondition[]; refuseUnseen: RefuseUnseen },
 ): ViewCondition {
-  const property = propertyNamed(propertiesOf(setup), name);
+  const property = isTitleNamed(name, setup)
+    ? askedTitle(setup)
+    : propertyNamed(propertiesOf(setup), name);
   // A value that isn't there leaves none.
   const wanted = asksForNumber(test)
     ? number
-    : value === undefined
-      ? part
-      : optionNamed(property, value)?.id;
+    : asksForWords(test)
+      ? words
+      : value === undefined
+        ? part
+        : optionNamed(property, value)?.id;
   const condition: ViewCondition = {
     property: property.id,
     test,
@@ -566,6 +575,9 @@ export function conditionGiven(
   }
   if (!asksForNumber(test) && number !== undefined) {
     throw new ToolRefusal("`number` is for the tests “less-than”, “more-than” and “exactly”.");
+  }
+  if (!asksForWords(test) && words !== undefined) {
+    throw new ToolRefusal("`words` is for the tests “contains” and “lacks”.");
   }
   if (asksForValue(test) && (value === undefined) === (part === undefined)) {
     throw new ToolRefusal(

@@ -197,6 +197,13 @@ export type PropertyKind = z.infer<typeof propertyKind>;
 
 export const maxViewName = 100;
 
+/** Names the column of the rows' titles, which is no Property's. */
+export const titleColumn = "title";
+/** What that column is called until the person gives it another name. */
+export const plainTitleName = "Title";
+/** A Property by its id, or the rows' titles. */
+const propertyOrTitle = z.union([propertyId, z.literal(titleColumn)]);
+
 /**
  * What a View can ask of a row's value; which of them a type has says
  * `testsFor` (`@loom/databases`). Days are counted from the day it is. "this-page" is
@@ -217,19 +224,28 @@ export const conditionTests = [
   "less-than",
   "more-than",
   "exactly",
+  "contains",
+  "lacks",
 ] as const;
 export const conditionTest = z.enum(conditionTests);
 export type ConditionTest = z.infer<typeof conditionTest>;
 
+/** The longest words a condition looks for in a text. */
+export const maxWordsAsked = 200;
+
 /** One line of a View's filter. */
 export const viewCondition = z.object({
-  property: propertyId,
+  /** Or `titleColumn`, whose titles are asked what a Text is. */
+  property: propertyOrTitle,
   test: conditionTest,
   /**
    * For "is" and "not": one of the Property's options, or a whole part of a Status. For
-   * "less-than", "more-than" and "exactly": a number, as a row holds it.
+   * "less-than", "more-than" and "exactly": a number, as a row holds it. For "contains" and
+   * "lacks": words, and while there are none the condition counts for nothing.
    */
-  value: z.union([option.shape.id, statusPart, z.number()]).optional(),
+  value: z
+    .union([option.shape.id, statusPart, z.number(), z.string().max(maxWordsAsked)])
+    .optional(),
 });
 export type ViewCondition = z.infer<typeof viewCondition>;
 
@@ -243,7 +259,7 @@ export const viewColour = viewCondition.extend({ colour: rowColour });
 export type ViewColour = z.infer<typeof viewColour>;
 
 export const viewSort = z.object({
-  property: propertyId,
+  property: propertyOrTitle,
   /** The other way round: the largest, the latest, the last in the person's order first. */
   down: z.boolean(),
 });
@@ -253,10 +269,6 @@ export type ViewSort = z.infer<typeof viewSort>;
 export const narrowestColumn = 80;
 export const widestColumn = 2000;
 export const columnWidth = z.int().min(narrowestColumn).max(widestColumn);
-/** Names the column of the rows' titles, which is no Property's. */
-export const titleColumn = "title";
-/** What that column is called until the person gives it another name. */
-export const plainTitleName = "Title";
 
 /**
  * A table; a list: each row a line, its values at the end of it; a board: a column for each value of a Status or a Choice, with the rows as cards;
@@ -369,7 +381,7 @@ export const totalLabel = z.string().trim().min(1).max(maxTotalLabel);
 
 /** One total: of a Property's values, or of the rows themselves by `titleColumn`. */
 export const viewTotal = z.object({
-  property: z.union([propertyId, z.literal(titleColumn)]),
+  property: propertyOrTitle,
   total: totalKind,
   /** What the person calls it; without it Loom names it by its Property. */
   label: totalLabel.optional(),
@@ -394,7 +406,7 @@ export const viewSettings = z.object({
   /** The Properties it shows beside the title, in order. */
   shown: z.array(propertyId),
   /** In pixels, by the Property's id or `titleColumn`; a column without one fits what is in it. */
-  widths: z.record(z.union([propertyId, z.literal(titleColumn)]), columnWidth).default({}),
+  widths: z.record(propertyOrTitle, columnWidth).default({}),
   /**
    * Of a calendar: the Date whose days its rows stand on, or a Formula that gives one. Of a
    * timeline: the one its rows begin on.
@@ -457,11 +469,7 @@ export const newRowSettings = z.object({
    * What it asks for, in order, by the Properties' ids; `titleColumn` is the title. Null is
    * the title and what Quick note asks for (`newRowAsks` in `@loom/databases`).
    */
-  asks: z
-    .array(z.union([propertyId, z.literal(titleColumn)]))
-    .max(maxNewRowAsks)
-    .nullable()
-    .default(null),
+  asks: z.array(propertyOrTitle).max(maxNewRowAsks).nullable().default(null),
   /** The Template its rows start from, by its Page's id; null, or gone, is the one of every new row. */
   template: z.uuid().nullable().default(null),
 });

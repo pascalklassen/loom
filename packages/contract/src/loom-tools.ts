@@ -15,6 +15,7 @@ import {
   maxSets,
   maxTextValue,
   maxViewName,
+  maxWordsAsked,
   mostDecimals,
   numberLook,
   propertyType,
@@ -174,11 +175,11 @@ const newProperty = z.strictObject({
 const viewName = z.string().max(maxViewName);
 /** What a filter and a rule for a colour ask of a row. */
 const askedCondition = z.strictObject({
-  property: propertyName,
+  property: propertyName.describe("Or “Title”, for the rows' titles."),
   test: conditionTest
     .exclude(["this-page"])
     .describe(
-      "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, and “less-than”, “more-than” and “exactly” for a Number, with `number`. A Formula is asked what the type it gives is asked.",
+      "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, “less-than”, “more-than” and “exactly” for a Number, with `number`, and “contains” and “lacks” for a Text, a Web address or the title, with `words`. A Formula is asked what the type it gives is asked.",
     ),
   value: optionName.optional().describe("The name of one of the Property's values."),
   part: statusPart
@@ -188,6 +189,14 @@ const askedCondition = z.strictObject({
     .number()
     .optional()
     .describe("What a Number is compared with, as it is kept: 15% is 0.15."),
+  words: z
+    .string()
+    .min(1)
+    .max(maxWordsAsked)
+    .optional()
+    .describe(
+      "What a text has in it, or lacks, one after the other. Case and accents don't count.",
+    ),
 });
 const changedView = z.strictObject({
   view: viewName
@@ -328,7 +337,7 @@ const changedView = z.strictObject({
   sorts: z
     .array(
       z.strictObject({
-        property: propertyName,
+        property: propertyName.describe("Or “Title”, for the rows' titles."),
         down: z
           .boolean()
           .optional()

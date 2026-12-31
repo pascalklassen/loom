@@ -317,6 +317,41 @@ export const FilterWithTwoConditions = meta.story({
   },
 });
 
+/** The titles are asked for words, and so is a Text. A new line waits for them, and shows every row until then. */
+export const FilterByWords = meta.story({
+  ...inViews([{ name: "All jobs" }]),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    const panel = await panelOf(canvas, userEvent, "Filter");
+    await userEvent.click(panel.getByRole("button", { name: "Add a condition" }));
+    await userEvent.click(await item("Title"));
+    const words = await panel.findByRole("textbox", { name: "Words to look for in Title" });
+    await waitFor(() => expect(words).toHaveFocus());
+    const titles = () => canvas.getAllByRole("rowheader", { hidden: true });
+    await expect(titles()).toHaveLength(10);
+    await userEvent.keyboard("FENCE{Enter}");
+    await waitFor(() => expect(titles()).toHaveLength(1));
+    await expect(titles()[0]).toHaveTextContent("Mend the fence");
+    await userEvent.click(panel.getByRole("button", { name: "What Title must be: contains" }));
+    await userEvent.click(await item("doesn't contain"));
+    await waitFor(() => expect(titles()).toHaveLength(9));
+    await expect(viewNow(loaded, "All jobs").filters).toEqual([
+      { property: "title", test: "lacks", value: "FENCE" },
+    ]);
+  },
+});
+
+/** The titles' column sorts from its menu, as any other does. */
+export const SortedByTitle = meta.story({
+  ...inViews([{ name: "All jobs" }]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await nameIn(canvas, "Title"));
+    await userEvent.click(await item("A to Z"));
+    await waitFor(() => expect(rowTitles(canvas)).toEqual(rowTitles(canvas).toSorted()));
+    await expect(canvas.getByRole("button", { name: "Sort 1" })).toBeVisible();
+  },
+});
+
 /** Each change counts at once: another condition, "any", another test, and one that goes. */
 export const FilterChanged = meta.story({
   ...inViews(),

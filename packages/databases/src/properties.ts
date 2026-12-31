@@ -139,6 +139,10 @@ export const newProperty = (
   deleted: false,
 });
 
+/** The rows' titles as one more Property to ask for or to go by: a text, by the id `titleColumn`. */
+export const askedTitle = (setup: Pick<DatabaseSetup, "titleName">): Property =>
+  newProperty({ name: titleNameOf(setup), type: "text" }, -1, () => titleColumn);
+
 /**
  * A new Database's setup: these Properties, and one table that shows them all.
  * `dueDate` is the name of the Date that is marked as the due date.

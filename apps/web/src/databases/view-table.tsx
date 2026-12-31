@@ -8,7 +8,7 @@
 // line of totals, which stays at the bottom of the page.
 
 import { pageTitle, titleColumn, type Page, type Property } from "@loom/contract";
-import { shownType, titleNameOf } from "@loom/databases";
+import { askedTitle, shownType, titleNameOf } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -200,7 +200,7 @@ export function ViewTable({
             <TitleName
               view={view}
               change={change}
-              name={titleName}
+              title={askedTitle(database.setup)}
               isEdited={panels.isTitleOpen}
               edit={panels.openTitle}
               resize={resize}

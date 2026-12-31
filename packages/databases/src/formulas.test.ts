@@ -338,7 +338,7 @@ describe("in a View", () => {
     valueInWords(of(id), value, { today });
   const show = (view: Partial<View>) =>
     rowsOf(
-      Object.keys(rows).map((id) => ({ id })),
+      Object.keys(rows).map((id) => ({ id, title: id })),
       { setup, view: { match: "all", filters: [], sorts: [], ...view }, valuesOf, today },
     )
       .map(({ id }) => id)
@@ -669,7 +669,10 @@ test("Which rows fit, and in which order, goes by the day it is", () => {
       pages: () => pages,
       today: day,
     });
-    const all = [{ id: "raft" }, { id: "punt" }] as Parameters<typeof rowsOf>[0];
+    const all = [
+      { id: "raft", title: "Raft" },
+      { id: "punt", title: "Punt" },
+    ];
     return rowsOf(all, { setup, view: asked, valuesOf, today: day }).map(({ id }) => id);
   };
   expect(on("2026-12-28", view)).toEqual(["punt", "raft"]);

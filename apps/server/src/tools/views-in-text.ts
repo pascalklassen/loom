@@ -27,7 +27,10 @@ import {
 } from "@loom/contract";
 import {
   titleNameOf,
+  askedTitle,
   asksForValue,
+  asksForWords,
+  conditionCounts,
   columnsFrom,
   daysFrom,
   foldedOf,
@@ -39,7 +42,6 @@ import {
   shownAtFirst,
   shownIn,
   shownType,
-  skippedBecause,
   sortsOf,
   hasDays,
   hasGroups,
@@ -359,7 +361,7 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
     ...(sortsOf(setup, view).length > 0
       ? {
           sorts: sortsOf(setup, view).map(({ property, down }) => ({
-            property: nameOf(property)!,
+            property: property === titleColumn ? titleNameOf(setup) : nameOf(property)!,
             ...(down ? { down } : {}),
           })),
         }
@@ -373,9 +375,10 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
 /** A condition by the names of what it asks; null for one that counts for nothing now. */
 function conditionSaid(setup: DatabaseSetup, condition: ViewCondition) {
   const { property: id, test, value } = condition;
-  const property = setup.properties.find((each) => each.id === id);
-  if (!property || skippedBecause(setup, condition)) return null;
+  const property = [askedTitle(setup), ...setup.properties].find((each) => each.id === id);
+  if (!property || !conditionCounts(setup, condition)) return null;
   if (typeof value === "number") return { property: property.name, test, number: value };
+  if (asksForWords(test)) return { property: property.name, test, words: String(value) };
   const option = asksForValue(test) ? optionOf(property, value ?? null) : undefined;
   return {
     property: property.name,

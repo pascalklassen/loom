@@ -19,7 +19,8 @@ const inputVariants = cva(
         large: "h-11 px-3.5 computer:text-base",
         // As tall as the small buttons beside it: a quick note's answers
         // (apps/web/src/quick-note/row-fields.tsx), and a number that a View's filter or a
-        // rule compares with (apps/web/src/databases/number-asked.tsx).
+        // rule compares with, or words it looks for (apps/web/src/databases/number-asked.tsx
+        // and words-asked.tsx).
         small: "h-control-sm",
         // One of a list of names, changed where it stands: the values of a Choice or a
         // Status in its panel (apps/web/src/databases/property-options.tsx). Its edge

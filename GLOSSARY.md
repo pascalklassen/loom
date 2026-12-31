@@ -95,6 +95,10 @@ _Avoid_: rollup, calculated field
 **Button**:
 A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
 
+**Rule**:
+What a Status, a Choice or a Checkbox sets by itself in its row as it becomes one of its values, such as today in a Date as the Status becomes Done. Each value has one, and it sets what a Button could. What someone gives in the same change counts before it, and rows that come out of a file have none of it.
+_Avoid_: automation, trigger, workflow
+
 **New row button**:
 A Block that adds a row to one Database with a press, and asks for a few of its values first. It has its own words, the Properties it asks for, and the Template its rows start from. In the lists of Blocks it is "Button for new rows".
 _Avoid_: button alone (that is a Property), form
@@ -263,6 +267,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Property      | die Eigenschaft            | never Spalte, which is what a Table View shows one in |
 | Formula       | die Formel                 | its functions keep their English names                |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
+| Rule          | die Regel                  |                                                       |
 | New row button | der Button für neue Zeilen |                                                      |
 | Custom block  | der eigene Block           | "eigene Ansicht" as a View                            |
 | View          | die Ansicht                |                                                       |

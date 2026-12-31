@@ -1,15 +1,20 @@
 // What a sheet needs between being drawn and going to paper.
 
-/** Longer than any Page takes that can still be drawn: then it goes on paper as far as it is. */
-const longestMs = 15_000;
 const lookMs = 50;
 
-/** Waits for the sheet's rows, its fonts and its pictures, until nothing of it changes any more. */
-export async function untilDrawn(sheet: HTMLElement): Promise<void> {
+/**
+ * Waits for the sheet's rows, its fonts and its pictures, until nothing of it changes for a
+ * moment. `longestMs` is longer than any Page takes that can still be drawn: then it is left
+ * as far as it is.
+ */
+export async function untilDrawn(
+  sheet: HTMLElement,
+  { longestMs = 15_000, stillMs = 3 * lookMs }: { longestMs?: number; stillMs?: number } = {},
+): Promise<void> {
   const until = Date.now() + longestMs;
   let still = 0;
   let before = -1;
-  while (still < 3 && Date.now() < until) {
+  while (still * lookMs < stillMs && Date.now() < until) {
     await new Promise((done) => setTimeout(done, lookMs));
     const pictures = [...sheet.querySelectorAll("img")];
     // One out of sight would never be fetched.

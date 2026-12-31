@@ -34,7 +34,7 @@ import {
   knownValues,
   linksSeen,
   setupAround,
-  todayTold,
+  followsTold,
   valuesGiven,
   valuesInLine,
 } from "./row-values.ts";
@@ -49,6 +49,7 @@ import {
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
+import { lookFirst } from "./look-at-page.ts";
 import { looksMissing, partsFrom, styleForAgent } from "./page-look.ts";
 import { titleTold } from "./template-titles.ts";
 import { aboutViews, areOfView, refuseUnseenViews, viewWords } from "./views-in-text.ts";
@@ -101,7 +102,8 @@ export function editTool(tools: SessionTools): AgentTool {
       for (const [pageId, knows] of learnt) known.set(pageId, knows);
       wroteOn([...learnt.keys()]);
       await rememberLines(tools, before);
-      return answered("Changed.", done, sight.pages());
+      const restyled = edits.some(({ cover, style }) => cover || style);
+      return answered(`Changed.${restyled ? lookFirst(tools) : ""}`, done, sight.pages());
     },
   });
 }
@@ -245,7 +247,7 @@ function edit(
     }
     // Those it gives as they are already count as given too, so none of them follows.
     const follows = pages.giveValues(page.id, next);
-    days = todayTold(setup, follows);
+    days = followsTold(setup, follows, today());
     for (const [id, day] of Object.entries(follows)) {
       const property = propertiesOf(setup).find((each) => each.id === id)!;
       valuesKnown.set(id, day);

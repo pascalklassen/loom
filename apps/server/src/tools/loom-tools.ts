@@ -17,7 +17,7 @@ import { ToolRefusal, type AgentTools } from "../agents/agent-tool.ts";
 import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
 import type { Attachments } from "../attachments/attachments.ts";
 import type { Uploads } from "../files/uploads.ts";
-import type { DrawBlock } from "../blocks/drawing.ts";
+import type { Pictures } from "../blocks/pictures.ts";
 import type { Databases } from "../databases/databases.ts";
 import type { Imports } from "../databases/imports.ts";
 import type { Pages } from "../pages/pages.ts";
@@ -78,8 +78,8 @@ export interface LoomToolsOptions {
   today: () => Day;
   /** Where an agent tries something out; none on the copy itself. */
   trials?: Pick<Trials, "use">;
-  /** Takes pictures of a Custom block; absent where there is no window for it, as on the copy. */
-  drawBlock?: DrawBlock | undefined;
+  /** Takes pictures of a Page; absent where there is no window for it, as on the copy. */
+  pictures?: Pictures | undefined;
   /** Names the turn a Session is in. */
   turn: (sessionId: string) => string;
   /** A Session's agent was given one part of a Page's text, of so many. */
@@ -222,7 +222,7 @@ function toolsOf(sessionId: string, options: LoomToolsOptions): SessionTools {
     reminders: options.reminders,
     // A chat that sees every Page has no way out, and this would be one.
     photos: session()?.toolSet === "pages" ? undefined : options.photos,
-    drawBlock: options.drawBlock,
+    pictures: options.pictures,
     today: options.today,
     by: () => ({
       by: { kind: "session", sessionId },
@@ -260,7 +260,7 @@ function onCopy(sessionId: string, options: LoomToolsOptions): TryOutOptions["on
         // What a copy tries out keeps nothing, so nothing is fetched for it.
         photos: undefined,
         // The window shows the Pages themselves, not the copy.
-        drawBlock: undefined,
+        pictures: undefined,
         reminders: { ...options.reminders, coming },
         // What is done to a copy is no change of the turn, and no news to anyone.
         hasRead: () => {},

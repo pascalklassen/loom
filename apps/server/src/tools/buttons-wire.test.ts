@@ -72,7 +72,9 @@ test("Claude can't press one, ask for one or set what doesn't fit", async () => 
   expect(await refused(chat, "find", { in: databaseId, where })).toContain("holds no value");
   const change = (to: object, property = "Watered") =>
     refused(chat, "change_database", { database: databaseId, change: [{ property, ...to }] });
-  expect(await change({ sets: [{ property: "Watered", to: true }] })).toContain("another Button");
+  expect(await change({ sets: [{ property: "Watered", to: true }] })).toContain(
+    "A Formula or a Button",
+  );
   expect(await change({ sets: [{ property: "State", to: null }] })).toContain(
     "always has a status",
   );

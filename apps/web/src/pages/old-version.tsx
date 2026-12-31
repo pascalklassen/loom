@@ -179,7 +179,7 @@ function AsItStood({ page, version }: { page: Page; version: OpenedVersion }) {
       >
         {before && <ChangedCover was={before.style?.cover} is={cover} />}
         {before && <ChangedLooks was={before.style} is={content.style} />}
-        <Icon
+        <IconThen
           was={(before ?? content).icon ?? null}
           is={content.icon ?? null}
           database={!!content.setup}
@@ -223,7 +223,15 @@ function ChangedCover({ was, is }: { was: PageCover | undefined; is: PageCover |
 }
 
 /** As large as over the Page itself (page-head-icon.tsx), a plain sign while there was none. */
-function Icon({ was, is, database }: { was: string | null; is: string | null; database: boolean }) {
+export function IconThen({
+  was,
+  is,
+  database,
+}: {
+  was: string | null;
+  is: string | null;
+  database: boolean;
+}) {
   const Sign = database ? Database : FileText;
   const place = "flex size-15 items-center justify-center rounded-lg";
   if (was === is) {

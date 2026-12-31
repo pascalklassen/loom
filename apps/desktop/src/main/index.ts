@@ -6,9 +6,9 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { speak, spoken, t } from "@loom/language";
 import { app, dialog, globalShortcut, powerMonitor, session, shell } from "electron";
-import { pictureBlock } from "./block-pictures.ts";
 import { installHostCapabilities } from "./host-capabilities.ts";
 import { loomWindows, type LoomWindows } from "./loom-windows.ts";
+import { picturesOf } from "./pictures.ts";
 import { keepQuickNoteShortcut, withWindowReady } from "./quick-note-shortcut.ts";
 import { quickNoteWindow } from "./quick-note-window.ts";
 import { nameForNotifications, showReminder } from "./reminders.ts";
@@ -99,7 +99,7 @@ async function run(): Promise<void> {
         windows?.show(path);
       });
     },
-    drawBlock: (pageId, rows) => pictureBlock({ pageId, rows }, () => appOrigin),
+    draw: (pageId, what) => picturesOf({ pageId, what }, () => appOrigin),
     onReady: async (info) => {
       appOrigin = devOrigin ?? `http://127.0.0.1:${info.port}`;
       await setSessionCookie(appOrigin, info);

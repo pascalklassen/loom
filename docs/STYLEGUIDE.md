@@ -1204,6 +1204,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   "Today in each new row", and under "Today when one of these changes" a line for each
   Property that it follows. The day then comes in the same moment as the value, and one
   `Ctrl+Z` takes back both. Nothing on a row says that Loom filled it in.
+- What a Status, a Choice or a Checkbox sets by itself is under its values (`RuleSetup`):
+  "When it becomes Done, set" over the same lines that a Button has (`SetLines`), with an X
+  for all of it. "When it becomes…" offers the values that have none yet, and begins with
+  today in the first Date. It too comes in the same moment, and one `Ctrl+Z` takes back both.
 - What a Date reminds of, or a Formula that gives one, is under "Remind me" in its
   `Panel`: a line for each reminder with its day, picked or typed as a number of days, and
   its time (`ReminderSetup`), or how long before the time that a Date has. One Date has a

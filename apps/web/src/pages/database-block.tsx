@@ -28,6 +28,7 @@ import { restoreAndSay, useRestoring } from "../trash/deleting.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { entryTitle } from "../trash/trash-words.ts";
 import { around, blockAt, canMove, MarkedBlocks, moveBy, remove, type Held } from "./blocks.ts";
+import { NotForThisChat, useMayDraw } from "./may-draw.tsx";
 import { InBox } from "./page-look.tsx";
 import { PageIcon } from "./page-icon.tsx";
 import { useClosedWorkspaceOf } from "./page-menu.tsx";
@@ -77,6 +78,7 @@ export function DatabaseBlock({
   const id = aboutIn(node)!;
   const linked = databaseOfBlock(id, usePages(), useTrash());
   const inPage = use(TextOf) !== null;
+  const mayDraw = useMayDraw(id);
   const look = useEditorState({
     editor,
     selector: ({ editor: { state } }) => {
@@ -121,7 +123,9 @@ export function DatabaseBlock({
         editor.view.focus();
       }}
     >
-      {!linked.page || linked.deleted ? (
+      {!mayDraw ? (
+        <NotForThisChat />
+      ) : !linked.page || linked.deleted ? (
         <Deleted id={id} what={what} known={linked.deleted} canRestore={inPage} />
       ) : isGone || !inPage ? (
         inWords(linked.page)

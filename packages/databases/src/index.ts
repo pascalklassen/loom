@@ -6,7 +6,7 @@
 export {
   anotherType,
   broughtBack,
-  buttonsPutRight,
+  setsPutRight,
   converted,
   fitOf,
   kindAgain,
@@ -207,6 +207,15 @@ export {
   type DueReminder,
   type Moment,
 } from "./reminders.ts";
+export {
+  becomesInWords,
+  followingFrom,
+  rulesInWords,
+  ruleTrouble,
+  setByRules,
+  takesRules,
+  tidyRules,
+} from "./rules.ts";
 export {
   aheads,
   broughtInLine,

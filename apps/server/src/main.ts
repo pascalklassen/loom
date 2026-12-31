@@ -36,7 +36,7 @@ import { defaultDataDir } from "./data-dir.ts";
 import { InterruptPolicy } from "./interrupt.ts";
 import { githubToken } from "./git/github-token.ts";
 import { adoptLoginShellPath } from "./login-shell.ts";
-import { drawnByHost } from "./blocks/drawing.ts";
+import { takenByHost } from "./blocks/pictures.ts";
 import { startLoomServer } from "./server.ts";
 import { DataDirInUseError } from "./server-file.ts";
 import { inKeptLanguage, keptLanguage } from "./settings/kept-language.ts";
@@ -117,9 +117,9 @@ const pathSource = await adoptLoginShellPath();
 const dataDir = values["data-dir"] || process.env.LOOM_DATA_DIR || defaultDataDir();
 send?.({ type: "language", language: keptLanguage(dataDir) });
 // Only Electron has windows to draw in.
-const drawing = parentPort && send ? drawnByHost(send) : null;
+const drawing = parentPort && send ? takenByHost(send) : null;
 const server = await startLoomServer({
-  ...(drawing ? { drawBlock: drawing.draw } : {}),
+  ...(drawing ? { pictures: drawing.pictures } : {}),
   onLanguage: (language) => send?.({ type: "language", language }),
   onRemind: (reminder) => send?.({ type: "remind", ...reminder }),
   port,
@@ -166,7 +166,7 @@ const onHostMessage = (data: unknown) => {
   } else if (message.data.type === "clock" && testClock) {
     const { requestId, at } = message.data;
     void testClock.set(at).then(() => send({ type: "clock", requestId }));
-  } else if (message.data.type === "drawn-block") {
+  } else if (message.data.type === "drawn") {
     drawing?.answered(message.data);
   }
 };

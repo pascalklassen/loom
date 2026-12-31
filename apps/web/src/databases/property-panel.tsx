@@ -18,6 +18,7 @@ import {
   nameTrouble,
   propertiesOf,
   shownType,
+  takesRules,
   titleNameOf,
   typeName,
   typeTrouble,
@@ -59,6 +60,7 @@ import { PropertyOptions } from "./property-options.tsx";
 import { PropertyTypeSetup } from "./property-type-setup.tsx";
 import { TypeSign } from "./property-types.tsx";
 import { ReminderSetup } from "./reminder-setup.tsx";
+import { RuleSetup } from "./rule-setup.tsx";
 import { TodaySetup } from "./today-setup.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 
@@ -525,6 +527,9 @@ function PropertySetup({
       )}
       {hasOptions(property.type) && (
         <PropertyOptions databaseId={databaseId} property={property} isNew={isNew} />
+      )}
+      {takesRules(property) && (
+        <RuleSetup databaseId={databaseId} database={database} property={property} />
       )}
       {property.type === "pages" && (
         <PagesSetup databaseId={databaseId} database={database} property={property} />

@@ -6,6 +6,7 @@ import {
   maxOptionName,
   maxOptions,
   type ButtonSet,
+  type Rule,
   type Day,
   type Option,
   type Property,
@@ -29,6 +30,7 @@ import {
   startOf,
 } from "./options.ts";
 import { typeTrouble } from "./properties.ts";
+import { takesRules } from "./rules.ts";
 import { fittingValue, readTyped, valueInWords } from "./values.ts";
 
 /** Why a Property can't get this type, beside its name; null when it can, or has it. */
@@ -85,7 +87,12 @@ export function anotherType(
     return { type, options: had.map((each) => ({ ...withoutPart(each), deleted: true })) };
   }
   const part = type === "status" ? ({ part: "todo" } as const) : {};
-  const kind = { type, options: had.map((each): Option => ({ ...withoutPart(each), ...part })) };
+  // Its values stay the ones they are, and so what follows from them.
+  const kind = {
+    type,
+    options: had.map((each): Option => ({ ...withoutPart(each), ...part })),
+    ...(from.rules?.length && takesRules({ type }) ? { rules: from.rules } : {}),
+  };
   if (!hasOptions(from.type)) {
     const named = new Set<string>();
     for (const name of held.flatMap((value) => namesFor(from, type, value))) {
@@ -162,22 +169,32 @@ const read = (kind: PropertyKind, words: string, today: Day) => {
 };
 
 /**
- * The Buttons that set a Property which became another type, with what they set become that
- * too. What has no place there stays as it is, and is skipped.
+ * The Buttons and rules that set a Property which became another type, with what they set
+ * become that too. What has no place there stays as it is, and is skipped.
  */
-export function buttonsPutRight(
+export function setsPutRight(
   properties: readonly Property[],
   id: string,
   { from, to }: { from: PropertyKind; to: PropertyKind },
   today: Day,
-): { id: string; sets: ButtonSet[] }[] {
-  return properties.flatMap((button) => {
-    if (button.deleted || !button.sets?.some(({ property }) => property === id)) return [];
-    const sets = button.sets.map((set): ButtonSet => {
+): ({ id: string; field: "sets"; to: ButtonSet[] } | { id: string; field: "rules"; to: Rule[] })[] {
+  const right = (sets: readonly ButtonSet[]) =>
+    sets.map((set): ButtonSet => {
       if (set.property !== id || set.to === null || setsToday(set.to)) return set;
       return { ...set, to: converted(from, to, set.to, today) ?? set.to };
     });
-    return isDeepSame(sets, button.sets) ? [] : [{ id: button.id, sets }];
+  return properties.flatMap((each) => {
+    if (each.deleted) return [];
+    const sets = right(each.sets ?? []);
+    const rules = (each.rules ?? []).map((rule) => ({ ...rule, sets: right(rule.sets) }));
+    return [
+      ...(isDeepSame(sets, each.sets ?? [])
+        ? []
+        : [{ id: each.id, field: "sets" as const, to: sets }]),
+      ...(isDeepSame(rules, each.rules ?? [])
+        ? []
+        : [{ id: each.id, field: "rules" as const, to: rules }]),
+    ];
   });
 }
 const isDeepSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

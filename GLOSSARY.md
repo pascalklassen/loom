@@ -114,6 +114,10 @@ _Avoid_: section, category, bucket
 One number or day that a View works out over a Property of all its rows, such as their sum, the latest or how many are filled in, or the count of the rows. It is worked out again for each Group, and never kept.
 _Avoid_: aggregate, summary, rollup
 
+**Custom block**:
+A small web app that Claude writes for the person: a way of showing rows, or a tool, that Loom has no View or Block for. It runs in a locked frame, gets only the rows of the Databases it is connected to, and wears the Theme. Where a kind of Block could be meant, it is never "block" alone.
+_Avoid_: widget, plugin, extension, app, embed
+
 **Template**:
 What a new Page is copied from, with everything inside it. Its title is only its own name, unless a Database's Template has braces in it: then each new row gets that title, with what stands in them filled in from its values. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it, but for the rows its Repeat made; a Database can mark one that every new row starts from.
 
@@ -240,6 +244,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Formula       | die Formel                 | its functions keep their English names                |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
 | New row button | der Button für neue Zeilen |                                                      |
+| Custom block  | der eigene Block           | "eigene Ansicht" as a View                            |
 | View          | die Ansicht                |                                                       |
 | Group         | die Gruppe                 |                                                       |
 | Total         | die Auswertung             | "Summe" is only the total that adds up                |

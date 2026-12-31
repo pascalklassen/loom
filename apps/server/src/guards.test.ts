@@ -142,6 +142,21 @@ test("responses keep a browser from looking up the hosts of links by itself", as
   expect(response.headers["x-dns-prefetch-control"]).toBe("off");
 });
 
+test("a custom block's frame keeps its lock, and is nobody's without a sign-in", async () => {
+  expect((await rawRequest(server.port, { path: "/block-frame" })).status).toBe(401);
+  const { status, headers } = await rawRequest(server.port, {
+    path: "/block-frame",
+    headers: { cookie: server.cookie },
+  });
+  expect(status).toBe(200);
+  expect(headers["content-security-policy"]).toBe(
+    "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
+  );
+  // Without it WebRTC gets out through all of the above.
+  expect(headers["connection-allowlist"]).toBe("(response-origin)");
+  expect(headers["x-dns-prefetch-control"]).toBe("off");
+});
+
 test("responses carry the Content-Security-Policy", async () => {
   const response = await rawRequest(server.port, { path: "/login" });
   expect(response.status).toBe(200);

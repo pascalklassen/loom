@@ -88,3 +88,14 @@ test("a Custom block without code is refused, and so is one that is a Database a
     expect(refused.text).toContain(why);
   }
 });
+
+test("without a window to draw it in Claude is told that nobody has seen it, and a Page that is no block has no looks", async () => {
+  const { id } = (await create({ title: "Beds", block: true, text })).pages![0]!;
+  const unseen = await chat.calls("read", { page: `/pages/${id}`, look: true });
+  expect(unseen).toMatchObject({ isError: true });
+  expect(unseen.text).toContain("Tell the person that you haven't seen it");
+  const plain = (await create({ title: "Notes" })).pages![0]!;
+  expect((await chat.calls("read", { page: `/pages/${plain.id}`, look: true })).text).toContain(
+    "that Page is none",
+  );
+});

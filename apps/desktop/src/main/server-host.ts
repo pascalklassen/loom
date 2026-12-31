@@ -8,6 +8,7 @@ import { utilityProcess, type UtilityProcess } from "electron";
 import {
   serverToHost,
   type HostReminder,
+  type DrawnBlock,
   type HostToServer,
   type ServerToHost,
   type Settings,
@@ -28,6 +29,8 @@ export interface ServerHostOptions {
   onLanguage: (language: Settings["language"]) => void;
   /** A day is near. It may come before the server is ready. */
   onRemind: (reminder: HostReminder) => void;
+  /** Takes pictures of a Custom block, for the agent that wrote it. */
+  drawBlock: (pageId: string) => Promise<DrawnBlock>;
   /** Called after every start, the first included, before anything else talks to it. */
   onReady: (info: ServerInfo) => Promise<void> | void;
 }
@@ -99,6 +102,20 @@ export class ServerHost {
           this.#options.onLanguage(message.data.language);
         } else if (message.data.type === "remind") {
           this.#options.onRemind(message.data);
+        } else if (message.data.type === "draw-block") {
+          const { requestId, pageId } = message.data;
+          void this.#options
+            .drawBlock(pageId)
+            .catch((error: unknown) => {
+              console.error("[desktop] No pictures of a Custom block:", error);
+              return null;
+            })
+            .then((drawn) => {
+              const answer: HostToServer = { type: "drawn-block", requestId, drawn };
+              // As in #request: there is no target origin.
+              // oxlint-disable-next-line unicorn/require-post-message-target-origin
+              if (this.#child === child) child.postMessage(answer);
+            });
         } else if (message.data.type === "refused") {
           this.#stopping = true;
           const error = new ServerRefusedError(message.data.reason);
@@ -146,7 +163,9 @@ export class ServerHost {
     this.#child?.postMessage(message);
   }
 
-  #request(type: Exclude<HostToServer["type"], "clock" | "reminder-seen">): Promise<ServerToHost> {
+  #request(
+    type: Exclude<HostToServer["type"], "clock" | "drawn-block" | "reminder-seen">,
+  ): Promise<ServerToHost> {
     const child = this.#child;
     if (!child) return Promise.reject(new Error("The server is not running"));
     const requestId = randomUUID();

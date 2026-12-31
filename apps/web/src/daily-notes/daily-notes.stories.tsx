@@ -9,6 +9,7 @@ import {
   type Canvas,
   type Loaded,
 } from "../../.storybook/page-story.ts";
+import { titleIn } from "../../.storybook/database-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { checklist, docOf, line, SamplePageServer } from "../pages/page-samples.ts";
@@ -203,7 +204,7 @@ export const TheirDatabase = meta.story({
   play: async ({ canvas, userEvent }) => {
     const main = await mainOf(canvas);
     await waitFor(() =>
-      expect(main.getAllByRole("rowheader").map(({ textContent }) => textContent)).toEqual([
+      expect(main.getAllByRole("rowheader").map(titleIn)).toEqual([
         itsDay,
         ...earlier.map(({ page }) => page.title),
       ]),

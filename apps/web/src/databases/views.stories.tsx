@@ -352,6 +352,43 @@ export const SortedByTitle = meta.story({
   },
 });
 
+/** Days counted from today, and one that is picked in the panel a row's day is picked in. */
+export const FilterByADay = meta.story({
+  ...inViews([{ name: "Later", filters: [{ property: jobs.due.id, test: "this-month" }] }]),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    const panel = await panelOf(canvas, userEvent, "Filter");
+    await userEvent.click(panel.getByRole("button", { name: "What Due must be: is this month" }));
+    await userEvent.click(await item("is after"));
+    // The menu gives the focus back as it goes, and would close what opens before that.
+    await waitFor(() =>
+      expect(body().getByRole("dialog", { name: "Filter" })).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
+    // It starts from today.
+    const day = /^The day Due is compared with: /;
+    await userEvent.click(await panel.findByRole("button", { name: day }));
+    const field = await body().findByRole("textbox", { name: "The day Due is compared with" });
+    await waitFor(() => expect(field).toHaveFocus());
+    await expect(body().queryByRole("button", { name: "No date" })).toBeNull();
+    await userEvent.keyboard("1 Jan 2027{Enter}");
+    await waitFor(() =>
+      expect(
+        canvas
+          .getAllByRole("rowheader", { hidden: true })
+          .map((each: HTMLElement) => each.textContent),
+      ).toEqual(["Lay the new path", "Plan the beds"]),
+    );
+    await expect(viewNow(loaded, "Later").filters).toEqual([
+      { property: jobs.due.id, test: "after", value: "2027-01-01" },
+    ]);
+    await expect(
+      panel.getByRole("button", { name: "The day Due is compared with: 1 Jan 2027" }),
+    ).toBeVisible();
+  },
+});
+
 const find = (canvas: Canvas) => canvas.findByRole("button", { name: "Find rows" });
 
 /** The rows are narrowed down to those with the words, for whoever looks alone. Esc has all of them back. */

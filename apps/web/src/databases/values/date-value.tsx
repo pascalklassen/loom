@@ -85,6 +85,7 @@ export function DayPanel({
   close,
   goOn,
   onlyDays = false,
+  always = false,
 }: Pick<ValueProps, "property" | "today" | "label" | "keep"> & {
   value: string | null;
   at: HTMLElement;
@@ -93,6 +94,8 @@ export function DayPanel({
   goOn?: (by: 1 | -1) => void;
   /** It is about whole days, as with the day a Repeat begins on: no time and no end. */
   onlyDays?: boolean;
+  /** There is always one, so "No date" isn't offered. */
+  always?: boolean;
 }) {
   // As it was then: the value may change while the panel is open.
   const [typedAtFirst, setTypedAtFirst] = useState(() => valueToEdit(property, value));
@@ -103,6 +106,7 @@ export function DayPanel({
   /** What is typed was kept with a change of one of the lines, which may come as it closes. */
   const isKept = useRef(false);
   const calendar = useRef<CalendarHandle>(null);
+  const field = useRef<HTMLInputElement>(null);
   const why = useId();
   /** What it says by now, typed or not; undefined for what can't be read, which it says then. */
   const said = (): string | null | undefined => {
@@ -152,6 +156,7 @@ export function DayPanel({
       anchor={at}
       title={property.name}
       label={label}
+      field={touchSized() ? undefined : field}
       onClose={(by) => {
         if (by === "esc" || keepWords()) close();
       }}
@@ -164,6 +169,7 @@ export function DayPanel({
       })}
     >
       <Input
+        ref={field}
         // A thumb picks from the calendar, which the keyboard would cover.
         autoFocus={!touchSized()}
         aria-label={label}
@@ -203,7 +209,7 @@ export function DayPanel({
             [t("databases.view.today"), today],
             [t("databases.cell.tomorrow"), addDays(today, 1)],
             [t("databases.cell.inAWeek"), addDays(today, 7)],
-            [t("databases.cell.noDate"), null],
+            ...(always ? [] : [[t("databases.cell.noDate"), null] as const]),
           ] as const
         ).map(([name, day]) => (
           <Button

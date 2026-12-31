@@ -36,17 +36,16 @@ const buttonVariants = cva(
         // pressed while it narrows (apps/web/src/palette/narrow-search.tsx).
         choice:
           "hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",
-        // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),
-        // and those of the panel for icons (apps/web/src/pages/icon-panel.tsx), with
-        // role="tab": the selected one is marked by a line underneath.
-        tab: "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:text-strong aria-selected:shadow-mark-below",
         // The Views over a Database's rows (apps/web/src/databases/view-pills.tsx), with
-        // role="tab" too: the one that shows is filled. A board's columns, where one shows
+        // role="tab": the one that shows is filled. So are New Workspace's Create From tabs
+        // (apps/web/src/workspaces/create-from.tsx) and those of the panel for icons
+        // (apps/web/src/pages/icon-panel.tsx). A board's columns, where one shows
         // at a time, are pressed (one-column.tsx there), and have a line around them while a
         // drop would go there.
         pill: "rounded-full text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-selected:bg-chosen aria-selected:text-chosen-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground data-over:text-chosen-foreground data-over:inset-ring-2 data-over:inset-ring-strong",
         // Files, Changes and Search over Code's right sidebar
-        // (apps/web/src/workbench/side-sections.tsx): the one that shows is filled.
+        // (apps/web/src/workbench/side-sections.tsx): the one that shows is filled. So is the
+        // category in sight under the icons to pick from (apps/web/src/pages/icon-grid.tsx).
         section:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",
         // Claude writes on the Page that shows, over it in the top bar
@@ -99,8 +98,8 @@ const buttonVariants = cva(
           "relative h-control-sm rounded-r-none border-r-0 px-2.5 text-xs focus-visible:z-10 active:not-aria-[haspopup]:translate-y-0 touch:px-3.5 touch:text-row",
         "icon-split":
           "relative h-control-sm w-6 rounded-l-none border-l-0 before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-current before:opacity-30 before:content-[''] focus-visible:z-10 touch:min-w-11 [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
-        // An emoji or an icon to pick (apps/web/src/pages/icon-panel.tsx): it fills its place in the grid.
-        emoji: "h-9 w-full text-section [&_svg:not([class*='size-'])]:size-5",
+        // An emoji or an icon to pick (apps/web/src/pages/icon-grid.tsx): it fills its place in the grid.
+        emoji: "h-full w-full rounded-md text-section [&_svg:not([class*='size-'])]:size-5",
         // A gradient to pick for a Page's cover (apps/web/src/pages/cover-panel.tsx): the chosen
         // fill is a frame around it.
         swatch: "h-11 w-full p-1",

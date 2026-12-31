@@ -31,7 +31,7 @@ const twMerge = extendTailwindMerge<"scroll-room">({
     theme: {
       text: [...textSteps],
       font: ["page"],
-      shadow: ["card", "float", "mark-below", "mark-above"],
+      shadow: ["card", "float"],
       spacing: ["row", "list-row", "control", "control-sm", "control-lg", "control-pill"],
     },
   },

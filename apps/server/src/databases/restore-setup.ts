@@ -20,6 +20,7 @@ import {
   broughtBack,
   dueDateOf,
   filtersWhere,
+  isMirror,
   freeName,
   freeViewName,
   kindAgain,
@@ -403,6 +404,8 @@ export function restoreValues(
   const names: LeftAlone[] = [];
   const leave = (property: string) => names.push({ what: "value", property });
   for (const property of home ? propertiesOf(home) : []) {
+    // It holds nothing itself, so the Version doesn't say what it showed.
+    if (isMirror(property)) continue;
     const was =
       byId(then, property.id) ??
       oneCalled(

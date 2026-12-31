@@ -16,6 +16,7 @@ import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
 import { useFactsAndBars } from "./row-facts.ts";
+import { RowHandle } from "./row-handle.tsx";
 import { RowLink, useWayToRow } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { DropLine } from "./use-drag-order.tsx";
@@ -82,6 +83,7 @@ function Post({
   const { doc, goesOn } = useOpening(row);
   const title = pageTitle(row);
   const toRow = useWayToRow(row);
+  const source = order.source(row.id);
   return (
     <li
       {...rowMark(row.id)}
@@ -95,7 +97,8 @@ function Post({
     >
       <DropLine edge={order.lineAt(row.id)} />
       {/* It is dragged by this, so that the words under it can be picked. */}
-      <div {...order.source(row.id)} className="flex items-start gap-1">
+      <div {...source} className="relative flex items-start gap-1">
+        {source.onPointerDown && <RowHandle className="top-0" />}
         <RowLink
           row={row}
           as="line"

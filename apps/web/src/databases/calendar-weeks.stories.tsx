@@ -1,6 +1,13 @@
 import { expect, waitFor, within } from "storybook/test";
 import { inTheMorning } from "../../.storybook/clock.ts";
-import { body, gardenJobs, known, phone, valueOf } from "../../.storybook/database-story.ts";
+import {
+  body,
+  gardenJobs,
+  known,
+  phone,
+  valueOf,
+  pointer,
+} from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -69,23 +76,20 @@ const item = (name: string | RegExp) => body().findByRole("menuitem", { name });
 const heightOf = (hours: Element, clock: number) =>
   box(hours).top + (box(hours).height * (clock - 8)) / 12;
 
+const say = (type: Parameters<typeof pointer>[0], on: Element, clientY: number) =>
+  pointer(type, on, { clientX: box(on).left + 4, clientY });
+
 /** Takes something at one height, and lets it go at another. */
 const dragTo = async (
   what: Element,
   { from, onto, to, drop = true }: { from: number; onto: Element; to: number; drop?: boolean },
 ) => {
-  const dataTransfer = new DataTransfer();
-  const say = (type: string, on: Element, clientY: number) => {
-    const init = { bubbles: true, cancelable: true, dataTransfer, clientX: box(on).left + 4 };
-    on.dispatchEvent(new DragEvent(type, { ...init, clientY }));
-  };
-  say("dragstart", what, from);
-  await new Promise(requestAnimationFrame);
-  say("dragover", onto, to);
+  say("pointerdown", what, from);
+  say("pointermove", what, from + 8);
+  say("pointermove", onto, to);
   if (!drop) return;
   await new Promise(requestAnimationFrame);
-  say("drop", onto, to);
-  say("dragend", what, 0);
+  say("pointerup", onto, to);
 };
 
 /** Whole days stand over the hours, and what has a time is as long as it takes. */
@@ -334,7 +338,7 @@ export const DaysFromAFormula = meta.story({
   }),
   play: async ({ canvas }) => {
     await week(canvas);
-    await expect(rowOf(canvas, "Clean the tools")).toHaveAttribute("draggable", "false");
+    await expect(rowOf(canvas, "Clean the tools")).not.toHaveAttribute("data-drag-source");
     await expect(canvas.queryByRole("button", { name: /^New (on|at)/ })).not.toBeInTheDocument();
   },
 });

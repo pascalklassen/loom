@@ -140,7 +140,7 @@ export const Dragged = meta.story({
     const title = third!.querySelector("a")!.textContent;
     const drag = dragging(third!, first!, { x: 4, y: 20 });
     await drag.over();
-    await waitFor(() => expect(first!.querySelector(".bg-strong")).toBeInTheDocument());
+    await waitFor(() => expect(first!.querySelector("[data-slot=landing]")).toBeInTheDocument());
     drag.drop();
     await waitFor(async () =>
       expect(within(await gallery(canvas)).getAllByRole("link")[0]).toHaveTextContent(title),

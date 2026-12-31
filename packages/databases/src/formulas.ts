@@ -27,6 +27,7 @@ import {
 } from "@loom/formula";
 import { t } from "@loom/language";
 import { hasOptions, optionsOf } from "./options.ts";
+import { isMirror, isReckoned } from "./properties.ts";
 import { isStamp, listIn } from "./values.ts";
 
 /** What a Formula gives is shown, asked for and sorted as a value of this type is. */
@@ -183,7 +184,7 @@ const waiting = (): Failure => ({
 /** The Databases whose rows a Formula reads. Of Pages elsewhere it knows only the titles. */
 export const databasesRead = ({ readsInAll }: Formula): readonly string[] => readsInAll.databases;
 
-/** Works a Database's Formulas out, for as long as what they read stays as it is. */
+/** Works a Database's Formulas out, and the other sides of links, for as long as what they read stays as it is. */
 export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titleName">>(
   looked: ToWorkOut<Setup>,
 ): WorkedOut<Setup> {
@@ -200,10 +201,11 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
     },
   ]);
   const setup = withGives(looked.setup, formulas);
-  const own = setup.properties.filter((each) => isFormula(each) && !each.deleted);
+  const own = setup.properties.filter((each) => isReckoned(each) && !each.deleted);
   const stamps = setup.properties.filter((each) => isStamp(each) && !each.deleted);
   const there = once(() => new Map([...looked.pages()].map((page) => [page.id, page])));
-  const work = workOut(sourceOf(looked, there));
+  const source = sourceOf(looked, there);
+  const work = workOut(source);
   const isWaiting = (formula: Formula) => !databasesRead(formula).every(isThere);
 
   const give = (formula: Formula, rowId: string) => {
@@ -225,7 +227,29 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
     const { own: line, inAll: problem } = formulas.namesOf(propertyId);
     return { line: hasUnseen(line), problem: hasUnseen(problem) };
   };
-  const giveOf = (propertyId: string, rowId: string) => {
+  /** The Property that one is the other side of, while that still links here. */
+  const mirrored = ({ mirrors, linksTo }: Property): string | undefined => {
+    if (mirrors === undefined) return undefined;
+    const home = linksTo === id ? undefined : others.find((each) => each.id === linksTo);
+    const { properties } = home ?? (linksTo === id ? setup : { properties: [] });
+    const found = properties.find((each) => each.id === mirrors);
+    const isThat = found && !found.deleted && !home?.deleted && found.linksTo === id;
+    return isThat ? mirrors : undefined;
+  };
+  const linkingTo = (rowId: string, property: Property) => {
+    const by = mirrored(property);
+    if (by !== undefined && !isThere(property.linksTo!)) return waiting();
+    try {
+      const links = by === undefined ? [] : source.linksTo(rowId, by);
+      return { value: links.length > 0 ? [...links] : null };
+    } catch (error) {
+      if (error instanceof NotSeen) return notSeen();
+      throw error;
+    }
+  };
+  const giveOf = (property: Property, rowId: string) => {
+    if (isMirror(property)) return linkingTo(rowId, property);
+    const { id: propertyId } = property;
     const { formula, problem } = formulas.of(propertyId);
     if (formula) return give(formula, rowId);
     if (namesUnseen(propertyId).problem) return brokenUnseen();
@@ -240,7 +264,11 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
     seenBy: (alone) => workedOut({ ...looked, sees: alone }),
     namesUnseen,
     waits: (propertyId) => {
-      const formula = own.some((each) => each.id === propertyId) && formulas.of(propertyId).formula;
+      const property = own.find((each) => each.id === propertyId);
+      if (!property) return false;
+      if (isMirror(property))
+        return mirrored(property) !== undefined && !isThere(property.linksTo!);
+      const { formula } = formulas.of(propertyId);
       return formula ? isWaiting(formula) : false;
     },
     valuesOf: (rowId) => {
@@ -252,7 +280,7 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
           Object.defineProperty(values, property.id, {
             enumerable: true,
             get: () => {
-              const given = giveOf(property.id, rowId);
+              const given = giveOf(property, rowId);
               return "value" in given ? (given.value ?? undefined) : undefined;
             },
           });
@@ -268,8 +296,9 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
       return values;
     },
     failureOf: (rowId, propertyId) => {
-      if (!own.some((each) => each.id === propertyId)) return undefined;
-      const given = giveOf(propertyId, rowId);
+      const property = own.find((each) => each.id === propertyId);
+      if (!property) return undefined;
+      const given = giveOf(property, rowId);
       return "error" in given ? given : undefined;
     },
   };

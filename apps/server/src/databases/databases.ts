@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   insideOf,
+  maxPropertyName,
   plainTitleName,
   type databaseContract,
   type DatabaseDelta,
@@ -92,6 +93,7 @@ import {
   oneStatus,
   pagesNaming,
   pagesWithValue,
+  propertyOf,
   setupOf,
   staysAsItWas,
   valueOf,
@@ -270,29 +272,46 @@ export class Databases {
     setRepeatOf(this.#db, pages, databaseId, template, repeat);
   }
 
-  /** Adds a Property after the others, and at the end of a View when one is named. */
+  /**
+   * Adds a Property after the others, and at the end of a View when one is named. The other
+   * side of a link is asked for from elsewhere, so it shows in the first View.
+   */
   addProperty(
-    { databaseId, name = "", type, formula, sets, linksTo, single, view }: Asked<"addProperty">,
+    {
+      databaseId,
+      name = "",
+      type,
+      formula,
+      sets,
+      linksTo,
+      single,
+      mirrors,
+      view,
+    }: Asked<"addProperty">,
     by: ChangedBy,
   ): Did & { property: Property } {
     return this.#pages.together(by, (pages) => {
       const setup = pages.setup(databaseId);
       refuseFor(() => nameTrouble(name, setup));
+      const behind = mirrors === undefined ? undefined : propertyOf(this.#db, mirrors);
+      const plain = () => (behind ? this.#pages.find(behind.databaseId)?.title.trim() : "");
       const { id } = addTo(pages, databaseId, {
         name:
           name.trim() ||
           freeName(
-            forThePerson(this.#db, () => typeName(type)),
+            forThePerson(this.#db, () => plainNameFrom(plain()) || typeName(type)),
             setup,
           ),
         type,
+        ...(mirrors === undefined ? {} : { mirrors, linksTo: behind?.databaseId }),
         ...(formula === undefined ? {} : { formula }),
         ...(sets === undefined ? {} : { sets }),
       });
       // As if it were limited later: what isn't for it is refused.
-      changeSettings(pages, databaseId, id, { linksTo, single });
+      if (mirrors === undefined) changeSettings(pages, databaseId, id, { linksTo, single });
       const property = propertyIn(pages, databaseId, id);
-      if (view !== undefined) showIn(pages, databaseId, view, property);
+      const at = view ?? (mirrors === undefined ? undefined : setup.views[0]?.id);
+      if (at !== undefined) showIn(pages, databaseId, at, property);
       return { changes: pages.changes(), property };
     });
   }
@@ -616,6 +635,13 @@ const listedEdits: ReadonlySet<string> = new Set(["made", "title"]);
 /** Whether a Property isn't shown any more after this, or not yet. */
 const isGone = (edit: SetupEdit & { of: "property" }): boolean =>
   edit.field === "deleted" ? edit.to : edit.field === "there" && edit.to?.deleted !== false;
+
+/** A title as a Property can be called, which has no brackets or quotes; "" for nothing left of it. */
+export const plainNameFrom = (title = ""): string =>
+  title
+    .replaceAll(/[[\]"]/g, "")
+    .slice(0, maxPropertyName - 4)
+    .trim();
 
 const noSuchTemplate = () => new PageError("not-found", () => t("refused.databases.noTemplate"));
 

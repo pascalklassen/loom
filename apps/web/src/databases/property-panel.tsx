@@ -15,6 +15,7 @@ import {
 } from "@loom/contract";
 import {
   hasOptions,
+  isMirror,
   nameTrouble,
   plansDays,
   propertiesOf,
@@ -47,7 +48,7 @@ import { did, type OpenDatabase } from "./database-query.ts";
 import { FillSetup } from "./fill-setup.tsx";
 import { FormulaField, type Guard } from "./formula-field.tsx";
 import { NameField, OtherName } from "./name-field.tsx";
-import { PagesSetup } from "./pages-setup.tsx";
+import { OtherSideSetup, PagesSetup } from "./pages-setup.tsx";
 import {
   addProperty,
   changeFormula,
@@ -515,6 +516,8 @@ function PropertySetup({
             if (by === "save") done();
           }}
         />
+      ) : isMirror(property) ? (
+        <OtherSideSetup property={property} />
       ) : (
         <PropertyTypeSetup databaseId={databaseId} properties={properties} property={property} />
       )}
@@ -532,7 +535,7 @@ function PropertySetup({
         <RuleSetup databaseId={databaseId} database={database} property={property} />
       )}
       <FillSetup databaseId={databaseId} database={database} property={property} />
-      {property.type === "pages" && (
+      {property.type === "pages" && !isMirror(property) && (
         <PagesSetup databaseId={databaseId} database={database} property={property} />
       )}
       {property.type === "button" && (

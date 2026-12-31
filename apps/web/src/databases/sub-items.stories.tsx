@@ -7,6 +7,7 @@ import {
   phone,
   table,
   valueOf,
+  pointer,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas } from "../../.storybook/page-story.ts";
@@ -265,7 +266,7 @@ const lineOf = (canvas: Canvas, name: string) =>
 /** Where the line starts that says where a drop goes. */
 const startOfDrop = (row: Element) =>
   waitFor(() => {
-    const line = row.querySelector("span.bg-strong");
+    const line = row.querySelector("[data-slot=landing]");
     if (!line) throw new Error("There is no line.");
     return line.getBoundingClientRect().left;
   });
@@ -287,15 +288,7 @@ export const HeldOverSubItems = meta.story({
     await drag.over();
     const byItself = await startOfDrop(butt);
     const { left, top } = itsLast.getBoundingClientRect();
-    itsLast.dispatchEvent(
-      new DragEvent("dragover", {
-        bubbles: true,
-        cancelable: true,
-        dataTransfer: new DataTransfer(),
-        clientX: left + 4,
-        clientY: top + 4,
-      }),
-    );
+    pointer("pointermove", itsLast, { clientX: left + 4, clientY: top + 4 });
     await expect(await startOfDrop(itsLast)).toBe(byItself + 20);
   },
 });

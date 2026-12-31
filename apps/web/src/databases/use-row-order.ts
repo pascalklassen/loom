@@ -5,7 +5,7 @@
 import type { BesidePage, Page } from "@loom/contract";
 import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
-import { use, type KeyboardEvent, type PointerEvent } from "react";
+import { use, type KeyboardEvent } from "react";
 import { movePageTo } from "../pages/pages-query.ts";
 import { inView } from "./at-view.ts";
 import { setValue } from "./database-query.ts";
@@ -14,9 +14,6 @@ import { stepped, useDragOrder, useFocusAfter, type DragOrder } from "./use-drag
 import type { SubItems } from "./use-sub-items.ts";
 
 export interface RowOrder extends DragOrder {
-  source: (id: string) => ReturnType<DragOrder["source"]> & {
-    onPointerDown: (event: PointerEvent<HTMLElement>) => void;
-  };
   /** How deep the row would stand that is dropped at the line this one has. */
   depthAt: (id: string) => number;
   /** Why a row can't go one up or down, or null. */
@@ -25,14 +22,6 @@ export interface RowOrder extends DragOrder {
   /** For what a row stands in. */
   onKeyDown: (id: string) => (event: KeyboardEvent) => void;
 }
-
-/** Words are picked with the pointer in a field, not the row it stands in. */
-export const notFromFields = (source: ReturnType<DragOrder["source"]>) => ({
-  ...source,
-  onPointerDown: ({ currentTarget, target }: PointerEvent<HTMLElement>) => {
-    currentTarget.draggable = source.draggable && !(target instanceof HTMLInputElement);
-  },
-});
 
 const after = (beside: string): BesidePage => ({ beside, edge: "after" });
 
@@ -127,13 +116,13 @@ export function useRowOrder({
         ? (activeElement as HTMLElement)
         : line?.querySelector<HTMLElement>("[data-row-more]"),
     );
+    drag.glides();
     if (among) among.stepOf(id, by)!();
     else place(id, stepped(ids, id, by)!);
   };
   const drag = useDragOrder({ ids, across, withheld: sorted, stays: among?.stays, place });
   return {
     ...drag,
-    source: (id) => notFromFields(drag.source(id)),
     depthAt: (id) => {
       const beside = drag.lineAt(id) === "end" ? next : id;
       return (beside !== null && sub?.placeOf(beside)?.depth) || 0;

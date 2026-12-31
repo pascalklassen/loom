@@ -17,7 +17,7 @@ import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { use, useState, type DragEvent, type MouseEvent } from "react";
+import { use, useState, type PointerEvent, type MouseEvent } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import type { MonthProps } from "./month-parts.tsx";
 import { NewRowTitle } from "./new-row.tsx";
@@ -56,7 +56,7 @@ export function HoursOfDays(props: MonthProps & { days: readonly Day[] }) {
   });
   /** The minute that is under the pointer. */
   const minuteAt = (
-    { currentTarget, clientY }: DragEvent | MouseEvent,
+    { currentTarget, clientY }: PointerEvent | MouseEvent,
     hoursThere: Element = currentTarget as Element,
   ) => {
     const { top, height } = hoursThere.getBoundingClientRect();
@@ -212,7 +212,7 @@ function HourRow({
   style: Partial<Record<"top" | "height" | "left" | "width", string>>;
   facts: string[];
   colour: RowColour | null;
-  momentAt: (event: DragEvent) => Moment;
+  momentAt: (event: PointerEvent<HTMLElement>) => Moment;
   isSettable: boolean;
 }) {
   const { row, from, to, isFromBefore, goesOn } = block;

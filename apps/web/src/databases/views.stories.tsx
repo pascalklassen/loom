@@ -5,6 +5,7 @@ import { expect, waitFor, within } from "storybook/test";
 import {
   body,
   dragging,
+  pointer,
   editColumn,
   gardenJobs,
   known,
@@ -174,7 +175,7 @@ export const ViewHeldOverAnother = meta.story({
   play: async ({ canvas }) => {
     const first = (await pill(canvas, "All jobs")).parentElement!;
     await dragging(await pill(canvas, "Small ones"), first, { x: 3 }).over();
-    await waitFor(() => expect(first.querySelector(".bg-strong")).toBeInTheDocument());
+    await waitFor(() => expect(first.querySelector("[data-slot=landing]")).toBeInTheDocument());
   },
 });
 
@@ -186,7 +187,7 @@ export const ViewDragged = meta.story({
     const drag = dragging(last, first.parentElement!, { x: 3 });
     await drag.over();
     await waitFor(() =>
-      expect(first.parentElement!.querySelector(".bg-strong")).toBeInTheDocument(),
+      expect(first.parentElement!.querySelector("[data-slot=landing]")).toBeInTheDocument(),
     );
     drag.drop();
     await waitFor(() =>
@@ -789,10 +790,12 @@ export const ColumnDragged = meta.story({
   play: async ({ canvas }) => {
     await table(canvas);
     const [hours, who] = [await nameIn(canvas, "Hours"), await nameIn(canvas, "Who")];
-    await expect(hours).toHaveAttribute("draggable", "true");
+    await expect(hours).toHaveAttribute("data-drag-source");
     const drag = dragging(hours, who.parentElement!, { x: 3 });
     await drag.over();
-    await waitFor(() => expect(who.parentElement!.querySelector(".bg-strong")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(who.parentElement!.querySelector("[data-slot=landing]")).toBeInTheDocument(),
+    );
     drag.drop();
     await waitFor(async () =>
       expect(
@@ -945,6 +948,55 @@ export const RowMovedToTheLastThatShows = meta.story({
   },
 });
 
+const middle = (element: Element) => {
+  const { left, width, top, height } = element.getBoundingClientRect();
+  return { clientX: left + width / 2, clientY: top + height / 2 };
+};
+
+/** Under the pointer a row has six dots at its left. They stand beside the table, and so does the pointer that drags them. */
+export const RowDraggedByItsDots = meta.story({
+  ...inViews(three),
+  play: async ({ canvas }) => {
+    await canvas.findByRole("table");
+    const row = (name: string) => canvas.getByRole("row", { name: new RegExp(`^${name}`) });
+    const mended = row("Mend the fence");
+    pointer("pointermove", mended.querySelector("th")!, middle(mended));
+    const found = () => canvas.getByRole("main").querySelector("[data-row-handle] > *");
+    await waitFor(() => expect(found()).toBeInTheDocument());
+    const dots = found()!;
+    const start = middle(dots);
+    await expect(start.clientX).toBeLessThan(mended.getBoundingClientRect().left);
+    await expect(Math.abs(start.clientY - middle(mended).clientY)).toBeLessThan(2);
+    pointer("pointerdown", dots, start);
+    const { top } = row("Prune the apple trees").getBoundingClientRect();
+    const to = { ...start, clientY: top + 4 };
+    pointer("pointermove", canvas.getByRole("main"), to);
+    await waitFor(() => expect(row("Prune the apple trees")).toHaveAttribute("data-line", "start"));
+    pointer("pointerup", canvas.getByRole("main"), to);
+    await waitFor(() => expect(rowTitles(canvas)[0]).toBe("Mend the fence"));
+  },
+});
+
+/** `Esc` lets go of it: nothing has moved. */
+export const RowLetGo = meta.story({
+  ...inViews(three),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("table");
+    const before = rowTitles(canvas);
+    const row = (name: string) => canvas.getByRole("row", { name: new RegExp(`^${name}`) });
+    const drag = dragging(row("Turn the compost"), row("Mend the fence"), { y: 3 });
+    await drag.over();
+    await expect(document.querySelector("[data-slot=lifted]")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    drag.drop();
+    await waitFor(() =>
+      expect(document.querySelector("[data-slot=lifted]")).not.toBeInTheDocument(),
+    );
+    await expect(row("Turn the compost")).not.toHaveClass("opacity-50");
+    await expect(rowTitles(canvas)).toEqual(before);
+  },
+});
+
 /** A sorted View has no place to put a row by hand; its "…" says why. */
 export const RowInASortedView = meta.story({
   ...inViews([{ name: "By day", sorts: [byDue] }]),
@@ -953,10 +1005,8 @@ export const RowInASortedView = meta.story({
     const up = await item(/^Move up/);
     await waitFor(() => expect(up).toBeVisible());
     await expect(up).toHaveTextContent("This View is sorted.");
-    await expect(canvas.getByRole("row", { name: /^Mend the fence/ })).toHaveAttribute(
-      "draggable",
-      "false",
-    );
+    const row = canvas.getByRole("row", { name: /^Mend the fence/ });
+    await expect(row.querySelector("[data-drag-source]")).not.toBeInTheDocument();
   },
 });
 

@@ -70,6 +70,7 @@ export function ViewDashboard({
     const before = stepped(ids, id, by);
     if (before === undefined) return;
     focusAfter(() => list.current?.querySelector<HTMLElement>(`[data-tile="${id}"]`));
+    order.glides();
     place(id, before);
   };
   const onKeyDown = (id: string) => (event: KeyboardEvent) => {

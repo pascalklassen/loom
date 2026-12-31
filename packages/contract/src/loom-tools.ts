@@ -333,6 +333,11 @@ const newProperty = z.strictObject({
     ),
   linksTo: onlyFrom.optional(),
   single: single.optional(),
+  otherSideOf: propertyName
+    .optional()
+    .describe(
+      "For Pages: makes it the other side of a link that is there. It then shows the rows of the Database `linksTo` that link here by this Property of theirs, which has to link to this Database alone. The person can add and take away links on both sides; you change them in the rows that hold them.",
+    ),
   look: look.optional(),
   decimals: decimals.optional(),
   bar: bar.optional(),

@@ -8,24 +8,26 @@ import { Button } from "@loom/ui/components/button";
 import { Gliding } from "@loom/ui/components/gliding";
 import { cn } from "@loom/ui/lib/class-names";
 import { Plus, X } from "lucide-react";
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { DropLine, stepped, useDragOrder, useFocusAfter } from "../databases/use-drag-order.tsx";
 import { host } from "../host.ts";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
-import { RowIcon } from "../pages/page-icon.tsx";
 import { useSettings } from "../settings/settings-query.ts";
 import { copyText } from "./copy-text.ts";
+import { placeIcon } from "./place-icon.tsx";
+import { thingOf, titleAlone } from "./things.tsx";
 import { useTitleBarLook } from "./title-bar.ts";
 import { WindowButtons } from "./top-bar.tsx";
-import { usePlaceName } from "./trail.ts";
+import { usePlaces } from "./trail.ts";
 import { TreeContextMenu, type TreeMenuItem } from "./tree-menu.tsx";
 import {
   addressOf,
   closeTabs,
   openNewTab,
   placeTab,
+  reopenTab,
   showTab,
   useWindowTabs,
   type WindowTab,
@@ -34,8 +36,8 @@ import {
 const platform = detectPlatform();
 
 export function TabLine(props: { sidebarShown: boolean; toggleSidebar: () => void }) {
-  const nameOf = usePlaceName();
-  const { tabs, shown } = useWindowTabs();
+  const placeOf = usePlaces();
+  const { tabs, shown, closed } = useWindowTabs();
   const overrides = useSettings()?.keybindings;
   const ids = tabs.map(({ id }) => id);
   const line = useRef<HTMLDivElement>(null);
@@ -43,6 +45,14 @@ export function TabLine(props: { sidebarShown: boolean; toggleSidebar: () => voi
   useTitleBarLook(line);
   const tabThatShows = () => list.current?.querySelector<HTMLElement>("[aria-selected=true]");
   const focusAfter = useFocusAfter([...ids, shown]);
+  // The keys are about the tab that shows, so within the line the focus goes along with it,
+  // whatever showed another one: a key, a press, or the tab that had it was closed.
+  useEffect(() =>
+    useWindowTabs.subscribe((now, before) => {
+      if (orderOf(now) === orderOf(before)) return;
+      if (list.current?.contains(document.activeElement)) focusAfter(tabThatShows);
+    }),
+  );
   const order = useDragOrder({ ids, across: true, place: placeTab });
 
   const step = (id: string, by: 1 | -1) => {
@@ -52,16 +62,12 @@ export function TabLine(props: { sidebarShown: boolean; toggleSidebar: () => voi
     placeTab(id, before);
   };
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Delete" && tabs.length > 1) {
-      focusAfter(tabThatShows);
-      return closeTabs([shown]);
-    }
+    if (event.key === "Delete") return closeTabs([shown]);
     const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!by) return;
     event.preventDefault();
     const next = ids[ids.indexOf(shown) + by];
     if (next === undefined) return;
-    focusAfter(tabThatShows);
     if (event.altKey) step(shown, by);
     else showTab(next);
   };
@@ -113,6 +119,13 @@ export function TabLine(props: { sidebarShown: boolean; toggleSidebar: () => voi
         withheld: alone ?? (at === ids.length - 1 ? t("shell.tabs.last") : null),
         run: () => closeTabs(ids.slice(at + 1)),
       },
+      {
+        label: t("shell.tabs.reopen"),
+        separated: true,
+        keys: shortcutLabel("windowTab.reopen", overrides),
+        withheld: closed.length === 0 ? t("shell.tabs.noneClosed") : null,
+        run: reopenTab,
+      },
     ];
   };
 
@@ -135,7 +148,9 @@ export function TabLine(props: { sidebarShown: boolean; toggleSidebar: () => voi
           className="flex min-w-0 border-l"
         >
           {tabs.map((tab) => {
-            const { title, icon } = nameOf(addressOf(tab));
+            const { key, title: name, known } = placeOf(addressOf(tab));
+            const thing = thingOf(key, known);
+            const title = thing ? titleAlone(thing) : name;
             const isShown = tab.id === shown;
             return (
               <TreeContextMenu
@@ -148,7 +163,7 @@ export function TabLine(props: { sidebarShown: boolean; toggleSidebar: () => voi
                   data-window-tab=""
                   className={cn(
                     "group/tab relative flex w-50 min-w-0 shrink",
-                    isShown && "min-w-24",
+                    isShown && "min-w-32",
                     order.isDragged(tab.id) && "opacity-50",
                   )}
                   {...order.target(tab.id)}
@@ -162,9 +177,10 @@ export function TabLine(props: { sidebarShown: boolean; toggleSidebar: () => voi
                     title={title}
                     className={cn(
                       "@container/tab flex min-w-0 flex-1 items-center overflow-clip border-r text-xs text-muted-foreground outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-ring",
+                      "in-data-[slot=lifted]:rounded-md in-data-[slot=lifted]:border-0 in-data-[slot=lifted]:bg-background in-data-[slot=lifted]:shadow-float",
                       isShown
                         ? // Over the line under it, so that it goes on into its page.
-                          "-mb-px bg-background text-strong"
+                          "-mb-px bg-background font-medium text-strong"
                         : "hover:bg-accent hover:text-accent-foreground",
                     )}
                     {...order.source(tab.id)}
@@ -173,9 +189,11 @@ export function TabLine(props: { sidebarShown: boolean; toggleSidebar: () => voi
                     onMouseDown={(event) => event.button === 1 && event.preventDefault()}
                     onAuxClick={(event) => event.button === 1 && closeTabs([tab.id])}
                   >
-                    <span className="flex min-w-0 flex-1 items-center gap-2 pl-3 @max-[4rem]/tab:pl-2">
-                      {icon && <RowIcon icon={icon} />}
-                      <span className="min-w-0 flex-1 truncate text-left">{title}</span>
+                    <span className="flex min-w-0 flex-1 items-center gap-2 pl-3 @max-[4rem]/tab:justify-center @max-[4rem]/tab:pl-0 [&>svg]:size-4 [&>svg]:shrink-0">
+                      {placeIcon(key, known)}
+                      <span className="min-w-0 flex-1 truncate text-left @max-[4rem]/tab:sr-only">
+                        {title}
+                      </span>
                       {tabs.length > 1 && <CloseMark tab={tab} isShown={isShown} />}
                     </span>
                   </button>
@@ -201,6 +219,10 @@ export function TabLine(props: { sidebarShown: boolean; toggleSidebar: () => voi
     </div>
   );
 }
+
+/** Which tabs there are, in their order, and which one shows. */
+const orderOf = ({ tabs, shown }: ReturnType<typeof useWindowTabs.getState>) =>
+  [...tabs.map(({ id }) => id), shown].join(" ");
 
 const tabsIn = (list: { current: HTMLElement | null }) => () =>
   list.current?.querySelectorAll<HTMLElement>("[data-window-tab]");

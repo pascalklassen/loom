@@ -1,10 +1,12 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Minus, Square, X } from "lucide-react";
 import type { ComponentType } from "react";
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within, type UserEventObject } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { dragging } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { textOf, writingOn, type Loaded } from "../../.storybook/page-story.ts";
+import { whileHeld } from "../../.storybook/pointer.ts";
 import preview from "../../.storybook/preview.tsx";
 import { ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { tabAddresses, withTabs } from "../../.storybook/window-tabs.ts";
@@ -42,9 +44,19 @@ const names = async (canvas: Canvas) =>
   (await line(canvas)).getAllByRole("tab").map((tab) => tab.title);
 const shownTab = async (canvas: Canvas) =>
   (await line(canvas)).getByRole("tab", { selected: true });
-const heading = (canvas: Canvas, name: string) => canvas.findByRole("heading", { name, level: 1 });
+const heading = (canvas: Canvas, name: string | RegExp) =>
+  canvas.findByRole("heading", { name, level: 1 });
 
-/** Each with its Page's icon and its name, the one that shows on the page's own ground. */
+/** Right-clicks one where it stands, and answers with its menu. */
+const menuOf = async (canvas: Canvas, userEvent: UserEventObject, name: RegExp) => {
+  const target = (await line(canvas)).getByRole("tab", { name });
+  const { left, bottom } = target.getBoundingClientRect();
+  const coords = { clientX: left + 24, clientY: bottom - 12 };
+  await userEvent.pointer({ keys: "[MouseRight]", target, coords });
+  return within(await screen.findByRole("menu"));
+};
+
+/** Each with its place's icon and its name, the one that shows on the page's own ground. */
 export const SeveralTabs = meta.story({
   ...atTheProject(`/pages/${compost.id}`, `/pages/${beans.id}`, workspace),
   play: async ({ canvas, userEvent }) => {
@@ -60,6 +72,27 @@ export const SeveralTabs = meta.story({
     await expect(await shownTab(canvas)).toHaveAttribute("title", "Rename the Chat page");
     // Its own steps: it has none yet, whatever the others have.
     await expect(canvas.getByRole("button", { name: "Back" })).toBeDisabled();
+    await userEvent.click((await line(canvas)).getByRole("tab", { name: /loom-reimagined/ }));
+    await heading(canvas, "loom-reimagined");
+    for (const tab of (await line(canvas)).getAllByRole("tab")) {
+      await expect(tab.querySelector("svg, [data-initial], [aria-hidden]")).toBeVisible();
+    }
+  },
+});
+
+const held = atTheProject(`/pages/${compost.id}`, workspace);
+/** Held over another one: its copy is a tab of its own, as high as the line, and they make room. */
+export const Dragged = meta.story({
+  ...held,
+  parameters: { ...held.parameters, ...whileHeld },
+  play: async ({ canvas }) => {
+    await heading(canvas, "loom-reimagined");
+    const [first, second] = (await line(canvas)).getAllByRole("tab");
+    const { height } = second!.getBoundingClientRect();
+    await dragging(second!, first!, { x: 30, y: 24 }).over();
+    const copy = document.querySelector("[data-slot=lifted] [role=tab]")!;
+    await expect(copy.getBoundingClientRect().height).toBeCloseTo(height, 0);
+    await expect(getComputedStyle(copy).boxShadow).not.toBe("none");
   },
 });
 
@@ -143,7 +176,13 @@ export const ByTheKeyboard = meta.story({
     await heading(canvas, "loom-reimagined");
     await expect(await shownTab(canvas)).toHaveFocus();
     await userEvent.keyboard("{Control>}t{/Control}");
-    await waitFor(async () => expect((await shownTab(canvas)).title).toBe("Home"));
+    await heading(canvas, /^Good/);
+    await expect((await shownTab(canvas)).title).toBe("Home");
+    // The focus is on the one that the keys are about, and stays in the line as that goes.
+    await expect(await shownTab(canvas)).toHaveFocus();
+    await userEvent.keyboard("{Delete}");
+    await heading(canvas, "Compost");
+    await expect(await shownTab(canvas)).toHaveFocus();
   },
 });
 
@@ -158,18 +197,16 @@ export const TheMenuOfOne = meta.story({
   parameters: { ...appAt("/projects/loom").parameters, ...underAMenu },
   play: async ({ canvas, userEvent }) => {
     await heading(canvas, "loom-reimagined");
-    const open = async (name: RegExp) => {
-      const target = (await line(canvas)).getByRole("tab", { name });
-      await userEvent.pointer({ keys: "[MouseRight]", target });
-      return within(await screen.findByRole("menu"));
-    };
-    let menu = await open(/Compost/);
+    let menu = await menuOf(canvas, userEvent, /Compost/);
     await userEvent.click(menu.getByRole("menuitem", { name: "Move to a new window" }));
     await expect(host.windows!.open).toHaveBeenCalledExactlyOnceWith(
       `${window.location.origin}/pages/${compost.id}`,
     );
     await waitFor(() => expect(tabAddresses()).toEqual(["/projects/loom", workspace]));
-    menu = await open(/loom-reimagined/);
+    menu = await menuOf(canvas, userEvent, /Rename the Chat page/);
+    await userEvent.click(menu.getByRole("menuitem", { name: /Reopen closed tab/ }));
+    await heading(canvas, "Compost");
+    menu = await menuOf(canvas, userEvent, /Compost/);
     await expect(menu.getByRole("menuitem", { name: /Close others/ })).toBeVisible();
   },
 });
@@ -261,6 +298,17 @@ export const OnWindowsBesideAChat = meta.story({
   },
 });
 
+const inCode = appAt("/projects/loom/code");
+/** Over Code, whose own tabs are pills on its page; its tab says whose code it is. */
+export const OverCode = meta.story({
+  ...inCode,
+  beforeEach: [seeded(seedPages), withTabs(`/pages/${compost.id}`)],
+  play: async ({ canvas }) => {
+    await canvas.findByRole("region", { name: "Right sidebar" }, { timeout: 10_000 });
+    await expect(await names(canvas)).toEqual(["Code in loom-reimagined", "Compost"]);
+  },
+});
+
 /** Without the sidebar the line has the whole width. */
 export const WithoutTheSidebar = meta.story({
   ...atTheProject(`/pages/${compost.id}`),
@@ -282,8 +330,7 @@ export const InGerman = meta.story({
   parameters: { ...appAt("/projects/loom").parameters, ...underAMenu },
   play: async ({ canvas, userEvent }) => {
     await heading(canvas, "loom-reimagined");
-    const target = canvas.getByRole("tab", { name: /Compost/ });
-    await userEvent.pointer({ keys: "[MouseRight]", target });
-    await expect(await screen.findByRole("menuitem", { name: /Tab schließen/ })).toBeVisible();
+    const menu = await menuOf(canvas, userEvent, /Compost/);
+    await expect(menu.getByRole("menuitem", { name: /Tab schließen/ })).toBeVisible();
   },
 });

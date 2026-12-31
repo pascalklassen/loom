@@ -343,8 +343,9 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   Back and Forward, which are the shown tab's, then the tabs and "+". A browser has its own and
   no such line. A tab is the place's icon and its name, up to 12.5rem wide, with a hairline after
   it. The one that shows has the page's background and no line under it, so it goes on into its
-  page. Its "✕" is always there, another's under the pointer. Many tabs get narrower, and never
-  scroll; the one that shows keeps room for its "✕". The last tab has none, since a window
+  page. Its "✕" is always there, another's under the pointer. Many tabs get narrower, down to
+  the icon alone, and never scroll; the one that shows keeps room for its name and its "✕". The
+  icon is `placeIcon`'s, as in the sidebar; Code says whose it is. The last tab has none, since a window
   always has one.
 - The top bar holds the sidebar's button, Back, Forward, unless the line of tabs has them, and
   the way to the place, whose last step is the place itself. A page's own actions go at its

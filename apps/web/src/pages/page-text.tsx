@@ -4,6 +4,7 @@
 import type { PageSnapshot } from "@loom/contract";
 import { t } from "@loom/language";
 import type { PageSync } from "@loom/pages";
+import type { Node } from "@tiptap/pm/model";
 import { Selection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useQueryClient } from "@tanstack/react-query";
@@ -12,6 +13,7 @@ import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/r
 import {
   use,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useRef,
   useState,
@@ -55,6 +57,8 @@ export function PageText({
   onLeave,
   offers,
   startFrom,
+  hidden = false,
+  says,
   ref,
 }: {
   /** The Page as the copy starts. Another one needs another `PageText`. */
@@ -68,6 +72,10 @@ export function PageText({
   offers?: ReactNode;
   /** The Templates it could start from, over those. */
   startFrom?: ReactNode;
+  /** It is kept the same as the server's, but not shown. */
+  hidden?: boolean | undefined;
+  /** Told what the text is, now and whenever it changes. */
+  says?: ((doc: Node) => void) | undefined;
   ref: Ref<PageTextHandle>;
 }) {
   const queryClient = useQueryClient();
@@ -84,7 +92,9 @@ export function PageText({
     extensions,
     content: page.doc,
     onTransaction: ({ transaction }) => {
-      if (transaction.docChanged) sync.typed();
+      if (!transaction.docChanged) return;
+      sync.typed();
+      says?.(transaction.doc);
     },
     editorProps: {
       attributes: {
@@ -130,6 +140,8 @@ export function PageText({
       },
     });
   }, [editor, sync]);
+  const tellFirst = useEffectEvent(() => says?.(editor.state.doc));
+  useEffect(() => tellFirst(), [editor]);
   const nothingWritten = useEditorState({
     editor,
     selector: ({ editor: { state } }) =>
@@ -154,7 +166,7 @@ export function PageText({
   }, [editor]);
   return (
     // As wide as the column with the room beside it, where the grip is.
-    <div ref={frame} className="relative sm:-mx-14 sm:px-14">
+    <div ref={frame} hidden={hidden} className="relative sm:-mx-14 sm:px-14">
       <PageOfTextContext value={pageId}>
         <TextOf value={pageId}>
           <EditorContent editor={editor} />

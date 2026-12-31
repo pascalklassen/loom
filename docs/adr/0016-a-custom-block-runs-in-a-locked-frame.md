@@ -13,6 +13,7 @@ Claude can write a Custom block as a small web app, one file of HTML, CSS and Ja
 
 ## Consequences
 
+- **It is a Page**, whose text holds the code (`packages/pages/src/block-code.ts`). So it has a history, Undo of a turn, the Trash, backups and links as any Page has, and Claude changes the code as it changes words. A Page is made as a Custom block and stays one.
 - **What it sees.** Only the rows of the Databases it is connected to, and what their Formulas give. Claude connects it to Databases its Session sees ([ADR 0007](0007-agents-see-one-project.md)); the person can connect any.
 - **What it changes.** Values and new rows in those Databases, only for a few seconds after the person pressed or typed in the block, and each press is one step of Undo. One that reads more than one Project changes nothing: it could carry one Project's rows to another, whose chats have the web.
 - **The policy alone isn't enough.** WebRTC gets out through a Content-Security-Policy; only the header `Connection-Allowlist` stops it, which Chromium has from version 152 on. Firefox and Safari don't know it, and so no browser on an iPhone does. A block doesn't run there, and Loom says where it does.

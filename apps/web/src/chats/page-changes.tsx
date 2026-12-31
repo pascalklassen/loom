@@ -249,7 +249,9 @@ const Became = ({ children }: { children: string | null }) =>
 /** A Page's icon or sign, as it is now or as it went into the Trash. */
 export function PageSign({ id, database = false }: { id: string; database?: boolean }) {
   const page = usePageOrTrashed(id);
-  return <PageIcon icon={page?.icon ?? null} database={page?.database ?? database} />;
+  return (
+    <PageIcon icon={page?.icon ?? null} database={page?.database ?? database} block={page?.block} />
+  );
 }
 
 /** Whether the Page is there since then: made by itself, or of a file. */
@@ -379,6 +381,7 @@ function PageChange({
               </Filled>
             </p>
           )}
+          {change.block && <p className={quiet}>{t("blocks.aBlock")}</p>}
           {change.template && <p className={quiet}>{t("chats.changed.aTemplate")}</p>}
           {change.from !== undefined && (
             <p className={quiet}>

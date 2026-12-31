@@ -177,6 +177,8 @@ interface PageRow {
   database: number;
   /** 1 for one that takes all the width there is. */
   wide: number;
+  /** 1 for a Custom block. */
+  block: number;
   /** The id of the nearest Template it is or is in. */
   template: string | null;
 }
@@ -192,7 +194,7 @@ type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
 const linkedIds = `(SELECT json_group_array(to_page ORDER BY to_page) FROM page_links
   WHERE from_page = pages.id) AS links_to`;
 const listed = `id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at,
-  trashed_with, template, wide, ${linkedIds}, ${pageIsDatabase} AS database`;
+  trashed_with, template, wide, block, ${linkedIds}, ${pageIsDatabase} AS database`;
 
 const fromRow = (row: ListedRow): Page => ({
   id: row.id,
@@ -204,6 +206,7 @@ const fromRow = (row: ListedRow): Page => ({
   icon: row.icon,
   database: row.database === 1,
   wide: row.wide === 1,
+  ...(row.block === 1 ? { block: true } : {}),
   ...(row.template === null ? {} : { template: row.template }),
   linksTo: JSON.parse(row.links_to) as string[],
   createdAt: row.created_at,
@@ -270,6 +273,8 @@ export type NewPage = PagePlace & {
   title?: string | undefined;
   icon?: string | null | undefined;
   wide?: boolean | undefined;
+  /** Whether it is a Custom block, which has its code in `doc`. */
+  block?: boolean | undefined;
   doc?: Node | undefined;
   /** For a Database: how it is set up. */
   setup?: DatabaseSetup | undefined;
@@ -524,6 +529,7 @@ export class Pages {
         id: top!.id,
         icon: page.icon ?? template.icon,
         wide: page.wide ?? template.wide,
+        block: page.block ?? template.block,
         doc: !says
           ? readPage(top!.doc)
           : page.addsToTemplate
@@ -638,6 +644,7 @@ export class Pages {
           title: page.title,
           icon: page.icon,
           wide: page.wide,
+          block: page.block,
           doc: readPage(top!.doc),
           setup: top!.setup ?? undefined,
           copied: setup ? copied : {},
@@ -655,7 +662,7 @@ export class Pages {
    * stay; without a title it gets the one that the Template has for such a row.
    */
   startFrom(pageId: string, templateId: string, by: ChangedBy): { changes: number[] } {
-    return this.#change((change, _tx, make, made) => {
+    return this.#change((change, tx, make, made) => {
       const row = this.#row(pageId);
       this.#refuseInTrash(row);
       const page = fromRow(row);
@@ -666,6 +673,7 @@ export class Pages {
       const template = this.#template(templateId);
       // First, as each change tells of the Page as it is by then.
       if (template.wide) this.setWide(pageId, true);
+      if (template.block) tx.run("UPDATE pages SET block = 1 WHERE id = ?", pageId);
       const [top, ...inside] = withIdsOfTheirOwn(this.#toCopy(template), pageId);
       const { doc, setup: to, copied } = top!;
       if (to) {
@@ -1328,6 +1336,7 @@ export class Pages {
       titled,
       icon = null,
       wide = false,
+      block = false,
       doc = readPage(emptyPage()),
       setup,
       dayProperty,
@@ -1365,6 +1374,7 @@ export class Pages {
       icon,
       database: setup !== undefined,
       wide,
+      ...(block ? { block } : {}),
       ...(nearest === undefined ? {} : { template: nearest }),
       linksTo: pagesLinkedIn(doc),
       createdAt: at,
@@ -1396,8 +1406,8 @@ export class Pages {
     page.title = title;
     const kept = doc.toJSON() as PageDoc;
     tx.run(
-      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at, template, wide)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
+      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at, template, wide, block)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
       page.id,
       page.projectId,
       page.workspaceId,
@@ -1411,6 +1421,7 @@ export class Pages {
       at,
       page.template ?? null,
       wide ? 1 : 0,
+      block ? 1 : 0,
     );
     if (setup) putSetup(tx, page.id, setup);
     if (dayProperty !== undefined && this.#mayKeepDailyNotes(page)) {

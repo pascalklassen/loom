@@ -3278,6 +3278,16 @@ export const de = {
       addEmojiHint: "Emoji hinzufügen (oder : tippen)",
     },
   },
+  blocks: {
+    aBlock: "Ein eigener Block",
+    showCode: "Code anzeigen",
+    askClaude: "Claude fragen",
+    empty: "Dieser Block hat noch keinen Code. Claude schreibt ihn: Sag, was er zeigen soll.",
+    cantRunHere:
+      "Eigene Blöcke laufen in der Loom-App und in Chrome oder Edge ab Version 152. Dieser Browser kann einen Block nicht vom Internet fernhalten, deshalb startet Loom ihn hier nicht.",
+    trouble: "In diesem Block ist etwas schiefgegangen:",
+    atLine: "{{words}} (Zeile {{line}})",
+  },
   pages: {
     title: "Seiten",
     aDatabase: "Datenbank",

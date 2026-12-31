@@ -524,6 +524,12 @@ export const loomToolInputs = {
             .describe(
               "Makes it a Database: the Pages directly in it are its rows, and share these Properties. It has no text of its own. Make its rows with another call, `in` it.",
             ),
+          block: z
+            .literal(true)
+            .optional()
+            .describe(
+              "Makes it a Custom block: a small web app that you write and that Loom shows in place of the text. `text` then holds one block of code in the language “html”, with all its HTML, CSS and JavaScript; words around it are notes on it that nobody sees unless they ask for the code. Make one when the person asks for something that Pages, Databases and their Views can't show.",
+            ),
           values: values
             .optional()
             .describe(`For a row, a Page in a Database: its values, by Property. ${howValues}`),
@@ -893,6 +899,8 @@ export const toolPageChange = z.discriminatedUnion("type", [
     properties: z.array(z.object({ name: z.string(), type: propertyType })).optional(),
     /** For a row: the values it was made with. */
     values: z.array(valueInWords).optional(),
+    /** Whether it is a Custom block, whose code is the text. */
+    block: z.literal(true).optional(),
     /** Whether it is a Template. */
     template: z.literal(true).optional(),
     /** What the Template is called that it was made from. */

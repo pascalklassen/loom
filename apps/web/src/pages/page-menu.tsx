@@ -45,7 +45,16 @@ export function useClosedWorkspaceOf(page: Page) {
   return workspace && workspaceStateFacts[workspace.state].ended ? workspace : undefined;
 }
 
-export function PageMenu({ page, historyShows }: { page: Page; historyShows: boolean }) {
+export function PageMenu({
+  page,
+  historyShows,
+  code,
+}: {
+  page: Page;
+  historyShows: boolean;
+  /** Of a Custom block: whether its code shows in place of what it draws. */
+  code?: { shows: boolean; show: (shows: boolean) => void } | undefined;
+}) {
   // Then there are no words in sight to find.
   const covered = useContext(Covered);
   const find = useFindItem();
@@ -100,6 +109,15 @@ export function PageMenu({ page, historyShows }: { page: Page; historyShows: boo
                   : []),
               ]),
           copyLinkItem(router, pageLink(page)),
+          ...(code
+            ? [
+                {
+                  label: t("blocks.showCode"),
+                  picked: code.shows,
+                  run: () => code.show(!code.shows),
+                },
+              ]
+            : []),
           // A phone shows every Page in all its width.
           ...(isPhone
             ? []

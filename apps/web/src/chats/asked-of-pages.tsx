@@ -86,12 +86,13 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
     case "create":
       return (
         read("create")?.pages.map(
-          ({ title, icon, text, in: where, database, values, from, template }) => (
+          ({ title, icon, text, in: where, database, block, values, from, template }) => (
             <>
               <p className="font-medium text-strong">
                 {icon} {pageTitle({ title })}
                 {where !== undefined && <Where word="in" place={where} />}
               </p>
+              {block && <p>{t("blocks.aBlock")}</p>}
               {template && <p>{t("chats.changed.aTemplate")}</p>}
               {from !== undefined && <FromTemplate from={from} />}
               {database && (

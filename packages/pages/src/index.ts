@@ -3,6 +3,7 @@
 
 export * from "./align.ts";
 export * from "./attachment-blocks.ts";
+export { blockCode } from "./block-code.ts";
 export * from "./blocks.ts";
 export {
   columnParts,

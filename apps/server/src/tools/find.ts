@@ -177,6 +177,7 @@ function listed(
     }
   }
   const inIt = (page: Page) => {
+    if (page.block) return ": a Custom block";
     if (!page.database) return "";
     const templates = templatesOf(held.get(page.id) ?? [], { databaseId: page.id }).length;
     const rows = counted((held.get(page.id)?.length ?? 0) - templates, "row");

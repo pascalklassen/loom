@@ -3238,6 +3238,16 @@ export const en = {
       addEmojiHint: "Add an emoji (or type :)",
     },
   },
+  blocks: {
+    aBlock: "A Custom block",
+    showCode: "Show the code",
+    askClaude: "Ask Claude",
+    empty: "This block has no code yet. Claude writes it: say what it should show.",
+    cantRunHere:
+      "Custom blocks run in the Loom app, and in Chrome or Edge from version 152 on. This browser can't keep one off the internet, so Loom doesn't start it here.",
+    trouble: "Something in this block failed:",
+    atLine: "{{words}} (line {{line}})",
+  },
   pages: {
     title: "Pages",
     aDatabase: "Database",

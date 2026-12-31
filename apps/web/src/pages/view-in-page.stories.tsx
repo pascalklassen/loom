@@ -217,6 +217,17 @@ const arrow = async (to: "Up" | "Down") =>
   });
 const isHeld = (block: HTMLElement) =>
   waitFor(() => expect(block.matches(".ProseMirror-selectednode, [data-marked]")).toBe(true));
+/** The blue lies over all of it, also over what has a layer of its own, as the names over its rows. */
+async function isAllBlue(block: HTMLElement): Promise<void> {
+  const fill = getComputedStyle(block, "::after");
+  await expect(fill.backgroundColor).toMatch(/^rgba\(35, 131, 226/);
+  await expect(getComputedStyle(block).isolation).toBe("isolate");
+  const layers = [...block.querySelectorAll("*")].map((each) =>
+    Number.parseInt(getComputedStyle(each).zIndex, 10),
+  );
+  const highest = Math.max(...layers.filter((layer) => !Number.isNaN(layer)));
+  await expect(Number(fill.zIndex)).toBeGreaterThan(highest);
+}
 async function caretAtEnd(canvas: Canvas, words: string): Promise<void> {
   const element = await within(await textOf(canvas)).findByText(words);
   caretIn(element, words.length);
@@ -812,6 +823,7 @@ export const HeldByItsGrip = meta.story({
     await fireEvent.pointerUp(grip, at);
     await expect(await item(/^Delete/)).toBeVisible();
     await isHeld(block!);
+    await isAllBlue(block!);
   },
 });
 

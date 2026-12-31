@@ -170,13 +170,16 @@ const whileHeld = {
     a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } },
   },
 };
-/** A line shows where a View goes while it is dragged. */
+/** A line shows where a View goes while it is dragged, and "+" stays beside the last one. */
 export const ViewHeldOverAnother = meta.story({
   ...whileHeld,
   play: async ({ canvas }) => {
     const first = (await pill(canvas, "All jobs")).parentElement!;
+    const add = await canvas.findByRole("button", { name: "Add a View" });
+    const { left } = add.getBoundingClientRect();
     await dragging(await pill(canvas, "Small ones"), first, { x: 3 }).over();
     await waitFor(() => expect(first.querySelector("[data-slot=landing]")).toBeInTheDocument());
+    await expect(add.getBoundingClientRect().left).toBe(left);
   },
 });
 

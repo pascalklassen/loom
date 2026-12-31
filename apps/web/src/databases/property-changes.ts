@@ -56,6 +56,8 @@ export async function addProperty(
     name,
     type,
     formula,
+    linksTo,
+    single,
     lost = "",
     view,
   }: {
@@ -63,6 +65,9 @@ export async function addProperty(
     type: PropertyType;
     /** A Formula's line, by ids. */
     formula?: string | undefined;
+    /** Of Pages: the Database whose rows it links to, and whether to one at most. */
+    linksTo?: string;
+    single?: boolean;
     /** What the person loses when it fails. */
     lost?: string;
     view: View | undefined;
@@ -79,6 +84,8 @@ export async function addProperty(
     type,
     ...(name.trim() ? { name: name.trim() } : {}),
     ...(formula === undefined ? {} : { formula }),
+    ...(linksTo === undefined ? {} : { linksTo }),
+    ...(single === undefined ? {} : { single }),
     ...(view ? { view: view.id } : {}),
   });
   rememberChanges(queryClient, databaseId, call);

@@ -271,13 +271,13 @@ export class Databases {
 
   /** Adds a Property after the others, and at the end of a View when one is named. */
   addProperty(
-    { databaseId, name = "", type, formula, sets, view }: Asked<"addProperty">,
+    { databaseId, name = "", type, formula, sets, linksTo, single, view }: Asked<"addProperty">,
     by: ChangedBy,
   ): Did & { property: Property } {
     return this.#pages.together(by, (pages) => {
       const setup = pages.setup(databaseId);
       refuseFor(() => nameTrouble(name, setup));
-      const property = addTo(pages, databaseId, {
+      const { id } = addTo(pages, databaseId, {
         name:
           name.trim() ||
           freeName(
@@ -288,6 +288,9 @@ export class Databases {
         ...(formula === undefined ? {} : { formula }),
         ...(sets === undefined ? {} : { sets }),
       });
+      // As if it were limited later: what isn't for it is refused.
+      changeSettings(pages, databaseId, id, { linksTo, single });
+      const property = propertyIn(pages, databaseId, id);
       if (view !== undefined) showIn(pages, databaseId, view, property);
       return { changes: pages.changes(), property };
     });

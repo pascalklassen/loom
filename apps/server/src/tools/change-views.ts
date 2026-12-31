@@ -138,6 +138,7 @@ type RefuseUnseen = (property: Property) => void;
 
 /** What a View may go by, as far as the Session sees it. */
 interface Seen {
+  databaseId: string;
   refuseUnseen: RefuseUnseen;
   /** The id of the Custom block at an address. */
   blockAt: (address: string) => string;
@@ -147,6 +148,7 @@ export const seenBy = (
   tools: Pick<SessionTools, "databases" | "sight">,
   databaseId: string,
 ): Seen => ({
+  databaseId,
   refuseUnseen: refusingUnseen(tools, databaseId),
   blockAt: (address) => {
     const page = tools.sight.page(address);
@@ -202,6 +204,7 @@ export function settingsGiven(
     | "by"
     | "on"
     | "groups"
+    | "under"
     | "chart"
     | "gallery"
     | "timeline"
@@ -210,7 +213,7 @@ export function settingsGiven(
     | "totals"
     | "colours"
   >,
-  { refuseUnseen, blockAt }: Seen,
+  { databaseId, refuseUnseen, blockAt }: Seen,
 ): ViewPatch {
   const { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded, on } = asked;
   const properties = propertiesOf(setup);
@@ -285,6 +288,9 @@ export function settingsGiven(
   if (!hasGroups(drawn) && asked.groups) {
     throw new ToolRefusal("`groups` is for a View whose `layout` is “table”, “list” or “chart”.");
   }
+  if (!isInLines(drawn) && asked.under) {
+    throw new ToolRefusal("`under` is for a View whose `layout` is “table” or “list”.");
+  }
   if (!hasTotals(drawn) && asked.totals?.length) {
     throw new ToolRefusal(
       "`totals` is for a View whose `layout` is “table”, “list”, “figures” or “chart”.",
@@ -311,7 +317,15 @@ export function settingsGiven(
   if (isInLines(drawn)) {
     return {
       ...given,
-      ...rowsInLines(asked, { setup, layout: drawn, view, idOf, columnOf, refuseFault }),
+      ...rowsInLines(asked, {
+        databaseId,
+        setup,
+        layout: drawn,
+        view,
+        idOf,
+        columnOf,
+        refuseFault,
+      }),
     };
   }
   if (isChart) {
@@ -450,10 +464,11 @@ function groupsGiven(
   return { groups: { property, ...(counts ? { step: counts } : {}) } };
 }
 
-/** The groups of a table or a list, those that are folded, and its totals. */
+/** The groups of a table or a list, those that are folded, its sub-items and its totals. */
 function rowsInLines(
-  { groups, totals, folded }: AskedSettings,
+  { groups, under, totals, folded }: AskedSettings,
   {
+    databaseId,
     setup,
     layout,
     view,
@@ -461,6 +476,7 @@ function rowsInLines(
     columnOf,
     refuseFault,
   }: {
+    databaseId: string;
     setup: DatabaseSetup;
     layout: ViewLayout;
     view: Pick<View, "groups">;
@@ -473,6 +489,12 @@ function rowsInLines(
     ...groupsGiven({ groups }, { setup, idOf, refuseFault }),
     ...totalsGiven({ totals }, { columnOf, refuseFault }),
   };
+  if (under !== undefined) {
+    given.under = under === null ? null : idOf(under);
+    refuseFault({ under: given.under });
+    const property = setup.properties.find(({ id }) => id === given.under);
+    if (property && property.linksTo !== databaseId) throw faulty({ is: "under", property });
+  }
   if (folded) {
     const from = groupsFrom(setup, {
       groups: given.groups === undefined ? view.groups : given.groups,
@@ -553,6 +575,10 @@ function faulty(fault: ViewFault): ToolRefusal {
     case "groups":
       return about(
         "Rows can't be grouped by this: `groups` takes a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick.",
+      );
+    case "under":
+      return about(
+        "Rows can't stand under each other by this: `under` takes a Pages Property with `linksTo` this same Database and with `single`.",
       );
     case "step":
       return new ToolRefusal("`step` is only for a Date.");

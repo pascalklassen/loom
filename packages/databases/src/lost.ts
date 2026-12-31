@@ -10,6 +10,7 @@ import { tilesOf } from "./dashboards.ts";
 import { groupsFrom } from "./groups.ts";
 import { hasDays, hasGroups } from "./layout-kinds.ts";
 import { totalInFull, totalsShown } from "./setup-words.ts";
+import { underOf } from "./sub-items.ts";
 import { untilOf } from "./timelines.ts";
 import { conditionInWords, skippedBecause, viewsOf } from "./views.ts";
 
@@ -38,6 +39,10 @@ export function lostFrom(
     const { by } = groupsFrom(before, view);
     if (by && !groupsFrom(after, view).by)
       lost.push(t("databases.lost.groups", { property: by.name }));
+  }
+  const under = underOf(before, view);
+  if (under && !underOf(after, view)) {
+    lost.push(t("databases.lost.under", { property: under.name }));
   }
   if (view.layout === "board") {
     const { by } = columnsFrom(before, view);

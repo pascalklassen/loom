@@ -35,6 +35,7 @@ import { placedAmong } from "./order.ts";
 import { askedTitle, propertiesOf } from "./properties.ts";
 import type { Gives } from "./formulas.ts";
 import { makesGroups } from "./groups.ts";
+import { makesSubItems } from "./sub-items.ts";
 import { totalsOfColumn, withTotal } from "./totals.ts";
 import { givesDays, shownType, siteOf, valueInWords } from "./values.ts";
 
@@ -151,8 +152,11 @@ export type ViewFault =
    * columns from it, or its calendar no days.
    */
   | { is: "value" | "pages" | "button" | "columns" | "days"; property: Property }
-  /** It compares with no number, looks for no words, its rows can't be grouped by it, or it has no such total. */
-  | { is: "number" | "words" | "groups" | "total"; property: Property }
+  /**
+   * It compares with no number, looks for no words, its rows can't be grouped by it or stand
+   * under each other by it, or it has no such total.
+   */
+  | { is: "number" | "words" | "groups" | "under" | "total"; property: Property }
   /** Only a Date has days that go together, titles are only counted, and a Property has one total. */
   | { is: "step" | "total-of-titles" | "total-twice"; property?: undefined }
   /** A dashboard would show a View that isn't there, or one of them twice. */
@@ -209,6 +213,8 @@ function faultInWords(fault: ViewFault): string {
       return t("databases.faults.words", { property });
     case "groups":
       return t("databases.faults.groups", { property });
+    case "under":
+      return t("databases.faults.under", { property });
     case "step":
       return t("databases.faults.step");
     case "total":
@@ -565,6 +571,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   widths: {},
   on: null,
   groups: null,
+  under: null,
   chart: { kind: "bars", running: false },
   gallery: { size: "medium", preview: true },
   timeline: { until: null, step: "month" },
@@ -650,7 +657,9 @@ const isKept = (all: readonly unknown[], asked: object) =>
   all.some((each) => JSON.stringify(each) === JSON.stringify(asked));
 
 type Settings = Pick<View, "filters" | "sorts"> &
-  Partial<Pick<View, "by" | "on" | "groups" | "timeline" | "tiles" | "totals" | "colours">>;
+  Partial<
+    Pick<View, "by" | "on" | "groups" | "under" | "timeline" | "tiles" | "totals" | "colours">
+  >;
 
 /**
  * What is wrong with what a View is to be set to, or null. What stands in it already may
@@ -692,6 +701,11 @@ export function viewFault(
     if (!property) return { is: "gone" };
     if (!makesGroups(property)) return { is: "groups", property };
     if (to.groups.step && shownType(property) !== "date") return { is: "step" };
+  }
+  if (to.under && to.under !== was.under) {
+    const property = propertyIn(setup, to.under);
+    if (!property) return { is: "gone" };
+    if (!makesSubItems(property)) return { is: "under", property };
   }
   const tiled = (to.tiles ?? []).map(({ view }) => view);
   if (new Set(tiled).size < tiled.length) return { is: "tiles" };

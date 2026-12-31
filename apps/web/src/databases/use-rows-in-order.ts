@@ -9,11 +9,16 @@ import { RowsBeside, useTellOrder } from "./rows-beside.ts";
 import { useShownRows } from "./shown-rows.ts";
 import { cardsOf, type BoardColumns } from "./use-board-columns.ts";
 import type { RowGroups } from "./use-row-groups.ts";
+import type { Nest } from "./use-sub-items.ts";
 
 interface InView {
   view: View;
   /** All that stand in it. */
   listed: readonly Page[];
+  /** The same as they are drawn, where they stand in no groups: sub-items under their rows. */
+  drawn: readonly Page[];
+  /** Puts sub-items under their rows; null where the View shows none. */
+  nest: Nest | null;
   groups: RowGroups | null;
   /** Of a board. */
   columns: BoardColumns | null;
@@ -44,13 +49,14 @@ function dayOf({ id }: Page, { on, valuesOf }: Pick<InView, "on" | "valuesOf">):
 }
 
 function rowsInOrder(of: InView): string[] {
-  const { view, listed, groups, columns, on, narrow } = of;
+  const { view, listed, groups, columns, on, narrow, nest } = of;
   if (withoutRows.includes(view.layout)) return [];
   const open = (some: readonly { isFolded: boolean; rows: readonly Page[] }[]) =>
     some.flatMap(({ isFolded, rows }) => (isFolded ? [] : ids(rows)));
   if (columns) return narrow ? ids(columns.picked?.rows ?? []) : open(columns.all);
-  if (groups) return open(groups.all);
-  if (!on) return ids(listed);
+  const nested = (rows: readonly Page[]) => (nest ? nest(rows).map(({ row }) => row) : rows);
+  if (groups) return open(groups.all.map((group) => ({ ...group, rows: nested(group.rows) })));
+  if (!on) return ids(nested(listed));
   // Those without a day are listed under the month, and under the lines of a timeline, which
   // stand in the View's own order.
   if (view.layout === "timeline") {
@@ -69,22 +75,28 @@ const withoutRows: readonly ViewLayout[] = ["figures", "chart", "dashboard"];
 
 /** Has a row drawn that stands after those that show, or in another month. */
 function drawn(rowId: string, of: InView): void {
-  const { view, listed, groups, columns, on, most } = of;
+  const { view, listed, drawn: standing, groups, columns, on, most } = of;
   // On a calendar a day of the month before may show it already.
   if (titleIn(view.id, rowId)) return;
   const { show, goTo } = useShownRows.getState();
   const parts = columns?.all ?? groups?.all;
   if (parts) {
     const part = parts.find(({ hidden }) => hidden.includes(rowId));
-    if (part) show(cardsOf(view.id, part.id), ids(part.rows).indexOf(rowId) + 1);
+    if (part) {
+      show(
+        cardsOf(view.id, part.id),
+        ids("drawn" in part ? part.drawn : part.rows).indexOf(rowId) + 1,
+      );
+    }
+    return;
+  }
+  if (!on) {
+    const at = ids(standing).indexOf(rowId);
+    if (at >= most) show(view.id, at + 1);
     return;
   }
   const at = ids(listed).indexOf(rowId);
   if (at === -1) return;
-  if (!on) {
-    if (at >= most) show(view.id, at + 1);
-    return;
-  }
   const day = dayOf(listed[at]!, of);
   if (day) goTo(view.id, day);
 }

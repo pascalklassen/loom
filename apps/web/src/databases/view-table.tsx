@@ -14,7 +14,15 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { use, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  Fragment,
+  use,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { notText } from "../find/drawn-text.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { useBroken } from "./broken-formula.tsx";
@@ -23,7 +31,7 @@ import type { OpenDatabase } from "./database-query.ts";
 import { dueDateItems } from "./due-date.ts";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { useNamesOverTable } from "./names-over-table.ts";
-import { FirstValue, isNewIn, NewRowTitle, type Naming } from "./new-row.tsx";
+import { FirstValue, isNewAt, isNewIn, NewRowTitle, type Naming } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { colouredRow } from "./row-colours.ts";
@@ -31,6 +39,7 @@ import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { OnPaper, useShownRows } from "./shown-rows.ts";
+import { AtItsPlace, FoldedAway, NewAtItsPlace } from "./sub-item-parts.tsx";
 import { TotalCell, TotalWords } from "./table-totals.tsx";
 import { cardsOf } from "./use-board-columns.ts";
 import { useDragOrder, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
@@ -38,6 +47,7 @@ import { groupRowsAtOnce, type RowGroup } from "./use-row-groups.ts";
 import { notFromFields } from "./use-row-order.ts";
 import { rowMark } from "./use-staying-row.ts";
 import { RowValue } from "./values/row-value.tsx";
+import type { SubItems } from "./use-sub-items.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import type { ShownTotal } from "./use-totals.ts";
 import type { ShownRows } from "./view-frame.tsx";
@@ -77,6 +87,8 @@ export function ViewTable({
   moves,
   startIn,
   totals,
+  sub,
+  subItemsOf,
 }: ShownRows & InGroups & { databaseId: string; database: OpenDatabase }) {
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
@@ -136,13 +148,15 @@ export function ViewTable({
   }, [view.id]);
 
   const totalOf = (column: string) => totals.all.find((total) => total.column === column);
+  /** The new row that gets its title over all others, or right under this one. */
+  const newRow = (now: Naming | null, under?: string) =>
+    isNewAt(now, under) && <NewRow naming={now!} properties={properties} sub={sub} />;
   /** A row, with what moves it: by itself, or in and out of a group. */
   const drawn = (row: Page, { line, isDragged, menu, ...moving }: Moving) => {
     const values = valuesOf(row.id);
     const colour = colourOf(row.id);
     return (
       <tr
-        key={row.id}
         {...rowMark(row.id)}
         {...moving}
         data-line={line ?? undefined}
@@ -154,15 +168,18 @@ export function ViewTable({
         )}
       >
         <th scope="row" className={cn(cell, atLeft, "max-w-0")}>
-          <RowLink
-            row={row}
-            as="line"
-            title={pageTitle(row)}
-            className="flex min-h-7.5 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
-          >
-            {row.icon && <Emoji>{row.icon}</Emoji>}
-            <span className="truncate">{pageTitle(row)}</span>
-          </RowLink>
+          <AtItsPlace row={row} sub={sub}>
+            <RowLink
+              row={row}
+              as="line"
+              title={pageTitle(row)}
+              className="flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
+            >
+              {row.icon && <Emoji>{row.icon}</Emoji>}
+              <span className="truncate">{pageTitle(row)}</span>
+              <FoldedAway row={row} sub={sub} />
+            </RowLink>
+          </AtItsPlace>
         </th>
         {properties.map((property) => (
           <td
@@ -292,7 +309,7 @@ export function ViewTable({
           </thead>
           {groups ? (
             groups.all.map((group) => {
-              const newRow = isNewIn(naming, group);
+              const newHere = isNewIn(naming, group);
               return (
                 <tbody key={group.id} {...moves.target(group)}>
                   <GroupRow
@@ -306,16 +323,26 @@ export function ViewTable({
                   />
                   {!group.isFolded && (
                     <>
-                      {newRow && <NewRow naming={newRow} properties={properties} />}
-                      {group.shown.map((row) =>
-                        drawn(row, {
-                          ...notFromFields(moves.source(row.id)),
-                          onKeyDown: moves.onKeyDown(row.id),
-                          line: moves.lineAt(row.id),
-                          isDragged: moves.isDragged(row.id),
-                          menu: <RowMenu row={row} order={moves} into={moves.into(row.id)} />,
-                        }),
-                      )}
+                      {newRow(newHere)}
+                      {group.shown.map((row) => (
+                        <Fragment key={row.id}>
+                          {drawn(row, {
+                            ...notFromFields(moves.source(row.id)),
+                            onKeyDown: moves.onKeyDown(row.id),
+                            line: moves.lineAt(row.id),
+                            isDragged: moves.isDragged(row.id),
+                            menu: (
+                              <RowMenu
+                                row={row}
+                                order={moves}
+                                into={moves.into(row.id)}
+                                sub={subItemsOf(row, group)}
+                              />
+                            ),
+                          })}
+                          {newRow(newHere, row.id)}
+                        </Fragment>
+                      ))}
                       {group.hidden.length > 0 && (
                         <tr>
                           <td className={cn("h-list-row", atLeft)}>
@@ -336,17 +363,20 @@ export function ViewTable({
             })
           ) : (
             <tbody>
-              {naming && <NewRow naming={naming} properties={properties} />}
-              {rows.map((row) =>
-                drawn(row, {
-                  ...order.source(row.id),
-                  ...order.target(row.id),
-                  onKeyDown: order.onKeyDown(row.id),
-                  line: order.lineAt(row.id),
-                  isDragged: order.isDragged(row.id),
-                  menu: <RowMenu row={row} order={order} />,
-                }),
-              )}
+              {newRow(naming)}
+              {rows.map((row) => (
+                <Fragment key={row.id}>
+                  {drawn(row, {
+                    ...order.source(row.id),
+                    ...order.target(row.id),
+                    onKeyDown: order.onKeyDown(row.id),
+                    line: order.lineAt(row.id),
+                    isDragged: order.isDragged(row.id),
+                    menu: <RowMenu row={row} order={order} sub={subItemsOf(row)} />,
+                  })}
+                  {newRow(naming, row.id)}
+                </Fragment>
+              ))}
             </tbody>
           )}
           {/* Where nothing stays in sight, the totals are the table's own last line. */}
@@ -421,10 +451,20 @@ type Moving = Pick<ComponentProps<"tr">, "onKeyDown" | "onPointerDown"> &
   };
 
 /** The new row, while it gets its title. */
-const NewRow = ({ naming, properties }: { naming: Naming; properties: readonly Property[] }) => (
+const NewRow = ({
+  naming,
+  properties,
+  sub,
+}: {
+  naming: Naming;
+  properties: readonly Property[];
+  sub: SubItems | null;
+}) => (
   <tr>
     <th scope="row" className={cn(cell, atLeft)}>
-      <NewRowTitle naming={naming} />
+      <NewAtItsPlace under={naming.under} sub={sub}>
+        <NewRowTitle naming={naming} />
+      </NewAtItsPlace>
     </th>
     {properties.map((property, index) => (
       <td key={property.id} className={cell}>

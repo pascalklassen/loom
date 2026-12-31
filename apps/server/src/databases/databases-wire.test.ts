@@ -71,6 +71,42 @@ test("a new Database is a Page with one table and only its title, and its Pages 
   expect(await pageOf(first.id)).toMatchObject({ database: false, parentId: books.id });
 });
 
+test("a Property that links to one row of a Database is added in one act", async () => {
+  const books = await newDatabase("Books");
+  const window = await open(books);
+  const { client } = loom;
+  const addParent = (linksTo: string) =>
+    client.database.addProperty({
+      databaseId: books.id,
+      name: "Parent",
+      type: "pages",
+      linksTo,
+      single: true,
+    });
+  const { property, changes } = await addParent(books.id);
+  expect(property).toMatchObject({ name: "Parent", linksTo: books.id, single: true });
+  await vi.waitFor(() => expect(window.setup!.properties).toEqual([property]));
+
+  // A View puts its rows under each other by it, and by no other kind.
+  const [view] = window.setup!.views;
+  const nest = (under: string) =>
+    client.database.changeView({ databaseId: books.id, viewId: view!.id, under });
+  const nested = await nest(property.id);
+  await vi.waitFor(() => expect(window.setup!.views[0]!.under).toBe(property.id));
+  const { property: number } = await client.database.addProperty({
+    databaseId: books.id,
+    type: "number",
+  });
+  await expect(nest(number.id)).rejects.toThrow("Number");
+
+  // One act each, so two ways back.
+  await client.database.takeBack({ changes: nested.changes });
+  await client.database.takeBack({ changes });
+  await vi.waitFor(() => expect(window.names).toEqual(["Number"]));
+  const row = await newRow(books, "Piranesi");
+  await expect(addParent(row.id)).rejects.toThrow("Database");
+});
+
 test("a Property is added, shows in the View it was made in, and is renamed", async () => {
   const books = await newDatabase("Books");
   const window = await open(books);

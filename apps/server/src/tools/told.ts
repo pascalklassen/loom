@@ -57,7 +57,7 @@ export class Told {
         const by =
           edit.field === "groups"
             ? (edit.to as ViewGroups | null)?.property
-            : (edit.field === "by" || edit.field === "on") && edit.to;
+            : (edit.field === "by" || edit.field === "on" || edit.field === "under") && edit.to;
         const from = typeof by === "string" ? this.property(by).name : undefined;
         return setupInWords(edit, { view, property: from, titleOf: this.#titleOf });
       }

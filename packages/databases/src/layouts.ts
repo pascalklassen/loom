@@ -15,10 +15,11 @@ import { dayProperties, daysFrom, rowsByDay } from "./calendars.ts";
 import { groupProperties, groupsFrom, newGroups } from "./groups.ts";
 import { hasDays } from "./layout-kinds.ts";
 import { shownIn } from "./properties.ts";
+import { nested, parentIn, underOf } from "./sub-items.ts";
 import { untilOf } from "./timelines.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
-type GoesBy = Pick<View, "layout" | "by" | "on" | "timeline">;
+type GoesBy = Pick<View, "layout" | "by" | "on" | "under" | "timeline">;
 
 /**
  * What to set for a View to have this layout. What it goes by is what the View had for it
@@ -65,19 +66,22 @@ function wentBy(setup: Properties, view: GoesBy): Property | null {
 
 /**
  * Those a View says something of, where its rows stand in a table: what it shows, and
- * also what its layout goes by, as a card stands in the column of its value and a row on
- * its day.
+ * also what its layout goes by, as a card stands in the column of its value, a row on its
+ * day and a sub-item under its row.
  */
 export function toldIn(setup: Properties, view: GoesBy & Pick<View, "shown">): Property[] {
   const until = view.layout === "timeline" ? untilOf(setup, view) : null;
   const shown = shownIn(setup, view);
-  const first = [wentBy(setup, view), until].flatMap((each) =>
+  const first = [wentBy(setup, view), until, underOf(setup, view)].flatMap((each) =>
     each && !shown.includes(each) ? each : [],
   );
   return [...new Set(first), ...shown];
 }
 
-/** The rows that fit a View, as they are met in it: column by column, or day by day and last those without one. */
+/**
+ * The rows that fit a View, as they are met in it: column by column, day by day and last
+ * those without one, or each followed by its sub-items.
+ */
 export function rowsAsDrawn<Row extends { id: string }>(
   rows: readonly Row[],
   {
@@ -86,6 +90,11 @@ export function rowsAsDrawn<Row extends { id: string }>(
     valuesOf,
   }: { setup: Properties; view: GoesBy; valuesOf: (rowId: string) => RowValues },
 ): readonly Row[] {
+  const under = underOf(setup, view);
+  if (under) {
+    const parentOf = (rowId: string) => parentIn(under, valuesOf(rowId));
+    return nested(rows, { parentOf }).map(({ row }) => row);
+  }
   const by = wentBy(setup, view);
   // A timeline has a line for each, in the View's order.
   if (!by || view.layout === "timeline") return rows;

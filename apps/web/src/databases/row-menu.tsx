@@ -29,6 +29,7 @@ export function RowMenu({
   order,
   into,
   days = [],
+  sub = [],
   size = "icon-sm",
 }: {
   row: Page;
@@ -38,6 +39,8 @@ export function RowMenu({
   into?: MenuOfChoices | undefined;
   /** On a calendar: the ways to another day. */
   days?: readonly TreeMenuItem[];
+  /** Where the View shows sub-items: a new one, and the ways under another row and out again. */
+  sub?: readonly TreeMenuItem[];
   /** Smaller where the row itself is small: on a day of a month. */
   size?: "icon-sm" | "icon-xs";
 }) {
@@ -85,6 +88,7 @@ export function RowMenu({
                 },
               ]
             : []),
+          ...sub,
           { label: t("shell.moveTo"), run: () => askWhereTo(row.id) },
           { label: t("shell.duplicate"), run: () => void duplicatePage(queryClient, row) },
           { label: t("databases.view.repeat"), run: () => askRepeat(row.id) },

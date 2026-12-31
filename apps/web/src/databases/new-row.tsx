@@ -15,6 +15,8 @@ export interface Naming {
   title: string;
   /** On a board the column, else the group, it is made in. */
   column?: string | undefined;
+  /** The row it is a sub-item of, right under which it gets its title. */
+  under?: string | undefined;
   /** On a calendar: the day it is made on, or null where a Formula gives its day. */
   day?: Day | null | undefined;
   /** It is on its way to the server. */
@@ -28,6 +30,10 @@ export interface Naming {
 /** The new row of a column or a group: New in it has it start there. */
 export const isNewIn = (naming: Naming | null, { id }: { id: string }): Naming | null =>
   naming?.column === id ? naming : null;
+
+/** The new row that gets its title over all others, or as the first sub-item of this one. */
+export const isNewAt = (naming: Naming | null, under?: string): Naming | null =>
+  naming?.under === under ? naming : null;
 
 /** Marks a row's title, the way to its page. */
 export const titleMark = (rowId: string) => ({ "data-row-title": rowId });

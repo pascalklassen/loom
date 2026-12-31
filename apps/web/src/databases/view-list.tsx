@@ -6,10 +6,11 @@
 import { pageTitle, type Page, type RowColour } from "@loom/contract";
 import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
-import type { ComponentProps, ReactNode } from "react";
+import { Fragment, type ComponentProps, type ReactNode } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
+import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
-import { isNewIn, NewRowTitle, type Naming } from "./new-row.tsx";
+import { isNewAt, isNewIn, NewRowTitle, type Naming } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
@@ -17,12 +18,14 @@ import { useFactsAndBars, useRowFacts } from "./row-facts.ts";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
+import { AtItsPlace, FoldedAway, NewAtItsPlace } from "./sub-item-parts.tsx";
 import { cardsOf } from "./use-board-columns.ts";
 import type { CardMoves } from "./use-card-moves.ts";
 import { DropLine, type Edge } from "./use-drag-order.tsx";
-import { groupRowsAtOnce, type RowGroups } from "./use-row-groups.ts";
+import { groupRowsAtOnce, type RowGroup, type RowGroups } from "./use-row-groups.ts";
 import { rowMark } from "./use-staying-row.ts";
 import type { Totals } from "./use-totals.ts";
+import type { SubItems } from "./use-sub-items.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import type { ShownRows } from "./view-frame.tsx";
 
@@ -38,6 +41,10 @@ export interface InGroups {
   /** Starts a new row in this group; null where the Database takes none, or there is no telling what puts it there. */
   startIn: GroupActs["startIn"];
   totals: Totals;
+  /** Null where the View shows no sub-items. */
+  sub: SubItems | null;
+  /** For a row's "…": a new one under it, and the ways under another row and out again. */
+  subItemsOf: (row: Page, group?: RowGroup) => TreeMenuItem[];
 }
 
 export function ViewList({
@@ -56,6 +63,8 @@ export function ViewList({
   moves,
   startIn,
   totals,
+  sub,
+  subItemsOf,
   narrow,
 }: ShownRows & InGroups & { narrow: boolean }) {
   const about = { properties, valuesOf, waits, today };
@@ -114,25 +123,33 @@ export function ViewList({
               {!group.isFolded && (
                 <>
                   <ul aria-label={group.name} className="flex flex-col border-t">
-                    {newRow && <NewListRow naming={newRow} />}
+                    {isNewAt(newRow) && <NewListRow naming={newRow!} sub={sub} />}
                     {group.shown.map((row) => (
-                      <ListRow
-                        key={row.id}
-                        row={row}
-                        {...says(row.id)}
-                        colour={colourOf(row.id)}
-                        isDragged={moves.isDragged(row.id)}
-                        line={moves.lineAt(row.id)}
-                        {...moves.source(row.id)}
-                        onKeyDown={moves.onKeyDown(row.id)}
-                      >
-                        <RowButtons
+                      <Fragment key={row.id}>
+                        <ListRow
                           row={row}
-                          properties={properties}
-                          className="max-w-1/2 justify-end"
-                        />
-                        <RowMenu row={row} order={moves} into={moves.into(row.id)} />
-                      </ListRow>
+                          sub={sub}
+                          {...says(row.id)}
+                          colour={colourOf(row.id)}
+                          isDragged={moves.isDragged(row.id)}
+                          line={moves.lineAt(row.id)}
+                          {...moves.source(row.id)}
+                          onKeyDown={moves.onKeyDown(row.id)}
+                        >
+                          <RowButtons
+                            row={row}
+                            properties={properties}
+                            className="max-w-1/2 justify-end"
+                          />
+                          <RowMenu
+                            row={row}
+                            order={moves}
+                            into={moves.into(row.id)}
+                            sub={subItemsOf(row, group)}
+                          />
+                        </ListRow>
+                        {isNewAt(newRow, row.id) && <NewListRow naming={newRow!} sub={sub} />}
+                      </Fragment>
                     ))}
                   </ul>
                   <ShowMoreRows
@@ -152,33 +169,38 @@ export function ViewList({
   }
   return (
     <ul aria-label={label} className="flex flex-col border-t">
-      {naming && <NewListRow naming={naming} />}
+      {isNewAt(naming) && <NewListRow naming={naming!} sub={sub} />}
       {rows.map((row) => (
-        <ListRow
-          key={row.id}
-          row={row}
-          {...says(row.id)}
-          colour={colourOf(row.id)}
-          isDragged={order.isDragged(row.id)}
-          line={order.lineAt(row.id)}
-          {...order.source(row.id)}
-          {...order.target(row.id)}
-          onKeyDown={order.onKeyDown(row.id)}
-        >
-          <RowButtons row={row} properties={properties} className="max-w-1/2 justify-end" />
-          <RowMenu row={row} order={order} />
-        </ListRow>
+        <Fragment key={row.id}>
+          <ListRow
+            row={row}
+            sub={sub}
+            {...says(row.id)}
+            colour={colourOf(row.id)}
+            isDragged={order.isDragged(row.id)}
+            line={order.lineAt(row.id)}
+            {...order.source(row.id)}
+            {...order.target(row.id)}
+            onKeyDown={order.onKeyDown(row.id)}
+          >
+            <RowButtons row={row} properties={properties} className="max-w-1/2 justify-end" />
+            <RowMenu row={row} order={order} sub={subItemsOf(row)} />
+          </ListRow>
+          {isNewAt(naming, row.id) && <NewListRow naming={naming!} sub={sub} />}
+        </Fragment>
       ))}
     </ul>
   );
 }
 
-/** Its new row on top, while it gets its title. */
-export const NewListRow = ({ naming }: { naming: Naming }) => (
+/** Its new row, while it gets its title: on top, or right under the row it is a sub-item of. */
+export const NewListRow = ({ naming, sub = null }: { naming: Naming; sub?: SubItems | null }) => (
   <li className="flex min-h-13 items-center border-b">
     {/* Its words start where the titles under it do. */}
     <div className="-mx-2 flex min-w-0 flex-1">
-      <NewRowTitle naming={naming} />
+      <NewAtItsPlace under={naming.under} sub={sub}>
+        <NewRowTitle naming={naming} />
+      </NewAtItsPlace>
     </div>
   </li>
 );
@@ -192,6 +214,7 @@ export function ListRow({
   colour,
   isDragged,
   line,
+  sub = null,
   children,
   ...props
 }: Omit<ComponentProps<"li">, "className"> & {
@@ -205,6 +228,7 @@ export function ListRow({
   isDragged: boolean;
   /** Where a dragged one would go. */
   line: Edge | null;
+  sub?: SubItems | null;
 }) {
   return (
     <li
@@ -217,44 +241,47 @@ export function ListRow({
       )}
     >
       <DropLine edge={line} />
-      <RowLink
-        row={row}
-        as="line"
-        className={cn(
-          "-ml-2 flex min-w-0 flex-1 rounded-lg px-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-          isOneLine
-            ? "min-h-list-row items-center gap-6"
-            : "min-h-13 flex-col justify-center py-1.5",
-        )}
-      >
-        <span
-          title={isOneLine ? pageTitle(row) : undefined}
+      <AtItsPlace row={row} sub={sub}>
+        <RowLink
+          row={row}
+          as="line"
           className={cn(
-            "flex items-baseline gap-2 font-medium text-strong",
-            isOneLine ? "min-w-2/5 flex-1" : "wrap-anywhere",
+            "-ml-2 flex min-w-0 flex-1 rounded-lg px-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+            isOneLine
+              ? "min-h-list-row items-center gap-6"
+              : "min-h-13 flex-col justify-center py-1.5",
           )}
         >
-          {row.icon && <Emoji>{row.icon}</Emoji>}
-          {isOneLine ? <span className="truncate">{pageTitle(row)}</span> : pageTitle(row)}
-        </span>
-        {facts.length > 0 &&
-          (isOneLine ? (
-            // Those without room go on to a second line, which isn't seen.
-            <span className="flex h-lh flex-wrap justify-end gap-x-5 overflow-hidden text-xs text-muted-foreground">
-              {facts.map((fact, index) => (
-                <span key={index} className="max-w-56 truncate">
-                  {fact}
-                  {index < facts.length - 1 && <span className="sr-only">, </span>}
-                </span>
-              ))}
-            </span>
-          ) : (
-            <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">
-              {facts.join(", ")}
-            </span>
-          ))}
-        {bars}
-      </RowLink>
+          <span
+            title={isOneLine ? pageTitle(row) : undefined}
+            className={cn(
+              "flex items-baseline gap-2 font-medium text-strong",
+              isOneLine ? "min-w-2/5 flex-1" : "wrap-anywhere",
+            )}
+          >
+            {row.icon && <Emoji>{row.icon}</Emoji>}
+            {isOneLine ? <span className="truncate">{pageTitle(row)}</span> : pageTitle(row)}
+            <FoldedAway row={row} sub={sub} />
+          </span>
+          {facts.length > 0 &&
+            (isOneLine ? (
+              // Those without room go on to a second line, which isn't seen.
+              <span className="flex h-lh flex-wrap justify-end gap-x-5 overflow-hidden text-xs text-muted-foreground">
+                {facts.map((fact, index) => (
+                  <span key={index} className="max-w-56 truncate">
+                    {fact}
+                    {index < facts.length - 1 && <span className="sr-only">, </span>}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">
+                {facts.join(", ")}
+              </span>
+            ))}
+          {bars}
+        </RowLink>
+      </AtItsPlace>
       {children}
     </li>
   );

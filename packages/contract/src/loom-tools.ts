@@ -264,6 +264,12 @@ const changedView = z.strictObject({
     .describe(
       "Of a table or a list: puts the rows together by a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick. Each group has its count and its own `totals`. Null for none. Of a chart: what stands along it, by a Date also the steps without rows; without it that is the first Property that can.",
     ),
+  under: propertyName
+    .nullable()
+    .optional()
+    .describe(
+      "Of a table or a list: shows rows as sub-items, each under the row that this Pages Property of it links to; that needs `linksTo` this same Database and `single`. A row gets another place by its value there. Null for all of them side by side.",
+    ),
   chart: z
     .strictObject({
       kind: chartKind
@@ -418,6 +424,7 @@ export const viewInText = changedView
     widths: true,
     on: true,
     groups: true,
+    under: true,
     chart: true,
     gallery: true,
     timeline: true,

@@ -24,6 +24,7 @@ import { useAfter } from "../use-after.ts";
 import { panelTitle, tabParams } from "../workbench/panel-kinds.ts";
 import { useFavourite } from "./favourites.ts";
 import { useCanGoForward } from "./forward.ts";
+import { staysAsWide } from "./held-page.ts";
 import { useThings } from "./things.tsx";
 import { useSteps, useTrail, type Step } from "./trail.ts";
 import { useTitleBarLook } from "./title-bar.ts";
@@ -66,7 +67,8 @@ export function TopBar({
     <header
       ref={bar}
       data-title-bar={hasTabs ? undefined : ""}
-      className="@container/bar relative flex min-h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground print:hidden"
+      {...staysAsWide}
+      className="@container/bar relative flex min-h-11.5 max-w-[calc(100%-var(--held))] shrink-0 items-center gap-1 bg-background px-2 text-foreground print:hidden"
     >
       {!hasTabs && <WindowButtons {...{ sidebarShown, toggleSidebar }} />}
       <Breadcrumb />

@@ -16,6 +16,7 @@ import { ValuesThen } from "../databases/values-then.tsx";
 import { CoverSample, CoverStrip } from "./cover-strip.tsx";
 import { withReason } from "../failure.ts";
 import { Note } from "../shell/note.tsx";
+import { staysAsWide } from "../shell/held-page.ts";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import { backToList, closeHistory } from "./history-place.ts";
@@ -94,7 +95,10 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
   const button = useRef<HTMLButtonElement>(null);
   return (
     // In sight while the Version is scrolled sideways, as far as that shows.
-    <div className="sticky top-0 left-0 z-10 w-[calc(100cqw-var(--scrollbar))] bg-background px-3 pt-1 pb-2">
+    <div
+      {...staysAsWide}
+      className="sticky top-0 left-0 z-10 w-[calc(100cqw-var(--scrollbar)-var(--held))] bg-background px-3 pt-1 pb-2"
+    >
       <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted px-1.5 py-1">
         <p
           className={cn(

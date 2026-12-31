@@ -481,8 +481,8 @@ export const OnlyTheControlsMove = meta.story({
 });
 
 /**
- * The panel follows the pointer: a move that takes nothing out of the line over the rows changes
- * nothing in the View itself. Each change there would style all of its rows anew, and the panel lags.
+ * While its edge is dragged only the panel moves, over the Page. That is laid out once, as the edge is
+ * let go of: with many tables each time takes longer than a frame, and the panel lags.
  */
 export const DraggedBesideATable = meta.story({
   ...gardenJobs({
@@ -491,36 +491,63 @@ export const DraggedBesideATable = meta.story({
   play: async ({ canvas, userEvent }) => {
     await openFromTable(canvas, userEvent, mended);
     const beside = await card(canvas);
-    await canvas.findByRole("button", { name: /^\d more$/ });
-    const view = canvas.getByRole("tabpanel").parentElement!;
+    const more = await canvas.findByRole("button", { name: /^\d more$/ });
+    const filter = canvas.getAllByRole("button", { name: "Filter" })[0]!;
+    const rows = canvas.getByRole("table");
+    const title = within(rows).getAllByRole("columnheader")[0]!;
+    const places = () =>
+      [filter, more, rows, title].map((element) => {
+        const { left, width } = element.getBoundingClientRect();
+        return [Math.round(left), Math.round(width)];
+      });
+    const before = places();
     const pills = canvas.getByRole("tablist", { name: "Views" });
-    const changed: string[] = [];
-    const seen = new MutationObserver((records) =>
-      changed.push(...records.map(({ attributeName }) => attributeName!)),
-    );
-    seen.observe(view, { attributeFilter: ["style", "class"] });
+    let measured = 0;
+    const seen = new MutationObserver((records) => (measured += records.length));
     seen.observe(pills, { attributeFilter: ["hidden"], subtree: true });
     const edge = within(beside).getByRole("separator", { name: "Width of the row" });
-    const { left, width } = beside.getBoundingClientRect();
+    const { left, right, width } = beside.getBoundingClientRect();
     const to = (clientX: number) => ({ target: edge, coords: { clientX } });
     await userEvent.pointer([{ keys: "[MouseLeft>]", ...to(left) }]);
-    for (const by of [2, 4, 6]) {
+    for (const by of [40, -40, 80]) {
       await userEvent.pointer([to(left + by)]);
-      await waitFor(() =>
-        expect(Math.round(beside.getBoundingClientRect().width)).toBe(Math.round(width - by)),
-      );
-      // What measures it does so after the layout of this frame.
+      // What measures the line does so after the layout of this frame.
       await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+      const now = beside.getBoundingClientRect();
+      await expect(Math.round(now.width)).toBe(Math.round(width - by));
+      await expect(Math.round(now.right)).toBe(Math.round(right));
+      await expect(places()).toEqual(before);
     }
-    await userEvent.pointer([{ keys: "[/MouseLeft]", ...to(left + 6) }]);
-    await expect(changed).toEqual([]);
+    await expect(measured).toBe(0);
     seen.disconnect();
-    // The line and the table still go along with it.
-    await expect(
-      Math.round(
-        canvas.getByRole("table").parentElement!.parentElement!.getBoundingClientRect().right,
-      ),
-    ).toBe(Math.round(beside.getBoundingClientRect().left));
+    await userEvent.pointer([{ keys: "[/MouseLeft]", ...to(left + 80) }]);
+    // Now the line goes along with it, and what is read is where it was.
+    await waitFor(() =>
+      expect(Math.round(filter.getBoundingClientRect().left)).toBe(before[0]![0]! + 80),
+    );
+    await expect(Math.round(beside.getBoundingClientRect().width)).toBe(Math.round(width - 80));
+    await expect(places().slice(2)).toEqual(before.slice(2));
+    await expect(Math.round(rows.parentElement!.parentElement!.getBoundingClientRect().right)).toBe(
+      Math.round(beside.getBoundingClientRect().left),
+    );
+  },
+});
+
+/** Closed by a key in the middle of a drag, the Page has all the room again. */
+export const ClosedWhileDragged = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await openFromTable(canvas, userEvent, mended);
+    const beside = await card(canvas);
+    const edge = within(beside).getByRole("separator", { name: "Width of the row" });
+    const { left } = beside.getBoundingClientRect();
+    const to = (clientX: number) => ({ target: edge, coords: { clientX } });
+    await userEvent.pointer([{ keys: "[MouseLeft>]", ...to(left) }, to(left + 40)]);
+    const both = beside.closest("[data-page-and-beside]")!;
+    await expect(both).toHaveAttribute("data-held");
+    await pressEsc();
+    await isClosed(canvas);
+    await expect(both).not.toHaveAttribute("data-held");
   },
 });
 

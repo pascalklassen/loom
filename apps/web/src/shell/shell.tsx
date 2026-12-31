@@ -38,6 +38,7 @@ import { toggleSidebar, useSidebar } from "./sidebar-store.ts";
 import { Sidebar } from "./sidebar.tsx";
 import { TopBar, TopBarEndContext } from "./top-bar.tsx";
 import { useWideScreen } from "./use-wide-screen.ts";
+import { useWindowTitle } from "./window-title.ts";
 
 export function Shell({ children }: { children: ReactNode }) {
   const wide = useWideScreen();
@@ -49,6 +50,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const ends = useMemo(() => ({ end, corner }), [end, corner]);
   const main = useRef<HTMLElement>(null);
   useRememberThings();
+  useWindowTitle();
   useDrawerMakesWay();
   const docked = wide && !hidden;
   useSamePlace(main);

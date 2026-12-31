@@ -1,33 +1,22 @@
-// Electron main: a shell around the Loom server. It owns the window and the
-// server's lifecycle; the window is a browser on the server's loopback URL.
-// Closing the window hides it, and Loom goes on in the tray; quitting ends it.
+// Electron main: a shell around the Loom server. It owns the windows and the
+// server's lifecycle; a window is a browser on the server's loopback URL.
+// Closing the last window hides it, and Loom goes on in the tray; quitting ends it.
 
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { speak, spoken, t } from "@loom/language";
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  globalShortcut,
-  nativeTheme,
-  powerMonitor,
-  session,
-  shell,
-} from "electron";
+import { app, dialog, globalShortcut, powerMonitor, session, shell } from "electron";
 import { pictureBlock } from "./block-pictures.ts";
 import { installHostCapabilities } from "./host-capabilities.ts";
-import { appIcon, keepInLoom, loadWithRetry, pagePreferences } from "./loom-page.ts";
+import { loomWindows } from "./loom-windows.ts";
 import { keepQuickNoteShortcut, withWindowReady } from "./quick-note-shortcut.ts";
 import { quickNoteWindow } from "./quick-note-window.ts";
-import { checkSpelling, offerTextMenu } from "./right-click.ts";
+import { checkSpelling } from "./right-click.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { onSessionEnd } from "./session-end.ts";
 import { installShellUi, type ShellUi } from "./shell-ui.ts";
 import { inTrayFlag, startAtSignIn } from "./start-at-sign-in.ts";
-import { sayStillRunningOnce } from "./still-running-note.ts";
-import { systemHasTray, waitForTray } from "./system-tray.ts";
-import { titleBarOptions } from "./title-bar.ts";
+import { waitForTray } from "./system-tray.ts";
 import { startUpdater, type Updater } from "./updater.ts";
 
 /** Set by `pnpm dev`: the Vite dev server that proxies to the server. */
@@ -65,7 +54,6 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 async function run(): Promise<void> {
-  let window: BrowserWindow | null = null;
   let appOrigin = "";
   /** Loom is on its way out, so closing the window really closes it. */
   let quitting = false;
@@ -127,6 +115,7 @@ async function run(): Promise<void> {
     origin: () => appOrigin,
     offScreen,
     quitting: () => quitting,
+    openPlace: (address) => windows.open(address),
   });
   const kept = keepQuickNoteShortcut(globalShortcut, {
     file: join(app.getPath("userData"), "quick-note-shortcut"),
@@ -146,26 +135,13 @@ async function run(): Promise<void> {
   /** Once Loom's own window has loaded, or stays away: it goes first. */
   const prepareQuickNote = () => void quickNoteShortcut.read();
 
-  const openWindow = () => {
-    const opened = createWindow(() => appOrigin);
-    window = opened;
-    opened.on("closed", () => (window = null));
-    opened.on("close", (event) => {
-      if (quitting) return;
-      event.preventDefault();
-      void closeToTray(opened);
-    });
-    loadWithRetry(opened, appOrigin).then(prepareQuickNote, (error: unknown) => {
-      if (!opened.isDestroyed()) throw error;
-    });
-  };
-  showWindow = () => {
-    if (!window) return openWindow();
-    if (window.isMinimized()) window.restore();
-    if (offScreen) return window.showInactive();
-    window.show();
-    window.focus();
-  };
+  const windows = loomWindows({
+    origin: () => appOrigin,
+    offScreen,
+    quitting: () => quitting,
+    onSettled: prepareQuickNote,
+  });
+  showWindow = windows.show;
   // Linux ends a session with SIGTERM, which Electron takes as a quit; this is
   // the computer shutting down, which it tells sooner.
   powerMonitor.on("shutdown", () => app.quit());
@@ -176,6 +152,7 @@ async function run(): Promise<void> {
   let updater: Updater | null = null;
   shellUi = installShellUi({
     showWindow,
+    newWindow: () => windows.open(),
     openInBrowser: () => void openInBrowser(server, appOrigin),
     restartToUpdate: () =>
       void updater?.restartToUpdate().then((why) => {
@@ -197,15 +174,7 @@ async function run(): Promise<void> {
 
   app.on("window-all-closed", () => app.quit());
   if (inTray) prepareQuickNote();
-  else if (!window) openWindow();
-}
-
-/** Hides the window and leaves Loom in the tray; quits where the system has none. */
-async function closeToTray(window: BrowserWindow): Promise<void> {
-  if (!(await systemHasTray())) return app.quit();
-  if (window.isDestroyed()) return;
-  window.hide();
-  sayStillRunningOnce();
+  else windows.show();
 }
 
 /**
@@ -243,26 +212,4 @@ async function setSessionCookie(origin: string, { port, secret }: ServerInfo): P
     sameSite: "strict",
     path: "/",
   });
-}
-
-function createWindow(origin: () => string): BrowserWindow {
-  const window = new BrowserWindow({
-    width: 1200,
-    height: 800,
-    title: "Loom",
-    ...titleBarOptions(nativeTheme.shouldUseDarkColors),
-    // Windows takes the window's icon from the executable; Linux needs it named.
-    ...(process.platform === "linux" ? { icon: appIcon() } : {}),
-    ...(offScreen ? { x: -20_000, y: -20_000, show: false, skipTaskbar: true } : {}),
-    webPreferences: {
-      ...pagePreferences(),
-      ...(offScreen ? { backgroundThrottling: false } : {}),
-    },
-  });
-  // Shown, so it paints at full speed, but without taking the focus.
-  if (offScreen) window.showInactive();
-
-  keepInLoom(window, origin);
-  offerTextMenu(window);
-  return window;
 }

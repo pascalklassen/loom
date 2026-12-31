@@ -41,7 +41,8 @@ async function pictureOf(
   });
   const tooLate = setTimeout(() => window.destroy(), longestMs);
   try {
-    keepInLoom(window, origin);
+    // A block that is only looked at opens nothing.
+    keepInLoom(window, origin, () => {});
     const page = window.webContents;
     await window.loadURL(`${origin()}/block-picture.html?page=${pageId}&side=${side}`);
     const { height, troubles } = (await page.executeJavaScript("blockDrawn")) as {

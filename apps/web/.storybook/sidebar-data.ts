@@ -279,6 +279,7 @@ export const garden: Project = {
   addedAt: 3,
   setupCommand: null,
   checkCommand: null,
+  instructions: null,
 };
 
 /** Garden as the oldest, before the two that are about code. */

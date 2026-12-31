@@ -57,6 +57,7 @@ beforeAll(async () => {
         baseBranch: null,
         setupCommand: null,
         checkCommand: null,
+        instructions: null,
         addedAt: 0,
       },
     ],

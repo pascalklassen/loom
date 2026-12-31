@@ -9,6 +9,10 @@ Projects for what they build, and Claude Code agents working on both.
 Something the person works on. It holds Pages, Chats and Workspaces, and has at most one git repository, which can be added later; without one it has no Workspaces.
 _Avoid_: repo (for the Project itself)
 
+**Instructions**:
+What the person writes once for Claude to keep to in every chat of a Project, such as which language to write and what goes into which Database. A Project without a repository has them in its settings; one with a repository has its CLAUDE.md for that, and keeps those from before it. Only the person writes them, and a changed one counts from the next message on.
+_Avoid_: prompt, memory, rules (a Rule is something a Property does)
+
 **Workspace**:
 One change in one Project, made in its own Worktree by its Sessions, at most one of them mid-turn (working or needing the person) at a time; it can start with no Session, for the person to work in by hand or to start an agent later. It stays listed after it closes.
 _Avoid_: task, job, ticket, effort
@@ -93,7 +97,7 @@ A Page whose Pages share Properties. The Pages directly in it are its rows, in o
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. A Page outside a Database has none.
 _Avoid_: field, column, attribute
 
 **Formula**:
@@ -221,6 +225,10 @@ _Avoid_: mode, theme
 How one Page looks where that is not as the Theme has it. The person or Claude sets it, a part at a time, and it belongs to the Page: it is in its Versions and goes along with a Template. It never changes anything around the Page.
 _Avoid_: theme, design, layout
 
+**Lock**:
+What the person puts on a Page so that its title, its look and its text stay as they are, until they take it off again. Claude can neither change nor delete a locked Page. What it holds as a row, and its place, can still change. A Database has none.
+_Avoid_: protect, freeze, read-only
+
 **Cover**:
 The part of a Page's style that stands across the top, over the title: a picture or a gradient, with its height and the part of the picture that shows.
 _Avoid_: banner, header, heading picture
@@ -252,6 +260,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Project       | das Projekt                |                                                       |
 | Workspace     | der Workspace              | die Workspaces; never Arbeitsbereich                  |
 | Worktree      | der Worktree               |                                                       |
+| Instructions  | die Anweisungen            |                                                       |
 | Session       | die Sitzung                | only where a Chat isn't meant                         |
 | Transcript    | der Chatverlauf            |                                                       |
 | Waiting point, Approval | die Freigabe     |                                                       |
@@ -277,6 +286,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Formula       | die Formel                 | its functions keep their English names                |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
 | Rule          | die Regel                  |                                                       |
+| Created, Last edited | Erstellt, Zuletzt bearbeitet | the two types that say when, and what a Property of them is called at first |
 | New row button | der Button für neue Zeilen |                                                      |
 | Custom block  | der eigene Block           | "eigene Ansicht" as a View                            |
 | View          | die Ansicht                |                                                       |
@@ -307,5 +317,6 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Theme         | das Design                 |                                                       |
 | Appearance    | die Darstellung            | Hell, Dunkel, System                                  |
 | Page style    | der Stil der Seite         | "Stil" in its menu; never Design, which is the Theme  |
+| Lock          | die Sperre                 | sperren, entsperren, gesperrt; never schützen         |
 | Cover         | das Titelbild              | also when it is a gradient                            |
 | Look          | der Look                   | of single blocks                                      |

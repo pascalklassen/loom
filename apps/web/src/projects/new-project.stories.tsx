@@ -326,14 +326,17 @@ export const ItsCode = meta.story({
   },
 });
 
-/** Its settings: a name, and no more until it has a repository. */
+/** Its settings: a name and its instructions, and no more until it has a repository. */
 export const ItsSettings = meta.story({
   ...appAt("/projects/garden/settings"),
   beforeEach: withGarden,
   play: async ({ canvas }) => {
     const main = await mainOf(canvas);
     const form = within(await main.findByRole("form", { name: "Project settings" }));
-    await expect(form.getAllByRole("textbox")).toHaveLength(1);
+    const fields = form.getAllByRole("textbox");
+    await expect(fields).toHaveLength(2);
+    await expect(fields[0]).toHaveAccessibleName(/^Name/);
+    await expect(fields[1]).toHaveAccessibleName(/^Instructions for Claude/);
     await expect(form.getByRole("button", { name: "Add a repository…" })).toBeVisible();
   },
 });

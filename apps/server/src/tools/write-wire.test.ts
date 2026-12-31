@@ -242,6 +242,41 @@ test("Edit is refused when the passage was changed since the Session read it, an
   await says(window, "Blue box: atlases\nRed box: lamps\nGreen box: hats\nSort them");
 });
 
+test("Claude leaves a locked Page as it is, but for what it holds as a row and where it is", async () => {
+  const projectId = await project("Vault");
+  const place = { projectId, workspaceId: null, parentId: null };
+  const table = await loom.client.page.create({ ...place, title: "Deeds", database: true });
+  const row = await loom.client.page.create({ ...place, parentId: table.id, title: "House" });
+  const page = await writtenPage(loom, { projectId }, "Rules", ["No shoes inside"]);
+  const chat = await AgentChat.start(loom, projectId);
+  await did(chat, "read", { page: page.id });
+  await did(chat, "read", { page: row.id });
+  for (const { id } of [page, row]) await loom.client.page.setLocked({ pageId: id, locked: true });
+
+  expect((await did(chat, "read", { page: page.id })).text).toContain("The person locked it");
+  const edits = [
+    { passages: [{ old: "No shoes", new: "Shoes" }] },
+    { title: "Hints" },
+    { icon: "🔑" },
+    { style: { font: "serif" } },
+  ];
+  for (const edit of edits) {
+    expect(await refused(chat, "edit", { edits: [{ page: page.id, ...edit }] })).toContain(
+      "“Rules” is locked",
+    );
+  }
+  expect(await refused(chat, "delete", { pages: [page.id] })).toContain("is locked");
+  // Not along with the Database either.
+  expect(await refused(chat, "delete", { pages: [table.id] })).toContain("is locked");
+
+  await did(chat, "move", { moves: [{ page: page.id, in: table.id }] });
+  await loom.client.page.setLocked({ pageId: page.id, locked: false });
+  await did(chat, "edit", {
+    edits: [{ page: page.id, passages: [{ old: "No shoes", new: "Shoes" }] }],
+  });
+  await says(await open(page.id), "Shoes inside");
+});
+
 test("Claude writes sections and columns, and changes words in them while the person writes beside", async () => {
   const projectId = await project("Kitchen");
   const page = await writtenPage(loom, { projectId }, "Money", ["Top"]);

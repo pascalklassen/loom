@@ -89,7 +89,7 @@ function Shown({
   const today = useToday();
   const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
   const templates = templatesOf(usePages() ?? [], { databaseId: page.id });
-  const { editable, items } = useBlockPlace({ editor, getPos });
+  const { editable, usable, items } = useBlockPlace({ editor, getPos });
   const why = useWhyNoRows(page);
   const more = useRef<HTMLButtonElement>(null);
   /** Where its panel stands, while that is open. */
@@ -133,7 +133,7 @@ function Shown({
         <Button
           variant="outline"
           className="min-w-0 shrink"
-          disabled={!database || !today || !editable || why !== null || (adding && !askingAt)}
+          disabled={!database || !today || !usable || why !== null || (adding && !askingAt)}
           aria-haspopup={asks.length > 0 && !keepsDailyNotes ? "dialog" : undefined}
           aria-expanded={asks.length > 0 && !keepsDailyNotes ? askingAt !== null : undefined}
           onClick={({ currentTarget }) => {
@@ -168,8 +168,8 @@ function Shown({
           </DropdownMenu>
         )}
       </div>
-      {!editable && database && <Said>{asksOf(database, button)}</Said>}
-      {editable && why && <Said>{t(`pages.newRow.${why}`)}</Said>}
+      {!usable && database && <Said>{asksOf(database, button)}</Said>}
+      {usable && why && <Said>{t(`pages.newRow.${why}`)}</Said>}
       {today && (
         <Panel
           open={askingAt !== null}

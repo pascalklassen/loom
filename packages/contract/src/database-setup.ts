@@ -22,6 +22,8 @@ export const propertyTypes = [
   "pages",
   "formula",
   "button",
+  "created",
+  "edited",
 ] as const;
 export const propertyType = z.enum(propertyTypes);
 export type PropertyType = z.infer<typeof propertyType>;
@@ -37,7 +39,8 @@ export const maxInValue = 1000;
  * Pages, some of which may be in the Trash or gone for good. An empty one is
  * null, or not there at all; so are an unticked Checkbox and a list of nothing.
  * What a Formula gives is worked out by whoever looks (`@loom/databases`) and is
- * never a value that is kept or sent. A Button has none.
+ * never a value that is kept or sent, nor is when a row was made or last changed: its Page
+ * says that. A Button has none.
  */
 export const storedValue = z.union([
   z.number(),
@@ -69,6 +72,20 @@ export const maxOptionName = 100;
 /** How many a Property has at most. */
 export const maxOptions = 1000;
 
+/** What a value of a Choice or of Tags can be told apart by, in the order they are offered. */
+export const optionColours = [
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "teal",
+  "blue",
+  "purple",
+  "pink",
+] as const;
+export const optionColour = z.enum(optionColours);
+export type OptionColour = z.infer<typeof optionColour>;
+
 /** One of the values a Choice, Tags or a Status can have, as the person set them up. */
 export const option = z.object({
   /** Different from every other option's, in other Properties too. */
@@ -78,6 +95,8 @@ export const option = z.object({
   name: z.string(),
   /** A status's, and only that has one. */
   part: statusPart.optional(),
+  /** Of a Choice or of Tags; a status has that of its part. */
+  colour: optionColour.optional(),
   /** No row can have it any more; old Versions and Undo still name it. */
   deleted: z.boolean(),
 });
@@ -680,6 +699,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     optionSetting("name", z.string()),
     optionSetting("part", statusPart),
     optionSetting("position", z.number()),
+    optionSetting("colour", optionColour.nullable()),
   ]),
   z.discriminatedUnion("field", [
     setting("view", "there", view.nullable()),

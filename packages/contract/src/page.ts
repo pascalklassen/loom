@@ -65,6 +65,13 @@ export const page = pageSpot.extend({
    * shown, no part of what it says, so no Version has it.
    */
   wide: z.boolean(),
+  /**
+   * Whether the person locked it: its title, icon, look and text stay as they are until they
+   * unlock it. What it holds as a row, its place and its history are theirs all the same, and
+   * so is deleting it. A Session changes none of it and doesn't delete it. No Version has it,
+   * nor does a copy. Absent for any other Page.
+   */
+  locked: z.literal(true).optional(),
   /** How it looks, where that isn't as the Theme has it. */
   style: pageStyle.optional(),
   /**
@@ -481,6 +488,10 @@ export const pageContract = defineContract({
   /** Shows it in all the width there is, or in a column again, on every device. */
   setWide: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId, wide: z.boolean() }))
+    .output(page),
+  /** Locks it, or unlocks it again, on every device. A Database can't be locked. */
+  setLocked: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, locked: z.boolean() }))
     .output(page),
   /**
    * Ends an open copy whose window can't go on with it: nothing more is taken from

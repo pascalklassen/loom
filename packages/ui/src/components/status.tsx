@@ -1,4 +1,5 @@
 import { t } from "@loom/language";
+import type { OptionColour } from "@loom/contract";
 import type * as React from "react";
 import { CheckIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react";
 import { cn } from "@loom/ui/lib/class-names";
@@ -15,19 +16,27 @@ const words: Record<Status, () => string> = {
   ready: () => t("ui.readyToLand"),
 };
 
-const tagColours: Record<Status | "quiet" | "failed", string> = {
+const tagColours: Record<Status | "quiet" | "failed" | OptionColour, string> = {
   "needs-you": "bg-needs-you text-needs-you-foreground",
   working: "bg-working text-working-foreground",
   ready: "bg-ready text-ready-foreground",
   quiet: "bg-chip text-foreground",
   failed: "bg-chip text-destructive",
+  red: "bg-tag-red text-foreground",
+  orange: "bg-tag-orange text-foreground",
+  yellow: "bg-tag-yellow text-foreground",
+  green: "bg-tag-green text-foreground",
+  teal: "bg-tag-teal text-foreground",
+  blue: "bg-tag-blue text-foreground",
+  purple: "bg-tag-purple text-foreground",
+  pink: "bg-tag-pink text-foreground",
 };
 
 /**
  * A status in words, on its colour, beside a title or in a list. A state that is
  * none of the three has its own words, on the quiet fill of a chip. So have the
- * statuses of a Task and the values of a Choice, which the person named
- * (apps/web/src/databases/values/option-tag.tsx). Where it may shrink it ends in "…".
+ * statuses of a Task and the values of a Choice, which the person named and may have
+ * given a colour (apps/web/src/databases/values/option-tag.tsx). Where it may shrink it ends in "…".
  */
 export function StatusTag({
   status,
@@ -35,7 +44,7 @@ export function StatusTag({
   className,
 }: (
   | { status: Status; children?: React.ReactNode }
-  | { status: "quiet" | "failed"; children: React.ReactNode }
+  | { status: "quiet" | "failed" | OptionColour; children: React.ReactNode }
 ) & {
   /** Layout classes only. */
   className?: string;
@@ -52,6 +61,17 @@ export function StatusTag({
     >
       <span className="truncate">{children ?? words[status as Status]()}</span>
     </span>
+  );
+}
+
+/** The fill that a tag of this colour has, as a sign before its name. */
+export function ColourSwatch({ colour }: { colour: OptionColour | "quiet" }) {
+  return (
+    <span
+      aria-hidden
+      data-slot="colour-swatch"
+      className={cn("size-4 shrink-0 rounded-sm border border-foreground/20", tagColours[colour])}
+    />
   );
 }
 

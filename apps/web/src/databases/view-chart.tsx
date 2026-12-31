@@ -16,14 +16,14 @@ import {
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { use, useState } from "react";
+import { useState } from "react";
 import { usePageNames } from "../pages/linked.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { ChartAlong } from "./chart-along.tsx";
 import { ChartDown, ChartParts } from "./chart-down.tsx";
 import { seriesColours, type DrawnChart } from "./chart-points.ts";
 import type { OpenDatabase } from "./database-query.ts";
-import { OnlyToRead } from "./only-to-read.ts";
+import { useSetupStays } from "./only-to-read.ts";
 import { RowsBehind, type Behind } from "./rows-behind.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 import { AddTotal } from "./view-panels.tsx";
@@ -51,7 +51,7 @@ export function ViewChart({
   /** On a dashboard, where nothing is set up. */
   isTile: boolean;
 }) {
-  const onlyToRead = use(OnlyToRead);
+  const stays = useSetupStays();
   const [behind, setBehind] = useState<Behind | null>(null);
   const titleOf = usePageNames();
   const { setup, valuesOf, failureOf } = database;
@@ -89,7 +89,7 @@ export function ViewChart({
       {refused && (
         <div className="flex flex-col items-start gap-2 text-row">
           <p className="wrap-anywhere text-muted-foreground">{refused}</p>
-          {!onlyToRead && chart.kind === "parts" && (
+          {!stays && chart.kind === "parts" && (
             <Button
               variant="outline"
               onClick={() => change({ chart: { ...view.chart, kind: "bars" } })}
@@ -128,7 +128,7 @@ export function ViewChart({
           ))}
         </ul>
       )}
-      {totalsIn(setup, view).length === 0 && !onlyToRead && !isTile && (
+      {totalsIn(setup, view).length === 0 && !stays && !isTile && (
         <div className="text-row">
           <p className="text-muted-foreground">{t("databases.view.chartCountsRows")}</p>
           <AddTotal setup={setup} view={view} change={change} />

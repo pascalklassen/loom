@@ -34,11 +34,12 @@ import {
   fits,
   fittingValue,
   formulasAmong,
-  givesDays,
+  plansDays,
   hasOptions,
   heldValue,
   holdsValues,
   isSettable,
+  isStamp,
   listIn,
   nameTrouble,
   newProperty,
@@ -53,6 +54,7 @@ import {
   remindersInWords,
   tidyReminders,
   rulesInWords,
+  takesColours,
   takesRules,
   tidyRules,
   tidyTodayWhen,
@@ -178,6 +180,11 @@ export function valuesGiven(
         `Loom works this value out itself. change_database changes the Formula.\n${asContent(property.name)}`,
       );
     }
+    if (isStamp(property)) {
+      throw new ToolRefusal(
+        `Loom notes this by itself, so nothing can be given for it.\n${asContent(property.name)}`,
+      );
+    }
     const value = valueGiven(property, given, reading);
     if (value === null && property.type === "status" && !reading.ofTemplate) {
       throw new ToolRefusal("A Task always has a status: give it another one, or leave it out.");
@@ -248,7 +255,7 @@ export function rowsWhere(
 /** The Property of this name, to be the due date; of a setup with what each Formula gives. */
 export function dueDateNamed(properties: readonly Property[], name: string): Property {
   const property = propertyNamed(properties, name);
-  if (givesDays(property)) return property;
+  if (plansDays(property)) return property;
   throw new ToolRefusal(
     `Only a Date, or a Formula that gives one, can be the due date, and this Property is a ${typeName(property.type)}:\n${asContent(property.name)}`,
   );
@@ -375,7 +382,7 @@ export function todayWhenGiven(
     const property = propertyNamed(properties, name);
     if (!isFollowable(property, { id: own ?? "" })) {
       throw new ToolRefusal(
-        `A Date can't go by itself, a Formula or a Button.\n${asContent(property.name)}`,
+        `A Date can't go by itself, a Formula, a Button, or when the row was made or changed.\n${asContent(property.name)}`,
       );
     }
     return property.id;
@@ -429,7 +436,9 @@ export function setsGiven(
   const sets = asked.map(({ property: name, to }): ButtonSet => {
     const property = propertyNamed(properties, name);
     if (!isSettable(property)) {
-      throw new ToolRefusal(`A Formula or a Button can't be set.\n${asContent(property.name)}`);
+      throw new ToolRefusal(
+        `Nothing sets a Formula, a Button, or when the row was made or changed.\n${asContent(property.name)}`,
+      );
     }
     if (to === null && property.type === "status") {
       throw new ToolRefusal("A Task always has a status, so nothing can empty it.");
@@ -498,16 +507,16 @@ function optionsGiven(
             part,
           })),
         )
-      : choices.map((name) => ({ name }));
+      : choices.map((each) => (typeof each === "string" ? { name: each } : each));
   const property = { ...startOf("choice", randomUUID), type };
   const options = property.options!;
-  for (const [position, { name: words, ...part }] of asked.entries()) {
+  for (const [position, { name: words, ...more }] of asked.entries()) {
     const name = asLine(words);
     if (name === "") throw new ToolRefusal(`${which}: each value needs a name.`);
     if (optionTrouble(name, property) !== null) {
       throw new ToolRefusal(`${which}: two of its values have the same name.`);
     }
-    options.push({ id: randomUUID(), position, name, ...part, deleted: false });
+    options.push({ id: randomUUID(), position, name, ...more, deleted: false });
   }
   return { options };
 }
@@ -520,7 +529,7 @@ const longestInList = 200;
 /** How many values of a Property are named; the others are counted. */
 const optionsNamed = 200;
 
-/** "To read, Reading, Read", and a Status's by what they count as. */
+/** "To read, Reading, Read", a Status's by what they count as, and the colours that some have. */
 function optionsInWords(property: Property): string {
   const options = optionsOf(property);
   const shown = options.slice(0, optionsNamed);
@@ -532,7 +541,13 @@ function optionsInWords(property: Property): string {
           .join("; ")
       : names(shown);
   const more = options.length - shown.length;
-  return more > 0 ? `${words}, and ${more} more` : words;
+  const coloured = takesColours(property)
+    ? shown.flatMap(({ name, colour }) => (colour ? [`${name} is ${colour}`] : []))
+    : [];
+  return [
+    more > 0 ? `${words}, and ${more} more` : words,
+    ...(coloured.length > 0 ? [`colors: ${coloured.join(", ")}`] : []),
+  ].join("; ");
 }
 
 type ToldProperties = Pick<WorkedOut<DatabaseSetup>, "setup" | "formulas" | "namesUnseen">;

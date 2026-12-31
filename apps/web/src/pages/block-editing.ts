@@ -155,7 +155,7 @@ function pickKind(view: EditorView, adding: Adding, kind: BlockKind): void {
 }
 
 const viewNode =
-  (databaseId: string, { id: _id, name: _name, position: _at, ...settings }: View) =>
+  (databaseId: string, { id: _id, position: _at, ...settings }: View) =>
   ({ nodes }: Schema) =>
     nodes["view"]!.create({ database: databaseId, ...settings });
 

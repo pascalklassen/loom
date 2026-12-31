@@ -10,6 +10,8 @@ import {
   type FromPages,
   type LoomToolName,
   type Page,
+  viewSettings,
+  type ViewBlockSettings,
   type ViewSettings,
 } from "@loom/contract";
 import { plainView } from "@loom/databases";
@@ -59,7 +61,7 @@ const viewsOn = async (page: Pick<Page, "id">): Promise<ViewAttrs[]> =>
   viewsIn((await open(page)).state.doc);
 
 /** A View as the web app puts it into a text. */
-const viewOf = (database: Pick<Page, "id">, settings: Partial<ViewSettings> = {}): Block => ({
+const viewOf = (database: Pick<Page, "id">, settings: Partial<ViewBlockSettings> = {}): Block => ({
   type: "view",
   attrs: { database: database.id, ...plainView, shown: [], ...settings },
 });
@@ -288,6 +290,56 @@ describe("a View Claude sees the Database of", () => {
     expect(told).not.toContain("| --- |");
   });
 
+  test("has further Views as tabs, each with lines of its own", async () => {
+    await did(chat, "read", { page: plan.id });
+    const placed = written(
+      `database: ${address(own.database)}`,
+      'name: "Everything"',
+      'layout: "table"',
+      'shown: ["Berth"]',
+      'tab: "South"',
+      'layout: "table"',
+      'filters: [{"property":"Berth","test":"is","value":"Southquay"}]',
+      'shown: ["Phase"]',
+    );
+    await did(chat, "edit", { edits: [{ page: plan.id, passages: [{ new: placed }] }] });
+    const south = {
+      property: own.idOf("Berth"),
+      test: "is",
+      value: own.optionOf("Berth", "Southquay"),
+    };
+    const [block] = await viewsOn(plan);
+    expect(block).toMatchObject({
+      name: "Everything",
+      filters: [],
+      shown: [own.idOf("Berth")],
+      more: [{ name: "South", filters: [south], shown: [own.idOf("Phase")] }],
+    });
+    const { text } = await did(chat, "read", { page: plan.id });
+    expect(text).toContain(placed);
+    // The rows of the one that shows first, and of the other how many there are.
+    expect(text).toMatch(/The View in the text, of \[Jobs\]\S+, shows 3 rows now/);
+    expect(text).toMatch(/its tab “South”, of \[Jobs\]\S+, shows 1 row now\. It stands behind/);
+
+    // A line of one of them leaves the other as it is.
+    await did(chat, "edit", {
+      edits: [
+        {
+          page: plan.id,
+          passages: [{ old: 'tab: "South"', new: 'tab: South, by hand\nmatch: "any"' }],
+        },
+      ],
+    });
+    expect((await viewsOn(plan))[0]).toEqual({
+      ...block,
+      more: [{ ...block!.more[0], name: "South, by hand", match: "any" }],
+    });
+    const twice = written(`database: ${address(own.database)}`, "name: One", "tab: one");
+    expect(await refused(chat, "create", { pages: [{ title: "New", text: twice }] })).toContain(
+      "can't both be called “one”",
+    );
+  });
+
   test("goes by what a Formula gives, and shows it", async () => {
     await did(chat, "read", { page: own.database.id });
     await did(chat, "change_database", {
@@ -443,7 +495,11 @@ describe("a View of a Database in another Project", () => {
   test("tells nothing of it that Read wouldn't say of one that never was, or is deleted", async () => {
     const page = await writtenPage(loom, { projectId }, "Notes", [
       "Before",
-      viewOf(hidden.database, settings),
+      viewOf(hidden.database, {
+        ...settings,
+        name: "By Berth",
+        more: [{ ...viewSettings.parse(settings), name: "Hull work" }],
+      }),
     ]);
     await expectNothingOf(page);
     const seenAsHidden = plain(await reads(page));

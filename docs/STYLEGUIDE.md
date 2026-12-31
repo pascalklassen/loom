@@ -399,7 +399,15 @@ message box, in `text-chat`.
 - What Claude does is one quiet line each (`ToolLine`): an icon, a verb, what
   it is about, and an edit's `+1 −1`. The verb says how far it is: "Wants to
   edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself
-  to its diff, its command and output, or its plan; a link in it stays one.
+  to its diff, its command and output, or its plan; a link in it stays one. Every line is as
+  wide as the column, with its arrow at the end, so the arrows of all of them stand in one column.
+- The steps between two messages are one line (`StepStretch`): "Read 3 files and ran 2 commands",
+  with "1 failed" after it. It folds open to a line for each step. While Claude is at them it is
+  the step it is at, and how many there were: "Running pnpm test 8 steps". One step alone is its
+  own line. Open, it says what is done so far, and a step that runs says so itself. A question
+  and a plan stand by themselves, since the person has a part in them.
+- What Claude thinks is a step too: "Thought" and its first words, with all of it behind that.
+- An approval that was answered is among the steps, under the call it was about.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
   "Read Landing", and a picture or a file in it first: "Looked at gauge.jpg in
   Landing". One of a message stands alone: "Looked at gauge.jpg". A search says how
@@ -426,7 +434,7 @@ message box, in `text-chat`.
 - A picture from another website is never loaded: its words are a link to it, "[A map]".
 - A turn's end puts one summary (`ChangedInTurn`) in place of its edits: every
   Page, then three files and "Show N more". An edit that failed or was cut off
-  keeps its line.
+  keeps its line, among the steps.
 - A changed Page's row says where it was put and what became of it: "New",
   "Moved", "Deleted". Across all Projects every row names its Project, whole.
   The way on to the place shortens from its start (`FolderPath`). The row
@@ -1074,9 +1082,15 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - 50 rows show, then "Show 50 more". Back from a row returns to the same place.
 - Rows aren't in the tree nor in a Project's list of Pages.
 
-A View in a Page's text (`pages/view-block.tsx`) is the same frame, with the Database's
-name, a link to it, in the place of the Views.
+A View in a Page's text (`pages/view-block.tsx`) is the same frame, its Views as pills on
+one line with the buttons.
 
+- It has no title and doesn't name its Database: a heading over it is the Page's. The way to
+  the Database is the button before its "…", named "Open Jobs"; where it is narrow, a line in
+  that menu.
+- Its Views are the block's own, one or more. "+" makes one, or copies one of the
+  Database's. One without a name goes by its layout, "Table". Which one shows is kept by the
+  window and is no change of the Page. The last one goes with "Remove from this Page".
 - "/view" and "+" lead to two lists in the look of "/": the Databases, one of another
   Project with its name, and last "New Database", which goes inside this Page; then that
   one's Views. A Database with a single View is placed at once. Esc goes a list back. On

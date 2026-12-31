@@ -546,6 +546,33 @@ const askToRun = (command: string, allowing: string): TranscriptEvent[] => [
   },
 ];
 
+/** A command the person allowed, and what it printed. */
+const allowedToRun = (toolCallId: string, command: string): TranscriptEvent[] => [
+  { type: "tool-call", toolCallId, name: "Bash", input: { command } },
+  {
+    type: "waiting",
+    waitingPoint: {
+      kind: "approval",
+      id: `${toolCallId}-w`,
+      toolCallId,
+      toolName: "Bash",
+      title: `Bash: ${command}`,
+      input: { command },
+      options: [
+        { id: "allow", label: "Allow", intent: "allow_once" },
+        { id: "deny", label: "Deny", intent: "reject_once" },
+      ],
+    },
+  },
+  {
+    type: "waiting-answered",
+    waitingId: `${toolCallId}-w`,
+    answer: { kind: "option", optionId: "allow" },
+    by: "desktop",
+  },
+  { type: "tool-result", toolCallId, isError: false, output: "" },
+];
+
 const plan = `## Try a failed request again
 
 1. \`load\` takes how often it tries, three times unless told.
@@ -601,6 +628,55 @@ Numbers 8 and 9 are limits of the Database and stay as they are. I did 10 and 11
 | 20 | 2026-03-16 | 2026-05-04 | Fridays | 9.5 kg | Peas | \`apps/garden/src/beds/south/bed-20.ts\` |
 `;
 
+const readFile = (id: string, path: string): TranscriptEvent[] => [
+  {
+    type: "tool-call",
+    toolCallId: id,
+    name: "Read",
+    input: { file_path: checkout + path.replaceAll("/", "\\") },
+  },
+  { type: "tool-result", toolCallId: id, isError: false, output: "export …" },
+];
+const searched = (id: string, pattern: string): TranscriptEvent[] => [
+  { type: "tool-call", toolCallId: id, name: "Grep", input: { pattern } },
+  { type: "tool-result", toolCallId: id, isError: false, output: "apps/server/src/fetch.ts:41" },
+];
+const thought = (blockId: string, text: string): TranscriptEvent => ({
+  type: "text",
+  blockId,
+  kind: "thinking",
+  text,
+});
+
+/** A turn with many steps: Claude thinks, reads, searches and runs, and says something between. */
+const manySteps = [
+  ...asked("Try a request again when the server fails, everywhere we make one."),
+  thought(
+    "b-t1",
+    "The person wants retries wherever a request is made. I should find out who calls fetch directly, and whether load is the one place they all go through.",
+  ),
+  ...searched("b-g1", "fetch\\("),
+  ...readFile("b-r1", "apps/server/src/fetch.ts"),
+  ...readFile("b-r2", "apps/server/src/fetch.test.ts"),
+  ...searched("b-g2", "new HttpError"),
+  ...readFile("b-r3", "apps/web/src/rpc/client.ts"),
+  thought(
+    "b-t2",
+    "Only load calls fetch. The status is known before the body is read, so a retry belongs right there.",
+  ),
+  ...ran("b-b1", "git log --oneline -5 -- apps/server/src/fetch.ts", "4c731d3 One place to fetch"),
+  said(
+    "b1",
+    "Every request goes through `load`, so one change covers them all. I'll add it there.",
+  ),
+  ...retryEdits,
+  ...ran("b-b2", "pnpm exec vitest run fetch", "Error: expected 3, got 2", true),
+  thought("b-t3", "The last try isn't counted. tries has to be above 1, not above 0."),
+  ...readFile("b-r4", "apps/server/src/http-error.ts"),
+  ...ran("b-b3", "pnpm exec vitest run fetch", "Tests  2 passed (2)"),
+  ...ran("b-b4", "pnpm exec tsc -b", ""),
+];
+
 /** A chat that only a story shows: it is in no list, and \`tell\` has more happen in it. */
 function sampleChat(
   id: string,
@@ -648,6 +724,41 @@ export const chatsInStates = {
       "✓ fetch.test.ts (2 tests)\n\nTests  2 passed (2)",
     ),
     said("s2", "A server's error is now tried three times, half a second apart. Both tests pass."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  manySteps: sampleChat("c0000000-0000-4000-8000-0000000000b1", "Try everywhere", [
+    ...manySteps,
+    said("b2", "A server's error is now tried three times, half a second apart. The tests pass."),
+    { type: "turn-ended", verdict: "success" },
+  ]),
+  manyStepsSoFar: sampleChat(
+    "c0000000-0000-4000-8000-0000000000b2",
+    "Try everywhere",
+    [
+      ...manySteps,
+      {
+        type: "tool-call",
+        toolCallId: "b-b5",
+        name: "Bash",
+        input: { command: "pnpm exec vitest run rpc" },
+      },
+    ],
+    working,
+  ),
+  firstStep: sampleChat(
+    "c0000000-0000-4000-8000-0000000000b3",
+    "Run the tests",
+    [
+      ...asked("Install everything and run the tests."),
+      ...ran("o-b1", "pnpm install", "Done in 2s"),
+    ],
+    working,
+  ),
+  commandsAllowed: sampleChat("c0000000-0000-4000-8000-0000000000b4", "Note the build's time", [
+    ...asked("Write down when the build ran, and commit it."),
+    ...allowedToRun("d-b1", "echo $(date) > build-time.txt"),
+    ...allowedToRun("d-b2", "git commit -am 'When the build ran'"),
+    said("d1", "It is written down and committed."),
     { type: "turn-ended", verdict: "success" },
   ]),
   sevenFiles: sampleChat("c0000000-0000-4000-8000-000000000003", "Try everywhere", [

@@ -1,6 +1,7 @@
 // A tool call in the chat: one quiet line that says what Claude does, such as
 // "Editing thread.css +1 −1" or "Ran pnpm test". What is behind it, a diff, the
-// command and its output, a plan, folds open under it.
+// command and its output, a plan, folds open under it. Every line is as wide as the
+// column, with its arrow at the end.
 
 import { slot } from "../filled.tsx";
 import { loomToolOf } from "@loom/contract";
@@ -29,11 +30,9 @@ import { OpenFile } from "./changed-files.tsx";
 import { fileName } from "./checkout-path.ts";
 import { EditDiff, LineCounts } from "./edit-diff.tsx";
 import { FoldArrow, Unfolded } from "./fold-row.tsx";
-import { useFold } from "./folds.ts";
-import { LoomToolLine } from "./loom-tool-line.tsx";
-import type { TranscriptRow } from "./transcript.ts";
-
-export type ToolRow = Extract<TranscriptRow, { kind: "tool" }>;
+import { useFold, type Fold } from "./folds.ts";
+import { LoomToolLine, LoomToolSaid } from "./loom-tool-line.tsx";
+import type { ToolRow } from "./steps.ts";
 
 /** What a tool does: its words are `chats.tool` in packages/language, for each step. */
 export interface ToolWords {
@@ -131,22 +130,36 @@ export const Said = ({
   children: ReactNode;
 }) => <Sentence text={t(`chats.tool.${does}.${stepOf(row)}`, { what: slot })}>{children}</Sentence>;
 
-export function ToolLine({ row }: { row: ToolRow }) {
-  const loomTool = loomToolOf(row.name);
-  return loomTool ? <LoomToolLine row={row} tool={loomTool} /> : <AgentToolLine row={row} />;
+export interface ToolLineProps {
+  row: ToolRow;
+  /** The newest step of a turn that runs: Claude is at work on it, or on what comes next. */
+  live?: boolean | undefined;
 }
 
-/** A tool the agent has of its own, or of an MCP server's. */
-function AgentToolLine({ row }: { row: ToolRow }) {
+export function ToolLine({ row, live }: ToolLineProps) {
+  const loomTool = loomToolOf(row.name);
+  return loomTool ? (
+    <LoomToolLine row={row} live={live} tool={loomTool} />
+  ) : (
+    <AgentToolLine row={row} live={live} />
+  );
+}
+
+/** What a call's line says, without what is behind it. */
+export function ToolSaid({ row, live }: ToolLineProps) {
+  const loomTool = loomToolOf(row.name);
+  return loomTool ? (
+    <LoomToolSaid row={row} live={live} tool={loomTool} />
+  ) : (
+    <AgentToolSaid row={row} live={live} />
+  );
+}
+
+function AgentToolSaid({ row, live }: ToolLineProps) {
   const file = fileOf(row);
   const edits = row.edits?.length ? row.edits : null;
   const own = edits ? editing : words[row.name];
   const subject = file ? null : subjectOf(row);
-  const command = text(row.input.command);
-  const plan = text(row.input.plan);
-  const output = row.result && (row.result.isError || !edits) ? row.result.output : "";
-  const folds = Boolean(edits || file || command || plan || output);
-
   const about = (
     <>
       {file && <span className="truncate text-foreground">{fileName(file)}</span>}
@@ -155,9 +168,9 @@ function AgentToolLine({ row }: { row: ToolRow }) {
       )}
     </>
   );
-  const line = (
+  return (
     <>
-      <StateIcon row={row} icon={own?.icon ?? Wrench} said={own !== undefined} />
+      <StateIcon row={row} icon={own?.icon ?? Wrench} said={own !== undefined} live={live} />
       {own ? (
         <Said row={row} does={own.does}>
           {about}
@@ -171,8 +184,25 @@ function AgentToolLine({ row }: { row: ToolRow }) {
       {edits && <LineCounts edits={edits} />}
     </>
   );
+}
+
+/** A tool the agent has of its own, or of an MCP server's. */
+function AgentToolLine({ row, live }: ToolLineProps) {
+  const file = fileOf(row);
+  const edits = row.edits?.length ? row.edits : null;
+  const subject = file ? null : subjectOf(row);
+  const command = text(row.input.command);
+  const plan = text(row.input.plan);
+  const output = row.result && (row.result.isError || !edits) ? row.result.output : "";
+  const folds = Boolean(edits || file || command || plan || output);
   return (
-    <LineFrame row={row} line={line} title={file ?? subject ?? undefined} folds={folds}>
+    <LineFrame
+      row={row}
+      fold={useFold(row.id)}
+      line={<AgentToolSaid row={row} live={live} />}
+      title={file ?? subject ?? undefined}
+      folds={folds}
+    >
       {edits && <EditDiff edits={edits} className="w-full" />}
       {plan && (
         <div className="w-full rounded-xl border px-4 py-3">
@@ -197,21 +227,23 @@ function AgentToolLine({ row }: { row: ToolRow }) {
  * The button for that lies behind the words, so that a link in them stays one.
  */
 export function LineFrame({
-  row,
+  row = {},
+  fold: { open, fresh, toggle },
   line,
   title,
   folds,
   children,
 }: {
-  row: ToolRow;
+  /** The call it is about, if it is about one. */
+  row?: Partial<Pick<ToolRow, "name" | "parentId">>;
+  fold: Fold;
   line: ReactNode;
   title?: string | undefined;
   folds: boolean;
   children?: ReactNode;
 }) {
-  const { open, fresh, toggle } = useFold(row.id);
   const lineId = useId();
-  const classes = "flex min-h-7 max-w-full items-center gap-2 text-row text-muted-foreground";
+  const classes = "flex min-h-7 items-center gap-2 self-stretch text-row text-muted-foreground";
   return (
     <div data-tool={row.name} className={cn("flex flex-col items-start", row.parentId && "pl-6")}>
       {folds ? (
@@ -231,7 +263,7 @@ export function LineFrame({
           />
           <span
             id={lineId}
-            className="pointer-events-none relative flex min-w-0 items-center gap-2 [&_a]:pointer-events-auto"
+            className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 [&_a]:pointer-events-auto"
           >
             {line}
           </span>
@@ -247,16 +279,25 @@ export function LineFrame({
   );
 }
 
+/** Claude is between two steps. */
+export const WorkingIcon = () => (
+  <LoaderCircle aria-label={t("chats.claudeWorks")} className="size-4 shrink-0 animate-spin" />
+);
+
 export function StateIcon({
   row,
   icon: Icon,
   said,
+  live = false,
 }: {
   row: ToolRow;
   icon: LucideIcon;
   /** The line's own words already say that it runs, or that it failed. */
   said: boolean;
+  /** Claude works on, though this step may be done. */
+  live?: boolean | undefined;
 }) {
+  if (live && row.result) return <WorkingIcon />;
   const named = (label: string) => (said ? { "aria-hidden": true } : { "aria-label": label });
   if (row.result?.isError) {
     return (

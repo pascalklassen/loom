@@ -540,11 +540,17 @@ export function withColumn(
 }
 
 /** The one that has this name. */
-export const viewNamed = (name: string, { views }: Views): View | undefined =>
-  oneCalled(views, name);
+export const viewNamed = <Named extends { name: string }>(
+  name: string,
+  { views }: { views: readonly Named[] },
+): Named | undefined => oneCalled(views, name);
 
 /** Why a View can't have this name, or null. `own` is the one that is renamed; an empty name is no trouble here. */
-export function viewNameTrouble(name: string, { views }: Views, own?: string): string | null {
+export function viewNameTrouble(
+  name: string,
+  { views }: { views: readonly Pick<View, "id" | "name">[] },
+  own?: string,
+): string | null {
   if (name.trim().length > maxViewName)
     return t("databases.trouble.nameTooLong", { most: maxViewName });
   const there = takenBy(name, views, own);
@@ -552,7 +558,10 @@ export function viewNameTrouble(name: string, { views }: Views, own?: string): s
 }
 
 /** The name, or with a number behind it the first that none has: "Table 2". */
-export function freeViewName(name: string, setup: Views): string {
+export function freeViewName(
+  name: string,
+  setup: { views: readonly Pick<View, "name">[] },
+): string {
   let free = name;
   for (let count = 2; viewNamed(free, setup); count += 1) free = `${name} ${count}`;
   return free;

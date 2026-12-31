@@ -120,8 +120,10 @@ const rowsAtOnceInPage = 10;
 export interface InPage {
   /** That Page: a filter can ask for links to it. */
   page: ThisPage;
-  /** Its name, where a Database's own page has its Views. */
-  name: ReactNode;
+  /** The way to the Database's own page: beside its "…", and in it where there is no room for that. */
+  open: { button: ReactNode; item: TreeMenuItem };
+  /** Under the Views, how it is set up, where Filter and Sort can't be opened. */
+  said?: ReactNode;
   /** What else its "…" has. */
   items: readonly TreeMenuItem[];
 }
@@ -162,8 +164,8 @@ export function ViewFrame({
   today: Day;
   /** Whether it takes new rows. */
   mayAdd: boolean;
-  /** On the Database's own page: its Views, to go to another. */
-  tabs?: ViewTabs;
+  /** The Views it is one of, to go to another. */
+  tabs: ViewTabs;
   /** In a Page's text. */
   inPage?: InPage;
 }) {
@@ -469,6 +471,7 @@ export function ViewFrame({
           narrow={narrow}
         />
       )}
+      {!narrow && inPage?.open.button}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
@@ -509,7 +512,8 @@ export function ViewFrame({
               : [
                   { label: t("actions.titles.quickNoteOpen"), run: () => setQuickAt(more.current) },
                 ]),
-            ...(tabs?.items ?? []),
+            ...tabs.items,
+            ...(narrow && inPage ? [{ ...inPage.open.item, separated: true }] : []),
             ...(inPage?.items ?? []),
           ]}
         />
@@ -550,9 +554,9 @@ export function ViewFrame({
   return (
     <div ref={ref} {...viewMark(view.id)} {...tellsWhereOneIs} className="flex flex-col">
       <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
-        {tabs?.pills}
-        {inPage?.name}
-        {!onlyToRead && tools}
+        {tabs.pills}
+        {onlyToRead ? <div className="ml-auto">{inPage?.open.button}</div> : tools}
+        {inPage?.said && <div className="basis-full">{inPage.said}</div>}
       </div>
       {panels.panel}
       <TotalsPanel
@@ -576,11 +580,7 @@ export function ViewFrame({
         at={quickAt}
         close={() => setQuickAt(null)}
       />
-      <div
-        {...valuesTogether}
-        {...(tabs && { role: "tabpanel", "aria-label": view.name })}
-        className="flex flex-col"
-      >
+      <div {...valuesTogether} role="tabpanel" aria-label={view.name} className="flex flex-col">
         {isLaidOut && !(isTable && !narrow) && (
           <BrokenLines
             properties={properties}

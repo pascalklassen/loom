@@ -22,7 +22,7 @@ export function Unfolded({ fresh, children }: { fresh: boolean; children: ReactN
     if (fresh) ref.current?.scrollIntoView({ block: "nearest" });
   }, [fresh]);
   return (
-    <div ref={ref} className="flex w-full flex-col items-start gap-1 pt-1 pb-2">
+    <div ref={ref} className="flex w-full scroll-mt-8 flex-col items-start gap-1 pt-1 pb-2">
       {children}
     </div>
   );

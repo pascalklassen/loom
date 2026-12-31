@@ -1,18 +1,42 @@
-// A View of a Database in a Page's text (database-block.tsx). Its rows are the Database's,
-// and all else is this block's own. Under its name it is the View that a Database's own page
-// draws.
+// The Views of a Database in a Page's text (database-block.tsx), one at a time under their
+// tabs. The rows are the Database's, and all else is this block's own. It is the View that a
+// Database's own page draws, and says nothing of whose rows these are but on the way there:
+// a heading over it is the Page's to have.
 
-import { pageTitle, type Page, type ViewPatch } from "@loom/contract";
-import { viewInALine, withColumn } from "@loom/databases";
+import { maxViewName, maxViewsInBlock, pageTitle, type Page, type ViewPatch } from "@loom/contract";
+import {
+  freeViewName,
+  layoutName,
+  layoutSet,
+  newView,
+  shownAtFirst,
+  viewInALine,
+  viewsOf,
+  withColumn,
+} from "@loom/databases";
 import { t } from "@loom/language";
-import { viewIn, type ViewAttrs } from "@loom/pages";
+import {
+  blockOfViews,
+  setViewBlock,
+  viewIn,
+  viewsOfBlock,
+  type ViewAttrs,
+  type ViewInBlock,
+} from "@loom/pages";
+import { Button } from "@loom/ui/components/button";
+import { Link, useRouter } from "@tanstack/react-router";
 import type { Node } from "@tiptap/pm/model";
 import { useEditorState, type ReactNodeViewProps } from "@tiptap/react";
+import { Maximize2 } from "lucide-react";
 import { use, useState } from "react";
-import { useDatabase, useToday } from "../databases/database-query.ts";
+import { useDatabase, useToday, type OpenDatabase } from "../databases/database-query.ts";
 import { OnlyToRead } from "../databases/only-to-read.ts";
+import { useShownRows } from "../databases/shown-rows.ts";
+import { inFrontOf } from "../databases/use-drag-order.tsx";
 import type { ViewChange } from "../databases/view-changes.ts";
-import { ViewFrame } from "../databases/view-frame.tsx";
+import { ViewFrame, type InPage } from "../databases/view-frame.tsx";
+import { useViewTabs } from "../databases/view-pills.tsx";
+import { pageLink } from "../shell/links.ts";
 import { useAfter } from "../use-after.ts";
 import {
   changeBlock,
@@ -27,102 +51,237 @@ import { TextOf } from "./text-of.ts";
 
 export function ViewBlockView(block: ReactNodeViewProps) {
   const { editor, node, getPos } = block;
-  const view = viewIn(node)!;
+  const views = viewIn(node)!;
   return (
     <DatabaseBlock
       block={block}
       what="view"
-      inWords={(database) => <InWords database={database} view={view} />}
+      inWords={(database) => <InWords database={database} block={views} />}
     >
-      {(database) => <Shown editor={editor} getPos={getPos} database={database} view={view} />}
+      {(database) => <Shown editor={editor} getPos={getPos} database={database} block={views} />}
     </DatabaseBlock>
   );
 }
 
+/** What a View is called on its tab. */
+const nameOnTab = ({ name, layout }: ViewInBlock): string => name ?? layoutName(layout);
+
 /** What it is called and how it is set up, without its rows. */
-function InWords({ database, view }: { database: Page; view: ViewAttrs }) {
+function InWords({ database, block }: { database: Page; block: ViewAttrs }) {
   const setup = useDatabase(database.id)?.setup;
+  const views = viewsOfBlock(block);
   return (
     <div className="flex flex-col items-start gap-0.5">
       <DatabaseName database={database} />
-      {setup && <Said>{viewInALine(setup, view)}</Said>}
+      {setup &&
+        views.map((view, index) => (
+          <Said key={index}>
+            {views.length === 1
+              ? viewInALine(setup, view)
+              : t("pages.inText.viewNamed", {
+                  name: nameOnTab(view),
+                  view: viewInALine(setup, view),
+                })}
+          </Said>
+        ))}
     </div>
   );
 }
+
+/** What a name is cut to that may get a number behind it. */
+const longestTaken = maxViewName - 4;
+
+type InText = Pick<ReactNodeViewProps, "editor" | "getPos">;
 
 function Shown({
   editor,
   getPos,
   database: page,
-  view: { database: _id, ...settings },
-}: Pick<ReactNodeViewProps, "editor" | "getPos"> & { database: Page; view: ViewAttrs }) {
+  block,
+}: InText & { database: Page; block: ViewAttrs }) {
   const database = useDatabase(page.id);
   const today = useToday();
   const slow = useAfter(true, 200);
   const pageId = use(TextOf)!;
   const here = usePages()?.find(({ id }) => id === pageId);
-  const mayAdd = useWhyNoRows(page) === null;
   const { editable, items } = useBlockPlace({ editor, getPos });
   const nth = useEditorState({
     editor,
     selector: ({ editor: { state } }) => {
       const at = getPos();
-      return at === undefined ? 0 : viewsBefore(state.doc, at, page.id);
+      return at === undefined ? 0 : blocksBefore(state.doc, at, page.id);
     },
   });
-  /** What is folded or picked where nothing is kept, for as long as it shows. */
-  const [asRead, setAsRead] = useState<ViewPatch>({});
   if (!database || !today || !here) {
     return (
-      <div aria-busy className="flex flex-col gap-1">
-        <DatabaseName database={page} />
-        <div className="h-16">{slow && <Said>{t("pages.inText.loadingRows")}</Said>}</div>
+      <div aria-busy className="min-h-24">
+        {slow && <Said>{t("pages.inText.loadingRows")}</Said>}
       </div>
     );
   }
-
-  /** A setting each, so that what somebody else sets meanwhile stays. */
-  const change = (to: ViewChange) =>
-    changeBlock({ editor, getPos }, (tr, { from }) => {
-      const patch = patchOf(viewIn(tr.doc.nodeAt(from)!)!, to);
-      for (const [name, value] of Object.entries(patch)) tr.setNodeAttribute(from, name, value);
-    });
-  const view = {
-    ...settings,
-    ...(editable ? {} : asRead),
-    // Which one of those of this Database it is: this window remembers by it what shows.
-    id: `${pageId} ${page.id} ${nth}${editable ? "" : " read"}`,
-    // By it a screen reader tells those of one Database apart.
-    name: pageTitle(page) + (nth > 0 ? ` ${nth + 1}` : ""),
-    position: 0,
-  };
   return (
     <OnlyToRead value={!editable}>
-      <ViewFrame
+      <Views
+        editor={editor}
+        getPos={getPos}
         page={page}
         database={database}
-        view={view}
-        change={editable ? change : (to) => setAsRead((now) => ({ ...now, ...patchOf(view, to) }))}
+        block={block}
         today={today}
-        mayAdd={mayAdd && editable}
-        inPage={{
-          page: here,
-          name: (
-            <div className="flex min-w-0 flex-col items-start">
-              <DatabaseName database={page} />
-              {!editable && <Said>{viewInALine(database.setup, view)}</Said>}
-            </div>
-          ),
-          items,
-        }}
+        editable={editable}
+        here={here}
+        items={items}
+        nth={nth}
       />
     </OnlyToRead>
   );
 }
 
+/** Each of its Views goes by its place among them, the first one being "0". */
+function Views({
+  editor,
+  getPos,
+  page,
+  database,
+  block,
+  today,
+  editable,
+  here,
+  items,
+  nth,
+}: InText & {
+  /** The Database's. */
+  page: Page;
+  database: OpenDatabase;
+  block: ViewAttrs;
+  today: string;
+  editable: boolean;
+  /** The Page it stands in. */
+  here: Page;
+  items: InPage["items"];
+  /** How many blocks of this Database stand above it. */
+  nth: number;
+}) {
+  const { setup } = database;
+  const mayAdd = useWhyNoRows(page) === null;
+  // Which one of those of this Database it is: this window remembers by it what shows.
+  const id = `${here.id} ${page.id} ${nth}${editable ? "" : " read"}`;
+  const turnTo = useShownRows((state) => state.turnTo);
+  const turnedTo = useShownRows((state) => state.tab[id]) ?? 0;
+  /** What is folded or picked in each where nothing is kept, for as long as it shows. */
+  const [asRead, setAsRead] = useState<Readonly<Record<number, ViewPatch>>>({});
+  const views = viewsOfBlock(block);
+  // The one that showed may be gone since.
+  const at = turnedTo < views.length ? turnedTo : 0;
+  const settings = views[at]!;
+  const title = pageTitle(page);
+  const wayTo = useWayTo(page);
+
+  /** Another list of its Views, from what the text has now: someone else may have set one up meanwhile. */
+  const setViews = (next: (now: ViewInBlock[]) => ViewInBlock[]) =>
+    changeBlock({ editor, getPos }, (tr, { from }) => {
+      const [first, ...others] = next(viewsOfBlock(viewIn(tr.doc.nodeAt(from)!)!));
+      if (first) setViewBlock(tr, from, blockOfViews([first, ...others], nameOnTab));
+    });
+  const change = (to: ViewChange) =>
+    setViews((now) =>
+      now.map((each, index) => (index === at ? { ...each, ...patchOf(each, to) } : each)),
+    );
+  /** One more after the others; its place, or null where there is no more room. */
+  const add = (asked: Parameters<typeof newView>[0]): string | null => {
+    if (views.length >= maxViewsInBlock) return null;
+    const name = freeViewName(asked.name.slice(0, longestTaken), {
+      views: views.map((each) => ({ name: nameOnTab(each) })),
+    });
+    const { id: _id, position: _at, ...view } = newView({ ...asked, name }, 0, "");
+    setViews((now) => [...now, view]);
+    return String(views.length);
+  };
+
+  const tabs = useViewTabs({
+    views: views.map((each, index) => ({ id: String(index), name: nameOnTab(each) })),
+    shown: String(at),
+    show: (tab) => turnTo(id, Number(tab)),
+    label: t("pages.inText.viewsOf", { title }),
+    add: async (layout) =>
+      add({ name: layoutName(layout), shown: shownAtFirst(setup), ...layoutSet(setup, layout) }),
+    copies: {
+      label: t("pages.inText.copyFrom", { title }),
+      views: viewsOf(setup),
+      add: async ({ id: _id, position: _at, ...from }) => add(from),
+    },
+    rename: (tab, name) =>
+      setViews((now) =>
+        now.map((each, index) => (index === Number(tab) ? { ...each, name } : each)),
+      ),
+    place: (tab, before) => {
+      const order = inFrontOf(
+        views.map((_, index) => String(index)),
+        tab,
+        before,
+      );
+      // First, so that the one that shows is known by its new place once the text has it.
+      turnTo(id, order.indexOf(String(at)));
+      setViews((now) => order.flatMap((each) => now[Number(each)] ?? []));
+    },
+    remove: (tab) => {
+      turnTo(id, Math.max(0, at - 1));
+      setViews((now) => now.filter((_, index) => index !== Number(tab)));
+    },
+    keepsOne: null,
+  });
+
+  const view = {
+    ...settings,
+    ...(editable ? {} : asRead[at]),
+    id: at === 0 ? id : `${id} ${at}`,
+    // By it a screen reader tells the blocks of one Database apart.
+    name: title + (nth > 0 ? ` ${nth + 1}` : ""),
+    position: 0,
+  };
+  return (
+    <ViewFrame
+      page={page}
+      database={database}
+      view={view}
+      change={
+        editable
+          ? change
+          : (to) => setAsRead((now) => ({ ...now, [at]: { ...now[at], ...patchOf(view, to) } }))
+      }
+      today={today}
+      mayAdd={mayAdd && editable}
+      tabs={tabs}
+      inPage={{
+        page: here,
+        open: wayTo,
+        said: !editable && <Said>{viewInALine(setup, view)}</Said>,
+        items,
+      }}
+    />
+  );
+}
+
+/** The way to the Database, which names it: a button, and a line of a menu. */
+function useWayTo(page: Page): InPage["open"] {
+  const router = useRouter();
+  const to = pageLink(page);
+  const label = t("pages.inText.openDatabase", { title: pageTitle(page) });
+  return {
+    button: (
+      <Button asChild variant="ghost" size="icon-sm">
+        <Link {...to} draggable={false} aria-label={label} title={label}>
+          <Maximize2 />
+        </Link>
+      </Button>
+    ),
+    item: { label, run: () => void router.navigate(to) },
+  };
+}
+
 /** The settings a change gives: of a View's columns, which change one at a time, those that are others then. */
 function patchOf(
-  now: Pick<ViewAttrs, "shown" | "widths" | "totals">,
+  now: Pick<ViewInBlock, "shown" | "widths" | "totals">,
   { column, ...patch }: ViewChange,
 ): ViewPatch {
   if (!column) return patch;
@@ -135,8 +294,8 @@ function patchOf(
   };
 }
 
-/** How many Views of this Database stand above this one. */
-function viewsBefore(doc: Node, at: number, database: string): number {
+/** How many blocks with Views of this Database stand above this one. */
+function blocksBefore(doc: Node, at: number, database: string): number {
   let count = 0;
   doc.nodesBetween(0, at, (node, pos) => {
     if (pos < at && viewIn(node)?.database === database) count += 1;

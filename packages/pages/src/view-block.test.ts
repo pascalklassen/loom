@@ -1,7 +1,7 @@
 // A View in a text as whoever changes it meets it: two people set it up at once, an
 // Undo takes back one setting and not the other, and a copy looks at another Database.
 
-import { viewSettings, type ViewSettings } from "@loom/contract";
+import { viewBlockSettings, type ViewBlockSettings } from "@loom/contract";
 import { closeHistory, history, redo, undo as undoOne } from "@tiptap/pm/history";
 import type { Node } from "@tiptap/pm/model";
 import { EditorState, type Command } from "@tiptap/pm/state";
@@ -11,14 +11,21 @@ import { expect, test } from "vitest";
 import { pageSchema, readPage } from "./format.ts";
 import { stepsBetween } from "./steps-between.ts";
 import { takenBack } from "./taken-back.ts";
-import { viewsIn, type ViewAttrs } from "./view-block.ts";
+import {
+  blockOfViews,
+  everyViewIn,
+  setViewBlock,
+  viewsIn,
+  viewsOfBlock,
+  type ViewAttrs,
+} from "./view-block.ts";
 
 const id = (letter: string) => `${letter.repeat(8)}-0000-4000-8000-000000000000`;
 const [tasks, books, due, state] = ["a", "b", "c", "d"].map(id) as [string, string, string, string];
 
-const view = (settings: Partial<ViewSettings> = {}, database = tasks): ViewAttrs => ({
+const view = (settings: Partial<ViewBlockSettings> = {}, database = tasks): ViewAttrs => ({
   database,
-  ...viewSettings.parse({ shown: [], ...settings }),
+  ...viewBlockSettings.parse({ shown: [], ...settings }),
 });
 const page = (...blocks: (string | ViewAttrs)[]): Node =>
   pageSchema.node(
@@ -66,7 +73,7 @@ function windowsOn(doc: Node, ...names: string[]) {
         text = text.apply(tr);
       });
     return {
-      set: (name: keyof ViewSettings, value: unknown) => {
+      set: (name: keyof ViewBlockSettings, value: unknown) => {
         text = text.apply(closeHistory(text.tr.setNodeAttribute(0, name, value)));
       },
       erase: () => {
@@ -152,6 +159,46 @@ test("Undo puts back each setting that nobody has set again, and names the View 
   });
 });
 
+const more = (name: string, settings: object = {}) => {
+  const { more: _more, database: _id, ...plain } = view(settings);
+  return { ...plain, name };
+};
+
+test("a block with one View is as it was, and further ones are read with what Loom got since", () => {
+  const { name: _name, more: _more, ...kept } = view({ shown: [due] });
+  const old = readPage({ type: "doc", content: [{ type: "view", attrs: kept }] });
+  expect(viewsIn(old)).toEqual([view({ shown: [due] })]);
+
+  const { colours: _colours, ...before } = more("Done");
+  const later = page({ ...view(), more: [before] } as unknown as ViewAttrs);
+  expect(
+    everyViewIn(later).map(({ name, colours, database }) => [name, colours, database]),
+  ).toEqual([
+    [null, [], tasks],
+    ["Done", [], tasks],
+  ]);
+});
+
+test("Views change their places, and only what differs is a step", () => {
+  const start = page(view({ shown: [due], more: [more("Done", { match: "any" })] }));
+  const { tr } = EditorState.create({ doc: start });
+  const [first, second] = viewsOfBlock(viewsIn(start)[0]!);
+  setViewBlock(
+    tr,
+    0,
+    blockOfViews([second!, first!], () => "Table"),
+  );
+  expect(viewsIn(tr.doc)).toEqual([
+    view({ name: "Done", match: "any", more: [more("Table", { shown: [due] })] }),
+  ]);
+  expect(tr.steps.map((step) => (step.toJSON() as { attr: string }).attr).toSorted()).toEqual([
+    "match",
+    "more",
+    "name",
+    "shown",
+  ]);
+});
+
 const withA = (attrs: object) => () =>
   readPage({ type: "doc", content: [{ type: "view", attrs: { ...view(), ...attrs } }] });
 
@@ -160,5 +207,6 @@ test("one that isn't a View is refused, whoever writes it", () => {
   expect(withA({ database: "Tasks" })).toThrow(/Database/);
   expect(withA({ layout: "pile" })).toThrow(/layout/);
   expect(withA({ filters: [{ property: due, test: "around" }] })).toThrow(/filters/);
+  expect(withA({ more: [{ shown: [] }] })).toThrow(/more/);
   expect(withA({ database: undefined })).toThrow(/database/i);
 });

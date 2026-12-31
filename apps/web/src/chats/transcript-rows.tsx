@@ -23,6 +23,7 @@ import { notText } from "../find/drawn-text.ts";
 import { ChangedInTurn } from "./changed-files.tsx";
 import { SentMention } from "./mention-view.tsx";
 import { MessageAttachments } from "./message-attachments.tsx";
+import { ThoughtLine } from "./step-stretch.tsx";
 import { ToolLine } from "./tool-line.tsx";
 import type { TranscriptRow } from "./transcript.ts";
 import { WaitingCard } from "./waiting-card.tsx";
@@ -31,31 +32,41 @@ import { useTranscriptRow } from "./transcript-store.ts";
 /** What went with a message, under its words. */
 const alongLook = "mt-1 flex items-center gap-1 text-2xs text-muted-foreground";
 
-export function TranscriptRowView({ sessionId, rowId }: { sessionId: string; rowId: string }) {
-  const row = useTranscriptRow(sessionId, rowId);
-  if (!row) return null;
-  return <Row sessionId={sessionId} row={row} />;
+interface HowItStands {
+  /** The newest step of a turn that runs. */
+  live?: boolean | undefined;
+  /** One of several steps that a line folds open to. */
+  amongSteps?: boolean | undefined;
 }
 
-export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow }) {
+export function TranscriptRowView({
+  sessionId,
+  rowId,
+  ...how
+}: HowItStands & { sessionId: string; rowId: string }) {
+  const row = useTranscriptRow(sessionId, rowId);
+  if (!row) return null;
+  return <Row sessionId={sessionId} row={row} {...how} />;
+}
+
+function Row({
+  sessionId,
+  row,
+  live,
+  amongSteps,
+}: HowItStands & { sessionId: string; row: TranscriptRow }) {
   switch (row.kind) {
     case "user":
       return <PersonsMessage row={row} />;
     case "text":
-      if (row.thinking) {
-        return (
-          <p className="max-w-208 py-1.5 text-row whitespace-pre-wrap text-muted-foreground italic">
-            {row.text}
-          </p>
-        );
-      }
+      if (row.thinking) return <ThoughtLine row={row} live={live} />;
       return (
         <div data-streaming={row.streaming || undefined} className="py-1.5 wrap-anywhere">
           <Markdown text={row.text} />
         </div>
       );
     case "tool":
-      return <ToolLine row={row} />;
+      return <ToolLine row={row} live={live} />;
     case "changes":
       return <ChangedInTurn sessionId={sessionId} row={row} />;
     case "waiting":
@@ -64,7 +75,11 @@ export function Row({ sessionId, row }: { sessionId: string; row: TranscriptRow 
       // Answered or withdrawn, the card is the Transcript's record of it.
       return row.answered || row.withdrawn ? (
         <div className="py-1.5">
-          <WaitingCard sessionId={sessionId} row={row} />
+          <WaitingCard
+            sessionId={sessionId}
+            row={row}
+            of={amongSteps && row.point.kind === "approval" ? row.point.title : undefined}
+          />
         </div>
       ) : (
         <OpenWaitingNote sessionId={sessionId} row={row} />

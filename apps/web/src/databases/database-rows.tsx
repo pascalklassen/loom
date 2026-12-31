@@ -13,7 +13,7 @@ import { Note } from "../shell/note.tsx";
 import { useAfter } from "../use-after.ts";
 import { useDatabase, useToday } from "./database-query.ts";
 import { toNewRow } from "./new-row-button.tsx";
-import { changeView } from "./view-changes.ts";
+import { addView, changeView, removeView } from "./view-changes.ts";
 import { ViewFrame } from "./view-frame.tsx";
 import { useViewTabs } from "./view-pills.tsx";
 
@@ -51,20 +51,34 @@ function Views({
   }, [startsAtNew]);
   const views = viewsOf(database.setup);
   const view = views.find(({ id }) => id === viewId) ?? views[0]!;
+  // Another way to look at the same place, so Back doesn't go through them.
+  const show = (id: string) => {
+    const search: PageSearch = router.state.location.search;
+    if (search.view === id) return;
+    void router.navigate({
+      ...pagePlaceLink(page, { ...search, view: id }),
+      replace: true,
+      state: true,
+    });
+  };
+  const change = (id: string, to: Parameters<typeof changeView>[3]) => {
+    const changed = views.find((each) => each.id === id);
+    if (changed) void changeView(queryClient, page.id, changed, to);
+  };
   const tabs = useViewTabs({
-    databaseId: page.id,
-    setup: database.setup,
-    view,
-    // Another way to look at the same place, so Back doesn't go through them.
-    show: (id) => {
-      const search: PageSearch = router.state.location.search;
-      if (search.view === id) return;
-      void router.navigate({
-        ...pagePlaceLink(page, { ...search, view: id }),
-        replace: true,
-        state: true,
-      });
+    views,
+    shown: view.id,
+    show,
+    label: t("databases.view.views"),
+    add: async (layout) => (await addView(queryClient, page.id, layout))?.id ?? null,
+    rename: (id, name) => change(id, { name }),
+    place: (id, before) => {
+      // The one that shows goes on showing, also when it was only the first.
+      show(view.id);
+      change(id, { before });
     },
+    remove: () => void removeView(queryClient, page.id, view),
+    keepsOne: t("databases.view.keepsOne"),
   });
   return (
     <div className="last:pb-32">
@@ -72,7 +86,7 @@ function Views({
         page={page}
         database={database}
         view={view}
-        change={(patch) => void changeView(queryClient, page.id, view, patch)}
+        change={(patch) => change(view.id, patch)}
         today={today}
         mayAdd={mayAdd}
         tabs={tabs}

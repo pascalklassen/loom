@@ -14,6 +14,8 @@ export interface Listed {
   /** Both folded, to search in: what it is called, and what else finds it, a space before each word. */
   name: string;
   others: string;
+  /** Where it stands in its section, as a share, where the ones used the most come first. */
+  after?: number;
 }
 
 export interface Section {
@@ -33,22 +35,22 @@ export const toList = (sign: string, called: string, others: readonly string[] =
 
 /** In the order they are shown, each with its sign. */
 const emojiParts = {
-  papers: "file-text",
+  papers: "description",
   folders: "folder",
-  times: "clock",
-  goals: "target",
-  colors: "heart",
-  technology: "laptop",
-  tools: "wrench",
+  times: "schedule",
+  goals: "flag",
+  colors: "favorite",
+  technology: "computer",
+  tools: "build",
   people: "person",
-  faces: "face-slightly-smiling",
-  places: "building",
-  nature: "leaf",
-  animals: "paw-print",
-  food: "utensils",
-  travel: "plane",
-  hobbies: "volleyball",
-  things: "gift",
+  faces: "sentiment_satisfied",
+  places: "apartment",
+  nature: "eco",
+  animals: "pets",
+  food: "restaurant",
+  travel: "flight",
+  hobbies: "sports_soccer",
+  things: "featured_seasonal_and_gifts",
 } as const;
 
 let last: { listed: string; sections: readonly Section[] } | null = null;
@@ -78,7 +80,7 @@ const emojiSection = (part: keyof typeof emojiParts): Section => ({
 /**
  * Those that everything typed finds: a word anywhere in what they are called, or the start
  * of another of their words. First those that are called so, then those with a word that
- * starts so.
+ * starts so, and among each the ones used the most, where that is known.
  */
 export function named(sections: readonly Section[], typed: string): Listed[] {
   const search = ` ${fold(typed).trim()}`;
@@ -89,13 +91,14 @@ export function named(sections: readonly Section[], typed: string): Listed[] {
     if (name.includes(search)) return 2;
     return others.includes(search) ? 3 : 4;
   };
-  // One of Loom's own is in several sections.
-  const all = new Map(sections.flatMap(({ listed }) => listed.map((each) => [each.sign, each])));
-  return [...all.values()]
+  return sections
+    .flatMap(({ listed }) => listed)
     .filter(({ name, others }) =>
       searched.every((word) => name.includes(word) || others.includes(` ${word}`)),
     )
     .map((each) => ({ each, rank: rank(each) }))
-    .toSorted((one, other) => one.rank - other.rank)
+    .toSorted(
+      (one, other) => one.rank - other.rank || (one.each.after ?? 0) - (other.each.after ?? 0),
+    )
     .map(({ each }) => each);
 }

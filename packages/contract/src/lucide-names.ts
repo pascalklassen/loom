@@ -1,7 +1,9 @@
-// The icons a Page can have. Written by tools/scripts/lucide-icons.mjs from Lucide 1.87.0.
+// The icons Loom had for a short while before Material Symbols, all of Lucide 1.87's. Nobody can
+// pick them any more, but Pages hold their names: one is drawn as the Material Symbol it is
+// matched with, and as Lucide draws it where there is none.
 
 /** By name, in the order of the alphabet. */
-export const names = `
+export const lucideNames = `
 a-arrow-down a-arrow-up a-large-small activity ad air-vent airplay alarm-clock alarm-clock-check
 alarm-clock-minus alarm-clock-off alarm-clock-plus alarm-smoke align-center-horizontal
 align-center-vertical align-end-horizontal align-end-vertical align-horizontal-distribute-center
@@ -306,8 +308,8 @@ zodiac-leo zodiac-libra zodiac-ophiuchus zodiac-pisces zodiac-sagittarius zodiac
 zodiac-taurus zodiac-virgo zoom-in zoom-out
 `;
 
-/** A name one had before, and the one it has now. */
-export const formerNames = `
+/** A name one had before in Lucide or in Loom, and its last one there. */
+export const formerLucideNames = `
 accessibility=person-wheelchair-mobility activity-square=square-activity
 alarm-check=alarm-clock-check alarm-minus=alarm-clock-minus alarm-plus=alarm-clock-plus
 album=square-bookmark alert-circle=circle-exclamation-point alert-octagon=octagon-exclamation-point
@@ -436,4 +438,60 @@ user-plus-2=user-round-plus user-square-2=square-user-round user-square=square-u
 user-x-2=user-round-x users-2=users-round verified=badge-check wallet-2=wallet-minimal
 wand-2=wand-sparkles waves=waves-horizontal wrap-text=text-wrap x-circle=circle-x
 x-octagon=octagon-x x-square=square-x
+`;
+
+/** What stands for one now, where the two don't have the same name. */
+export const matches = `
+activity=vital_signs alarm-clock=alarm antenna=cell_tower apple=nutrition armchair=chair
+at-sign=alternate_email award=workspace_premium baby=child_care ban=block bandage=healing
+banknote=payments bath=bathtub battery-charging=battery_charging_full beer=sports_bar
+bell=notifications bird=raven blocks=widgets bone=orthopedics book-heart=book_2 book-open=menu_book
+bot=smart_toy braces=data_object brain=neurology briefcase=work bug=bug_report building=apartment
+building-complex=apartment bus=directions_bus calculator=calculate calendar=calendar_today
+calendar-days=calendar_month car=directions_car caravan=rv_hookup chart-column=bar_chart
+chart-line=show_chart chart-pie=pie_chart circle-check=check_circle circle-exclamation-point=error
+circle-question-mark=help clapperboard=movie clipboard=content_paste
+clipboard-check=assignment_turned_in clipboard-list=assignment clock=schedule
+cloud-lightning=thunderstorm cloud-rain=rainy cloud-sun=partly_cloudy_day coins=paid compass=explore
+contact=contacts cooking-pot=stockpot cpu=memory croissant=bakery_dining cup-soda=local_drink
+dices=casino disc-3=album dna=genetics dog=sound_detection_dog_barking dollar-sign=attach_money
+drafting-compass=architecture drama=comedy_mask drill=tools_power_drill droplet=water_drop
+drumstick=kebab_dining dumbbell=fitness_center ear=hearing earth=public egg-fried=egg_alt
+eighth-notes=music_note eye=visibility face-slightly-frowning=sentiment_dissatisfied
+face-slightly-smiling=sentiment_satisfied ferris-wheel=attractions file=draft file-text=description
+files=file_copy film=theaters fingerprint-pattern=fingerprint fish=set_meal fishing-rod=phishing
+flame=local_fire_department flame-kindling=fireplace flashlight=flashlight_on
+flask-conical=experiment flower=local_florist flower-2=local_florist folder-heart=folder_special
+folder-lock=folder_managed football=sports_football footprints=footprint fuel=local_gas_station
+funnel=filter_alt gamepad-2=sports_esports gem=diamond gift=featured_seasonal_and_gifts
+git-branch=fork_right git-merge=merge glass-water=water_full glasses=eyeglasses goal=sports_score
+graduation-cap=school hamburger=lunch_dining hammer=hardware hand=back_hand
+hand-coins=volunteer_activism hand-heart=volunteer_activism hard-hat=engineering hash=tag
+heart=favorite heart-handshake=volunteer_activism heart-pulse=ecg_heart heater=heat
+highlighter=ink_highlighter hospital=local_hospital ice-cream-cone=icecream images=photo_library
+infinity=all_inclusive kayak=kayaking lamp=table_lamp landmark=account_balance languages=translate
+laptop=laptop_mac layout-dashboard=dashboard layout-grid=grid_view leaf=eco library=local_library
+list-checks=checklist list-ordered=format_list_numbered list-todo=checklist list-tree=account_tree
+mail-open=drafts mailbox=markunread_mailbox map-pin=location_on martini=local_bar
+medal=military_tech megaphone=campaign message-circle=chat_bubble messages-square=forum
+microscope=biotech milestone=signpost moon=bedtime motorbike=motorcycle mountain=landscape
+network=lan notebook=book_2 notebook-pen=edit_note octagon-exclamation-point=report
+paint-roller=format_paint paintbrush=brush paperclip=attach_file party-popper=celebration
+paw-print=pets pen-tool=stylus pencil=edit person-cycling=directions_bike
+person-wheelchair-mobility=accessible_forward phone=call piggy-bank=savings pizza=local_pizza
+plane=flight plug=power plus=add presentation=co_present printer=print puzzle=extension
+quote=format_quote rabbit=cruelty_free rainbow=looks recycle=recycling refresh-cw=refresh
+refrigerator=kitchen rose=local_florist rotate-ccw-clock=history rss=rss_feed ruler=straighten
+sandwich=lunch_dining satellite-dish=satellite_alt scissors=content_cut scroll-text=contract
+server=dns share-2=share shield-check=verified_user ship=directions_boat shirt=apparel
+shower-head=shower sliders-horizontal=tune smartphone=mobile sofa=weekend soup=soup_kitchen
+speech=record_voice_over sprout=psychiatry square-check=check_box square-kanban=view_kanban
+square-letter-p=local_parking stamp=approval sun=sunny tags=sell tent=camping test-tube=labs
+thumbs-down=thumb_down thumbs-up=thumb_up ticket=confirmation_number toilet=wc
+toolbox=home_repair_service tractor=agriculture train-front=train tram-front=tram trash=delete
+tree-deciduous=nature tree-pine=park trees=forest triangle=change_history
+triangle-exclamation-point=warning truck=local_shipping user=person users=group utensils=restaurant
+video=videocam volleyball=sports_volleyball washing-machine=local_laundry_service
+waves-horizontal=waves webcam=photo_camera_front wind=air wine=wine_bar workflow=account_tree
+wrench=build x=close zap=bolt
 `;

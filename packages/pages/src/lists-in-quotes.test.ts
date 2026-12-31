@@ -40,7 +40,8 @@ test("a callout's lines and lists stand in it in their order", () => {
 test("only an icon there is makes a callout of a quote", () => {
   expect(iconsIn("> :rocket: Up")).toEqual([":rocket:"]);
   expect(iconsIn("> :rocket/blue: Up")).toEqual([":rocket/blue:"]);
-  expect(read("> :warning: Mind the gap")).toBe("blockquote(:warning: Mind the gap)");
+  expect(iconsIn("> :water_drop/blue: Up")).toEqual([":water_drop/blue:"]);
+  expect(read("> :tada: Mind the gap")).toBe("blockquote(:tada: Mind the gap)");
   expect(read("> :rocket/beige: Up")).toBe("blockquote(:rocket/beige: Up)");
   // A quote that says the same stays one.
   const quote = docOf(readMarkdown(">:rocket: Up"));

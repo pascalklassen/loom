@@ -87,7 +87,7 @@ const newTitle = z.string().max(maxPageTitle);
 /** Not `pageIcon`: what an icon can be is said by the tool, in words for an agent. */
 const icon = z.string().max(maxPageIcon);
 const whichIcon =
-  "one emoji, or an icon of Lucide by its name, such as “:rocket:”, or in a color, “:rocket/blue:”";
+  "one emoji, or one of Google's Material Symbols by its name, such as “:rocket:”, or in a color, “:rocket/blue:”";
 const cover = z.strictObject({
   picture: z
     .string()

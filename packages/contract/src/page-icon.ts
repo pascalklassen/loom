@@ -7,7 +7,7 @@ import { optionColours, type OptionColour } from "./database-setup.ts";
 import { iconNamed } from "./icon-names.ts";
 import { maxPageIcon } from "./page-limits.ts";
 
-const drawn = new RegExp(`^:([a-z\\d-]+)(?:/(${optionColours.join("|")}))?:$`);
+const drawn = new RegExp(`^:([a-z\\d_-]+)(?:/(${optionColours.join("|")}))?:$`);
 
 /** One emoji, or an icon by a name; not only by one that is known, as a list may come from a newer Loom. */
 export const pageIcon = z
@@ -18,7 +18,7 @@ export const pageIcon = z
   });
 
 export interface DrawnIcon {
-  /** One of `iconNames`. */
+  /** One of `iconNames`, or one of Lucide's that has no match among them (icon-names.ts). */
   name: string;
   /** Null is the colour of the words around it. */
   colour: OptionColour | null;

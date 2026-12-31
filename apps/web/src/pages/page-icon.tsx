@@ -4,7 +4,7 @@
 import { drawnIcon, emojiIn, type OptionColour } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { Blocks, Database, FileText } from "lucide-react";
-import { useDrawnIcons } from "./icons-loaded.ts";
+import { isLoomsOwn, useDrawnLucide, useOutline } from "./icons-loaded.ts";
 
 /** These win over the colour that a row, a menu or a button gives its signs. */
 export const iconColours: Record<OptionColour, string> = {
@@ -67,10 +67,43 @@ export function PickedIcon({
   );
 }
 
-/** One of Loom's own icons, by its name. Until it is loaded its place is empty. */
-export function DrawnIcon({ name, className }: { name: string; className?: string | undefined }) {
-  const Drawing = useDrawnIcons()?.drawingOf(name);
-  if (Drawing) return <Drawing aria-hidden className={className} />;
-  // Busy, as paper and a picture of the Page wait for it (print/sheet.ts).
-  return <svg aria-hidden aria-busy width={24} height={24} className={className} />;
+interface Drawn {
+  name: string;
+  className?: string | undefined;
 }
+
+/** One of Loom's own icons, by its name. Until it is loaded its place is empty. */
+export function DrawnIcon({ name, className }: Drawn) {
+  if (!isLoomsOwn(name)) return <DrawnByLucide name={name} className={className} />;
+  return <DrawnFilled name={name} className={className} />;
+}
+
+function DrawnFilled({ name, className }: Drawn) {
+  const outline = useOutline(name);
+  if (outline === null) return <NotLoaded className={className} />;
+  return (
+    <svg
+      aria-hidden
+      data-icon={name}
+      viewBox="0 -960 960 960"
+      width={24}
+      height={24}
+      className={cn("fill-current", className)}
+    >
+      <path d={outline} />
+    </svg>
+  );
+}
+
+/** One that was picked while Loom had Lucide's, and that has no match among those it has now. */
+function DrawnByLucide({ name, className }: Drawn) {
+  const Drawing = useDrawnLucide()?.drawingOf(name);
+  if (!Drawing) return <NotLoaded className={className} />;
+  // Its line stays strong over a title too, where that of the plain sign is thin.
+  return <Drawing aria-hidden data-icon={name} className={cn("stroke-2!", className)} />;
+}
+
+/** Busy, as paper and a picture of the Page wait for it (print/sheet.ts). */
+const NotLoaded = ({ className }: { className: string | undefined }) => (
+  <svg aria-hidden aria-busy width={24} height={24} className={className} />
+);

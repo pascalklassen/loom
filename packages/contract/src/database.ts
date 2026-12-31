@@ -146,6 +146,7 @@ export const viewPatch = z.object({
   on: viewSettings.shape.on.unwrap().optional(),
   groups: viewSettings.shape.groups.unwrap().optional(),
   chart: viewSettings.shape.chart.unwrap().optional(),
+  gallery: viewSettings.shape.gallery.unwrap().optional(),
   totals: viewSettings.shape.totals.unwrap().optional(),
   colours: viewSettings.shape.colours.unwrap().optional(),
 });

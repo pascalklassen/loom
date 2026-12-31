@@ -1028,6 +1028,7 @@ export const de = {
     layouts: {
       table: "Tabelle",
       list: "Liste",
+      gallery: "Galerie",
       board: "Board",
       calendar: "Kalender",
       figures: "Kennzahlen",
@@ -1260,6 +1261,7 @@ export const de = {
       layouts: {
         table: "„{{view}}“ zur Tabelle gemacht",
         list: "„{{view}}“ zur Liste gemacht",
+        gallery: "„{{view}}“ zur Galerie gemacht",
         board: "„{{view}}“ zum Board gemacht",
         calendar: "„{{view}}“ zum Kalender gemacht",
         figures: "„{{view}}“ zu Kennzahlen gemacht",
@@ -1283,6 +1285,7 @@ export const de = {
       },
       totals: "Auswertungen von „{{view}}“ geändert",
       colors: "Farben von „{{view}}“ geändert",
+      gallery: "Karten von „{{view}}“ geändert",
       keptOld: "Alte Werte als {{property}} im Papierkorb behalten",
       added: "{{property}} hinzugefügt",
       deleted: "{{property}} gelöscht",
@@ -1628,6 +1631,9 @@ export const de = {
       noGroups: "Keine Gruppen",
       groupForEach: "Eine Gruppe pro",
       drawAs: "Zeichnen als",
+      cardSize: "Kartengröße",
+      cardSizes: { small: "Klein", medium: "Mittel", large: "Groß" },
+      preview: "Vorschau der Seite",
       addedUp: "Fortlaufend addiert",
       columnsFrom: "Spalten aus",
       daysFrom: "Tage aus",
@@ -2984,6 +2990,7 @@ export const de = {
         layouts: {
           table: "„{{view}}“ zur Tabelle machen",
           list: "„{{view}}“ zur Liste machen",
+          gallery: "„{{view}}“ zur Galerie machen",
           board: "„{{view}}“ zum Board machen",
           calendar: "„{{view}}“ zum Kalender machen",
           figures: "„{{view}}“ zu Kennzahlen machen",

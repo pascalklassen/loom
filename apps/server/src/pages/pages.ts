@@ -40,6 +40,7 @@ import {
   type PageAuthor,
   type PageChange,
   type PageEdit,
+  type PageGlance,
   type PagePlace,
   type PageSnapshot,
   type PageTarget,
@@ -54,6 +55,7 @@ import { t } from "@loom/language";
 import {
   emptyPage,
   formatAfter,
+  glanceAt,
   migratePage,
   pageMigrations,
   pageSchema,
@@ -438,6 +440,16 @@ export class Pages {
   /** What a Page says now. */
   read(pageId: string): Node {
     return this.#docOf(this.#row(pageId));
+  }
+
+  /** What a card shows of each of these, but for one in the Trash or that this build can't read. */
+  glances(pageIds: readonly string[]): PageGlance[] {
+    return pageIds.flatMap((id) => {
+      if (this.#there(id).length === 0) return [];
+      const row = this.#row(id);
+      if (row.format !== this.#format) return [];
+      return { id, ...glanceAt(this.#docOf(row), (to) => this.#linkName(to)) };
+    });
   }
 
   /**
@@ -1045,6 +1057,10 @@ export class Pages {
     return "";
   }
 
+  #linkName(to: LinkTarget): string {
+    return linkNameIn(this.#db, to) ?? (to.kind === "file" ? "" : deletedName[to.kind]);
+  }
+
   #takeBack(
     ours: Ours,
     make: (pageId: string, edit: Edit, passOver?: ReadonlySet<string>) => PageEdit,
@@ -1052,8 +1068,7 @@ export class Pages {
     const left = new Map<string, LeftAlone[]>();
     /** What of a Database is back, and the name it got. */
     const isBack: CameBack[] = [];
-    const linkName = (to: LinkTarget) =>
-      linkNameIn(this.#db, to) ?? (to.kind === "file" ? "" : deletedName[to.kind]);
+    const linkName = (to: LinkTarget) => this.#linkName(to);
     const change: Settling = (pageId, edit, passOver) => {
       // One in the Trash goes by the name it has there.
       const name = comesBack(edit) && (edit.to === false ? this.#nameOf(edit) : edit.to.name);

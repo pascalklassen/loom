@@ -182,6 +182,7 @@ export function settingsGiven(
     | "on"
     | "groups"
     | "chart"
+    | "gallery"
     | "totals"
     | "colours"
   >,
@@ -268,6 +269,9 @@ export function settingsGiven(
   if (!isChart && asked.chart) {
     throw new ToolRefusal("`chart` is for a View whose `layout` is “chart”.");
   }
+  if (drawn !== "gallery" && asked.gallery) {
+    throw new ToolRefusal("`gallery` is for a View whose `layout` is “gallery”.");
+  }
   if (folded?.length && nothingToFold[drawn]) {
     throw new ToolRefusal(`${nothingToFold[drawn]} nothing to fold.`);
   }
@@ -296,6 +300,10 @@ export function settingsGiven(
   }
   if (isFigures) return { ...given, ...totalsGiven(asked, { columnOf, refuseFault }) };
   if (drawn === "calendar") return given;
+  if (drawn === "gallery") {
+    const { gallery } = asked;
+    return gallery ? { ...given, gallery: { ...view.gallery, ...withoutLeftOut(gallery) } } : given;
+  }
   if (columns !== undefined) {
     given.by = idOf(columns);
     refuseFault({ by: given.by });
@@ -323,15 +331,16 @@ export function settingsGiven(
 }
 
 const nothingToFold: Partial<Record<ViewLayout, string>> = {
+  gallery: "A gallery has",
   calendar: "A calendar has",
   figures: "Figures have",
   chart: "A chart has",
 };
 
-const withoutLeftOut = ({ kind, running }: NonNullable<AskedSettings["chart"]>) => ({
-  ...(kind === undefined ? {} : { kind }),
-  ...(running === undefined ? {} : { running }),
-});
+const withoutLeftOut = <Of extends object>(given: Of) =>
+  Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)) as {
+    [Name in keyof Of]?: Exclude<Of[Name], undefined>;
+  };
 
 /** The totals of a table, a list, of figures or of a chart. */
 function totalsGiven(

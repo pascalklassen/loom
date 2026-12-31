@@ -22,6 +22,7 @@ import {
   maxFollowed,
   maxNewRowAsks,
   newRowSettings,
+  cardSize,
   chartKind,
   groupStep,
   repeat,
@@ -195,7 +196,7 @@ const changedView = z.strictObject({
   layout: viewLayout
     .optional()
     .describe(
-      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “calendar”: a month with the rows on their days, “figures”: its `totals` alone as large numbers, each with its name under it, or “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it another day.",
+      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month with the rows on their days, “figures”: its `totals` alone as large numbers, each with its name under it, or “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it another day.",
     ),
   columnsFrom: propertyName
     .optional()
@@ -239,6 +240,18 @@ const changedView = z.strictObject({
     .describe(
       "Of a chart: how it is drawn. It draws up to four `totals`, of one kind of number: all counts, or all of Numbers that look the same.",
     ),
+  gallery: z
+    .strictObject({
+      size: cardSize.optional().describe("How large its cards are; a new one's are “medium”."),
+      preview: z
+        .boolean()
+        .optional()
+        .describe(
+          "Whether each card shows the first picture in its Page, or else its first words, as in a new one.",
+        ),
+    })
+    .optional()
+    .describe("Of a gallery: how its cards are drawn."),
   totals: z
     .array(
       z.strictObject({
@@ -332,6 +345,7 @@ export const viewInText = changedView
     on: true,
     groups: true,
     chart: true,
+    gallery: true,
     totals: true,
   })
   .extend({

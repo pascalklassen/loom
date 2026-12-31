@@ -347,6 +347,22 @@ test("Claude makes a list, with groups as a table has them", async () => {
   expect(text).toContain("By wood: a list with rows in groups by Wood; all rows");
 });
 
+test("Claude makes a gallery, and says how its cards are drawn", async () => {
+  const { chat, databaseId, view, call } = await yard("Yawls");
+  const no = async (views: Views) => refused(chat, ...call(views));
+  const [name, layout] = ["Boats", "gallery" as const];
+  await did(chat, ...call([{ name, layout }]));
+  await vi.waitFor(() => expect(view(name)?.gallery).toEqual({ size: "medium", preview: true }));
+  await did(chat, "read", { page: databaseId });
+  await did(chat, ...call([{ view: name, gallery: { preview: false } }]));
+  await vi.waitFor(() => expect(view(name)?.gallery).toEqual({ size: "medium", preview: false }));
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain("Boats: a gallery of medium cards; all rows");
+
+  expect(await no([{ view: name, folded: ["Oak"] }])).toContain("A gallery has nothing to fold");
+  expect(await no([{ view: "Table", gallery: { size: "large" } }])).toContain("“gallery”");
+});
+
 test("Claude makes a chart and reads its numbers", async () => {
   const { chat, databaseId, idOf, view, call, undo } = await yard("Keel");
   await did(chat, "change_database", {

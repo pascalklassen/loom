@@ -6,6 +6,7 @@
 
 import {
   everyTemplateOf,
+  cardSizes,
   chartKinds,
   groupSteps,
   noValueColumn,
@@ -104,6 +105,7 @@ import { dayAt, dayOfNew, ViewCalendar } from "./view-calendar.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 import { ViewChart } from "./view-chart.tsx";
 import { ViewFigures } from "./view-figures.tsx";
+import { ViewGalleryCards } from "./view-gallery.tsx";
 import { ViewList } from "./view-list.tsx";
 import { FilterButton, SortButton, TotalsPanel } from "./view-panels.tsx";
 import type { ViewTabs } from "./view-pills.tsx";
@@ -179,6 +181,7 @@ export function ViewFrame({
   const isCalendar = view.layout === "calendar";
   const isFigures = view.layout === "figures";
   const isChart = view.layout === "chart";
+  const isGallery = view.layout === "gallery";
   const isTable = view.layout === "table";
   /** One row under the other. Where a table has no room it is a list too. */
   const inLines = isInLines(view.layout);
@@ -208,13 +211,13 @@ export function ViewFrame({
   const rows = listed.slice(0, most);
   const isSorted = sortsOf(setup, view).length > 0;
   const next = listed[most]?.id ?? null;
-  const order = useRowOrder({ rows, next, sorted: isSorted, placed });
+  const order = useRowOrder({ rows, next, sorted: isSorted, placed, across: isGallery });
   const from = columnsFrom(setup, view);
   const by = isBoard ? from.by : null;
   const fromDays = daysFrom(setup, view);
   const on = isCalendar ? fromDays.on : null;
   /** What it goes by is there, so it has a place for its rows. */
-  const isLaidOut = inLines || by !== null || on !== null;
+  const isLaidOut = inLines || isGallery || by !== null || on !== null;
   // The column a card stands in says that value, and so does the day a row stands on; nothing
   // is pressed where it is only read.
   const properties = shownIn(setup, view).filter(
@@ -409,6 +412,22 @@ export function ViewFrame({
           },
         ]),
   ];
+  const { gallery } = view;
+  const cards: TreeMenuLine[] = [
+    {
+      label: t("databases.view.cardSize"),
+      choices: cardSizes.map((size) => ({
+        label: t(`databases.view.cardSizes.${size}`),
+        picked: size === gallery.size,
+        run: () => size !== gallery.size && change({ gallery: { ...gallery, size } }),
+      })),
+    },
+    {
+      label: t("databases.view.preview"),
+      picked: gallery.preview,
+      run: () => change({ gallery: { ...gallery, preview: !gallery.preview } }),
+    },
+  ];
   const others = columnProperties(setup);
   const comeFrom: MenuOfChoices = {
     label: t("databases.view.columnsFrom"),
@@ -465,6 +484,7 @@ export function ViewFrame({
             layouts,
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
             ...(isCalendar && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
+            ...(isGallery ? cards : []),
             ...(isChart ? drawnAs : []),
             ...(hasGroups(view.layout) && groupProperties(setup).length > 0 ? groupBy : []),
             ...(hasTotals(view.layout)
@@ -643,6 +663,8 @@ export function ViewFrame({
             change={change}
             startIn={mayStart}
           />
+        ) : isGallery ? (
+          <ViewGalleryCards {...shown} gallery={gallery} narrow={narrow} />
         ) : isList ? (
           <ViewList {...shown} {...inGroups} narrow={narrow} />
         ) : (
@@ -690,7 +712,7 @@ export function ViewFrame({
             {t("databases.setup.add")}
           </Button>
         )}
-        {inLines && !groups && (
+        {(isGallery || (inLines && !groups)) && (
           <ShowMoreRows
             of={view.id}
             hidden={listed.slice(most).map(({ id }) => id)}

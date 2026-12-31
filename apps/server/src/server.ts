@@ -19,7 +19,12 @@ import { inFigures, t } from "@loom/language";
 import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { attachmentsDir } from "./attachments/attachment-files.ts";
-import { chatHolder, firstMessageHolder, pageHolder } from "./attachments/attachment-holders.ts";
+import {
+  chatHolder,
+  databaseHolder,
+  firstMessageHolder,
+  pageHolder,
+} from "./attachments/attachment-holders.ts";
 import { photoRoutes } from "./photos/photo-route.ts";
 import { photoKeyFile, Photos } from "./photos/photos.ts";
 import { attachmentRoutes } from "./attachments/attachment-route.ts";
@@ -368,7 +373,12 @@ async function startLoom(
     db: stores.db,
     dir: join(options.dataDir, attachmentsDir),
     now,
-    holders: [pageHolder(stores.db), chatHolder(stores.db), firstMessageHolder(stores.db)],
+    holders: [
+      pageHolder(stores.db),
+      databaseHolder(stores.db),
+      chatHolder(stores.db),
+      firstMessageHolder(stores.db),
+    ],
     backups: () => backups.attachmentCopies,
     onAdded: (id) => texts.added(id),
   });

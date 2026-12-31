@@ -13,6 +13,7 @@ export type PropertyType =
   | "tags"
   | "status"
   | "pages"
+  | "files"
   | "formula"
   | "button"
   | "created"

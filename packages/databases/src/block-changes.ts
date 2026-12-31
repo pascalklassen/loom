@@ -59,6 +59,9 @@ export function blockValues(
     if (type === "status" && (value === null || value === "")) {
       return { trouble: `“${name}” is a Status, which is never empty.` };
     }
+    if (type === "files" && value !== null) {
+      return { trouble: `“${name}” holds files, which a block can only take out, with null.` };
+    }
     const links = () => [
       ...given.rows.map((row) => row.id),
       ...given.rows.flatMap((row) => Object.values(row.links).flat()),

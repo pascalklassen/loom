@@ -13,6 +13,7 @@ import { setValue } from "../database-query.ts";
 import { OnlyToRead } from "../only-to-read.ts";
 import { ButtonValue } from "./button-value.tsx";
 import { DateValue } from "./date-value.tsx";
+import { FilesValue } from "./files-value.tsx";
 import { FormulaValue } from "./formula-value.tsx";
 import { valueSpot } from "./from-value-to-value.ts";
 import { PagesValue } from "./pages-value.tsx";
@@ -55,6 +56,7 @@ export const ways: Record<PropertyType, ComponentType<ValueProps>> = {
   tags: PickedValue,
   status: PickedValue,
   pages: PagesValue,
+  files: FilesValue,
   formula: FormulaValue,
   button: ButtonValue,
   // When a row was made and last changed is only read.

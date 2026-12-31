@@ -58,6 +58,22 @@ export function pageHolder(db: Database): AttachmentHolder {
 }
 
 /**
+ * Databases: the files of their rows, those in the Trash and those a row holds unseen among
+ * them, and what a Button or a rule is set up to give a row. Their older ones are in the
+ * Versions and changes of `pageHolder`.
+ */
+export function databaseHolder(db: Database): AttachmentHolder {
+  return {
+    *texts() {
+      yield* db.all<{ text: string }>(
+        `SELECT value AS text FROM property_values WHERE value LIKE '["%/%'`,
+      );
+      yield* db.all<{ text: string }>("SELECT setup AS text FROM properties");
+    },
+  };
+}
+
+/**
  * Chats: what the person sent with their messages, for as long as the chat is there; and
  * what Claude changed in Pages, which its chat goes on showing whatever becomes of
  * them. What it only read isn't shown there, so it holds nothing.

@@ -1162,6 +1162,12 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   A name that isn't there can be made in the list, but a status only in its Property's
   `Panel`, to which the last line leads. In Pages, "New Page" is last and the linked
   ones stand on top, in ink, where Shift+Tab reaches them from the field.
+- Files stand side by side in a value (`HeldFiles`): a picture small, without its name, any
+  other as a sign and its name. The value opens a `Panel` that lists each with its whole name,
+  a press on which opens it, and an X; "Add files" is below. Files are also dropped on the
+  value, which has a ring meanwhile, or pasted while its `Panel` is open. One on its way says
+  how far it is, and one that failed has "Try again" there. In a gallery the first picture
+  is a row's, if it has no cover and none in its text.
 - A row's title is changed where it stands in a table or a list: by the pencil that comes at
   its end under the pointer in a table, with F2 on the title, or by "Rename" in the row's
   "…" (`RowTitleField`). Enter and leaving keep it, Tab keeps it and goes on, Esc doesn't.

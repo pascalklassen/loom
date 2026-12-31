@@ -20,7 +20,7 @@ import {
   type PageStyle,
 } from "@loom/contract";
 import { attachmentOf, pageText, readPage } from "@loom/pages";
-import { valuesToFind } from "../databases/database-table.ts";
+import { filesOfRow, valuesToFind } from "../databases/database-table.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 
 /** A source has this many rows at most: they are its number times this, and up. */
@@ -33,6 +33,7 @@ const partsLookedAt = 5;
  * that its text needn't be read for it. A Page that isn't indexed yet will be with it.
  */
 export function indexValues(tx: WriteTransaction, pageId: string): void {
+  noteFilesOfRow(tx, pageId);
   const source = tx.get<{ number: number }>(
     "SELECT number FROM search_sources WHERE key = ?",
     textKeys.page(pageId),
@@ -65,7 +66,8 @@ export function indexPage(tx: WriteTransaction, pageId: string, doc: Node | null
   );
   if (!doc) return;
   const looks = style === null ? undefined : (JSON.parse(style) as PageStyle);
-  noteAttachments(tx, pageId, doc, attachmentsOfStyle(looks));
+  const besides = filesOfRow(tx, pageId).map(({ id }) => id);
+  noteAttachments(tx, pageId, doc, [...attachmentsOfStyle(looks), ...besides]);
 }
 
 /** Notes which Attachments a Page holds. Most changes are to the words between them. */
@@ -94,7 +96,26 @@ function noteAttachments(
   }
 }
 
-/** The same for another cover, while the text stays, which may have the picture of the one before too. */
+/** The same for what it holds as a row, while its text stays, which needn't be read for that. */
+function noteFilesOfRow(tx: WriteTransaction, pageId: string): void {
+  const files = JSON.stringify(filesOfRow(tx, pageId).map(({ id }) => id));
+  tx.run(
+    `DELETE FROM page_attachments WHERE page_id = ?1
+     AND attachment_id NOT IN (SELECT value FROM json_each(?2))
+     AND NOT EXISTS (SELECT 1 FROM pages WHERE id = ?1
+       AND (instr(doc, attachment_id) > 0 OR instr(coalesce(style, ''), attachment_id) > 0))`,
+    pageId,
+    files,
+  );
+  tx.run(
+    `INSERT INTO page_attachments (page_id, attachment_id) SELECT ?1, value FROM json_each(?2)
+     WHERE value NOT IN (SELECT attachment_id FROM page_attachments WHERE page_id = ?1)`,
+    pageId,
+    files,
+  );
+}
+
+/** The same for another cover, while the rest stays, which may have the picture of the one before too. */
 export function noteCover(
   tx: WriteTransaction,
   pageId: string,
@@ -105,9 +126,11 @@ export function noteCover(
   if (was === is) return;
   tx.run(
     `DELETE FROM page_attachments WHERE page_id = ?1 AND attachment_id = ?2
-     AND (SELECT instr(doc, ?2) FROM pages WHERE id = ?1) = 0`,
+     AND (SELECT instr(doc, ?2) FROM pages WHERE id = ?1) = 0
+     AND ?2 NOT IN (SELECT value FROM json_each(?3))`,
     pageId,
     was ?? "",
+    JSON.stringify(filesOfRow(tx, pageId).map(({ id }) => id)),
   );
   if (is === undefined) return;
   tx.run(

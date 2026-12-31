@@ -41,7 +41,7 @@ export function ValueButton({
       aria-label={`${label}: ${says || (empty && empty !== t("databases.cell.empty") ? empty : t("databases.cell.isEmpty"))}`}
       title={says || undefined}
       className={cn(
-        "flex min-h-7.5 w-full min-w-10 items-center rounded-md px-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent in-data-wraps:py-1.25 touch:min-h-11",
+        "flex min-h-7.5 w-full min-w-10 items-center rounded-md px-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent data-over:bg-accent data-over:ring-2 data-over:ring-ring in-data-wraps:py-1.25 touch:min-h-11",
         atEnd && "in-[td]:justify-end tabular-nums",
       )}
       {...props}

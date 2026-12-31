@@ -7,6 +7,7 @@ import {
   maxImageBytes,
   pageAddressOf,
   pageTitle,
+  type HeldFile,
   type ImageMediaType,
   type Page,
 } from "@loom/contract";
@@ -38,11 +39,7 @@ interface Inside {
 
 export async function readAttachment(
   { attachments, texts }: Pick<SessionTools, "attachments" | "texts">,
-  {
-    of,
-    attachment,
-    part,
-  }: { of: { page: Page; doc: Node } | MessageFiles; attachment: string; part: number },
+  { of, attachment, part }: { of: InPage | MessageFiles; attachment: string; part: number },
 ): Promise<ToolAnswer> {
   const page = "page" in of ? of.page : null;
   const file = "page" in of ? inPage(of, attachment) : inMessage(of, attachment);
@@ -100,7 +97,14 @@ export async function readAttachment(
 const inMessage = (message: MessageFiles, source: string): FileAttrs | undefined =>
   message.attachment(attachmentIdFrom(source) ?? "") ?? message.attachmentAt(source);
 
-function inPage({ page, doc }: { page: Page; doc: Node }, address: string): FileAttrs | null {
+/** A Page with its text, and the files it holds as a row. */
+interface InPage {
+  page: Page;
+  doc: Node;
+  held: readonly HeldFile[];
+}
+
+function inPage({ page, doc, held }: InPage, address: string): FileAttrs | null {
   const id = attachmentIdFrom(address);
   const cover = page.style?.cover?.of;
   if (cover?.type === "picture" && cover.id === id) return { id, name: cover.name, size: 0 };
@@ -110,7 +114,8 @@ function inPage({ page, doc }: { page: Page; doc: Node }, address: string): File
     if (id !== null && file?.id === id) found ??= file;
     return found === null;
   });
-  return found;
+  const ofRow = held.find((each) => each.id === id);
+  return found ?? (ofRow ? { ...ofRow, size: 0 } : null);
 }
 
 async function asPicture(path: string, size: number): Promise<Inside | null> {

@@ -24,7 +24,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { attachmentOf, pageText } from "@loom/pages";
-import { valuesToFind } from "../databases/database-table.ts";
+import { filesOfRow, valuesToFind } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import { linkNameIn } from "../pages/link-names.ts";
 import { forThePerson } from "../settings/for-the-person.ts";
@@ -151,6 +151,9 @@ export class Search {
       if (file && !files.has(file.id)) files.set(file.id, file.name);
       return !node.isTextblock;
     });
+    for (const { id, name } of filesOfRow(this.#db, pageId)) {
+      if (!files.has(id)) files.set(id, name);
+    }
     return [
       ...(doc ? [{ text: pageText(doc, nameOf) }] : []),
       ...values.map((text) => ({ text })),

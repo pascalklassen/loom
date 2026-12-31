@@ -3,10 +3,14 @@
 
 import { randomUUID } from "node:crypto";
 import {
+  attachmentIdFrom,
+  attachmentNameFrom,
+  attachmentUrl,
   counted,
   databaseOf,
   deletedName,
   everyTemplateOf,
+  heldFile,
   isTemplate,
   mostDaysOn,
   pageIdFrom,
@@ -31,6 +35,7 @@ import {
 import {
   asLine,
   dueDateOf,
+  filesHeld,
   fits,
   fittingValue,
   formulasAmong,
@@ -82,7 +87,7 @@ import {
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import type { Databases } from "../databases/databases.ts";
-import { asContent, linkToPage } from "./content.ts";
+import { asContent, linkToPage, oneLine } from "./content.ts";
 import { formulaGiven, formulaTold, type FormulaHome } from "./formula-lines.ts";
 import type { KnownValues } from "./known-pages.ts";
 import type { SessionTools } from "./session-tools.ts";
@@ -135,6 +140,14 @@ function valueGiven(
     if (links !== undefined) return links;
     throw new ToolRefusal(`This Property links to one Page at most:\n${asContent(name)}`);
   }
+  if (type === "files") {
+    const files = [given].flat().map((address) => {
+      const file = attachmentIdFrom(String(address));
+      if (file === null) throw noFileThere(property);
+      return heldFile({ id: file, name: attachmentNameFrom(String(address)) ?? "File" });
+    });
+    return fittingValue(property, files) ?? null;
+  }
   if (hasOptions(type)) {
     const names = type === "tags" && Array.isArray(given) ? given : [String(given)];
     const read = names.map((each) => readValue(property, each, today));
@@ -150,6 +163,11 @@ function valueGiven(
     `A value doesn't fit its Property, which is a ${typeName(type)}: ${read.trouble}\n${asContent(name)}`,
   );
 }
+
+const noFileThere = ({ name }: Property): ToolRefusal =>
+  new ToolRefusal(
+    `This Property holds files, which only a row is given, by create or edit. Here it can only be empty: null.\n${asContent(name)}`,
+  );
 
 /** Answers a value that isn't there with those that are. */
 export const noSuchOption = (property: Property): ToolRefusal =>
@@ -223,8 +241,10 @@ export function rowsWhere(
     }
     // What a Formula gives is read as a value of that type is.
     const asked = { ...property, type };
-    const read = (given: GivenValue | undefined) =>
-      given === undefined ? undefined : valueGiven(asked, given, reading);
+    const read = (given: GivenValue | undefined) => {
+      if (type === "files" && given !== undefined && given !== null) throw noFileThere(property);
+      return given === undefined ? undefined : valueGiven(asked, given, reading);
+    };
     const bound = (given: GivenValue | undefined) => {
       const value = read(given);
       if (value !== null) return value;
@@ -453,6 +473,7 @@ export function setsGiven(
       const day = pressDayIn(to);
       if (day) return { property: property.id, to: day };
     }
+    if (property.type === "files" && to !== null) throw noFileThere(property);
     return { property: property.id, to: valueGiven(property, to, reading) };
   });
   if (new Set(sets.map(({ property }) => property)).size < sets.length) {
@@ -697,6 +718,11 @@ function asGiven(property: Property, value: StoredValue | undefined, linkOf: Lin
   // Only a Formula says that it isn't so.
   if (held === false) return "no";
   if (shownType(property) === "pages") return listIn(held).map(linkOf).join(", ");
+  if (property.type === "files") {
+    return filesHeld(held)
+      .map(({ id, name }) => `[${oneLine(name)}](${attachmentUrl(id, name)})`)
+      .join(", ");
+  }
   return hasOptions(property.type) ? valueInWords(property, held) : String(held);
 }
 /** A row's value of one Property as it stands in a list; "" for none. */

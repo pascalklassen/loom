@@ -30,8 +30,9 @@ const british = new RegExp(
   "gi",
 );
 
+// Lucide's words only find an icon, and who writes "colour" finds one too.
 const notShown =
-  /\.stories\.[^.]+$|(?:^|-)samples\.[^.]+$|\/(?:testing|prototype|fake|migrations)\//;
+  /\/icons\/lucide-words\.|\.stories\.[^.]+$|(?:^|-)samples\.[^.]+$|\/(?:testing|prototype|fake|migrations)\//;
 
 /** @param {{ repoRoot: string }} context */
 export default function usSpelling({ repoRoot }) {

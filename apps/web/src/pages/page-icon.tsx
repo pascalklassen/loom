@@ -4,7 +4,7 @@
 import { drawnIcon, emojiIn, type OptionColour } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import { Blocks, Database, FileText } from "lucide-react";
-import { drawnIcons } from "./drawn-icons.ts";
+import { useDrawnIcons } from "./icons-loaded.ts";
 
 /** These win over the colour that a row, a menu or a button gives its signs. */
 export const iconColours: Record<OptionColour, string> = {
@@ -58,6 +58,19 @@ export function PickedIcon({
   if (emojiIn(icon) !== null) return icon;
   const drawn = drawnIcon(icon);
   // One that this Loom doesn't know has the plain sign.
-  const Sign = drawn ? drawnIcons[drawn.name] : FileText;
-  return <Sign aria-hidden className={cn(drawn?.colour && iconColours[drawn.colour], className)} />;
+  if (!drawn) return <FileText aria-hidden className={className} />;
+  return (
+    <DrawnIcon
+      name={drawn.name}
+      className={cn(drawn.colour && iconColours[drawn.colour], className)}
+    />
+  );
+}
+
+/** One of Loom's own icons, by its name. Until it is loaded its place is empty. */
+export function DrawnIcon({ name, className }: { name: string; className?: string | undefined }) {
+  const Drawing = useDrawnIcons()?.drawingOf(name);
+  if (Drawing) return <Drawing aria-hidden className={className} />;
+  // Busy, as paper and a picture of the Page wait for it (print/sheet.ts).
+  return <svg aria-hidden aria-busy width={24} height={24} className={className} />;
 }

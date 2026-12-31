@@ -20,7 +20,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Set on the page | `muted`, `card`, `secondary` | the person's message, a card in the Transcript, callouts, shortcut keys |
 | Chips | `chip` | a picked item or an attached file, on the page or in a dialog; the question in a `Panel` |
 | Floating | `popover` | dialogs, menus, Search, toasts |
-| Strong text | `strong` | titles, the item in use, the line that marks what shows |
+| Strong text | `strong` | titles, the item in use |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs, hunk headers |
 | Main action | `primary` | the one main action of a view, in the Theme's own button colour; a ticked box, a switch that is on, the picked day, how far something is |
 | Action of the person's own | `primary-pale` | a button the person put there (`Button`'s `own`): a Button of a row, a New row button in a Page. It is mixed from the Theme's button colour, or the Page's own, so there may be many without one of them passing for the main action |
@@ -123,7 +123,6 @@ The body is `text-row`. A Theme can set its size; every step follows in proporti
 | `rounded-full` | the Send button, dots, switches, counts |
 | `shadow-card` | a card on a page |
 | `shadow-float` | what floats: dialogs, menus, Search, toasts, a dragged tab |
-| `shadow-mark-below` | the ink line under New Workspace's tab that shows |
 | `shadow-landing-below`, `shadow-landing-above` | the line in `landing` after or before a table's row, where a dragged one goes |
 | `h-row` | a row in a side area |
 | `min-h-list-row` | a row in a list on a page |
@@ -894,9 +893,13 @@ no Save button and nothing that says "saved".
   work, until its turn ends; a press opens that chat. On a narrow bar it hangs
   below it, as a lost connection does, and gives way to that, and to "Not sent yet".
 - Its icon stands over the title: a plain sign until the person picks an emoji or one of
-  Loom's own icons, in a color or not (`IconPanel`, in a `Popover`). The panel opens on the
-  kind the icon is of, else on the last one used. A color changes the icon there is at once and
-  leaves the panel open. Lists, rows and the way in the top bar show the icon
+  Loom's own icons, which are all of Lucide's, in a color or not (`IconPanel`, in a `Popover`).
+  The panel opens on the kind the icon is of, else on the last one used. Its signs stand close
+  together, twelve in a row under a mouse, under the names of their categories (`IconGrid`), and
+  a bar under them has a sign for each category, the one in sight filled, that leads there. What
+  is searched for stands without categories. Beside the search are a button for one at random
+  and one for the color; both change the icon there is at once and
+  leave the panel open. Lists, rows and the way in the top bar show the icon
   before the name, through `PageIcon`; by itself it is a `PickedIcon`. Without a color it has
   that of the words or signs around it. How it is kept: `docs/adr/0026-an-icon-is-one-text.md`.
 - A cover stands across the whole width over the icon and the title (`CoverStrip`), low, medium

@@ -209,8 +209,6 @@ details[open]::details-content {
   --shadow-*: initial;
   --shadow-card: var(--shadow-of-card);
   --shadow-float: var(--shadow-of-float);
-  /* The line that marks what shows among its neighbours, inside its edge. */
-  --shadow-mark-below: inset 0 -2px 0 var(--strong);
   /* Where a dragged row goes: after this one, or before it. */
   --shadow-landing-below: inset 0 -3px 0 var(--landing);
   --shadow-landing-above: inset 0 3px 0 var(--landing);

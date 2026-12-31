@@ -199,7 +199,7 @@ export function CreateFrom(props: CreateFromProps) {
             <Button
               key={key}
               type="button"
-              variant="tab"
+              variant="pill"
               size="icon-sm"
               role="tab"
               aria-selected={draft.tab === key}

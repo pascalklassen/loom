@@ -421,6 +421,9 @@ test("a Database is seen in several Views, which the person and Claude make", as
   });
   const head = names.getByRole("button");
   await expect(head).toHaveText(["Title", "Who", "Done", ""]);
+  // It glides to its place first.
+  const gliding = 'document.getAnimations().filter(({ id }) => id === "glide").length';
+  await expect.poll(() => window.evaluate(gliding)).toBe(0);
   const { x, y, width, height } = (await who.boundingBox())!;
   await window.mouse.move(x + width + 2, y + height / 2);
   await window.mouse.down();
@@ -436,7 +439,7 @@ test("a Database is seen in several Views, which the person and Claude make", as
   await window.keyboard.press("Enter");
   await main.getByRole("button", { name: "Filter" }).click();
   const filter = window.getByRole("dialog", { name: "Filter" });
-  await filter.getByRole("button", { name: "Add a condition" }).click();
+  await filter.getByRole("button", { name: "Add a condition", exact: true }).click();
   await window.getByRole("menuitem", { name: "Done" }).click();
   await filter.getByRole("button", { name: "What Done must be: is checked" }).click();
   await window.getByRole("menuitem", { name: "is not checked" }).click();

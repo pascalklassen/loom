@@ -78,6 +78,7 @@ import {
   type Line,
   type TableChange,
 } from "./table-editing.ts";
+import { glideTableLine } from "./table-motion.ts";
 
 interface Named {
   name: string;
@@ -324,7 +325,10 @@ function tableActions(
         name,
         sign,
         withheld: noCell ?? (isAtEnd ? atEnd : isHeld ? t("pages.block.mergedCells") : null),
-        run: () => act(view, (tr) => moveLine(tr, table, line, from, from + by)),
+        run: () =>
+          glideTableLine(view, { at: table, line, index: from }, from + by, () =>
+            act(view, (tr) => moveLine(tr, table, line, from, from + by)),
+          ),
       };
     }),
   ];

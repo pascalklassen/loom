@@ -53,6 +53,7 @@ import { putInLine, takesLink } from "./link-editing.ts";
 import { openingItself } from "./date-in-text.tsx";
 import type { PagesAround } from "./linked-pages.ts";
 import { cellIn, moveLine, selectedLine } from "./table-editing.ts";
+import { glideTableLine } from "./table-motion.ts";
 import type { DatabasesAround, ViewChoice, ViewStep } from "./view-choices.ts";
 
 /** The list of blocks is open. */
@@ -445,8 +446,10 @@ function moveSelectedLine(view: EditorView, pressed: string): boolean {
   const [back, on] = line === "row" ? ["ArrowUp", "ArrowDown"] : ["ArrowLeft", "ArrowRight"];
   if (pressed !== back && pressed !== on) return false;
   const { tr } = view.state;
-  if (moveLine(tr, at, line, index, index + (pressed === on ? 1 : -1))) {
-    view.dispatch(closeHistory(tr).scrollIntoView());
+  const to = index + (pressed === on ? 1 : -1);
+  if (moveLine(tr, at, line, index, to)) {
+    const go = () => view.dispatch(closeHistory(tr).scrollIntoView());
+    glideTableLine(view, selected, to, go);
   }
   return true;
 }

@@ -1,28 +1,18 @@
 // The grips of a plain table, at the left of the row and over the column under the pointer.
-// Dragged, one moves its row or column to where the line in ink shows; clicked, it selects it.
+// Dragged, one moves its row or column to where the line shows; clicked, it selects it.
 // They are for a mouse alone: the block's menu moves both as well, and so does `Alt` with an
 // arrow once a whole row or column is selected.
 
 import { t } from "@loom/language";
-import { Button } from "@loom/ui/components/button";
+import { DragHandle } from "@loom/ui/components/drag-handle";
+import type { Point } from "@loom/ui/lib/motion";
 import { closeHistory } from "@tiptap/pm/history";
-import { TableMap } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
 import type { Editor } from "@tiptap/react";
-import { GripVertical } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { scrollerOf, scrollNearEdges } from "./edge-scroll.ts";
-import {
-  canMoveLine,
-  linesIn,
-  lineSelected,
-  moveLine,
-  placeInTable,
-  type Line,
-} from "./table-editing.ts";
-
-/** How far a press may stray and still be a click. */
-const click = 5;
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { hold } from "../dragging/hold.ts";
+import { canMoveLine, lineSelected, moveLine, placeInTable, type Line } from "./table-editing.ts";
+import { drawnLines, glideTableLine, tableBox, type TableLine } from "./table-motion.ts";
 
 /** The cell under the pointer, by its table. */
 interface Over {
@@ -35,35 +25,15 @@ interface Over {
   above: React.CSSProperties;
 }
 
-/** The table's cells as they are drawn: what of them is in sight, and its rows and columns. */
-function drawnTable(view: EditorView, at: number) {
-  const table = view.state.doc.nodeAt(at);
-  const box = view.nodeDOM(at) as HTMLElement | null;
-  if (table?.type.name !== "table" || !box?.isConnected) return null;
-  const map = TableMap.get(table);
-  const rectOf = (row: number, column: number) => {
-    const cell = map.map[row * map.width + column]!;
-    return {
-      starts: map.findCell(cell),
-      rect: (view.nodeDOM(at + 1 + cell) as HTMLElement).getBoundingClientRect(),
-    };
-  };
-  /** Where each row or column starts, and where the last one ends. */
-  const edges = (line: Line): number[] => {
-    const count = linesIn(table, line);
-    const found = Array.from({ length: count }, (_, index) => {
-      const others = linesIn(table, line === "row" ? "column" : "row");
-      for (let other = 0; other < others; other += 1) {
-        const { starts, rect } = line === "row" ? rectOf(index, other) : rectOf(other, index);
-        if (line === "row" && starts.top === index) return rect.top;
-        if (line === "column" && starts.left === index) return rect.left;
-      }
-      return Number.NaN;
-    });
-    const { right, bottom } = rectOf(map.height - 1, map.width - 1).rect;
-    return [...found, line === "row" ? bottom : right];
-  };
-  return { table, seen: box.getBoundingClientRect(), edges };
+/** Where each row or column starts, and where the last one ends. */
+function edgesOf(view: EditorView, at: number, line: Line): number[] {
+  const [start, end] = line === "row" ? (["top", "bottom"] as const) : (["left", "right"] as const);
+  const starts = drawnLines(view, at, line).map(([first]) =>
+    // One that no cell starts in is held by those beside it, and nothing lands there.
+    first ? first.getBoundingClientRect()[start] : Number.NaN,
+  );
+  const table = tableBox(view, at)!.querySelector("table")!;
+  return [...starts, table.getBoundingClientRect()[end]];
 }
 
 /** A place a row or column can go to, and the line that shows it. */
@@ -76,15 +46,17 @@ interface Landing {
 function landingAt(
   view: EditorView,
   frame: HTMLElement,
-  { at, line, index }: Held,
-  { x, y }: { x: number; y: number },
+  { at, line, index }: TableLine,
+  { x, y }: Point,
 ): Landing | null {
-  const drawn = drawnTable(view, at);
-  if (!drawn) return null;
-  const { table, seen, edges } = drawn;
+  const box = tableBox(view, at);
+  if (!box) return null;
+  const table = view.state.doc.nodeAt(at)!;
+  const seen = box.getBoundingClientRect();
   const pointer = line === "row" ? y : x;
-  const places = edges(line).flatMap((edge, before) => {
+  const places = edgesOf(view, at, line).flatMap((edge, before) => {
     const to = before > index ? before - 1 : before;
+    if (Number.isNaN(edge)) return [];
     if (to !== index && !canMoveLine(table, line, index, to)) return [];
     return [{ to, edge, away: Math.abs(edge - pointer) }];
   });
@@ -92,24 +64,12 @@ function landingAt(
   if (!nearest || nearest.to === index) return null;
   const around = frame.getBoundingClientRect();
   if (line === "row") {
-    const style = { top: nearest.edge - around.top - 1, left: seen.left - around.left };
-    return { to: nearest.to, style: { ...style, width: seen.width, height: 2 } };
+    const style = { top: nearest.edge - around.top - 2, left: seen.left - around.left };
+    return { to: nearest.to, style: { ...style, width: seen.width, height: 4 } };
   }
   const left = Math.min(Math.max(nearest.edge, seen.left), seen.right);
-  const style = { left: left - around.left - 1, top: seen.top - around.top };
-  return { to: nearest.to, style: { ...style, height: seen.height, width: 2 } };
-}
-
-/** The row or column that is held, from the press on. */
-interface Held {
-  at: number;
-  line: Line;
-  index: number;
-}
-interface Press extends Held {
-  x: number;
-  y: number;
-  now: { x: number; y: number };
+  const style = { left: left - around.left - 2, top: seen.top - around.top };
+  return { to: nearest.to, style: { ...style, height: seen.height, width: 4 } };
 }
 
 export function TableGrips({
@@ -123,36 +83,26 @@ export function TableGrips({
   const { view } = editor;
   const [over, setOver] = useState<Over | null>(null);
   const [landing, setLanding] = useState<Landing | null>(null);
-  const [isDragged, setIsDragged] = useState(false);
-  const press = useRef<Press | null>(null);
+  /** Lets go of what is held. */
+  const letGo = useRef<(() => void) | null>(null);
   const grips = useRef<HTMLDivElement>(null);
-
-  const letGo = useCallback(() => {
-    press.current = null;
-    setLanding(null);
-    setIsDragged(false);
-  }, []);
-  const show = useCallback(() => {
-    const held = press.current;
-    if (held) setLanding(landingAt(view, frame.current!, held, held.now));
-  }, [view, frame]);
 
   useEffect(() => {
     const around = frame.current!;
     const move = (event: PointerEvent) => {
-      if (event.pointerType === "touch" || press.current) return;
+      if (event.pointerType === "touch" || letGo.current) return;
       const target = event.target as Element;
       if (grips.current?.contains(target)) return;
       setOver(event.buttons === 0 ? overCell(view, around, target) : null);
     };
     const away = () => {
-      if (!press.current) setOver(null);
+      if (!letGo.current) setOver(null);
     };
     // What they stand beside may be elsewhere now.
     const changed = ({ transaction }: { transaction: { docChanged: boolean } }) => {
       if (!transaction.docChanged) return;
       setOver(null);
-      letGo();
+      letGo.current?.();
     };
     around.addEventListener("pointermove", move);
     around.addEventListener("pointerleave", away);
@@ -163,82 +113,64 @@ export function TableGrips({
       around.removeEventListener("pointerleave", away);
       around.removeEventListener("scroll", away, { capture: true });
       editor.off("transaction", changed);
+      letGo.current?.();
     };
-  }, [editor, view, frame, letGo]);
-
-  useEffect(() => {
-    if (!isDragged) return;
-    const cancel = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      letGo();
-    };
-    window.addEventListener("keydown", cancel, { capture: true });
-    const stop = scrollNearEdges(
-      scrollerOf(frame.current!),
-      () => (press.current?.line === "row" ? press.current.now.y : null),
-      show,
-    );
-    return () => {
-      window.removeEventListener("keydown", cancel, { capture: true });
-      stop();
-    };
-  }, [isDragged, frame, letGo, show]);
+  }, [editor, view, frame]);
 
   if (!over) return null;
-  const select = ({ at, line, index }: Held) => {
+  const select = ({ at, line, index }: TableLine) => {
     // First, as the browser would put a selection of its own over that of the cells.
     view.focus();
     view.dispatch(view.state.tr.setSelection(lineSelected(view.state.doc, at, line, index)));
   };
-  const grip = (line: Line, style: React.CSSProperties) => (
-    <Button
-      variant="table-grip"
-      size="table-grip"
-      tabIndex={-1}
-      data-line={line}
-      className="absolute z-10 -translate-1/2 cursor-grab touch-none data-[line=column]:rotate-90 active:cursor-grabbing"
-      style={style}
-      aria-label={t(`pages.block.${line}Grip`)}
-      title={t(`pages.block.${line}Grip`)}
-      // The focus stays in the text.
-      onMouseDown={(event) => event.preventDefault()}
-      onPointerDown={(event) => {
-        event.preventDefault();
-        if (event.button !== 0) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        const { clientX: x, clientY: y } = event;
-        press.current = { at: over.at, line, index: over[line], x, y, now: { x, y } };
-      }}
-      onPointerMove={({ clientX: x, clientY: y }) => {
-        const held = press.current;
-        if (!held) return;
-        held.now = { x, y };
-        if (!isDragged) {
-          if (Math.hypot(x - held.x, y - held.y) < click) return;
-          select(held);
-          setIsDragged(true);
-        }
-        show();
-      }}
-      onPointerUp={() => {
-        const held = press.current;
-        const lands = landing;
-        const wasDragged = isDragged;
-        letGo();
-        if (!held) return;
-        if (!wasDragged) return select(held);
+  const take = (event: React.PointerEvent, held: TableLine) => {
+    let lands: Landing | null = null;
+    const end = () => {
+      letGo.current = null;
+      setLanding(null);
+    };
+    letGo.current = hold(event.nativeEvent, {
+      lifted: () => ({
+        elements: drawnLines(view, held.at, held.line)[held.index]!,
+        within: view.dom.parentElement!,
+        className: "page-text",
+      }),
+      started: () => select(held),
+      // The line stands at the nearest place, wherever the pointer is.
+      isTaken: () => true,
+      moved: (pointer) => {
+        lands = landingAt(view, frame.current!, held, pointer);
+        setLanding(lands);
+      },
+      dropped: (copy) => {
+        end();
         const { tr } = view.state;
-        if (lands && moveLine(tr, held.at, line, held.index, lands.to)) {
-          view.dispatch(closeHistory(tr));
+        if (!lands || !moveLine(tr, held.at, held.line, held.index, lands.to)) {
+          return copy.putBack();
         }
-      }}
-      onPointerCancel={letGo}
-    >
-      <GripVertical />
-    </Button>
-  );
+        glideTableLine(view, held, lands.to, () => view.dispatch(closeHistory(tr)), copy);
+        copy.drop();
+      },
+      cancelled: end,
+    });
+  };
+  const grip = (line: Line, style: React.CSSProperties) => {
+    const held = { at: over.at, line, index: over[line] };
+    return (
+      <DragHandle
+        isOnEdge
+        data-line={line}
+        className="absolute z-10 -translate-1/2 data-[line=column]:rotate-90"
+        style={style}
+        aria-label={t(`pages.block.${line}Grip`)}
+        title={t(`pages.block.${line}Grip`)}
+        // The focus stays in the text.
+        onMouseDown={(event) => event.preventDefault()}
+        onPointerDown={(event) => take(event, held)}
+        onClick={() => select(held)}
+      />
+    );
+  };
   return (
     <div ref={grips}>
       {grip("row", over.beside)}
@@ -246,8 +178,8 @@ export function TableGrips({
       {landing && (
         <div
           aria-hidden
-          data-slot="line-landing"
-          className="pointer-events-none absolute z-20 rounded-full bg-strong"
+          data-slot="landing"
+          className="pointer-events-none absolute z-20 rounded-full bg-landing"
           style={landing.style}
         />
       )}

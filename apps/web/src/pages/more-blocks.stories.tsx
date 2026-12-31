@@ -518,7 +518,7 @@ async function dragGrip(grip: HTMLElement, by: { x?: number; y?: number }): Prom
     });
   }
 }
-const lineLanding = () => document.querySelector<HTMLElement>("[data-slot=line-landing]");
+const lineLanding = () => document.querySelector<HTMLElement>("[data-slot=landing]");
 
 /** The pointer on a cell shows the grips of its row and its column. */
 export const ATablesGrips = meta.story({
@@ -541,6 +541,8 @@ export const ARowDragged = meta.story({
     await new Promise((resolve) => setTimeout(resolve, 100));
     const selected = text.querySelectorAll(".selectedCell");
     await expect([...selected].map((each) => each.textContent)).toEqual(["Beans", "In May"]);
+    // A faint copy of it follows the pointer.
+    await expect(document.querySelector("[data-slot=lifted]")).toHaveTextContent("BeansIn May");
   },
 });
 
@@ -565,8 +567,7 @@ export const RowsAndColumnsDropped = meta.story({
     await becomes(loaded, "| Sown | Bed |", "| In March | Peas |", "| In May | Beans |", "Below");
     // Selected whole, Alt and an arrow move it on.
     const again = await tableGrip(canvas, "Peas", rowGrip);
-    await fireEvent.pointerDown(again, { ...tableMouse, ...centerOf(again) });
-    await fireEvent.pointerUp(again, { ...tableMouse, ...centerOf(again) });
+    await userEvent.click(again);
     await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
     await becomes(loaded, "| Sown | Bed |", "| In May | Beans |", "| In March | Peas |", "Below");
     await userEvent.keyboard("{Alt>}{ArrowDown}{ArrowUp}{/Alt}");

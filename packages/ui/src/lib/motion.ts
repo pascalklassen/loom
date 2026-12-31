@@ -99,6 +99,10 @@ export function lift(
       width: `${box.width}px`,
       margin: "0",
     });
+    // Out of its table a cell is only as high as its words.
+    if (element instanceof HTMLTableCellElement) {
+      Object.assign(own.style, { boxSizing: "border-box", height: `${box.height}px` });
+    }
     copy.append(own);
   }
   if (height > highest) {
@@ -145,7 +149,7 @@ const marks = [
 function unmark(element: HTMLElement) {
   // A second radio button by the same name would take the first one's mark away.
   for (const name of marks) element.removeAttribute(name);
-  element.classList.remove("ProseMirror-selectednode");
+  element.classList.remove("ProseMirror-selectednode", "selectedCell");
 }
 
 /** What it looks like, without what makes it one of its kind: ids, names, and what runs in it. */

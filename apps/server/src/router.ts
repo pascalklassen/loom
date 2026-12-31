@@ -368,6 +368,9 @@ export function createRouter({
       ),
       openings: base.page.openings.handler(({ input }) => pages.openings(input.pageIds)),
       glances: base.page.glances.handler(({ input }) => pages.glances(input.pageIds)),
+      markdown: base.page.markdown.handler(async ({ input }) => ({
+        markdown: await exports.markdownOf(input.pageId, input.origin),
+      })),
       changesSince: base.page.changesSince.handler(({ input }) =>
         pages.changesSince(input.pageId, input.version, input.restoredAt),
       ),

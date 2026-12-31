@@ -4,6 +4,7 @@
 import type { PageGlance } from "@loom/contract";
 import type { Node } from "@tiptap/pm/model";
 import { attachmentOf } from "./attachment-blocks.ts";
+import { saysBreak } from "./line-break.ts";
 import { linkTargetOf, type NameOf } from "./links.ts";
 
 /** More than any card has room for. */
@@ -22,7 +23,7 @@ export function glanceAt(doc: Node, nameOf: NameOf): Omit<PageGlance, "id"> {
   const words = doc
     .textBetween(0, doc.content.size, "\n", (node) => {
       const to = linkTargetOf(node);
-      return to ? nameOf(to) : "";
+      return to ? nameOf(to) : saysBreak(node);
     })
     .split("\n")
     .map((line) => line.trim())

@@ -151,6 +151,46 @@ test("a Page goes out with everything in it, laid out like the tree, and its lin
   );
 });
 
+const origin = "https://loom.example:4780";
+const copied = async ({ id }: Page): Promise<string> =>
+  (await loom.client.page.markdown({ pageId: id, origin })).markdown;
+const leadingTo = (path: string) => `${origin}${path}`;
+
+test("a Page copied as Markdown reads as its file does, with its links and pictures leading into Loom", async () => {
+  const projectId = await newProject("Orchard");
+  const photo = await send(server, loom, "a photo");
+  const trees = await writtenPage(loom, { projectId }, "Trees (old)");
+  const gone = await writtenPage(loom, { projectId }, "Hedge");
+  const books = await newDatabase(projectId, "Books");
+  const ids = await withProperties(books, { Pages: "number" });
+  const one = await newRow(books, "One", { [ids["Pages"]!]: 7 });
+  const plan = await writtenPage(loom, { projectId }, "Plan", [
+    { type: "heading", attrs: { level: 1 }, content: [styled("Now")] },
+    lineOf(styled("Dig", "bold"), styled(" by "), linkTo(trees.id), linkTo(gone.id)),
+    lineOf(linkOf({ kind: "file", projectId, path: "src/a b.ts", lines: { from: 2, to: 3 } })),
+    picture(photo, "a gate.jpg", "The gate") as Block,
+    view(books.id),
+  ]);
+  await loom.client.page.remove({ pageId: gone.id });
+  await loom.client.page.setIcon({ pageId: plan.id, icon: "🌻" });
+
+  const text = await copied(plan);
+  expect(text.split("\n\n")).toEqual([
+    "# 🌻 Plan",
+    "## Now",
+    `**Dig** by [Trees (old)](${leadingTo(`/pages/${trees.id}`)})Hedge`,
+    "src/a b.ts:2–3",
+    `![The gate](${leadingTo(`/attachments/${photo}/a%20gate.jpg`)})`,
+    "*The gate*",
+    `[Books](${leadingTo(`/pages/${books.id}`)})`,
+    expect.stringContaining(`[One](${leadingTo(`/pages/${one.id}`)})`),
+  ]);
+  // A row has its Properties, a Database its rows.
+  expect(await copied(one)).toBe("# One\n\n- **Pages:** 7\n");
+  expect(await copied(books)).toMatch(/^# Books\n\n\| Title +\| Pages +\|/);
+  await expect(copied(gone)).rejects.toThrow(gone.id);
+});
+
 const column = (words: string) => ({ type: "column", content: [lineOf(styled(words))] });
 
 test("a section goes out as one that folds, and columns one under the other", async () => {
@@ -1111,7 +1151,7 @@ test("a link to a Workspace or a chat is its name, one to a file its path of tod
   const chat = await loom.client.session.create({ projectId, text: "Which rope" });
   const wide = await loom.client.session.create({ projectId: null, text: "What is due" });
   const mast = { kind: "file", projectId, path: "src/mast.ts" } as const;
-  await writtenPage(loom, { projectId }, "Sail", [
+  const sail = await writtenPage(loom, { projectId }, "Sail", [
     lineOf(
       linkOf({ kind: "workspace", id: work.id }),
       styled(" and "),
@@ -1137,6 +1177,15 @@ test("a link to a Workspace or a chat is its name, one to a file its path of tod
     "src/main mast.ts",
     "src/main mast.ts:2–3",
     "Deleted chat, What is due\n",
+  ]);
+  // In a copy the first two lead into Loom.
+  const [project, workspace] = [`/projects/${projectId}`, `/workspaces/${work.id}`];
+  expect((await copied(sail)).split("\n\n")).toEqual([
+    "# Sail",
+    `[Rigging](${leadingTo(project + workspace)}) and [Which rope](${leadingTo(`/chats/${chat.id}`)})`,
+    "src/main mast.ts",
+    "src/main mast.ts:2–3",
+    `Deleted chat, [What is due](${leadingTo(`/chats/${wide.id}`)})\n`,
   ]);
 });
 

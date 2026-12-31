@@ -134,7 +134,13 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
         <AskClaude value={asking.ask}>
           <RowsBeside value={beside}>
             {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
-            <Writing key={String(page.database)} page={page} view={view} showsCode={showsCode} />
+            <Writing
+              key={String(page.database)}
+              page={page}
+              view={view}
+              showsCode={showsCode}
+              showCode={setShowsCode}
+            />
           </RowsBeside>
         </AskClaude>
       </FindInPage>
@@ -151,28 +157,26 @@ function RowInCard({ page, row }: { page: Page; row: Page }) {
   /** The Custom block whose code shows. */
   const [codeOf, setCodeOf] = useState<string | null>(null);
   const showsCode = codeOf === row.id;
+  const showCode = (shows: boolean) => setCodeOf(shows ? row.id : null);
   return (
     <RowBeside
       page={page}
       row={row}
       ask={() => asking.ask()}
       menu={
-        <PageMenu
-          page={row}
-          isBeside
-          code={
-            row.block && {
-              shows: showsCode,
-              show: (shows) => setCodeOf(shows ? row.id : null),
-            }
-          }
-        />
+        <PageMenu page={row} isBeside code={row.block && { shows: showsCode, show: showCode }} />
       }
     >
       {/* Each row starts anew, as a Page does. */}
       <FindInPage key={row.id} pageId={row.id}>
         <AskClaude value={asking.ask}>
-          <Writing key={String(row.database)} page={row} view={undefined} showsCode={showsCode} />
+          <Writing
+            key={String(row.database)}
+            page={row}
+            view={undefined}
+            showsCode={showsCode}
+            showCode={showCode}
+          />
         </AskClaude>
       </FindInPage>
     </RowBeside>
@@ -190,10 +194,12 @@ function Writing({
   page,
   view,
   showsCode,
+  showCode,
 }: {
   page: Page;
   /** Of a Custom block: its text, with its code, in place of what that draws. */
   showsCode: boolean;
+  showCode: (shows: boolean) => void;
 } & Pick<PageSearch, "view">) {
   const serverOf = useContext(PageServerContext);
   const queryClient = useQueryClient();
@@ -302,7 +308,7 @@ function Writing({
         <DatabaseRows page={page} viewId={view} mayAdd={!closed} startsAtNew={startsAtNew} />
       )}
       {page.block && !showsCode && code !== undefined && (
-        <CustomBlock code={code} title={pageTitle(page)} />
+        <CustomBlock code={code} title={pageTitle(page)} showCode={() => showCode(true)} />
       )}
       {opened && copy && !page.database && (
         <PageText

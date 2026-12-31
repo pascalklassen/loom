@@ -3,7 +3,7 @@
 // this in a plugin of its own, in a Page's text (block-editing.ts, link-editing.ts) and in
 // a message box (chats/message-editing.ts).
 
-import { arrivedRanges } from "@loom/pages";
+import { arrivedRanges, saysBreak } from "@loom/pages";
 import { TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
@@ -42,7 +42,9 @@ export function typedSince(
   const from = tr.mapping.map(before.from, -1);
   const to = $from.pos;
   if (from < $from.start() || from > to) return null;
-  return { from, to, typed: tr.doc.textBetween(from, to, "\n", "\ufffc") };
+  const typed = tr.doc.textBetween(from, to, "\n", (leaf) => saysBreak(leaf) || "\ufffc");
+  // Shift+Enter: they go on in another line.
+  return typed.includes("\n") ? null : { from, to, typed };
 }
 
 /** Closing a list and marking one of its entries, for the plugin that keeps it. */

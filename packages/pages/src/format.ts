@@ -15,6 +15,7 @@ import { getSchema, type JSONContent } from "@tiptap/core";
 import type { Node, Schema } from "@tiptap/pm/model";
 import { wordsOfAttachment } from "./attachment-blocks.ts";
 import { pageBlocks } from "./blocks.ts";
+import { saysBreak } from "./line-break.ts";
 import { linkTargetOf, type NameOf } from "./links.ts";
 
 /** A Page's document as it is kept and sent. */
@@ -43,7 +44,7 @@ export const emptyPage = (): PageDoc => ({ type: "doc", content: [{ type: "parag
 export function pageText(doc: Node, nameOf: NameOf): string {
   return doc.textBetween(0, doc.content.size, "\n", (node) => {
     const to = linkTargetOf(node);
-    return to ? nameOf(to) : wordsOfAttachment(node);
+    return to ? nameOf(to) : wordsOfAttachment(node) || saysBreak(node);
   });
 }
 

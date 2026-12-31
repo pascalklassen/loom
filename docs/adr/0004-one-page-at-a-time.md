@@ -14,6 +14,7 @@ The person reads or writes one thing at a time, and Pages, which are most of wha
 
 ## Consequences
 
+- A second thing goes in a second window. In a browser that is a tab. The desktop app opens any place in Loom in a window of its own, by Ctrl+click or the middle button on a link, by "Open in new window" in a "…", and by New Window in the File menu (`apps/desktop/src/main/loom-windows.ts`). Each is a whole Loom with its sidebar, none is the main one, and only the last one stays in the tray when it is closed. A window is named after its place, so that the taskbar tells them apart.
 - An address names the thing, under the Project and Workspace it is in: `/projects/<p>/workspaces/<w>/chats/<id>`. The old workbench's addresses (`?tab=`, `?thread=`, `?panel=`) lead to the page that took their place, for as long as an old notification or bookmark may name one (`apps/web/src/shell/old-addresses.ts`).
 - A place without a row in the tree marks the nearest one above it (ADR 0001). The way to it is written in the top bar.
 - Loom opens on Home, always. It has the last things opened as cards, so going on where the person was is one click, and what waits for them is seen first.

@@ -28,6 +28,7 @@ import { MessagesSquare } from "lucide-react";
 import { useSessions } from "../chats/sessions-query.ts";
 import { exportItem } from "../export/export-store.ts";
 import { importItem } from "../import/import-store.ts";
+import { copyMarkdownItem } from "../pages/copy-page.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { isDailyNotes, openToday } from "../daily-notes/daily-notes-query.ts";
 import { newDatabaseChoices } from "../databases/new-database.tsx";
@@ -261,6 +262,7 @@ const newRow = (router: AnyRouter, database: Page): Promise<void> =>
 
 /** What a Page's row offers besides its place among the others. */
 const pageItems = (router: AnyRouter, page: Page): TreeMenuItem[] => [
+  copyMarkdownItem(router.options.context.queryClient, page),
   ...(page.database ? [importItem(page)] : []),
   exportItem({ kind: "page", id: page.id }),
   {

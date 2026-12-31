@@ -3,20 +3,45 @@
 import type { FromBlock } from "@loom/blocks";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
-import { TriangleAlert } from "lucide-react";
+import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { use, useState, type ReactNode } from "react";
 import { AskClaude } from "../pages/page-chat.ts";
 import { canRunBlocks } from "./can-run.ts";
+import { spinnerAfterMs, stageWordsAfterMs, useAfter } from "../use-after.ts";
 import { LockedFrame } from "./locked-frame.tsx";
 
-export function CustomBlock({ code, title }: { code: string | null; title: string }) {
+export function CustomBlock({
+  code,
+  title,
+  showCode,
+}: {
+  code: string | null;
+  title: string;
+  /** Shows the code in the block's place. */
+  showCode: () => void;
+}) {
   const ask = use(AskClaude);
   if (code === null) {
     return <Says act={ask && <AskButton ask={() => ask()} />}>{t("blocks.empty")}</Says>;
   }
-  if (!canRunBlocks()) return <Says>{t("blocks.cantRunHere")}</Says>;
+  if (!canRunBlocks()) {
+    return (
+      <Says
+        act={
+          <Button variant="outline" onClick={showCode}>
+            {t("blocks.showCode")}
+          </Button>
+        }
+      >
+        {t("blocks.cantRunHere")}
+      </Says>
+    );
+  }
   return <Running key={code} code={code} title={title} />;
 }
+
+/** One that has drawn nothing by then may never do. */
+const givenUpAfterMs = 6_000;
 
 function Running({ code, title }: { code: string; title: string }) {
   const ask = use(AskClaude);
@@ -26,26 +51,45 @@ function Running({ code, title }: { code: string; title: string }) {
     const where = line === undefined ? words : t("blocks.atLine", { words, line });
     setTrouble((first) => first ?? where);
   });
+  const [drew, setDrew] = useState(false);
+  const [measured] = useState(() => (height: number) => setDrew(height > 0));
+  const nothingYet = !drew && trouble === null;
+  const takesLong = useAfter(nothingYet, spinnerAfterMs);
+  const takesLonger = useAfter(nothingYet, stageWordsAfterMs);
+  const gaveUp = useAfter(nothingYet, givenUpAfterMs);
   return (
     <div className="flex flex-col gap-3">
-      <LockedFrame code={code} title={title} onTrouble={heard} />
       {trouble !== null && (
-        <Says
-          sign={
-            <TriangleAlert
-              aria-hidden
-              className="mt-0.75 size-3.5 shrink-0 text-needs-you-foreground"
-            />
-          }
-          act={ask && <AskButton ask={() => ask(trouble)} />}
-        >
+        <Failed act={ask && <AskButton ask={() => ask(trouble)} />}>
           {t("blocks.trouble")}{" "}
           <span className="text-muted-foreground wrap-anywhere">{trouble}</span>
-        </Says>
+        </Failed>
       )}
+      {gaveUp ? (
+        <Failed act={ask && <AskButton ask={() => ask(t("blocks.nothing"))} />}>
+          {t("blocks.nothing")}
+        </Failed>
+      ) : (
+        takesLong && (
+          <p role="status" className="flex items-center gap-2 text-row text-muted-foreground">
+            <LoaderCircle aria-hidden className="size-4 animate-spin" />
+            {takesLonger && t("blocks.starting")}
+          </p>
+        )
+      )}
+      <LockedFrame code={code} title={title} onTrouble={heard} onHeight={measured} />
     </div>
   );
 }
+
+const Failed = (props: { children: ReactNode; act?: ReactNode }) => (
+  <Says
+    sign={
+      <TriangleAlert aria-hidden className="mt-0.75 size-3.5 shrink-0 text-needs-you-foreground" />
+    }
+    {...props}
+  />
+);
 
 const AskButton = ({ ask }: { ask: () => void }) => (
   <Button variant="outline" onClick={ask}>
@@ -53,7 +97,7 @@ const AskButton = ({ ask }: { ask: () => void }) => (
   </Button>
 );
 
-/** What Loom says of a block, on a card in its place or under it. */
+/** What Loom says of a block, on a card in its place or over it. */
 const Says = ({
   children,
   sign,

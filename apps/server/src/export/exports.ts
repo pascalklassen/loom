@@ -24,18 +24,21 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { t } from "@loom/language";
-import type { FileLinkIn } from "@loom/pages";
+import { fileLinksIn, type FileLinkIn } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { moveFinished, writeUnfinished } from "../atomic-file.ts";
 import type { Attachments } from "../attachments/attachments.ts";
 import { inWords } from "../backups/backup-error.ts";
 import { folderAt } from "../backups/backups.ts";
 import type { Database } from "../db/database.ts";
+import { filesNow } from "../files/files-now.ts";
 import { LiveStream } from "../live-stream.ts";
+import { PageError } from "../pages/page-error.ts";
 import { linkNameIn } from "../pages/link-names.ts";
 import { Pages } from "../pages/pages.ts";
 import { leadsInto } from "../paths.ts";
 import { Projects } from "../projects/projects.ts";
+import { copiedPage } from "./copied-page.ts";
 import { exportedFiles, type ExportedFile } from "./exported-files.ts";
 import { numbered } from "./file-names.ts";
 import { layoutOf, type Layout, type Tree } from "./layout.ts";
@@ -69,6 +72,8 @@ export interface ExportsOptions {
 
 /** A browser that hasn't fetched its file by then won't. */
 const fetchedWithinMs = 60_000;
+/** For so long at most a copy of a Page waits for git to say where linked files are. */
+const copyWaitsMs = 2_000;
 /** While it runs, those who watch hear of it this often. */
 const tellEveryMs = 200;
 /** A drive that hangs doesn't keep Loom from closing. */
@@ -238,6 +243,44 @@ export class Exports {
     } else run.over = this.#writeInto(run, into);
     this.live.publish(this.#status);
     return this.#status;
+  }
+
+  /**
+   * One Page's Markdown for the clipboard, as an export would write it, but that what is
+   * Loom's leads back to it: to the address where the window that asks has it.
+   */
+  async markdownOf(pageId: string, origin: string): Promise<string> {
+    const { db, today, workspace } = this.#options;
+    const read = () => {
+      const held = this.#heldIn(db);
+      const page = held.pages.find(({ id }) => id === pageId);
+      if (!page) throw new PageError("not-found", () => t("refused.pages.noPage", { id: pageId }));
+      return { held, page, doc: held.textOf(pageId) };
+    };
+    const { page, doc } = read();
+    const withFiles = new Set(
+      new Projects(db)
+        .list()
+        .filter(hasRepository)
+        .map(({ id }) => id),
+    );
+    const files = await filesNow(
+      doc ? fileLinksIn(doc) : [],
+      (link) => (withFiles.has(link.to.projectId) ? this.#fileNow(page, link) : null),
+      { forMs: copyWaitsMs },
+    );
+    // After the wait, so that all of it is of one moment.
+    const now = read();
+    return copiedPage({
+      db,
+      pages: now.held.pages,
+      today: today(),
+      page: now.page,
+      doc: now.doc,
+      files,
+      origin,
+      projectOf: (id) => workspace(id)?.projectId ?? null,
+    });
   }
 
   /** A file of the Page's own Workspace is meant as that has it, while it is open. */

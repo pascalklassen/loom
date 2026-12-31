@@ -52,7 +52,8 @@ export async function wroteAsHtmlToo(
   const write = fn(async (_text: string, _html: string | null = null) => {});
   const inOne = async ([item]: ClipboardItem[]) => {
     const as = async (type: string) => (await item!.getType(type)).text();
-    await write(await as("text/plain"), await as("text/html"));
+    const html = item!.types.includes("text/html") ? await as("text/html") : null;
+    await write(await as("text/plain"), html);
   };
   const { clipboard } = navigator;
   Object.defineProperty(navigator, "clipboard", {

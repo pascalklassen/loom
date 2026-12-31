@@ -23,6 +23,7 @@ import {
 } from "./attachment-blocks.ts";
 import { pageBlocks } from "./blocks.ts";
 import { pageSchema } from "./format.ts";
+import { LineBreakAlone } from "./line-break.ts";
 import { linkedBy, linkNode, type NameOf } from "./links.ts";
 import { linesIn, pictureLinesIn } from "./picture-lines.ts";
 import type { NewRowAttrs } from "./new-row-block.ts";
@@ -46,7 +47,6 @@ const asWords = (
   [
     ["def", ({ raw = "" }) => linesOf(raw)],
     ["image", ({ raw = "" }) => ({ type: "text", text: raw })],
-    ["br", () => ({ type: "text", text: "\n" })],
   ] satisfies [string, (token: { raw?: string; text?: string }) => JSONContent | JSONContent[]][]
 ).map(([token, parseMarkdown]) =>
   Extension.create({
@@ -206,7 +206,11 @@ function apartFromQuote(block: Extensions[number]): Extensions[number] {
 }
 
 const markdown = new MarkdownManager({
-  extensions: [...pageBlocks.map((block) => forPages[block.name]?.(block) ?? block), ...asWords],
+  extensions: [
+    ...pageBlocks.map((block) => forPages[block.name]?.(block) ?? block),
+    LineBreakAlone,
+    ...asWords,
+  ],
 });
 
 // An address without a sign stays words, as the Page it was read from has it.

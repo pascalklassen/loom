@@ -25,12 +25,14 @@ import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import type { PageSearch } from "../search.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { copyLinkItem } from "../shell/copy-link.ts";
+import { newWindowItems } from "../shell/open-in-window.ts";
 import { pageLink } from "../shell/links.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useFocusBack } from "../use-focus-back.ts";
 import { useStartWorkspace } from "../workspaces/start-from-page.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { copyMarkdownItem } from "./copy-page.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
 import { askWhereTo } from "./move-page-store.ts";
 import { askRepeat } from "../repeats/repeat-store.ts";
@@ -111,7 +113,9 @@ export function PageMenu({
                   ? [{ label: t("pages.menu.repeat"), run: () => askRepeat(page.id) }]
                   : []),
               ]),
+          ...newWindowItems(router, pageLink(page)),
           copyLinkItem(router, pageLink(page)),
+          copyMarkdownItem(router.options.context.queryClient, page),
           ...(code
             ? [
                 {

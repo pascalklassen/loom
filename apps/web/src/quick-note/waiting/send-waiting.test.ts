@@ -63,6 +63,7 @@ class Files implements AttachmentServer {
     return { have: size, here: true };
   };
   fetchPicture = async () => null;
+  titleOf = async () => null;
   url = () => "";
 }
 

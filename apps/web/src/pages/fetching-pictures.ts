@@ -113,9 +113,9 @@ const asOneStep = (tr: Transaction): Transaction => tr.setMeta("appendedTransact
 
 async function fetchOne(view: EditorView, { key, href }: Fetching): Promise<void> {
   const { server, sync } = pluginKey.getState(view.state)!;
-  /** The text, in its editor or without one, for as long as the picture has its place there. */
+  /** The text, for as long as the picture has its place there. */
   const wanted = () => {
-    const text = sync.text ?? (view.isDestroyed ? null : viewed(view));
+    const text = textNow(view, sync);
     const fetches = text && pluginKey.getState(text.state());
     const place = fetches?.fetching.find((each) => each.key === key);
     return text && fetches && place ? { text, place, isLast: fetches.isLast } : null;
@@ -130,10 +130,12 @@ async function fetchOne(view: EditorView, { key, href }: Fetching): Promise<void
   now.text.dispatch(now.isLast ? asOneStep(tr) : closeHistory(tr));
 }
 
-const viewed = (view: EditorView): PageText => ({
-  state: () => view.state,
-  dispatch: (tr) => view.dispatch(tr),
-});
+/** The text, in its editor or, once the person has left the Page, without one. */
+export const textNow = (view: EditorView, sync: PageSync): PageText | null =>
+  sync.text ??
+  (view.isDestroyed
+    ? null
+    : { state: () => view.state, dispatch: (tr: Transaction) => view.dispatch(tr) });
 
 /** Puts the picture where the link is. The words before it and after it are lines of their own. */
 function replaceLink(tr: Transaction, place: Fetching, picture: FetchedPicture): void {

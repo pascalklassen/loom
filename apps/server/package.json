@@ -25,6 +25,7 @@
     "@orpc/server": "^1.17.3",
     "@parcel/watcher": "^2.6.0",
     "@tiptap/pm": "3.35.3",
+    "entities": "^7.0.1",
     "hono": "^4.13.23",
     "unpdf": "3.1.0",
     "ws": "^8.23.1",

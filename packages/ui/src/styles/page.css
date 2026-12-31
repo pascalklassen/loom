@@ -403,14 +403,10 @@
   }
 }
 /*
- * Where they stand: a pale ground behind each, as far out as that of a marked block, while the
- * pointer or the caret is in there, and behind all of a Page's while a block is dragged. Those
- * that the Page's style draws as cards show it by themselves.
+ * Where they stand, while a block is dragged and at no other time: a pale ground behind each, as
+ * far out as that of a marked block. Those that the Page's style draws as cards show it by
+ * themselves.
  */
-.page-text[contenteditable="true"]
-  [data-columns]:is(:hover, [data-pointed], [data-caret-in])
-  > div
-  > [data-column]:not([data-cards~="columns"] :not(.card-block *, .tabs-block *)),
 .page-text[data-dragging]
   [data-columns]
   > div

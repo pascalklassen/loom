@@ -21,7 +21,7 @@ import { dropAt, moveBeside } from "./beside.ts";
 import { act, addAt, closeMenu, follow, grip, grippedIn } from "./block-editing.ts";
 import { BlockMenuItems } from "./block-menu.tsx";
 import { glideBlocks, liftBlocks } from "./block-motion.ts";
-import { columnAt, columnOf, columnsAround, rectAt, tabUnder } from "./drawn-blocks.ts";
+import { columnAt, columnOf, rectAt, tabUnder } from "./drawn-blocks.ts";
 import { scrollerOf, scrollNearEdges } from "./edge-scroll.ts";
 import { blocksOf, boxesAround, held, isColumn, landings, markAround, markTo } from "./blocks.ts";
 import { caretIntoSight, showTab } from "./shown-tabs.ts";
@@ -256,17 +256,6 @@ export function BlockGrip({
       isOver = true;
     };
   }, [view, frame, at, isThere, doc]);
-
-  // Their ground shows on the way to the grip too, which stands outside of them (page.css).
-  useLayoutEffect(() => {
-    const columns = isThere ? columnsAround(doc, at) : null;
-    const drawn = columns === null ? null : (view.nodeDOM(columns) as HTMLElement | null);
-    if (!drawn) return;
-    drawn.dataset["pointed"] = "";
-    return () => {
-      delete drawn.dataset["pointed"];
-    };
-  }, [view, at, isThere, doc]);
 
   const letGo = useCallback(() => {
     press.current = null;

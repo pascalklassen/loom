@@ -850,9 +850,9 @@ no Save button and nothing that says "saved".
   each other in the same order, so also on a phone. "Add a column" and "Stack the columns" are
   in the menu of the columns; there is no "+" between two of them. A drag lands in the
   column under the pointer, and `Alt` with an arrow goes through them one after the other.
-  Each column has a pale ground, over half of `accent`, while the pointer or the caret is in there,
-  and all of a Page's have it while a block is dragged: no line and no frame, which would read as a
-  table. Those that a Page's style draws as cards need none.
+  While a block is dragged, and at no other time, each column of the Page has a pale ground, over
+  half of `accent`: no line and no frame, which would read as a table. Those that a Page's style
+  draws as cards need none.
 - A block that is dragged to the right edge of another one, or pulled out to the left of it, comes
   to stand beside it (`side-landing.ts`), and a line on end shows where. The two are in columns
   then; beside columns it is one more of them, and one that has a column to itself takes it along.

@@ -822,35 +822,12 @@ const groundIn = (text: HTMLElement) =>
   getComputedStyle(text.querySelector("[data-column]")!).backgroundColor;
 const unseen = "rgba(0, 0, 0, 0)";
 
-/** A pale ground shows where columns stand and end while the caret or the pointer is in them, and nothing of it otherwise. */
-export const WhereColumnsStand = meta.story({
-  ...writing([
-    line("What is left to do, and what it takes."),
-    columns(
-      [heading(1, "Still open"), line("Beans go along the fence."), line("Peas behind them.")],
-      [heading(1, "By when"), line("The rest waits until March.")],
-    ),
-    line("End"),
-  ]),
-  play: async ({ canvas }) => {
-    const text = await textOf(canvas);
-    await caretBehind(canvas, "End");
-    await waitFor(() => expect(groundIn(text)).toBe(unseen));
-    await caretBehind(canvas, "The rest waits until March.");
-    await waitFor(() => expect(groundIn(text)).not.toBe(unseen));
-    await caretBehind(canvas, "End");
-    await waitFor(() => expect(groundIn(text)).toBe(unseen));
-    // So it does for a block whose grip shows, which stands outside of them.
-    await gripOf(canvas, "Beans go along the fence.");
-    await waitFor(() => expect(groundIn(text)).not.toBe(unseen));
-  },
-});
-
-/** While a block is dragged, all columns of the Page show where they are. */
+/** While a block is dragged, a pale ground shows where all columns of the Page are. Without a drag there is none, also with the caret in one. */
 export const ColumnsShowInADrag = meta.story({
   ...writing(threeParts),
   play: async ({ canvas }) => {
     const text = await textOf(canvas);
+    await caretBehind(canvas, "Beans");
     const grip = await gripOf(canvas, "End");
     await expect(groundIn(text)).toBe(unseen);
     const { left, top } = (await words(canvas, "Peas")).getBoundingClientRect();

@@ -597,6 +597,30 @@ body:has([data-sheet]) [data-sonner-toaster] {
 }
 
 /*
+ * A Page while the panel beside it is dragged (apps/web/src/shell/held-page.ts): the panel goes
+ * over it, and "--held" is the room it has more than before, on what stays as wide as it was.
+ */
+@property --held {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+[data-held] {
+  position: relative;
+  overflow: clip;
+  & > [data-frame] {
+    flex: none;
+    width: 100%;
+  }
+  & > [data-beside] [data-side-place] {
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    z-index: 20;
+  }
+}
+
+/*
  * How much of a View is in sight, and how wide it is (apps/web/src/databases/use-room.ts). They
  * are for the element they stand on alone, so that a change of them styles nothing in it anew.
  */

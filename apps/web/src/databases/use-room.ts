@@ -13,6 +13,7 @@ import {
   type RefCallback,
   type RefObject,
 } from "react";
+import { isHeld } from "../shell/held-page.ts";
 
 /** Under this many pixels a View is narrow. */
 export const narrowUnder = 560;
@@ -69,6 +70,7 @@ export function useRoom(isTile = false): Room & { ref: RefCallback<HTMLElement>;
   const tell = useCallback<Tell>((element) => {
     if (!element) return;
     told.current.add(element);
+    Object.assign(element.dataset, { staysAsWide: "" });
     write(element, widths.current);
     return () => void told.current.delete(element);
   }, []);
@@ -76,6 +78,8 @@ export function useRoom(isTile = false): Room & { ref: RefCallback<HTMLElement>;
     (element: HTMLElement) => {
       const page = isTile ? null : element.closest<HTMLElement>("[data-page-column], main");
       const measure = () => {
+        // Once it is let go of it is measured again.
+        if (page && isHeld(page)) return;
         const whole = element.clientWidth;
         // One that isn't laid out, under what covers it say, has no width of its own.
         if (whole === 0) return;
@@ -86,7 +90,7 @@ export function useRoom(isTile = false): Room & { ref: RefCallback<HTMLElement>;
         // Columns in a text are what "cqw" goes by in them, and those stay as wide as they are.
         const inColumns = element.closest("[data-columns]") !== null;
         const upTo = (free: number) =>
-          inColumns ? `${page!.offsetWidth - free}px` : `calc(100cqw - ${free}px)`;
+          inColumns ? `${page!.offsetWidth - free}px` : `calc(100cqw - ${free}px - var(--held))`;
         widths.current = {
           "--view-seen": cut ? upTo(before) : "",
           "--view-to-panel": cut ? upTo(before - beforePanel) : "",

@@ -429,6 +429,9 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   (`StaysPut`, `useRoom`). The title, the text, the columns of a table and of a board keep their
   place and width and go on under the panel. A table and a board scroll sideways by themselves up
   to its edge, and the Page as far as its text is cut; the caret and the focus come into sight.
+  While the edge is dragged only the panel moves, over the Page, and the Page is laid out once, as
+  the edge is let go of (`holdPage`, `apps/web/src/shell/held-page.ts`). A table that goes on
+  under the panel ends in a hairline before its "+" there, as at its left, with no fade.
   The top bar's buttons and the line over a View's rows end before the panel: `inSight` for such a
   line, `upToPanel` for what scrolls by itself. That line never wraps: Filter and Sort become
   their icons, and the Views without room go into "4 more" (`PillLine`), never the one that

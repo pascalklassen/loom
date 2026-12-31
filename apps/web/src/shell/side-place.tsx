@@ -16,6 +16,7 @@ import {
   useSideWidth,
   type Beside,
 } from "./side-width-store.ts";
+import { holdPage } from "./held-page.ts";
 import { useWideScreen } from "./use-wide-screen.ts";
 import { WidthEdge } from "./width-edge.tsx";
 
@@ -84,6 +85,7 @@ export function SidePlace({
         range={panelWidth[of]}
         setWidth={(to) => setWidth(of, to)}
         reset={() => setWidth(of, null)}
+        hold={() => panel.current && holdPage(panel.current, panelWidth[of])}
         className="absolute inset-y-0 left-0 max-md:hidden"
       />
       <header

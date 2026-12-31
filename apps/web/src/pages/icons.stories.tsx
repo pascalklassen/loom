@@ -280,15 +280,17 @@ export const OnAPhone = meta.story({
   },
 });
 
-/** Its lines would be lost in a cover, so it stands below one, as the plain sign does. */
-export const UnderACover = meta.story({
+/** It overlaps the lower edge of a cover, as an emoji does. */
+export const OverACover = meta.story({
   ...at(covered),
   play: async ({ canvas }) => {
     const icon = await iconOf(canvas);
+    await waitFor(() => expect(drawn(icon, "fish")).toBeVisible());
     const cover = await canvas.findByRole("img", { name: "Cover", hidden: true });
-    await expect(icon.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      cover.getBoundingClientRect().bottom,
-    );
+    const edge = cover.getBoundingClientRect().bottom;
+    const { top, bottom } = drawn(icon, "fish")!.getBoundingClientRect();
+    await expect(top).toBeLessThan(edge);
+    await expect(bottom).toBeGreaterThan(edge);
   },
 });
 

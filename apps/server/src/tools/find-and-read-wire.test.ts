@@ -223,7 +223,10 @@ test("Read gives every kind of block as Markdown", async () => {
       content: [item("listItem", "Dig"), item("listItem", "Sow")],
     },
     { type: "taskList", content: [item("taskItem", "Buy: done"), item("taskItem", "Water")] },
-    { type: "blockquote", content: [line("Sow thin,"), line("reap thick.")] },
+    {
+      type: "blockquote",
+      content: [line("Sow thin,"), lineOf(styled("reap"), { type: "hardBreak" }, styled("thick."))],
+    },
     { type: "horizontalRule" },
     {
       type: "callout",
@@ -325,7 +328,7 @@ First line
 
 > Sow thin,
 >
-> reap thick.
+> reap<br>thick.
 
 ---
 

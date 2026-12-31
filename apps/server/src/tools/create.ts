@@ -10,7 +10,7 @@ import {
   type Page,
   type ToolPageChange,
 } from "@loom/contract";
-import { blockCode, linkTargetOf, pageFormat, type PageDoc } from "@loom/pages";
+import { blockCode, linkTargetOf, pageFormat, saysBreak, type PageDoc } from "@loom/pages";
 import { docOf, readMarkdown } from "@loom/pages/markdown";
 import { fromLooms, loomTemplateNamed, loomTemplates, propertiesOf } from "@loom/databases";
 import type { Node } from "@tiptap/pm/model";
@@ -54,7 +54,7 @@ const aboutBlocks =
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables (“<br>” starts a new line in a cell), dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutSections} ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${aboutBlocks} ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block. A quote whose first line starts with an emoji is a callout: “> 💡 …”. ${aboutSections} ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${aboutBlocks} ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(
@@ -243,7 +243,7 @@ function startOf(
   // Of a first block that is too long by itself, the start of its words.
   const start = doc.textBetween(0, Math.min(shownAtMost, doc.content.size), "\n", (node) => {
     const to = linkTargetOf(node);
-    return to ? `[Link](${linkAddressOf(to)})` : "";
+    return to ? `[Link](${linkAddressOf(to)})` : saysBreak(node);
   });
   const text = shown.length > 0 ? shown : readMarkdown(start);
   return {

@@ -625,6 +625,8 @@ no Save button and nothing that says "saved".
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).
+- `Enter` starts the next block, and `Shift+Enter` another line in the same one, with no gap and
+  no second bullet or box. In a cell and in code both make a line.
 - `/` and "+" open one list of blocks under the caret, with rows of
   `h-row`; what is typed narrows it, and Enter takes the first. The kinds, their
   names and icons are in `block-kinds.ts` alone, for "Turn into" as well.

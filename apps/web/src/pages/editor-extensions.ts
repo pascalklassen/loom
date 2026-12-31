@@ -42,6 +42,7 @@ import { CodeView } from "./code-view.tsx";
 import { columnsView } from "./columns-view.ts";
 import { fetchingPictures } from "./fetching-pictures.ts";
 import { linesSaid } from "./lines-said.ts";
+import { LineBreaks } from "./line-breaks.ts";
 import { LinkEditing } from "./link-editing.ts";
 import { Folds } from "./folds.ts";
 import { foldTitleView, foldView } from "./fold-view.ts";
@@ -236,6 +237,7 @@ export function editorExtensions(
     Clipboard.configure({ around }),
     addingFiles(attachments, pageId),
     fetchingPictures(attachments, sync),
+    LineBreaks,
     CodeEditing,
     TableEditing,
     StillUnderPointer,

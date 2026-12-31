@@ -597,6 +597,7 @@ export const Menu = meta.story({
       "Move to…",
       expect.stringMatching(/^Move up/),
       expect.stringMatching(/^Move down/),
+      "Put beside the block above",
       "Ask Claude",
       "Delete",
     ]);

@@ -850,7 +850,15 @@ no Save button and nothing that says "saved".
   each other in the same order, so also on a phone. "Add a column" and "Stack the columns" are
   in the menu of the columns; there is no "+" between two of them. A drag lands in the
   column under the pointer, and `Alt` with an arrow goes through them one after the other.
-  A column that loses its last block keeps an empty line; Backspace there takes it away.
+  A thin line in `input` stands around columns, and one between two of them, while the pointer or
+  the caret is in there, and around all of a Page's while a block is dragged.
+- A block that is dragged to the right edge of another one, or pulled out to the left of it, comes
+  to stand beside it (`side-landing.ts`), and a line on end shows where. The two are in columns
+  then; beside columns it is one more of them, and one that has a column to itself takes it along.
+  Where columns would have no room beside each other it lands above or below, as ever. "Put beside
+  the block above" in a block's menu does the same. A column whose last block is dragged out goes,
+  and one that is left is no column any more. When that block goes by a key or is deleted, the
+  column keeps an empty line; Backspace there takes it away.
 - Tabs are a row of the pills a Database's Views have, and under it the blocks of the one that
   shows, in a hairline frame around both (`tabs-view.tsx`, `.tabs-block` in `page.css`). It looks as
   a card does, so it needs no style of its Page; where that has cards it takes their edge, corners
@@ -1592,7 +1600,7 @@ so its keys show in Settings and in the row's menu.
   tabs, the window's tabs and cards of a gallery, and in a plain table on a Page. Where rows have sub-items a line
   in the gap says how deep it will stand.
 - Blocks on a Page and the rows of the tree stay where they are, as the words around them are to
-  be read meanwhile. They show the place by a line in `landing` (`DropLine`), 4 px wide, and the row
+  be read meanwhile. They show the place by a line in `landing` (`DropLine`), 4 px wide and on end beside a block, and the row
   of the tree that a Page goes into is filled in `selected`. A line shows too where nothing can
   make room beforehand: tiles of several widths, tabs that go on in a next line, merged cells.
 - What stands one under the other is taken hold of by its six dots, `DragHandle` in the kit, at

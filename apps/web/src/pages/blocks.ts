@@ -32,7 +32,7 @@ export interface Held {
 /** The text and what is selected in it: a state, or a transaction on its way. */
 type Text = Pick<EditorState, "doc" | "selection">;
 
-const isList = (node: Node): boolean => node.type.isInGroup("list");
+export const isList = (node: Node): boolean => node.type.isInGroup("list");
 
 /** What holds blocks as the text itself does. */
 const holders = new Set(["doc", "fold", "column", "tab", "styled", "synced", "card"]);
@@ -354,7 +354,7 @@ export function reselect(
 }
 
 /** The blocks, with the list around them if nothing else is in it: no list stays behind empty. */
-function wholly(doc: Node, { from, to }: Held): Held {
+export function wholly(doc: Node, { from, to }: Held): Held {
   const $from = doc.resolve(from);
   const alone = isList($from.parent) && $from.parent.content.size === to - from;
   return alone ? { from: $from.before(), to: $from.after() } : { from, to };

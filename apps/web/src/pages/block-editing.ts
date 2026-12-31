@@ -648,9 +648,13 @@ export const BlockEditing = Extension.create<{ around: AroundBlocks }>({
             const adding = addingIn(state);
             const choices = adding && choicesIn(adding, around.databases);
             const choice = choices?.[Math.min(adding!.at, choices.length - 1)];
-            return choice
-              ? { "aria-controls": addListId, "aria-activedescendant": addOptionId(choice) }
-              : {};
+            return {
+              ...(choice
+                ? { "aria-controls": addListId, "aria-activedescendant": addOptionId(choice) }
+                : {}),
+              // For page.css, which shows where columns stand meanwhile.
+              ...(grippedIn(state)?.by === "drag" ? { "data-dragging": "" } : {}),
+            };
           },
           handleKeyDown(view, event) {
             if (event.isComposing) return false;

@@ -4209,6 +4209,7 @@ export const de = {
       },
       dragColumns: "Ziehen ändert die Breiten, Doppelklick macht sie gleich",
       stack: "Spalten untereinander stellen",
+      besideAbove: "Neben den Block darüber stellen",
       addBelow: "Block darunter hinzufügen",
       moveOrChange: "Diesen Block verschieben oder ändern",
       gripHelp: "Ziehen zum Verschieben, Klicken für mehr",

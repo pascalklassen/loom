@@ -4194,6 +4194,7 @@ export const en = {
       },
       dragColumns: "Drag to change the widths, double-click to make them equal",
       stack: "Stack the columns",
+      besideAbove: "Put beside the block above",
       addBelow: "Add a block below",
       moveOrChange: "Move or change this block",
       gripHelp: "Drag to move, click for more",

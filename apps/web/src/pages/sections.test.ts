@@ -3,6 +3,7 @@ import { docOf, readMarkdown, pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { expect, test } from "vitest";
+import { besideAbove, dropAt, moveBeside } from "./beside.ts";
 import { turnsInto } from "./block-kinds.ts";
 import {
   addColumn,
@@ -120,6 +121,13 @@ function after(short: string, words: string, doIt: (tr: Transaction) => unknown)
   const { tr } = state;
   doIt(tr);
   tr.doc.check();
+  // Undo takes each of its steps back.
+  const back = tr.steps.reduceRight((now, step, at) => {
+    const { doc: before, failed } = step.invert(tr.docs[at]!).apply(now);
+    expect(failed).toBeNull();
+    return before!;
+  }, tr.doc);
+  expect(back.eq(doc)).toBe(true);
   return inShort(tr.doc);
 }
 const move = (by: -1 | 1) => (tr: Transaction) => moveBy(tr, held(tr)!, by);
@@ -260,6 +268,102 @@ test("columns of their own widths keep their proportions as one comes or goes", 
   expect(widthsAfter("[a|b]", [8, 4], (tr) => addColumn(tr, 0))).toEqual(["[a|b|_]", [5, 3, 4]]);
   expect(widthsAfter("[a|b|c]", [6, 3, 3], withoutC)).toEqual(["[a|b]", [8, 4]]);
   expect(widthsAfter("[a|b|c]", [3, 3, 6], withoutC)).toEqual(["[a|b]", null]);
+});
+
+/** The block or the columns with these words, by where it starts in the text itself. */
+const topOf = (doc: Node, words: string) => doc.resolve(placeOf(doc, words)).before(1);
+/** Puts the block of the caret beside the one with these words, and has its words selected after. */
+const beside = (words: string, index: number) => (tr: Transaction) => {
+  const said = tr.selection.$from.parent.textContent;
+  const done = moveBeside(tr, held(tr)!, { at: topOf(tr.doc, words), index });
+  expect(tr.selection.$from.parent.textContent).toBe(said);
+  return done;
+};
+
+test("a block put beside another one makes columns of both", () => {
+  expect(after("a x b", "x", beside("a", 1))).toBe("[a|x] b");
+  expect(after("a x b", "x", beside("a", 0))).toBe("[x|a] b");
+  expect(after("a x b", "x", beside("b", 1))).toBe("a [b|x]");
+  expect(after("a x b", "x", beside("b", 0))).toBe("a [x|b]");
+  // An item leaves its list with one of its own, also beside that list.
+  expect(after("-a -x b", "x", beside("b", 1))).toBe("-a [b|-x]");
+  expect(after("-a -x b", "x", beside("a", 1))).toBe("[-a|-x] b");
+  expect(after("-x b", "x", beside("b", 0))).toBe("[-x|b]");
+  expect(after("a T{x}", "x", beside("a", 1))).toBe("[a|x] T{_}");
+  // Beside itself there is nothing to do.
+  expect(after("a x", "x", beside("x", 1))).toBe("a x");
+  expect(after("a -x", "x", beside("x", 1))).toBe("a -x");
+});
+
+test("beside columns it is one more of them, as long as there is room", () => {
+  const places = [0, 1, 2].map((index) => after("x [a|b]", "x", beside("a", index)));
+  expect(places).toEqual(["[x|a|b]", "[a|x|b]", "[a|b|x]"]);
+  expect(after("x [a|b|c]", "x", beside("a", 1))).toBe("x [a|b|c]");
+  // One that is all of its column takes that along, so there is room.
+  const moved = [0, 1, 2, 3].map((index) => after("[a|x|c]", "x", beside("a", index)));
+  expect(moved).toEqual(["[x|a|c]", "[a|x|c]", "[a|x|c]", "[a|c|x]"]);
+  expect(after("[x|a]", "x", beside("a", 2))).toBe("[a|x]");
+  expect(after("[a x|b]", "x", beside("a", 2))).toBe("[a|b|x]");
+  // The words of the others stay selected as well.
+  const { tr } = EditorState.create({ doc: parsed("[a|b c|x]") });
+  tr.setSelection(TextSelection.create(tr.doc, placeOf(tr.doc, "c")));
+  const x = placeOf(tr.doc, "x") - 1;
+  moveBeside(tr, { from: x, to: x + 3 }, { at: 0, index: 0 });
+  expect([inShort(tr.doc), tr.selection.$from.parent.textContent]).toEqual(["[x|a|b c]", "c"]);
+});
+
+const drop = (at: (doc: Node) => number) => (tr: Transaction) => {
+  dropAt(tr, held(tr)!, at(tr.doc));
+  expect(tr.selection.$from.parent.textContent).toBe("x");
+};
+
+test("a column that a drag empties goes, and one that is left is none any more", () => {
+  const end = drop((doc) => doc.content.size);
+  expect(after("[a|x] b", "x", end)).toBe("a b x");
+  expect(after("[x|a b]", "x", end)).toBe("a b x");
+  expect(after("[a|x|b]", "x", end)).toBe("[a|b] x");
+  expect(after("[a|-x] b", "x", end)).toBe("a b -x");
+  expect(after("[a|b x]", "x", end)).toBe("[a|b] x");
+  expect(
+    after(
+      "[x|a]",
+      "x",
+      drop((doc) => placeOf(doc, "a") - 1),
+    ),
+  ).toBe("x a");
+  expect(after("a [b|x]", "x", beside("a", 1))).toBe("[a|x] b");
+});
+
+const put = (words: string, index: number) => (tr: Transaction) => {
+  const at = placeOf(tr.doc, words) - 1;
+  moveBeside(tr, { from: at, to: at + 3 }, { at: 0, index });
+};
+
+test("columns keep their proportions as a block comes to stand beside them or among them", () => {
+  expect(widthsAfter("[a|b] x", [8, 4], put("x", 0))).toEqual(["[x|a|b]", [4, 5, 3]]);
+  expect(widthsAfter("[a|b|x]", [2, 4, 6], put("x", 0))).toEqual(["[x|a|b]", [6, 2, 4]]);
+  expect(
+    widthsAfter("[a|b|x] c", [6, 3, 3], (tr) => {
+      const at = placeOf(tr.doc, "x") - 1;
+      dropAt(tr, { from: at, to: at + 3 }, tr.doc.content.size);
+    }),
+  ).toEqual(["[a|b] c x", [8, 4]]);
+});
+
+const placeAbove = (short: string) => {
+  const doc = parsed(short);
+  return besideAbove(doc, held({ doc, selection: TextSelection.create(doc, placeOf(doc, "x")) })!);
+};
+
+test("the menu puts a block beside the one above it, unless it is in columns", () => {
+  expect(placeAbove("a x")).toEqual({ at: 0, index: 1 });
+  expect(placeAbove("a -b -x")).toEqual({ at: 0, index: 1 });
+  expect(placeAbove("[a|b] x")).toEqual({ at: 0, index: 2 });
+  expect([placeAbove("x a"), placeAbove("T{x}"), placeAbove("[a|b x]")]).toEqual([
+    "none above",
+    "none above",
+    "in columns",
+  ]);
 });
 
 test("the mark goes on into columns, and takes them whole from one column to the next", () => {

@@ -66,6 +66,7 @@ import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import type { Chord } from "../keyboard/chords.ts";
 import { moveKeys, moveLineKeys } from "../keyboard/text-keys.ts";
 import { useAskAbout } from "./ask-claude.tsx";
+import { besideAbove, moveBeside, topmost } from "./beside.ts";
 import { act, grip, grippedIn } from "./block-editing.ts";
 import { glideBlocks } from "./block-motion.ts";
 import { kindOf, nameOfKind, pageKind, turnsInto, type KindNow } from "./block-kinds.ts";
@@ -89,6 +90,7 @@ import {
 import { glideWidths } from "./columns-view.ts";
 import { areBeside, columnOf } from "./drawn-blocks.ts";
 import { StyleAround } from "./page-look.tsx";
+import { hasRoom } from "./side-landing.ts";
 import { CopyPartLinkContext } from "./part-links.ts";
 import { useIsShown, useShownWebsites } from "./shown-websites.ts";
 import { SendingBlocksContext, type SendingBlocks } from "./sending-blocks.ts";
@@ -234,7 +236,11 @@ export function useBlockActions(
       goesTo: "dialog",
       run: () => sending.askWhere(view, blocks),
     },
-    moves: [move(state, view, blocks, -1), move(state, view, blocks, 1)],
+    moves: [
+      move(state, view, blocks, -1),
+      move(state, view, blocks, 1),
+      ...besideActions(state, view, blocks),
+    ],
     ask: askAbout && {
       name: t("pages.ask.claude"),
       sign: Sparkles,
@@ -359,6 +365,27 @@ const move = (state: EditorState, view: EditorView, blocks: Held, by: -1 | 1): D
   withheld: canMove(state.doc, blocks, by) ? null : by < 0 ? t("shell.atTop") : t("shell.atBottom"),
   run: () => glideBlocks(view, () => act(view, (tr, each) => moveBy(tr, each, by))),
 });
+
+/** What a drag to a block's side does. None where columns have no room, or the blocks are in some. */
+function besideActions({ doc }: EditorState, view: EditorView, blocks: Held): DoingAction[] {
+  const beside = besideAbove(doc, blocks);
+  if (beside === "in columns") return [];
+  const action = { name: t("pages.block.besideAbove"), sign: Columns2 };
+  if (beside === "none above") {
+    return hasRoom(view, topmost(doc, blocks), 2)
+      ? [{ ...action, withheld: t("shell.atTop"), run: () => {} }]
+      : [];
+  }
+  const columns = beside.index + 1;
+  if (columns <= mostColumns && !hasRoom(view, beside.at, columns)) return [];
+  return [
+    {
+      ...action,
+      withheld: columns > mostColumns ? t("pages.block.columnRoom", { most: mostColumns }) : null,
+      run: () => glideBlocks(view, () => act(view, (tr, each) => moveBeside(tr, each, beside))),
+    },
+  ];
+}
 
 const tableChanges = (): (Named & { change: TableChange })[] => [
   { change: "add-row", name: t("pages.block.addRow"), sign: Plus },

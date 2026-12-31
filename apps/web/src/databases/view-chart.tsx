@@ -36,6 +36,7 @@ export function ViewChart({
   today,
   narrow,
   asTable,
+  isTile,
   change,
 }: ViewHandle & {
   /** What it is called, for a screen reader. */
@@ -47,6 +48,8 @@ export function ViewChart({
   narrow: boolean;
   /** Its numbers in place of the drawing. */
   asTable: boolean;
+  /** On a dashboard, where nothing is set up. */
+  isTile: boolean;
 }) {
   const onlyToRead = use(OnlyToRead);
   const [behind, setBehind] = useState<Behind | null>(null);
@@ -125,7 +128,7 @@ export function ViewChart({
           ))}
         </ul>
       )}
-      {totalsIn(setup, view).length === 0 && !onlyToRead && (
+      {totalsIn(setup, view).length === 0 && !onlyToRead && !isTile && (
         <div className="text-row">
           <p className="text-muted-foreground">{t("databases.view.chartCountsRows")}</p>
           <AddTotal setup={setup} view={view} change={change} />

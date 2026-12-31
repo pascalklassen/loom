@@ -9,6 +9,7 @@ import {
   Node,
   type NodeConfig,
 } from "@tiptap/core";
+import { breaksInCell } from "./line-break.ts";
 
 const roles: Record<string, string> = {
   table: "table",
@@ -27,7 +28,7 @@ const Table = Node.create({
   renderHTML: () => ["table", ["tbody", 0]],
   renderMarkdown: ({ content: rows = [] }, { renderChildren }) => {
     const lines = inColumns(rows, (inside) =>
-      renderChildren(inside, "<br>").replaceAll("|", "\\|").replaceAll("\n", " "),
+      renderChildren(breaksInCell(inside), "<br>").replaceAll("|", "\\|").replaceAll("\n", " "),
     );
     const [first = [], ...others] = lines;
     // Markdown has a table start with its headings; one without them gets empty ones.
@@ -68,11 +69,11 @@ interface MarkdownCell {
   tokens: MarkdownToken[];
 }
 
-/** The lines of a cell: "<br>" goes to the next one. */
+/** The lines of a cell: "<br>" goes to the next one, "<br/>" is a break in one. */
 function linesIn(tokens: MarkdownToken[], { parseChildren }: MarkdownParseHelpers): JSONContent[] {
   const lines: MarkdownToken[][] = [[]];
   for (const token of tokens) {
-    if (/^<br *\/?>$/i.test(token.raw ?? "")) lines.push([]);
+    if (/^<br *>$/i.test(token.raw ?? "")) lines.push([]);
     else lines.at(-1)!.push(token);
   }
   return parseChildren(lines.map((line) => ({ type: "paragraph", tokens: line })));

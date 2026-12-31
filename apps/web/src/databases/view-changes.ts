@@ -16,6 +16,21 @@ import { rememberChanges } from "./ways-back.ts";
  */
 export type ViewChange = Omit<ViewPatch, "shown" | "widths"> & { column?: ViewColumn };
 
+/** The settings a change gives: of a View's columns, which change one at a time, those that are others then. */
+export function patchOf(
+  now: Pick<View, "shown" | "widths" | "totals">,
+  { column, ...patch }: ViewChange,
+): ViewPatch {
+  if (!column) return patch;
+  const { shown, widths, totals } = withColumn(now, column);
+  return {
+    ...patch,
+    ...(shown === now.shown ? {} : { shown }),
+    ...(widths === now.widths ? {} : { widths }),
+    ...(totals === now.totals ? {} : { totals }),
+  };
+}
+
 /**
  * A View and the way to change what it asks and shows, wherever it is kept: with its
  * Database, or in a Page's text.

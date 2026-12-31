@@ -61,11 +61,30 @@ addEventListener("message", function start(event) {
     "<style>" + ${JSON.stringify("html{background:var(--background);color:var(--foreground);font:var(--text-row,0.875rem)/1.5 var(--interface-font)}body{margin:0}*,::before,::after{box-sizing:border-box}")} + "</style></head><body>";
   const trouble = (words, line) =>
     say({ type: "trouble", words: String(words), ...(line > 0 ? { line } : {}) });
-  addEventListener("error", (failed) => trouble(failed.message, failed.lineno));
+  // What counts a script's lines starts at its tag.
+  const tags = [...code.matchAll(/<script\\b/gi)].map(
+    ({ index }) => code.slice(0, index).split("\\n").length - 1);
+  const lineOf = (line) => {
+    const nth = tags.length === 1 ? 0 : [...document.scripts].indexOf(document.currentScript);
+    return line > 0 && nth in tags ? tags[nth] + line : 0;
+  };
+  addEventListener("error", ({ error, message, lineno }) =>
+    trouble(error instanceof Error ? error : message, lineOf(lineno)));
   addEventListener("unhandledrejection", ({ reason }) =>
     trouble((reason && reason.message) || reason));
-  addEventListener("securitypolicyviolation", ({ effectiveDirective, blockedURI, lineNumber }) =>
-    trouble("Refused by the lock (" + effectiveDirective + "): " + blockedURI, lineNumber));
+  addEventListener("securitypolicyviolation", ({ effectiveDirective, blockedURI }) =>
+    trouble("Refused by the lock (" + effectiveDirective + "): " + blockedURI));
+  // The keys that are Loom's wherever the person is, unless the block took one.
+  addEventListener("keydown", (event) => {
+    if (event.defaultPrevented) return;
+    const isLooms = event.key === "Escape" ||
+      ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
+        ["f", "k"].includes(event.key.toLowerCase()));
+    if (!isLooms) return;
+    event.preventDefault();
+    const { key, ctrlKey, metaKey } = event;
+    say({ type: "key", key: key === "Escape" ? key : key.toLowerCase(), ctrlKey, metaKey });
+  });
   document.write(before);
   document.documentElement.lang = language;
   wear(look);

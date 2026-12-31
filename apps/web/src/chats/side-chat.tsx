@@ -9,6 +9,7 @@ import { Maximize2, SquarePen } from "lucide-react";
 import { useEffect } from "react";
 import { useFindItem } from "../find/use-find-item.ts";
 import { copyLinkItem } from "../shell/copy-link.ts";
+import { newWindowItems } from "../shell/open-in-window.ts";
 import { MoreMenu } from "../shell/corner-menu.tsx";
 import { chatLink, newChatLink, type Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
@@ -93,7 +94,11 @@ export function SideChat({
             <span className="flex md:hidden">
               <MoreMenu
                 of={session.title}
-                items={[findItem, copyLinkItem(router, chatLink(session))]}
+                items={[
+                  findItem,
+                  ...newWindowItems(router, chatLink(session)),
+                  copyLinkItem(router, chatLink(session)),
+                ]}
               />
             </span>
           )}

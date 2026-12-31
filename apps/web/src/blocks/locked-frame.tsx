@@ -14,6 +14,18 @@ type Trouble = Extract<FromBlock, { type: "trouble" }>;
 /** In pixels. Taller ones scroll inside: one that grows with its frame would never end. */
 const tallest = 4000;
 
+/** Hands Loom a key that was pressed in the frame, whose own events stay in it. */
+function pressIn(
+  frame: HTMLIFrameElement | null,
+  { type: _type, ...key }: Extract<FromBlock, { type: "key" }>,
+): void {
+  // Of a frame the person isn't in, it is no press of theirs.
+  if (!frame || document.activeElement !== frame) return;
+  // From here on the keys are Loom's again.
+  if (key.key === "Escape") frame.blur();
+  frame.dispatchEvent(new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true }));
+}
+
 /** Runs `code`; other code needs another `LockedFrame`. */
 export function LockedFrame({
   code,
@@ -59,6 +71,7 @@ export function LockedFrame({
         onHeight?.(said.height);
       }
       if (said?.type === "trouble") onTrouble(said);
+      if (said?.type === "key") pressIn(frame.current, said);
     });
     port1.start();
     const start: ToBlock = { type: "start", code, look, language: spoken() };

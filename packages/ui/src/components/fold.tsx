@@ -44,7 +44,8 @@ class Fold extends React.Component<FoldProps> {
       if (!this.props.open) this.#keep(frame, was.inside);
       const size = this.props.open ? this.#sizeOf(frame) : 0;
       this.#moving = resize(frame, this.props.along ?? "height", [was.size, size]);
-      this.#moving?.addEventListener("finish", this.#settle);
+      // Before whoever waits for it to stand still (`settling`); not where it is broken off.
+      this.#moving?.finished.then(this.#settle, () => {});
       if (!this.#moving) this.#settle();
     }
     if (this.props.open && this.props.comesIntoView) this.#comeIntoView();

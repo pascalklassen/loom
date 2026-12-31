@@ -9,6 +9,13 @@ export interface Point {
   y: number;
 }
 
+interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 const glides = { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" } as const;
 const gliding = "glide";
 /** What stands aside for something that is dragged. */
@@ -60,14 +67,12 @@ export function resize(
   [from, to]: readonly [number, number],
 ): Animation | null {
   if (isStill() || Math.abs(from - to) < 1) return null;
-  const cut = along === "height" ? { overflowY: "clip" } : { overflowX: "clip" };
-  return element.animate(
-    [
-      { [along]: `${from}px`, ...cut },
-      { [along]: `${to}px`, ...cut },
-    ],
-    { ...glides, id: gliding },
-  );
+  // Among others that share the width of a line, only its limits hold it to one.
+  const at = (size: number) =>
+    along === "height"
+      ? { height: `${size}px`, overflowY: "clip" }
+      : { width: `${size}px`, minWidth: `${size}px`, maxWidth: `${size}px`, overflowX: "clip" };
+  return element.animate([at(from), at(to)], { ...glides, id: gliding });
 }
 
 /**
@@ -122,6 +127,105 @@ export function leave(
     const away = copy.animate([{ opacity }, { opacity: 0, ...to }], { ...fades, id: gliding });
     for (const end of ["finish", "cancel"]) away.addEventListener(end, () => copy.remove());
   });
+}
+
+/** Where something is in a stretch of lines that opens or shuts, from 0 at its top to 1 at its end. */
+export interface Part {
+  from: number;
+  to: number;
+  /** How far the line over the stretch comes or goes meanwhile. */
+  by: Point;
+}
+
+/** What shows of it: beside it stands what belongs to it, such as the grip of a row. */
+const seenWhole = "inset(0 -100vw)";
+const seenNone = "inset(0 -100vw 100%)";
+
+/** Lets a new line come to be seen as the ones under it make way, as in a `Fold`. */
+export function unroll(line: Element, { from, to, by }: Part): void {
+  if (isStill()) return;
+  line.animate(
+    [
+      { offset: 0, clipPath: seenNone, transform: `translate(${by.x}px, ${by.y}px)` },
+      { offset: from, clipPath: seenNone },
+      { offset: to, clipPath: seenWhole },
+      { offset: 1, clipPath: seenWhole, transform: "none" },
+    ],
+    { ...glides, id: gliding },
+  );
+}
+
+/** Copies of what is in a list, made while all of it is there, for those that go from it. */
+export class Copies {
+  #copies = new Map<Element, HTMLElement>();
+  #layer: HTMLElement;
+  #within: HTMLElement;
+
+  /** `room` is what they stand in: a copy shows no further than they did. */
+  constructor(elements: Iterable<HTMLElement>, room: HTMLElement) {
+    this.#within = room.parentElement ?? document.body;
+    const sight = sightOf(room);
+    this.#layer = layerAt(sight);
+    this.#layer.dataset["slot"] = "leaving";
+    this.#layer.style.overflow = "clip";
+    for (const element of elements) {
+      const box = element.getBoundingClientRect();
+      if (box.bottom <= sight.top || box.top >= sight.top + sight.height) continue;
+      this.#copies.set(element, placedCopy(element, box, sight));
+    }
+  }
+
+  /**
+   * Shows a copy of each of these, which are gone: it fades, or shuts as part of a stretch.
+   * `aside` is how far the room has moved since.
+   */
+  show(gone: ReadonlyMap<Element, Part | null>, aside: Point): void {
+    const shown = [...gone].flatMap(([element, part]) => {
+      const copy = this.#copies.get(element);
+      return copy ? [{ copy, part }] : [];
+    });
+    if (isStill() || shown.length === 0) return;
+    this.#layer.style.translate = `${aside.x}px ${aside.y}px`;
+    this.#layer.append(...shown.map(({ copy }) => copy));
+    this.#within.append(this.#layer);
+    this.#layer.showPopover();
+    const ways = shown.map(({ copy, part }) => (part ? rollUp(copy, part) : fadeOut(copy)));
+    void Promise.allSettled(ways.map(({ finished }) => finished)).then(() => this.drop());
+  }
+
+  drop(): void {
+    this.#layer.remove();
+  }
+}
+
+const fadeOut = (copy: HTMLElement) =>
+  copy.animate({ opacity: 0 }, { ...fades, id: gliding, fill: "forwards" });
+
+const rollUp = (copy: HTMLElement, { from, to, by }: Part) =>
+  copy.animate(
+    [
+      { offset: 0, clipPath: seenWhole, transform: "none" },
+      { offset: 1 - to, clipPath: seenWhole },
+      { offset: 1 - from, clipPath: seenNone },
+      { offset: 1, clipPath: seenNone, transform: `translate(${by.x}px, ${by.y}px)` },
+    ],
+    { ...glides, id: gliding, fill: "forwards" },
+  );
+
+/** What the person sees of what stands in here: the window, less what cuts it off. */
+function sightOf(room: HTMLElement): Box {
+  let [left, top, right, bottom] = [0, 0, innerWidth, innerHeight];
+  for (let each: HTMLElement | null = room; each; each = each.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(each);
+    const box = each.getBoundingClientRect();
+    if (overflowX !== "visible") {
+      [left, right] = [Math.max(left, box.left), Math.min(right, box.right)];
+    }
+    if (overflowY !== "visible") {
+      [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+    }
+  }
+  return { left, top, width: Math.max(right - left, 0), height: Math.max(bottom - top, 0) };
 }
 
 /** Puts something that still glides or stands aside where it goes, so that it can be measured there. */
@@ -195,46 +299,13 @@ export function lift(
   const height = Math.max(...boxes.map((box) => box.bottom)) - top;
 
   const opacity = leavesGap ? plain : faint;
-  const copy = document.createElement("div");
+  const copy = layerAt({ left, top, width, height });
   copy.className = className;
   copy.dataset["slot"] = "lifted";
-  copy.ariaHidden = "true";
-  copy.inert = true;
-  // In the browser's top layer nothing cuts it off, and what it stands in can't move it.
-  copy.popover = "manual";
-  Object.assign(copy.style, {
-    position: "fixed",
-    inset: "auto",
-    left: `${left}px`,
-    top: `${top}px`,
-    width: `${width}px`,
-    height: `${height}px`,
-    minHeight: "0",
-    margin: "0",
-    padding: "0",
-    border: "0",
-    overflow: "visible",
-    background: "none",
-    color: "inherit",
-    opacity: String(opacity),
-    pointerEvents: "none",
-  });
-  for (const [index, element] of elements.entries()) {
-    const box = boxes[index]!;
-    const own = element instanceof HTMLTableRowElement ? rowOf(element) : copyOf(element);
-    Object.assign(own.style, {
-      position: "absolute",
-      left: `${box.left - left}px`,
-      top: `${box.top - top}px`,
-      width: `${box.width}px`,
-      margin: "0",
-    });
-    // Out of its table a cell is only as high as its words.
-    if (element instanceof HTMLTableCellElement) {
-      Object.assign(own.style, { boxSizing: "border-box", height: `${box.height}px` });
-    }
-    copy.append(own);
-  }
+  copy.style.opacity = String(opacity);
+  copy.append(
+    ...elements.map((element, index) => placedCopy(element, boxes[index]!, { left, top })),
+  );
   if (height > highest) {
     // A mask cuts off what stands beside the box too, such as the bullets of a list.
     copy.style.maskImage = `linear-gradient(black ${highest / 2}px, transparent ${highest}px)`;
@@ -258,6 +329,53 @@ export function lift(
       for (const end of ["finish", "cancel"]) back.addEventListener(end, () => copy.remove());
     },
   };
+}
+
+/** What copies lie in, over everything there is: nothing cuts it off, and nothing can press it. */
+function layerAt({ left, top, width, height }: Box): HTMLElement {
+  const layer = document.createElement("div");
+  layer.ariaHidden = "true";
+  layer.inert = true;
+  // In the browser's top layer what it stands in can't move it either.
+  layer.popover = "manual";
+  Object.assign(layer.style, {
+    position: "fixed",
+    inset: "auto",
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+    minHeight: "0",
+    margin: "0",
+    padding: "0",
+    border: "0",
+    overflow: "visible",
+    background: "none",
+    color: "inherit",
+    pointerEvents: "none",
+  });
+  return layer;
+}
+
+/** A copy that stands in such a layer where the thing itself is in the window. */
+function placedCopy(
+  element: HTMLElement,
+  box: DOMRect,
+  layer: Pick<Box, "left" | "top">,
+): HTMLElement {
+  const own = element instanceof HTMLTableRowElement ? rowOf(element) : copyOf(element);
+  Object.assign(own.style, {
+    position: "absolute",
+    left: `${box.left - layer.left}px`,
+    top: `${box.top - layer.top}px`,
+    width: `${box.width}px`,
+    margin: "0",
+  });
+  // Out of its table a cell is only as high as its words.
+  if (element instanceof HTMLTableCellElement) {
+    Object.assign(own.style, { boxSizing: "border-box", height: `${box.height}px` });
+  }
+  return own;
 }
 
 /** What something is found by: a copy is none of it. */

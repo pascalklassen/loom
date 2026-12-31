@@ -4,6 +4,7 @@
 import type { BackupFile, BackupStatus, KeptBackup, SecondCopy } from "@loom/contract";
 import { dateFormat, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { Fold } from "@loom/ui/components/fold";
 import { Input } from "@loom/ui/components/input";
 import { cn } from "@loom/ui/lib/class-names";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -221,9 +222,9 @@ function FolderChoice({ folder }: { folder: string | null }) {
         <FolderOpen />
         {folder ? t("backups.changeFolder") : t("backups.chooseFolder")}
       </Button>
-      {typing ? (
+      <Fold open={typing} className="basis-full">
         <form
-          className="flex basis-full flex-col gap-2"
+          className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (path.trim()) pick.mutate({ folder: path });
@@ -255,9 +256,8 @@ function FolderChoice({ folder }: { folder: string | null }) {
           </div>
           {error}
         </form>
-      ) : (
-        error
-      )}
+      </Fold>
+      {!typing && error}
     </>
   );
 }

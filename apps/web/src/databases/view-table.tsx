@@ -348,12 +348,11 @@ export function ViewTable({
           )}
         >
           <Gliding
-            when={(groups?.all ?? [{ id: "", isFolded: false, shown: rows }])
-              .map(({ id, isFolded, shown }) =>
-                [id, ...(isFolded ? [] : shown.map((row) => row.id))].join(" "),
-              )
-              .join("\n")}
-            of={() => table.current?.querySelectorAll("tbody > tr")}
+            when={(groups?.all ?? [{ id: "", isFolded: false, shown: rows }]).flatMap(
+              ({ id, isFolded, shown }) => [id, ...(isFolded ? [] : shown.map((row) => row.id))],
+            )}
+            of={() => table.current?.querySelectorAll<HTMLElement>("tbody > tr")}
+            room={() => table.current}
           >
             {/* Without rows it would have no height, and what has none can't be scrolled sideways. */}
             <table

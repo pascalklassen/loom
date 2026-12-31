@@ -1,3 +1,4 @@
+import { settling } from "@loom/ui/lib/motion";
 import { expect, waitFor, within } from "storybook/test";
 import { inTheMorning } from "../../.storybook/clock.ts";
 import {
@@ -328,6 +329,26 @@ export const LaterHours = meta.story({
       "aria-expanded",
       "true",
     );
+  },
+});
+
+const hoursInAWeek = inAWeek();
+/** The hours that show already stay beside the ones that come. */
+export const TheHoursMoveAsTheyOpen = meta.story({
+  ...hoursInAWeek,
+  parameters: { ...hoursInAWeek.parameters, moves: true },
+  play: async ({ canvas, userEvent }) => {
+    await week(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "The week after" }));
+    const later = await canvas.findByRole("button", { name: "Later hours" });
+    const { top } = box(later);
+    await userEvent.click(later);
+    const fewer = canvas.getByRole("button", { name: "Fewer hours" });
+    const all = box(hoursOf(canvas, "2026-12-21")).height;
+    await expect(settling(document.body)).not.toBeNull();
+    await expect(box(fewer).top).toBeLessThan(top + all);
+    await settling(document.body);
+    await expect(box(hoursOf(canvas, "2026-12-21")).bottom).toBeLessThan(box(fewer).top + 4);
   },
 });
 

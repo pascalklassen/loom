@@ -9,8 +9,9 @@ import {
   InputGroupInput,
   InputGroupText,
 } from "@loom/ui/components/input-group";
+import { Leaving } from "@loom/ui/components/leaving";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import type { Finding, Found } from "./finding.ts";
 import type { Find } from "./use-find.ts";
 
@@ -27,13 +28,16 @@ export function FindBar({ find: { finding, field, close } }: { find: Find }) {
 function Bar({ finding, field, close }: Pick<Find, "field" | "close"> & { finding: Finding }) {
   const found = useSyncExternalStore(finding.subscribe, finding.found);
   const none = !found.count;
+  const bar = useRef<HTMLDivElement>(null);
   return (
     <div
+      ref={bar}
       role="search"
       aria-label={t("find.inPage")}
       // Beside what floats over the Page (pages/with-side.tsx), which is nothing in most places.
       className="pointer-events-auto mr-(--floats) flex w-88 max-w-full items-center gap-0.5 rounded-xl bg-popover p-1 text-popover-foreground shadow-float animate-in duration-150 fade-in-0 slide-in-from-top-2"
     >
+      <Leaving of={bar} to={{ transform: "translateY(-0.5rem)" }} />
       <InputGroup className="mr-1 min-w-0 flex-1">
         <InputGroupInput
           ref={field}

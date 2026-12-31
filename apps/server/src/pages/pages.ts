@@ -197,6 +197,8 @@ interface PageRow {
   database: number;
   /** 1 for one that takes all the width there is. */
   wide: number;
+  /** 1 for one the person locked. */
+  locked: number;
   /** 1 for a Custom block. */
   block: number;
   /** How it looks (`PageStyle`), as JSON; null where that is as the Theme has it. */
@@ -216,7 +218,7 @@ type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
 const linkedIds = `(SELECT json_group_array(to_page ORDER BY to_page) FROM page_links
   WHERE from_page = pages.id) AS links_to`;
 const listed = `id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at,
-  trashed_with, template, wide, block, style, ${linkedIds}, ${pageIsDatabase} AS database`;
+  trashed_with, template, wide, locked, block, style, ${linkedIds}, ${pageIsDatabase} AS database`;
 
 const fromRow = (row: ListedRow): Page => ({
   id: row.id,
@@ -228,6 +230,7 @@ const fromRow = (row: ListedRow): Page => ({
   icon: row.icon,
   database: row.database === 1,
   wide: row.wide === 1,
+  ...(row.locked === 1 ? { locked: true } : {}),
   ...(row.block === 1 ? { block: true } : {}),
   ...(row.style === null ? {} : { style: JSON.parse(row.style) as PageStyle }),
   ...(row.template === null ? {} : { template: row.template }),
@@ -1641,6 +1644,7 @@ export class Pages {
         if (to.pageId === pageId) throw unknownChange();
         const row = this.#row(to.pageId);
         this.#refuseInTrash(row);
+        if (row.locked === 1) throw isLocked(row);
         if (row.database) throw noTextInDatabase();
         const step = stepAtEnd(this.#docOf(row), doc.children);
         change(to.pageId, { type: "steps", steps: [step] }, by);
@@ -1676,9 +1680,22 @@ export class Pages {
 
   /** How it is shown, which is no change to what it says: nothing is written down of it. */
   setWide(pageId: string, wide: boolean): Page {
+    return this.#setBeside(pageId, "wide", wide);
+  }
+
+  /** Whether it stays as it is, which only the person says: nothing is written down of it either. */
+  setLocked(pageId: string, locked: boolean): Page {
+    if (locked && this.#row(pageId).database) {
+      throw new PageError("conflict", () => t("refused.pages.noLockedDatabase"));
+    }
+    return this.#setBeside(pageId, "locked", locked);
+  }
+
+  /** What a list says of it beside what the Page itself does. */
+  #setBeside(pageId: string, what: "wide" | "locked", to: boolean): Page {
     this.#refuseInTrash(this.#row(pageId));
     this.#db.write((tx) => {
-      tx.run("UPDATE pages SET wide = ? WHERE id = ?", wide ? 1 : 0, pageId);
+      tx.run(`UPDATE pages SET ${what} = ? WHERE id = ?`, to ? 1 : 0, pageId);
     });
     const page = fromRow(this.#row(pageId));
     this.#db.afterWrite(() => this.#tellLists(page));
@@ -2045,6 +2062,11 @@ export class Pages {
       const save: Changing = (pageId, edit, by) => keep(this.#save(tx, pageId, edit, by));
       return work(
         (pageId, edit, by, passOver) => {
+          // The person's own words are taken all the same: one of their windows may send them late.
+          if (by.by.kind === "session" && staysLocked(edit)) {
+            const row = this.#row(pageId);
+            if (row.locked === 1) throw isLocked(row);
+          }
           const saved = save(pageId, edit, by);
           // A row that follows wasn't restored itself.
           const { reason, ...along } = by;
@@ -2161,6 +2183,7 @@ export class Pages {
         break;
       }
       case "setup":
+        if (makesDatabase(edit) && row.locked === 1) throw isLocked(row);
         if (makesDatabase(edit) && !isEmpty(this.#docOf(row))) throw noTextInDatabase();
         // Its rows hold something else with it, and their Versions are from before that.
         if (comesOrGoes(edit)) {
@@ -2579,6 +2602,10 @@ function asKnown<Read>(read: () => Read): Read {
 const stepsFrom = (steps: readonly unknown[]): Step[] =>
   asKnown(() => steps.map((step) => Step.fromJSON(pageSchema, step)));
 
+/** Whether a lock keeps this from being changed: not a row's values, nor where the Page is. */
+const staysLocked = ({ type }: Edit): boolean => type !== "value" && type !== "moved";
+const isLocked = (row: Pick<PageRow, "title">) =>
+  new PageError("conflict", () => t("refused.pages.locked", { title: pageTitle(row) }));
 const noTextInDatabase = () => new PageError("conflict", () => t("refused.pages.noTextInDatabase"));
 
 const fromNewerLoom = () => new PageError("conflict", () => t("refused.pages.newerLoom"));

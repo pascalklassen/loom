@@ -217,6 +217,10 @@ _Avoid_: mode, theme
 How one Page looks where that is not as the Theme has it. The person or Claude sets it, a part at a time, and it belongs to the Page: it is in its Versions and goes along with a Template. It never changes anything around the Page.
 _Avoid_: theme, design, layout
 
+**Lock**:
+What the person puts on a Page so that its title, its look and its text stay as they are, until they take it off again. Claude can neither change nor delete a locked Page. What it holds as a row, and its place, can still change. A Database has none.
+_Avoid_: protect, freeze, read-only
+
 **Cover**:
 The part of a Page's style that stands across the top, over the title: a picture or a gradient, with its height and the part of the picture that shows.
 _Avoid_: banner, header, heading picture
@@ -303,5 +307,6 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Theme         | das Design                 |                                                       |
 | Appearance    | die Darstellung            | Hell, Dunkel, System                                  |
 | Page style    | der Stil der Seite         | "Stil" in its menu; never Design, which is the Theme  |
+| Lock          | die Sperre                 | sperren, entsperren, gesperrt; never schützen         |
 | Cover         | das Titelbild              | also when it is a gradient                            |
 | Look          | der Look                   | of single blocks                                      |

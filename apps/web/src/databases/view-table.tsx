@@ -24,7 +24,7 @@ import { dueDateItems } from "./due-date.ts";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { useNamesOverTable } from "./names-over-table.ts";
 import { FirstValue, isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
-import { OnlyToRead } from "./only-to-read.ts";
+import { useSetupStays } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { RenamePencil, RowTitleField, useIsRenamed } from "./rename-row.tsx";
 import { colouredRow } from "./row-colours.ts";
@@ -86,7 +86,7 @@ export function ViewTable({
   subItemsOf,
 }: ShownRows & InGroups & { databaseId: string; database: OpenDatabase }) {
   const queryClient = useQueryClient();
-  const onlyToRead = use(OnlyToRead);
+  const stays = useSetupStays();
   const onPaper = use(OnPaper);
   const names = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
@@ -112,7 +112,7 @@ export function ViewTable({
   useNamesOverTable(table, foot, `${ids.join(" ")} ${hasFoot}`);
   const focusAfter = useFocusAfter(ids);
   const place = (id: string, before: string | null) => change({ column: { id, before } });
-  const columns = useDragOrder({ ids, across: true, place });
+  const columns = useDragOrder({ ids, across: true, withheld: stays, place });
 
   /** The column whose edge is held: its width is on its own cell until it is let go. */
   const [resized, setResized] = useState<string | null>(null);
@@ -248,7 +248,7 @@ export function ViewTable({
             />
           ))}
           <div className={cn(atRight, "relative flex items-center justify-end py-1")}>
-            {!onlyToRead && (
+            {!stays && (
               <Button
                 variant="ghost"
                 size={properties.length === 0 ? "sm" : "icon-sm"}

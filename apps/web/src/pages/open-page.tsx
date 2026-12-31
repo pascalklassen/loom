@@ -42,6 +42,7 @@ import { PageHeadIcon } from "./page-head-icon.tsx";
 import { PageHistory } from "./page-history.tsx";
 import { FindInPage } from "./page-find.tsx";
 import { InItsLook } from "./page-look.tsx";
+import { LockedSign } from "./page-lock.tsx";
 import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { MadeByItself } from "../repeats/repeat-lines.tsx";
 import { OutlineLines } from "./outline-lines.tsx";
@@ -124,6 +125,7 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
     >
       <TopBarEnd>
         <ClaudeIsEditing pageId={page.id} />
+        <LockedSign page={page} />
         {version === undefined && <StartWorkspaceButton page={page} />}
         {/* On a phone a row over the list has its own. */}
         {(wide || !row) && (
@@ -173,12 +175,15 @@ function RowInCard({ page, row }: { page: Page; row: Page }) {
       row={row}
       ask={() => asking.ask()}
       menu={
-        <PageMenu
-          page={row}
-          isBeside
-          coversEnd
-          code={row.block && { shows: showsCode, show: showCode }}
-        />
+        <>
+          <LockedSign page={row} />
+          <PageMenu
+            page={row}
+            isBeside
+            coversEnd
+            code={row.block && { shows: showsCode, show: showCode }}
+          />
+        </>
       }
     >
       {/* Each row starts anew, as a Page does. */}
@@ -226,7 +231,8 @@ function Writing({
   const [stopped, setStopped] = useState<StoppedBecause | null>(null);
   // What can't be kept isn't taken.
   const noRoom = useUnsent(({ trouble }) => trouble?.why === "full");
-  const readOnly = stopped !== null || noRoom;
+  const stands = stopped !== null || noRoom;
+  const readOnly = stands || page.locked === true;
   const titleField = useRef<HTMLTextAreaElement>(null);
   const text = useRef<PageTextHandle>(null);
   /** Of a Custom block; undefined until its text is here. */
@@ -297,7 +303,12 @@ function Writing({
         <UnsentWords pageId={page.id} />
         {stopped && <ReloadNote>{t(`pages.stopped.${stopped}`)}</ReloadNote>}
         <InAClosedWorkspace page={page} />
-        <TemplateLine page={page} title={title} titleField={titleField} readOnly={closed} />
+        <TemplateLine
+          page={page}
+          title={title}
+          titleField={titleField}
+          readOnly={closed || page.locked === true}
+        />
         <MadeByItself page={page} />
         <div
           className={cn(
@@ -311,6 +322,7 @@ function Writing({
               icon={icon}
               database={page.database}
               block={page.block}
+              stays={page.locked === true}
               onPick={(next) => {
                 setPicked({ icon: next });
                 showIcon(queryClient, page.id, next);
@@ -351,6 +363,7 @@ function Writing({
             pageId={page.id}
             sync={copy.sync}
             readOnly={readOnly}
+            locked={!stands && page.locked === true}
             onLeave={toTitle}
             offers={!closed && !page.block && <MakeItADatabase page={page} />}
             startFrom={

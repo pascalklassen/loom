@@ -78,6 +78,7 @@ export function RowMenu({
                 {
                   label: t("databases.view.rename"),
                   keys: "F2",
+                  withheld: row.locked ? t("pages.lock.isLocked") : null,
                   run: () => renames.start(row.id),
                 },
               ]

@@ -3,14 +3,12 @@
 import type { Node } from "@tiptap/pm/model";
 import { AttrStep } from "@tiptap/pm/transform";
 import { newRowIn } from "./new-row-block.ts";
+import { isSame } from "./set-up-block.ts";
 import { viewIn } from "./view-block.ts";
 
 /** The Database that a block of either kind is about; null for any other block. */
 export const databaseIn = (node: Node | null | undefined): string | null =>
   (viewIn(node) ?? newRowIn(node))?.database ?? null;
-
-const isSame = (one: unknown, other: unknown): boolean =>
-  one === other || JSON.stringify(one) === JSON.stringify(other);
 
 /** Whether two nodes are such a block of one kind, of the same Database, however each is set up. */
 export const isSameSetUp = (one: Node, other: Node): boolean =>

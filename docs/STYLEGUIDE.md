@@ -1060,9 +1060,15 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - 50 rows show, then "Show 50 more". Back from a row returns to the same place.
 - Rows aren't in the tree nor in a Project's list of Pages.
 
-A View in a Page's text (`pages/view-block.tsx`) is the same frame, with the Database's
-name, a link to it, in the place of the Views.
+A View in a Page's text (`pages/view-block.tsx`) is the same frame, its Views as pills on
+one line with the buttons.
 
+- It has no title and doesn't name its Database: a heading over it is the Page's. The way to
+  the Database is the button before its "…", named "Open Jobs"; where it is narrow, a line in
+  that menu.
+- Its Views are the block's own, one or more. "+" makes one, or copies one of the
+  Database's. One without a name goes by its layout, "Table". Which one shows is kept by the
+  window and is no change of the Page. The last one goes with "Remove from this Page".
 - "/view" and "+" lead to two lists in the look of "/": the Databases, one of another
   Project with its name, and last "New Database", which goes inside this Page; then that
   one's Views. A Database with a single View is placed at once. Esc goes a list back. On

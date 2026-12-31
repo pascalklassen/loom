@@ -1,4 +1,4 @@
-// A block of a Page's text that looks at a Database and holds how it is set up: a View
+// A block of a Page's text that looks at a Database and holds how it is set up: its Views
 // (view-block.ts) and a button for new rows (new-row-block.ts). Its Database is an id, and
 // each setting an attribute of its own, so that two people who change different ones don't
 // disturb each other, and an old Version has the block as it was set up then. What the
@@ -12,6 +12,10 @@ import { Node as Block } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 
 const isPageId = (id: unknown): id is string => pageId.safeParse(id).success;
+
+/** Whether two values of a setting are the same. */
+export const isSame = (one: unknown, other: unknown): boolean =>
+  one === other || JSON.stringify(one) === JSON.stringify(other);
 
 /** An element of HTML, as far as it is read here. */
 interface Written {

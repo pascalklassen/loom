@@ -3443,6 +3443,10 @@ export const en = {
     },
     inText: {
       viewOf: "View of {{title}}",
+      viewsOf: "Views of {{title}}",
+      viewNamed: "{{name}}: {{view}}",
+      copyFrom: "Copy from {{title}}",
+      openDatabase: "Open {{title}}",
       viewDeleted: "This View's Database was deleted.",
       viewDeletedNamed: "This View's Database, “{{title}}”, was deleted.",
       buttonDeleted: "This button's Database was deleted.",

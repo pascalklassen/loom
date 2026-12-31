@@ -5,6 +5,7 @@ import { insideOf, pageTitle, rowsIn, type Page } from "@loom/contract";
 import { listIn } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
 import { Panel } from "@loom/ui/components/panel";
 import { Withheld } from "@loom/ui/components/withheld";
 import { touchSized } from "@loom/ui/lib/touch";
@@ -25,6 +26,7 @@ import { goToValue } from "./from-value-to-value.ts";
 import { PickList, type PickLine } from "./pick-list.tsx";
 import type { ValueProps } from "./row-value.tsx";
 import { ValueButton } from "./value-button.tsx";
+import { wrapping } from "./wrapping.ts";
 
 export function PagesValue(props: ValueProps) {
   const { property, value, label, spot, empty } = props;
@@ -80,7 +82,7 @@ function PageName({ id }: { id: string }) {
   return (
     <>
       <PageIcon icon={null} {...page} />
-      <span className="truncate">{nameOf(id)}</span>
+      <span className={cn("truncate", wrapping)}>{nameOf(id)}</span>
     </>
   );
 }

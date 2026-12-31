@@ -526,6 +526,13 @@ const changedView = z.strictObject({
     .record(propertyName, columnWidth.nullable())
     .optional()
     .describe("How wide columns are, in pixels, by Property or “Title”; null to fit."),
+  wrapped: z
+    .array(propertyName)
+    .max(500)
+    .optional()
+    .describe(
+      "Of a table: the columns that show long words whole, over several lines, in place of all there are: Properties or “Title”. In the others they end in “…”. [] for none.",
+    ),
   on: propertyName
     .optional()
     .describe(
@@ -547,6 +554,7 @@ export const viewInText = changedView
     sorts: true,
     shown: true,
     widths: true,
+    wrapped: true,
     on: true,
     groups: true,
     under: true,

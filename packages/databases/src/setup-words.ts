@@ -108,6 +108,8 @@ export function setupInWords(
           return t("databases.did.shown", { view });
         case "widths":
           return t("databases.did.widths", { view });
+        case "wrapped":
+          return t("databases.did.wrapped", { view });
         case "layout":
           return t(`databases.did.layouts.${edit.to as ViewLayout}`, { view });
         case "by":
@@ -217,7 +219,7 @@ export function setupInWords(
 
 /**
  * What changed from one setup to another, a line for each thing. Undefined is a Page that
- * was no Database. Widths and what is folded are seldom what someone looks for: unless it
+ * was no Database. Widths, what goes on in a next line and what is folded are seldom what someone looks for: unless it
  * is to be the `whole` of it, they are said only where nothing else changed.
  */
 export function setupChangesInWords(
@@ -240,9 +242,11 @@ export function setupChangesInWords(
     };
     return [[edit, setupInWords(edit, names)]];
   });
-  const others = lines.filter(([{ field }]) => field !== "widths" && field !== "folded");
+  const others = lines.filter(([{ field }]) => !isSeldomMeant.has(field));
   return [...new Set((others.length > 0 && !whole ? others : lines).map(([, words]) => words))];
 }
+
+const isSeldomMeant: ReadonlySet<string> = new Set(["widths", "wrapped", "folded"]);
 
 const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each[])[]) =>
   lists.flat().find((each) => each.id === id);

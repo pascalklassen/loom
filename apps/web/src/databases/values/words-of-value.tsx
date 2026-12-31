@@ -8,6 +8,7 @@ import { usePageNames } from "../../pages/linked.ts";
 import { Bar, barBeside } from "../row-bars.tsx";
 import { useSaidFrom } from "../shown-rows.ts";
 import { OptionTag } from "./option-tag.tsx";
+import { wideAsOneLine, wrapping } from "./wrapping.ts";
 
 export function WordsOfValue({
   property,
@@ -32,7 +33,7 @@ export function WordsOfValue({
     <span
       title={(failure?.why ?? words) || undefined}
       className={cn(
-        "flex min-h-7.5 min-w-10 items-center gap-1.5 px-2",
+        "flex min-h-7.5 min-w-10 items-center gap-1.5 px-2 in-data-wraps:flex-wrap in-data-wraps:py-1.25",
         shown === "number" && "in-[td]:justify-end tabular-nums",
       )}
     >
@@ -50,6 +51,8 @@ export function WordsOfValue({
             data-unbroken={shown === "date" || shown === "number" || undefined}
             className={cn(
               "truncate in-[td:not([data-set])]:max-w-56",
+              wrapping,
+              wideAsOneLine,
               failure && "text-muted-foreground",
               bar && "shrink-0 in-[td]:text-right",
             )}

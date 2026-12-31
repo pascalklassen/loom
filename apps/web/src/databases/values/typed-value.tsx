@@ -9,6 +9,7 @@ import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@loom/ui/components/popover";
+import { cn } from "@loom/ui/lib/class-names";
 import { Pencil } from "lucide-react";
 import { useId, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
@@ -17,6 +18,7 @@ import { barBeside } from "../row-bars.tsx";
 import { focusValue, goToValue, typedAhead } from "./from-value-to-value.ts";
 import type { ValueProps } from "./row-value.tsx";
 import { ValueButton } from "./value-button.tsx";
+import { wideAsOneLine, wrapping } from "./wrapping.ts";
 
 /** What a phone's keyboard offers. */
 const fields: Partial<Record<PropertyType, ComponentProps<"input">["inputMode"]>> = {
@@ -155,7 +157,7 @@ function WebLink({
     <span
       data-value={spot}
       data-typed=""
-      className="group/web flex min-w-0 items-center rounded-md hover:bg-accent"
+      className="group/web flex min-w-0 items-center in-data-wraps:items-start rounded-md hover:bg-accent"
     >
       <a
         {...isText}
@@ -163,9 +165,11 @@ function WebLink({
         target="_blank"
         rel="noreferrer"
         title={address}
-        className="flex min-h-7.5 min-w-0 items-center rounded-md px-2 text-link underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
+        className="flex min-h-7.5 min-w-0 items-center rounded-md px-2 text-link underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring in-data-wraps:items-start in-data-wraps:py-1.25 touch:min-h-11"
       >
-        <span className="truncate in-[td:not([data-set])]:max-w-48">{words}</span>
+        <span className={cn("truncate in-[td:not([data-set])]:max-w-48", wrapping, wideAsOneLine)}>
+          {words}
+        </span>
       </a>
       <span className="flex opacity-0 group-focus-within/web:opacity-100 group-hover/web:opacity-100 touch:opacity-100">
         <Button

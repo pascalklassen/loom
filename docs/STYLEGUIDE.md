@@ -1078,12 +1078,14 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   View shows first, each with arrows and a switch. A press goes on to one's setup in the
   same `Panel`, and back.
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
-  width, "Hide in this View", for a Date, or a Formula that gives one, "Due date" once rows
+  width, "Wrap text", "Hide in this View", for a Date, or a Formula that gives one, "Due date" once rows
   are Tasks, and, last, "Delete". The marked one has a sign of its own (`DueSign`). The
   View's "…" has the same, as a list has no columns. The titles' column has "Edit", sorting, "Total" and its width
   alone, and its `Panel` a name alone, as it is always there and first. A column's right
   edge drags it wider. Without a width a column fits what is in it, and the titles take
-  the room that is left.
+  the room that is left. "Wrap text" has a column's long words go on in a next line
+  (`wrapping`), the column as wide as before; what else is in that row stands beside the
+  first line. A column of numbers, dates, ticks or statuses has none.
 - A row that doesn't fit its View any more, or would be sorted elsewhere, stays while the
   person is at it, and goes once they press or focus something else on the page.
 - Its history says in words what each Version changed in the setup, by

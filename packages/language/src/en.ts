@@ -1324,6 +1324,7 @@ export const en = {
       sorting: "Changed the sorting of “{{view}}”",
       shown: "Changed which Properties “{{view}}” shows",
       widths: "Changed how wide the columns of “{{view}}” are",
+      wrapped: "Changed which columns of “{{view}}” wrap their text",
       layouts: {
         table: "Made “{{view}}” a table",
         list: "Made “{{view}}” a list",
@@ -1701,6 +1702,8 @@ export const en = {
         medium: "Medium",
         wide: "Wide",
       },
+      /** Whether long words of a column go on in a next line. */
+      wrap: "Wrap text",
       templates: "Templates",
       emptyOne: "Empty",
       fromCsv: "From a CSV file…",
@@ -3226,6 +3229,8 @@ export const en = {
         shows: "“{{view}}”: shows {{names}}",
         theTitle: "the title",
         widths: "“{{view}}”: how wide {{names}} is",
+        wrapped: "“{{view}}”: wrap text in {{names}}",
+        noneWrapped: "“{{view}}”: wrap text in no column",
       },
     },
     state: {

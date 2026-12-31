@@ -2,7 +2,7 @@
 // place, ask for other rows and go. Each shows at once and is kept at once.
 
 import type { DatabaseSnapshot, View, ViewColumn, ViewLayout, ViewPatch } from "@loom/contract";
-import { viewPlaced, withColumn } from "@loom/databases";
+import { viewPlaced, withColumn, type ColumnsOf } from "@loom/databases";
 import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { sayWithReason } from "../failure.ts";
@@ -14,19 +14,17 @@ import { rememberChanges } from "./ways-back.ts";
  * What changes in a View, by one press. Of its columns that is one, whatever another
  * device does with the others at the same time.
  */
-export type ViewChange = Omit<ViewPatch, "shown" | "widths"> & { column?: ViewColumn };
+export type ViewChange = Omit<ViewPatch, "shown" | "widths" | "wrapped"> & { column?: ViewColumn };
 
 /** The settings a change gives: of a View's columns, which change one at a time, those that are others then. */
-export function patchOf(
-  now: Pick<View, "shown" | "widths" | "totals">,
-  { column, ...patch }: ViewChange,
-): ViewPatch {
+export function patchOf(now: ColumnsOf, { column, ...patch }: ViewChange): ViewPatch {
   if (!column) return patch;
-  const { shown, widths, totals } = withColumn(now, column);
+  const { shown, widths, wrapped, totals } = withColumn(now, column);
   return {
     ...patch,
     ...(shown === now.shown ? {} : { shown }),
     ...(widths === now.widths ? {} : { widths }),
+    ...(wrapped === now.wrapped ? {} : { wrapped }),
     ...(totals === now.totals ? {} : { totals }),
   };
 }

@@ -117,6 +117,28 @@ test("Claude makes a View with a filter, a sorting and columns, and reads it bac
   );
 });
 
+test("Claude has the words of a table's columns go on in a next line", async () => {
+  const { chat, databaseId, idOf, view, call } = await yard("Rigging");
+  const answer = await did(chat, ...call([{ view: "Table", wrapped: ["Title", "wood"] }]));
+  expect(answer.pages![0]!.change).toEqual({
+    type: "setup",
+    did: ["Changed which columns of “Table” wrap their text"],
+  });
+  await vi.waitFor(() => expect(view("Table")!.wrapped).toEqual(["title", idOf("Wood")]));
+  expect((await did(chat, "read", { page: databaseId })).text).toContain(
+    "long words over several lines in Title, Wood",
+  );
+  const no = async (views: Views) => refused(chat, ...call(views));
+  expect(await no([{ view: "Table", wrapped: ["Due"] }])).toContain(
+    "What “Due” holds always fits in one line.",
+  );
+  expect(await no([{ view: "Table", layout: "list", wrapped: ["Wood"] }])).toContain(
+    "`wrapped` is for a View whose `layout` is “table”.",
+  );
+  await did(chat, ...call([{ view: "Table", wrapped: [] }]));
+  await vi.waitFor(() => expect(view("Table")!.wrapped).toEqual([]));
+});
+
 test("Claude changes, renames and deletes Views, and is told what can't be", async () => {
   const { chat, names, view, call, person, databaseId } = await yard("Keel");
   await did(chat, ...call([{ name: "Oak", filters: [{ property: "Wood", test: "filled" }] }]));

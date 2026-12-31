@@ -38,7 +38,7 @@ export function AtItsPlace({
   const over = parent === null ? undefined : sub.placeOf(parent)?.row;
   return (
     // What only a screen reader hears stands in it, not in the page's corner.
-    <span className="relative flex min-w-0 flex-1 items-center">
+    <span className="relative flex min-w-0 flex-1 items-center in-data-wraps:items-start">
       <In depth={depth} />
       {holds > 0 ? (
         <button

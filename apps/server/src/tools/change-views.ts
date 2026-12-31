@@ -54,6 +54,7 @@ import {
   viewsOf,
   type GroupedBy,
   type ViewFault,
+  canWrap,
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import { addViewTo, changeViewOf, removeViewOf } from "../databases/databases.ts";
@@ -201,6 +202,7 @@ export function settingsGiven(
     | "filters"
     | "sorts"
     | "widths"
+    | "wrapped"
     | "layout"
     | "by"
     | "on"
@@ -263,6 +265,18 @@ export function settingsGiven(
   }
   if (layout) given.layout = layout;
   const drawn = layout ?? view.layout;
+  if (asked.wrapped) {
+    if (drawn !== "table" && asked.wrapped.length > 0) {
+      throw new ToolRefusal("`wrapped` is for a View whose `layout` is “table”.");
+    }
+    given.wrapped = [...new Set(asked.wrapped.map(columnOf))];
+    for (const id of given.wrapped) {
+      const property = propertyOf(id);
+      if (!view.wrapped.includes(id) && !canWrap(property)) {
+        throw new ToolRefusal(`What “${property.name}” holds always fits in one line.`);
+      }
+    }
+  }
   if (!hasDays(drawn)) {
     if (on !== undefined) {
       throw new ToolRefusal("`on` is for a View whose `layout` is “calendar” or “timeline”.");

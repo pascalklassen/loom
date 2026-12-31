@@ -486,6 +486,7 @@ describe("a View of a Database in another Project", () => {
       sorts: [{ property: hidden.idOf("Phase"), down: true }],
       shown: [hidden.idOf("Berth"), hidden.idOf("Spec")],
       widths: { [hidden.idOf("Berth")]: 200 },
+      wrapped: [hidden.idOf("Berth")],
     };
     chat = await AgentChat.start(loom, projectId, "full-access");
   }, 30_000);

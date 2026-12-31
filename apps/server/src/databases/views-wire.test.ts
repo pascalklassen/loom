@@ -120,6 +120,12 @@ test("two devices that each change another column both count", async () => {
   await both({ id: ids["Author"], width: 176 }, { id: "title", width: 304 });
   await both({ id: ids["Author"], width: null }, { id: ids["Due"], width: 80 });
   await vi.waitFor(() => expect(view(first.id)!.widths).toEqual({ title: 304, [ids["Due"]!]: 80 }));
+  await both({ id: ids["Author"], wrapped: true }, { id: "title", wrapped: true });
+  await vi.waitFor(() =>
+    expect(new Set(view(first.id)!.wrapped)).toEqual(new Set(["title", ids["Author"]])),
+  );
+  await both({ id: ids["Author"], wrapped: false }, { id: "title", wrapped: true });
+  await vi.waitFor(() => expect(view(first.id)!.wrapped).toEqual(["title"]));
   await both({ id: ids["Author"], shown: false }, { id: ids["Read"], shown: false });
   await vi.waitFor(() => expect(view(first.id)!.shown).toEqual([ids["Due"], ids["Copies"]]));
   await both({ id: ids["Author"], shown: true }, { id: ids["Copies"], before: ids["Due"] });

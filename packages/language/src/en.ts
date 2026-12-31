@@ -700,6 +700,8 @@ export const en = {
       close: "Close tab",
       closeOthers: "Close others",
       closeRight: "Close to the right",
+      reopen: "Reopen closed tab",
+      noneClosed: "No tab was closed.",
       toNewWindow: "Move to a new window",
       left: "Move left",
       right: "Move right",

@@ -381,6 +381,8 @@ function placedCopy(
     left: `${box.left - layer.left}px`,
     top: `${box.top - layer.top}px`,
     width: `${box.width}px`,
+    // Out of a line it stretched to it would be only as high as its words.
+    minHeight: `${box.height}px`,
     margin: "0",
   });
   // Out of its table a cell is only as high as its words.

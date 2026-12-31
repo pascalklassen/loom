@@ -14,11 +14,9 @@ import {
 } from "@loom/contract";
 import { StatusMark } from "@loom/ui/components/status";
 import type { NavigateOptions } from "@tanstack/react-router";
-import { GitPullRequestArrow, MessageCircle, SquareTerminal } from "lucide-react";
 import type { ReactNode } from "react";
-import { PageIcon } from "../pages/page-icon.tsx";
-import { ProjectMark } from "../projects/project-mark.tsx";
 import { workspaceStatus } from "../workspaces/workspace-summary.ts";
+import { placeIcon } from "./place-icon.tsx";
 import { step, stepOf, useKnown, type Known } from "./trail.ts";
 
 export interface Thing {
@@ -41,6 +39,7 @@ export interface Thing {
 export function thingOf(key: string, known: Known): Thing | undefined {
   const found = stepOf(key, known);
   if (!found) return undefined;
+  const icon = placeIcon(key, known);
   const kind = key.slice(0, key.indexOf(":"));
   const id = key.slice(kind.length + 1);
   const project = (projectId: string) => known.projects.find((each) => each.id === projectId);
@@ -51,7 +50,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
       return {
         key,
         ...found,
-        icon: <ProjectMark project={project(id)!} />,
+        icon,
         projectId: id,
         within: [],
       };
@@ -62,7 +61,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
         holder && {
           key,
           ...found,
-          icon: <GitPullRequestArrow />,
+          icon,
           mark: workspaceMark(own, workspaceSession(own, known.sessions)),
           projectId: holder.id,
           within: [holder.name],
@@ -75,7 +74,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
       const own = {
         key,
         ...found,
-        icon: <MessageCircle />,
+        icon,
         mark:
           chat.state === "needs-you" || chat.state === "working" ? (
             <StatusMark status={chat.state} />
@@ -102,7 +101,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
         holder && {
           key,
           ...found,
-          icon: <PageIcon {...own} />,
+          icon,
           projectId: holder.id,
           within: [
             holder.name,
@@ -121,7 +120,7 @@ export function thingOf(key: string, known: Known): Thing | undefined {
       return {
         key,
         ...found,
-        icon: <SquareTerminal />,
+        icon,
         projectId: holder.id,
         within: [holder.name, ...(between ? [between.title] : [])],
       };

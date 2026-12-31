@@ -708,6 +708,8 @@ export const de = {
       close: "Tab schließen",
       closeOthers: "Andere schließen",
       closeRight: "Rechts davon schließen",
+      reopen: "Geschlossenen Tab wieder öffnen",
+      noneClosed: "Es wurde keiner geschlossen.",
       toNewWindow: "In ein neues Fenster verschieben",
       left: "Nach links",
       right: "Nach rechts",

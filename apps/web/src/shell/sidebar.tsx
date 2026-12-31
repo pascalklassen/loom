@@ -8,18 +8,7 @@ import { Button } from "@loom/ui/components/button";
 import { Kbd } from "@loom/ui/components/kbd";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, type NavigateOptions } from "@tanstack/react-router";
-import {
-  CalendarDays,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  FolderPlus,
-  House,
-  Inbox,
-  ListTodo,
-  Search,
-  Settings,
-  Trash2,
-} from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Search } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useInboxCount } from "../backups/backups-query.ts";
 import { useDailyNotes, useTodaysLink } from "../daily-notes/daily-notes-query.ts";
@@ -29,6 +18,7 @@ import { useSettings } from "../settings/settings-query.ts";
 import { allTasksLink, homeLink, inboxLink, settingsLink, trashLink } from "./links.ts";
 import { NewMenu } from "./new-menu.tsx";
 import { useNew } from "./new-store.ts";
+import { ownIcon } from "./place-icon.tsx";
 import { useSidebar } from "./sidebar-store.ts";
 import { step, useTrail } from "./trail.ts";
 import { useTreeNodes } from "./tree-nodes.tsx";
@@ -77,7 +67,7 @@ export function Sidebar() {
           link={homeLink}
           step={step.home}
           over={step.allProjects}
-          icon={<House aria-hidden />}
+          icon={ownIcon(step.home)}
         >
           {t("places.home")}
         </SidebarLink>
@@ -85,14 +75,14 @@ export function Sidebar() {
           link={useTodaysLink()}
           step={todays}
           over={step.today}
-          icon={<CalendarDays aria-hidden />}
+          icon={ownIcon(step.today)}
         >
           {t("places.today")}
         </SidebarLink>
-        <SidebarLink link={allTasksLink} step={step.allTasks} icon={<ListTodo aria-hidden />}>
+        <SidebarLink link={allTasksLink} step={step.allTasks} icon={ownIcon(step.allTasks)}>
           {t("places.allTasks")}
         </SidebarLink>
-        <SidebarLink link={inboxLink} step={step.inbox} icon={<Inbox aria-hidden />}>
+        <SidebarLink link={inboxLink} step={step.inbox} icon={ownIcon(step.inbox)}>
           {t("places.inbox")}
           {count !== undefined && count > 0 && (
             <>
@@ -143,10 +133,10 @@ export function Sidebar() {
         data-more={more || undefined}
         className="flex shrink-0 flex-col gap-px border-t border-transparent px-2 pt-1 pb-2 data-more:border-border"
       >
-        <SidebarLink link={trashLink} step={step.trash} icon={<Trash2 aria-hidden />}>
+        <SidebarLink link={trashLink} step={step.trash} icon={ownIcon(step.trash)}>
           {t("places.trash")}
         </SidebarLink>
-        <SidebarLink link={settingsLink} step={step.settings} icon={<Settings aria-hidden />}>
+        <SidebarLink link={settingsLink} step={step.settings} icon={ownIcon(step.settings)}>
           {t("places.settings")}
         </SidebarLink>
       </div>

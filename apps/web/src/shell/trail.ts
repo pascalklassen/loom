@@ -280,8 +280,8 @@ const placeWords: Record<string, () => string> = {
   code: () => t("things.code"),
 };
 
-/** What an address leads to, by name and with a Page's icon, whether or not it shows. */
-export function usePlaceName(): (address: string) => Pick<Step, "title" | "icon"> {
+/** What an address leads to, by its step and its name, whether or not it shows. */
+export function usePlaces(): (address: string) => { key: string; title: string; known: Known } {
   const router = useRouter();
   const known = withTrash(useKnown(), useQuery(trashQuery).data ?? []);
   return (address) => {
@@ -291,10 +291,10 @@ export function usePlaceName(): (address: string) => Pick<Step, "title" | "icon"
       -1,
     );
     // One that only leads on, for as long as it takes.
-    if (key === undefined) return { title: "Loom" };
+    if (key === undefined) return { key: "", title: "Loom", known };
     const kind = key.split(":")[0]!;
-    const found = stepOf(key, known);
-    return found ?? { title: placeWords[kind]?.() ?? t("shell.nothingHere") };
+    const title = stepOf(key, known)?.title ?? placeWords[kind]?.() ?? t("shell.nothingHere");
+    return { key, title, known };
   };
 }
 

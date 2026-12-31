@@ -3,7 +3,7 @@
 // colour: here it gets lighter or darker until every word reads well (WCAG AA) wherever it
 // may stand, on both sides of every Theme. page-look.test.ts holds that for all of them.
 
-import type { BoxLook, PageDividers, PageStyle } from "@loom/contract";
+import type { BoxLook, CardColour, PageDividers, PageStyle } from "@loom/contract";
 import {
   linearSrgbOf,
   mix,
@@ -282,6 +282,22 @@ export function lookInBox(look: PageLook, slot: BoxSlot): PageLook {
   return { ...look, style: { ...look.style, ...Object.fromEntries(own) } };
 }
 
+/** What everything in a card of this colour is drawn with, on a Page with this look. */
+export function cardStyle(
+  colour: CardColour,
+  page: PageStyle,
+  theme: Theme,
+  side: Side,
+): PageLook["style"] {
+  const of = colour === "gray" ? "quiet" : toHex(theme[side].tokens[`icon-${colour}`]!);
+  const look: BoxLook = { colour: of, fill: "soft", edge: "none", words: "theme" };
+  const { tokens, card, band, heading } = boxTokens(look, page, theme, side);
+  return named({ ...tokens, "heading-color": heading, "heading-band": band, "card-fill": card });
+}
+
+const named = (values: Tokens): PageLook["style"] =>
+  Object.fromEntries(Object.entries(values).map(([name, value]) => [`--${name}`, value]));
+
 /** What a box is drawn with, under the names that `boxStyle` asks for. */
 function setBox(
   into: PageLook["style"],
@@ -349,7 +365,7 @@ export function pageLook(
     return ground ? (readableOn(tone, [linearSrgbOf(ground)], readable) ?? all["strong"]!) : tone;
   };
   const style: PageLook["style"] = {};
-  for (const [name, value] of Object.entries(tokens)) style[`--${name}`] = value;
+  Object.assign(style, named(tokens));
   if (letters && letters.font !== "theme") style["--page-font"] = pageFonts[letters.font];
   if (letters && letters.size !== "normal") {
     style["--text-document"] = `calc(1rem * var(--text-scale) * ${letterSizes[letters.size]})`;

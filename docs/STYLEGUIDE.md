@@ -735,6 +735,13 @@ no Save button and nothing that says "saved".
   cover the first words, so the block's panel says it instead.
   "Copy and sync" in a block's menu makes one of it and puts that on the clipboard; pasted, it
   is the same block. `Enter` in its empty last line goes on below it.
+- A card (`card-view.tsx`) is a box around any blocks: the Page's ground with a hairline, or
+  filled softly with one of Loom's colors or gray, and then without a line. Where the Page's style
+  has cards it has their fill, line, corners and room. "/" has "Card"; "Put in a card" in a block's menu
+  puts one around it, and in one the menu has "Card color" and "Remove only the card", which leaves
+  its blocks. Left of a card "+" and the grip are its own, and in it those of the block under the
+  pointer, in its padding. Alone in a column it is as high as the column beside it. `Enter` in its empty last
+  line goes on below it. All tokens in a colored one are its own (`cardStyle`).
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
   block, bold, italic, strikethrough, highlight, code and link, each with its shortcut in
   its tooltip, and last Ask Claude. It waits until the pointer lets go, goes below
@@ -927,7 +934,8 @@ no Save button and nothing that says "saved".
   what is inside the Page alone. So whatever is drawn there takes its colors from the tokens, as
   everywhere, and what floats over it stays the Theme's. A tint fills all the room the Page
   scrolls in. Any color can be picked: it gets lighter or darker until words in it read well.
-  Headings and cards are drawn in `page.css`; a card in another is not drawn.
+  Headings and cards are drawn in `page.css`; a card in another is not drawn, unless it was put in
+  the text by itself.
 - "Style" in its "…" opens `StylePanel`: the color, its tint, the font, the size of the text
   and one switch for cards. What else a style has is Claude's to set, and a line there says so.
 - Blocks in a box (`styled-view.ts`) are drawn by a look that Claude made for the Page, by its

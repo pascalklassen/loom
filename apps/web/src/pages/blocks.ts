@@ -4,7 +4,7 @@
 // or one item of a list with all that is in it. Every change is made on a transaction, and leaves the selection
 // on the words it was on.
 
-import { columnParts, headingLevelOf, ownWidths, saysBreak, widthsLike } from "@loom/pages";
+import { columnParts, headingLevelOf, isCard, ownWidths, saysBreak, widthsLike } from "@loom/pages";
 import {
   Fragment,
   NodeRange,
@@ -35,7 +35,7 @@ type Text = Pick<EditorState, "doc" | "selection">;
 const isList = (node: Node): boolean => node.type.isInGroup("list");
 
 /** What holds blocks as the text itself does. */
-const holders = new Set(["doc", "fold", "column", "styled", "synced"]);
+const holders = new Set(["doc", "fold", "column", "styled", "synced", "card"]);
 export const holdsBlocks = (node: Node): boolean => holders.has(node.type.name);
 /** Holds lines and lists, and is one block with its lines; an item in it is a block of its own. */
 export const isBox = ({ type }: Node): boolean =>
@@ -45,8 +45,9 @@ const isColumn = ({ type }: Node): boolean => type.name === "column";
 const isColumns = ({ type }: Node): boolean => type.name === "columns";
 /** Blocks in a box that a look of the Page draws. */
 const isStyled = ({ type }: Node): boolean => type.name === "styled";
-/** Around blocks, and nothing more: such a box, or what holds those that stand in other Pages too. */
-const isAroundThem = (node: Node): boolean => isStyled(node) || node.type.name === "synced";
+/** Around blocks, and nothing more: such a box, a card, or what holds those that stand in other Pages too. */
+const isAroundThem = (node: Node): boolean =>
+  isStyled(node) || isCard(node) || node.type.name === "synced";
 const isTitle = ({ type }: Node): boolean => type.name === "foldTitle";
 /** How many of its children come before the blocks: a section's title does. */
 const beforeBlocks = ({ type }: Node): number => (type.name === "fold" ? 1 : 0);
@@ -845,7 +846,7 @@ export function boxed(
   tr: Transaction,
   { from, to }: Held,
   name: string,
-  attrs: Record<string, string>,
+  attrs: Record<string, string> | null = null,
 ): number {
   const { doc } = tr;
   // An item goes with its list, a line with its callout.
@@ -863,6 +864,14 @@ export function boxed(
 export function unboxed(tr: Transaction, at: number): void {
   const $in = tr.doc.resolve(at + 1);
   tr.lift(new NodeRange($in, tr.doc.resolve($in.end()), $in.depth), $in.depth - 1);
+}
+
+// ---------------------------------------------------------------- cards
+
+/** The card that the blocks are in, or are, by where it starts. */
+export function cardAround(doc: Node, { from, to }: Held): number | null {
+  const node = doc.nodeAt(from);
+  return isCard(node) && from + node!.nodeSize === to ? from : around(doc, from, "card");
 }
 
 // ---------------------------------------------------------------- columns

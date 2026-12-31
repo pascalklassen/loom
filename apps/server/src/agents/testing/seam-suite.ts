@@ -52,6 +52,12 @@ export function sampleTools(whose: string): AgentTools {
           return { text: `${whose} looked for ${words}`, images, pages: [foundPage], found: 21 };
         },
       }),
+      loomTool("find_photos", {
+        description: "Asks another website.",
+        readOnly: true,
+        asks: true,
+        run: ({ words }: LoomToolInput<"find_photos">) => ({ text: `${whose} asked for ${words}` }),
+      }),
     ],
   };
 }
@@ -434,6 +440,30 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       expect(second.session.handle.nativeId).toBe(first.session.handle.nativeId);
       await second.session.send("again");
       expect((await second.log.until("turn-ended")).verdict).toBe("success");
+    });
+
+    test("one of Loom's that asks another website waits for a yes, but with full access", async () => {
+      const message = 'loom find_photos {"words":"sea"}';
+      const asking = await open("ask", undefined, sampleTools("One"));
+      await asking.session.send(message);
+      const { waitingPoint } = await asking.log.until("waiting");
+      expect(waitingPoint).toMatchObject({
+        kind: "approval",
+        toolName: "mcp__loom__find_photos",
+        input: { words: "sea" },
+      });
+      expect(asking.log.all("tool-result")).toEqual([]);
+      await asking.session.answer(waitingPoint.id, { kind: "option", optionId: "deny" });
+      await asking.log.until("turn-ended");
+      expect(asking.log.all("tool-result")).toMatchObject([{ isError: true }]);
+
+      const free = await open("full-access", undefined, sampleTools("One"));
+      await free.session.send(message);
+      await free.log.until("turn-ended");
+      expect(free.log.all("waiting")).toEqual([]);
+      expect(free.log.all("tool-result")).toMatchObject([
+        { isError: false, output: "One asked for sea" },
+      ]);
     });
 
     test.each(permissionModes.options)(

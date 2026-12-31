@@ -1423,6 +1423,27 @@ export const chatsChangingPages = {
     ],
     needsYou,
   ),
+  askedForPhotos: sampleChat(
+    "c0000000-0000-4000-8000-00000000004e",
+    "Give the quay wall a photo",
+    [
+      ...asked("Give the Page of the quay wall a photo of a calm sea."),
+      ...askToUse("w-15", "find_photos", { words: "calm sea at dawn", color: "blue" }),
+    ],
+    needsYou,
+  ),
+  photoTaken: sampleChat(
+    "c0000000-0000-4000-8000-00000000004f",
+    "Give the quay wall a photo",
+    [
+      ...asked("Give the Page of the quay wall a photo of a calm sea."),
+      ...usedLoom("w-16", "find_photos", { words: "calm sea at dawn" }, []),
+      said("w4", "I found one, and it is on the Page."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    today,
+  ),
   askedToSwap: sampleChat(
     "c0000000-0000-4000-8000-000000000046",
     "Show the new gauge",

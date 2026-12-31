@@ -795,6 +795,17 @@ export const en = {
       startsInTray:
         "On this computer, Loom then starts in the tray, without a window. If your system has no tray, the window opens.",
     },
+    photos: {
+      title: "Photos",
+      note: "Find photos on Pexels for the cover of a Page, yourself or by asking Claude. What you search for goes to Pexels.",
+      key: "Pexels key",
+      about: "The key is free: sign up at {{site}} and copy it from there.",
+      site: "pexels.com/api",
+      kept: "Your Pexels key is saved.",
+      where: "It stays on this computer, in a file that Claude can't open.",
+      checking: "Checking…",
+      remove: "Remove key",
+    },
     remote: {
       title: "Remote access",
       example: "https://your-computer.your-tailnet.ts.net",
@@ -996,6 +1007,8 @@ export const en = {
     /** A row beside its list. */
     beside: {
       at: "{{at}} of {{all}}",
+      /** In place of that, once it fits its View no more. */
+      fitsNoMore: "Not in this View",
       next: "Next row",
       previous: "Previous row",
       ask: "Ask Claude about this row",
@@ -2760,6 +2773,13 @@ export const en = {
         failed: "Made a plan that wasn't taken {{what}}",
         cutOff: "Was showing you its plan {{what}}",
       },
+      findingPhotos: {
+        asking: "Wants to look for photos of {{what}}",
+        running: "Looking for photos of {{what}}",
+        done: "Looked for photos of {{what}}",
+        failed: "Couldn't look for photos of {{what}}",
+        cutOff: "Was looking for photos of {{what}}",
+      },
       searchingPages: {
         asking: "Wants to search Pages for {{what}}",
         running: "Searching Pages for {{what}}",
@@ -2981,6 +3001,7 @@ export const en = {
       hidden: "whether {{property}} is hidden",
     },
     asks: {
+      findPhotos: "Look for photos on Pexels?",
       find: "Look through your Pages?",
       readPage: "Read this Page?",
       lookAt: "Look at this picture?",
@@ -3388,6 +3409,29 @@ export const en = {
       "Nothing changed: this Custom block shows something out of another Project, so it only shows rows.",
     noNewRows: "Nothing changed: this Database takes no new rows here.",
     notChanged: "{{block}} couldn't change its rows",
+  },
+  photos: {
+    search: "Search photos",
+    clear: "Clear the search",
+    searching: "Searching…",
+    found: "Photos found",
+    none: "No photo fits these words.",
+    more: "More photos",
+    from: "Photos from Pexels",
+    of: "{{shows}}, by {{name}}",
+    by: "Photo by {{name}}",
+    credit: "Photo by {{name}} on Pexels",
+    numbered: "Photo {{number}} from Pexels",
+    needsKey: "Loom can find photos for you with a free key from Pexels.",
+    toSettings: "Add the key in Settings",
+    notTaken: "Pexels didn't give Loom this photo. Try again, or take another.",
+    notSaved: "Loom couldn't be reached. Try again.",
+    trouble: {
+      "no-key": "Loom has no key for Pexels anymore. Add one in Settings.",
+      "wrong-key": "Pexels doesn't take this key.",
+      "too-often": "Pexels takes no more searches for now. Try again in an hour.",
+      "not-reached": "Pexels can't be reached.",
+    },
   },
   pages: {
     title: "Pages",

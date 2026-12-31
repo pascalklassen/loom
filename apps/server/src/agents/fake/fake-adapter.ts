@@ -243,7 +243,7 @@ class FakeSession implements AgentSession {
         await this.#tool(step, signal);
         return null;
       case "loom-tool":
-        await this.#loomTool(step);
+        await this.#loomTool(step, signal);
         return null;
       case "question":
         await this.#question(step, signal);
@@ -277,6 +277,34 @@ class FakeSession implements AgentSession {
       return;
     }
 
+    const { ruling, feedback } = await this.#rulingOn(step, toolCallId, signal);
+    const applied = ruling === "allow" ? await this.#apply(step) : {};
+    this.#emit(
+      ruling === "allow"
+        ? applied.failure
+          ? { type: "tool-result", toolCallId, isError: true, output: applied.failure }
+          : {
+              type: "tool-result",
+              toolCallId,
+              isError: false,
+              output: step.output,
+              ...(applied.edits ? { edits: applied.edits } : {}),
+            }
+        : {
+            type: "tool-result",
+            toolCallId,
+            isError: true,
+            output: feedback ?? declinedWithoutWords,
+          },
+    );
+  }
+
+  /** Whether a call may run: by what was ruled before, else by asking. */
+  async #rulingOn(
+    step: Omit<Extract<FakeStep, { kind: "tool" }>, "kind" | "output">,
+    toolCallId: string,
+    signal: AbortSignal,
+  ): Promise<{ ruling: "allow" | "deny"; feedback?: string | undefined }> {
     const options = step.suggestsNoRule ? commandApprovalOptions : approvalOptions;
     const alone = step.suggestsNoRule ? String(step.input.command) : step.ruleContent;
     const allowing = alone === undefined ? step.name : `${step.name}: ${alone}`;
@@ -305,26 +333,7 @@ class FakeSession implements AgentSession {
       if (option?.intent === "reject_always") this.#ruled.set(step.name, "deny");
       if (answer.kind === "option") feedback = answer.feedback;
     }
-
-    const applied = ruling === "allow" ? await this.#apply(step) : {};
-    this.#emit(
-      ruling === "allow"
-        ? applied.failure
-          ? { type: "tool-result", toolCallId, isError: true, output: applied.failure }
-          : {
-              type: "tool-result",
-              toolCallId,
-              isError: false,
-              output: step.output,
-              ...(applied.edits ? { edits: applied.edits } : {}),
-            }
-        : {
-            type: "tool-result",
-            toolCallId,
-            isError: true,
-            output: feedback ?? declinedWithoutWords,
-          },
-    );
+    return { ruling, feedback };
   }
 
   /** Whether a tool that isn't Loom's own is in the Session's set. */
@@ -335,8 +344,11 @@ class FakeSession implements AgentSession {
     return this.#toolSet === "everything";
   }
 
-  /** Calls one of Loom's own tools, which never asks. */
-  async #loomTool(step: Extract<FakeStep, { kind: "loom-tool" }>): Promise<void> {
+  /** Calls one of Loom's own tools, which only asks where it asks another website. */
+  async #loomTool(
+    step: Extract<FakeStep, { kind: "loom-tool" }>,
+    signal: AbortSignal,
+  ): Promise<void> {
     const name = step.tool;
     const written = JSON.stringify(step.input).replaceAll(
       "/pages/made",
@@ -347,6 +359,18 @@ class FakeSession implements AgentSession {
     const id = loomToolId(name as LoomToolName);
     this.#emit({ type: "tool-call", toolCallId, name: id, input });
     const tool = this.#tools.find((candidate) => candidate.name === name);
+    if (tool?.asks) {
+      const { ruling, feedback } = await this.#rulingOn(
+        { name: id, input, needsApproval: true },
+        toolCallId,
+        signal,
+      );
+      if (ruling === "deny") {
+        const output = feedback ?? declinedWithoutWords;
+        this.#emit({ type: "tool-result", toolCallId, isError: true, output });
+        return;
+      }
+    }
     const {
       isError,
       text,

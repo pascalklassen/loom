@@ -21,6 +21,7 @@ import type { DrawBlock } from "../blocks/drawing.ts";
 import type { Databases } from "../databases/databases.ts";
 import type { Imports } from "../databases/imports.ts";
 import type { Pages } from "../pages/pages.ts";
+import type { Photos } from "../photos/photos.ts";
 import type { Search } from "../search/search.ts";
 import type { Trash } from "../trash/trash.ts";
 import { contentRule } from "./content.ts";
@@ -29,6 +30,7 @@ import { createTool } from "./create.ts";
 import { deleteTool } from "./delete.ts";
 import { editTool } from "./edit.ts";
 import { findTool } from "./find.ts";
+import { findPhotosTool } from "./find-photos.ts";
 import { importCsvTool } from "./import-csv.ts";
 import type { KnownPages } from "./known-pages.ts";
 import { moveTool } from "./move.ts";
@@ -59,6 +61,7 @@ export interface LoomToolsOptions {
   known: KnownPages;
   texts: AttachmentTexts;
   attachments: Attachments;
+  photos: Photos | undefined;
   /** The Pages that hold an Attachment now. */
   holding: (attachmentId: string) => readonly string[];
   /** Where an open Workspace's Worktree is; throws when there is none. */
@@ -217,6 +220,8 @@ function toolsOf(sessionId: string, options: LoomToolsOptions): SessionTools {
     known,
     hasRead: (...read) => options.hasRead(sessionId, ...read),
     reminders: options.reminders,
+    // A chat that sees every Page has no way out, and this would be one.
+    photos: session()?.toolSet === "pages" ? undefined : options.photos,
     drawBlock: options.drawBlock,
     today: options.today,
     by: () => ({
@@ -252,6 +257,8 @@ function onCopy(sessionId: string, options: LoomToolsOptions): TryOutOptions["on
         ...options,
         ...has,
         known: trial.known,
+        // What a copy tries out keeps nothing, so nothing is fetched for it.
+        photos: undefined,
         // The window shows the Pages themselves, not the copy.
         drawBlock: undefined,
         reminders: { ...options.reminders, coming },
@@ -276,6 +283,7 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
       toolSetWords[chat?.toolSet ?? "everything"],
     tools: [
       ...makers.map((make) => make(tools)),
+      ...(tools.photos ? [findPhotosTool({ photos: tools.photos })] : []),
       tryOutTool(tools, { onCopy: onCopy(sessionId, options) }),
     ],
   };

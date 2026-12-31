@@ -61,7 +61,7 @@ function CommandDialog({
         showCloseButton={showCloseButton}
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        {/* In what opens: a closed one leaves no heading behind on the page. */}
+        {/* In it, so that a shut one leaves no heading on the page. */}
         <DialogHeader className="sr-only">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

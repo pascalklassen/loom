@@ -207,7 +207,7 @@ test("a cover of Claude's comes from no website and from no Page it doesn't see"
   expect(await refusal({ height: "low" })).toContain("Say what the cover shows");
   expect(
     await refusal({ picture: attachmentUrl(hidden, "a.png"), gradient: ["#000000", "#ffffff"] }),
-  ).toContain("not both");
+  ).toContain("one of a `picture`, a `photo` and a `gradient`");
 });
 
 test("Undo of a turn takes the cover back, but not one the person picked since", async () => {

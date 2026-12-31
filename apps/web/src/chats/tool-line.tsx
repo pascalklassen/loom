@@ -43,6 +43,7 @@ type Does =
   | "editing"
   | "running"
   | "searching"
+  | "findingPhotos"
   | "helping"
   | "reading"
   | "opening"

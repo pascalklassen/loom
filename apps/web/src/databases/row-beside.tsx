@@ -11,11 +11,12 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } fr
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { pageLink } from "../shell/links.ts";
+import { pageScroller } from "../pages/page-find.tsx";
 import { SidePlace } from "../shell/side-place.tsx";
 import { isUnfocused } from "../unfocused.ts";
 import { tellsWhereOneIs } from "./at-view.ts";
 import { titleIn } from "./new-row.tsx";
-import { besideMark, closeRow, placeOf, stepRow, useOrders } from "./rows-beside.ts";
+import { besideMark, closeRow, placeOf, stepRow, useOrders, type RowPlace } from "./rows-beside.ts";
 
 export function RowBeside({
   page,
@@ -41,17 +42,13 @@ export function RowBeside({
     // The next one starts at its top.
     card.current!.scrollTop = 0;
   }, [row.id]);
-  useFocusWith(row.id, card);
+  useFocusWith(row.id, place?.next ?? place?.previous, card);
   const open = t("databases.beside.openNamed", { title: pageTitle(row) });
   return (
     <div {...besideMark(row.id)} {...tellsWhereOneIs} className="contents">
       <SidePlace
         of="row"
-        title={
-          place?.at === undefined
-            ? t("shell.row.name")
-            : t("databases.beside.at", { at: inFigures(place.at), all: inFigures(place.all) })
-        }
+        title={whereItIs(place)}
         floats
         close={() => closeRow(router, page)}
         actions={
@@ -90,6 +87,13 @@ export function RowBeside({
   );
 }
 
+function whereItIs(place: RowPlace | null): string {
+  if (!place) return t("shell.row.name");
+  const { at, all } = place;
+  if (at === undefined) return t("databases.beside.fitsNoMore");
+  return t("databases.beside.at", { at: inFigures(at), all: inFigures(all) });
+}
+
 /** Without a row to go to it stays where it is, disabled, so that the others don't move. */
 function Step({ by, to }: { by: -1 | 1; to: string | undefined }) {
   const router = useRouter();
@@ -112,28 +116,54 @@ function Step({ by, to }: { by: -1 | 1; to: string | undefined }) {
 
 /**
  * The focus goes to the row as it opens, so that Tab goes on in it and Esc closes it, and
- * back to its place in the list as it closes. The list keeps that place in sight.
+ * back to its place in the list as it closes, or to that of `another` if it was deleted. The
+ * list keeps that place in sight.
  */
-function useFocusWith(rowId: string, card: RefObject<HTMLElement | null>): void {
-  const shown = useRef(rowId);
+function useFocusWith(
+  rowId: string,
+  another: string | undefined,
+  card: RefObject<HTMLElement | null>,
+): void {
+  const last = useRef({ rowId, another });
   useEffect(() => {
-    shown.current = rowId;
+    last.current = { rowId, another };
+  }, [rowId, another]);
+  useEffect(() => {
+    const beside = card.current!.closest<HTMLElement>("[data-side-place]")!;
     // Once the View has drawn it.
-    const drawn = requestAnimationFrame(() =>
-      inList(rowId)?.scrollIntoView({ block: "nearest", inline: "nearest" }),
-    );
+    const drawn = requestAnimationFrame(() => {
+      const title = inList(rowId);
+      if (title) bringInSight(title, beside);
+    });
     const { activeElement } = document;
-    const isInCard = card.current!.closest("[data-side-place]")!.contains(activeElement);
+    const isInCard = beside.contains(activeElement);
     // A new one has the caret in its title by itself.
     if (!isInCard || isUnfocused()) card.current!.focus({ preventScroll: true });
     return () => cancelAnimationFrame(drawn);
   }, [rowId, card]);
   useEffect(
     () => () => {
-      if (isUnfocused()) inList(shown.current)?.focus();
+      if (!isUnfocused()) return;
+      const { rowId: left, another: next } = last.current;
+      (inList(left) ?? (next === undefined ? null : inList(next)))?.focus();
     },
     [],
   );
+}
+
+/** So much of a title has to show, in pixels, for it to be in sight. */
+const enough = 96;
+
+/** The Page goes sideways only for what starts under the card, as in a gallery: else it stays. */
+function bringInSight(title: HTMLElement, beside: HTMLElement): void {
+  const page = pageScroller(title);
+  const { scrollLeft } = page;
+  const { left } = title.getBoundingClientRect();
+  const isInSight =
+    left >= page.getBoundingClientRect().left &&
+    left + enough <= beside.getBoundingClientRect().left;
+  title.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (isInSight) page.scrollLeft = scrollLeft;
 }
 
 /** Its title in the View it was opened from, or in the first one that has it. */

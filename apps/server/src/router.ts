@@ -19,6 +19,7 @@ import {
 import { fromLooms, newSetup } from "@loom/databases";
 import type { Attachments } from "./attachments/attachments.ts";
 import type { PictureFetcher } from "./attachments/fetch-picture.ts";
+import type { Photos } from "./photos/photos.ts";
 import { lookForBackups, type BackupDesk } from "./backups/backups.ts";
 import type { Credentials } from "./credentials.ts";
 import { wireError } from "./domain-errors.ts";
@@ -100,6 +101,7 @@ export interface RouterDeps {
   crashes: CrashReports;
   attachments: Attachments;
   pictures: PictureFetcher;
+  photos: Photos;
   backups: BackupDesk;
   exports: Exports;
   devices: Devices;
@@ -194,6 +196,7 @@ export function createRouter({
   crashes,
   attachments,
   pictures,
+  photos,
   backups,
   exports,
   devices,
@@ -234,6 +237,18 @@ export function createRouter({
       begin: base.attachment.begin.handler(({ input }) => attachments.begin(input.id, input.size)),
       fetchPicture: base.attachment.fetchPicture.handler(async ({ input, signal }) => ({
         picture: await pictures.fetch(input.address, signal),
+      })),
+    },
+    photo: {
+      hasKey: base.photo.hasKey.handler(() => photos.hasKey()),
+      setKey: base.photo.setKey.handler(async ({ input }) => ({
+        trouble: await photos.setKey(input.key),
+      })),
+      search: base.photo.search.handler(({ input, signal }) =>
+        photos.search({ ...input, locale: settings.read().language }, signal),
+      ),
+      take: base.photo.take.handler(async ({ input, signal }) => ({
+        picture: await photos.take(input.id, signal),
       })),
     },
     backup: backupRoutes(backups),

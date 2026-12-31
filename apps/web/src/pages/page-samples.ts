@@ -3,6 +3,7 @@
 // story and for what `elsewhere` changes.
 
 import type {
+  CardColour,
   LiveEvent,
   Page,
   PageChange,
@@ -141,6 +142,12 @@ export const inLook = (look: string, ...content: Block[]): Block => ({
 export const synced = (id: string, ...content: Block[]): Block => ({
   type: "synced",
   attrs: { id },
+  content,
+});
+/** Blocks in a card, of a colour or not. */
+export const card = (colour: CardColour | null, ...content: Block[]): Block => ({
+  type: "card",
+  attrs: { colour },
   content,
 });
 /** Columns of these widths, in twelfths. */

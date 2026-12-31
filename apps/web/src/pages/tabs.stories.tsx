@@ -26,6 +26,7 @@ import { useShownTabs } from "./open-sections.ts";
 import {
   bullets,
   callout,
+  card,
   checklist,
   columns,
   docOf,
@@ -213,6 +214,21 @@ export const TabsInATab = meta.story({
     await userEvent.click(await tab(canvas, "Paths"));
     await userEvent.click(await tab(canvas, "Beds"));
     await shows(canvas, "South");
+  },
+});
+
+/** A card in a tab is a box in it. Tabs in a card have no frame of their own. */
+export const TabsAndCards = meta.story({
+  ...writing([
+    tabs(["Beds", [line("Two of them."), card("green", line("Beans"))]], ["Paths", [line("")]]),
+    card("blue", line("The garden"), tabs(["North", [line("Peas")]], ["South", [line("Corn")]])),
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await tab(canvas, "South"));
+    await shows(canvas, "South");
+    await shows(canvas, "Beds");
+    const inCard = (await tab(canvas, "South")).closest(".tabs-block")!;
+    await expect(getComputedStyle(inCard).borderTopWidth).toBe("0px");
   },
 });
 

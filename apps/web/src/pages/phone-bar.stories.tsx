@@ -309,7 +309,7 @@ export const AddingABlock = meta.story({
     await caretAfter(canvas, "The row nearest the path");
     await userEvent.click(await tool(canvas, "Add a block"));
     const kinds = await panel(canvas, "Add a block");
-    await expect(kinds.getAllByRole("button")).toHaveLength(32);
+    await expect(kinds.getAllByRole("button")).toHaveLength(33);
     await expect(heights(kinds.getAllByRole("button"))).toEqual([48]);
     await expect(await tool(canvas, "Add a block")).toHaveAttribute("aria-expanded", "true");
     // The keyboard is away, and the place of the caret still shows.
@@ -373,6 +373,7 @@ export const ThisBlock = meta.story({
       "Indent",
       "OutdentIt's all the way out.",
       "Turn into",
+      "Put in a card",
       "Duplicate",
       "Copy link",
       "Copy and sync",
@@ -725,6 +726,7 @@ export const ADivider = meta.story({
     await expect(labels(box)).toEqual([
       "Move up",
       "Move down",
+      "Put in a card",
       "Duplicate",
       "Copy link",
       "Copy and sync",
@@ -791,6 +793,7 @@ export const ThisBlockInGerman = meta.story({
       "Einrücken",
       "AusrückenWeiter ausrücken geht nicht.",
       "Umwandeln in",
+      "In eine Karte setzen",
       "Duplizieren",
       "Link kopieren",
       "Synchron kopieren",

@@ -10,6 +10,7 @@ import {
   type PagePlace,
   type PageStyle,
   type ToolPageChange,
+  cardColours,
 } from "@loom/contract";
 import { blockCode, pageFormat, saysBreak, withTabNames, type PageDoc } from "@loom/pages";
 import { addressIn, docOf, readMarkdown } from "@loom/pages/markdown";
@@ -58,6 +59,9 @@ import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 const aboutSections =
   'A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>; with <summary><h2>its title</h2></summary> the title is a heading, as large as one of “##”. What stands side by side is in <columns>: two or three times <column>, its text between empty lines, </column>, and then </columns>. They are equally wide; <columns widths="8 4"> says otherwise, in twelfths. On a phone columns stand one under the other. Tabs, of which one shows at a time, are in <tabs>: for each of them <tab title="Its name">, its text between empty lines, </tab>, and then </tabs>. A tab may have an icon, <tab title="Budget" icon="💶">. Use them for parts of about the same weight that nobody needs to see at once.';
 
+/** A box around blocks, in a Page of any style. */
+const aboutCards = `What belongs together can stand in a card, a box around it: <card>, the blocks between empty lines, and </card>. It holds blocks of any kind, and needs nothing of the Page's style. <card color="blue"> fills it with a color: ${cardColours.join(", ")}. A card in each of two or three columns puts them side by side.`;
+
 /** Blocks that say the same in several Pages (docs/adr/0022-a-synced-block-stands-in-full-in-every-page.md). */
 const aboutSynced =
   '<synced id="…">, the blocks between empty lines, and </synced> are blocks that stand in several Pages: what you change in them changes in all of those. The same tag with the same id in another Page puts them there too, with what they say by then. Keep the tags when you rewrite what is around them.';
@@ -73,7 +77,7 @@ const aboutBlocks =
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block, and ==words== are highlighted. An equation is TeX, $x^2$ in a line, or with $$ on the lines around it. Code in “mermaid” shows as the diagram it draws. A quote whose first line starts with an emoji, or with one of the icons a Page can have, is a callout: “> 💡 …”, “> :info/blue: …”. Both hold lines and lists alone. ${aboutSections} ${aboutSynced} ${aboutDates} ${aboutFiles} ${aboutEmbeds} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${aboutBlocks} ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block, and ==words== are highlighted. An equation is TeX, $x^2$ in a line, or with $$ on the lines around it. Code in “mermaid” shows as the diagram it draws. A quote whose first line starts with an emoji, or with one of the icons a Page can have, is a callout: “> 💡 …”, “> :info/blue: …”. Both hold lines and lists alone. ${aboutSections} ${aboutCards} ${aboutSynced} ${aboutDates} ${aboutFiles} ${aboutEmbeds} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${aboutBlocks} ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(

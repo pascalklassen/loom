@@ -165,6 +165,7 @@ export const TheList = meta.story({
       "2 columns",
       "3 columns",
       "Synced block",
+      "Card",
       "Table",
       "Tabs",
       "Divider",
@@ -277,7 +278,7 @@ export const AddedWithPlus = meta.story({
   play: async ({ canvas, loaded, userEvent }) => {
     await gripOf(canvas, "Peas, the early ones");
     await userEvent.click(canvas.getByRole("button", { name: "Add a block below" }));
-    await expect(await offered()).toHaveLength(32);
+    await expect(await offered()).toHaveLength(33);
     await expect(await textOf(canvas)).toHaveFocus();
     await userEvent.keyboard("{Escape}Mint");
     await gripOf(canvas, /^The row nearest/);
@@ -309,7 +310,7 @@ export const TheListOnAPhone = meta.story({
   play: async ({ canvas, userEvent }) => {
     await caretAfter(canvas, "What grows by the fence: ");
     await userEvent.keyboard("/");
-    await expect(await offered()).toHaveLength(32);
+    await expect(await offered()).toHaveLength(33);
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBe(main.clientWidth);
   },
@@ -330,7 +331,7 @@ export const TheListWithLittleRoom = meta.story({
     const fits = async (start: string) => {
       await caretAfter(canvas, start);
       await userEvent.keyboard(" /");
-      await expect(await offered()).toHaveLength(32);
+      await expect(await offered()).toHaveLength(33);
       const box = (await list()).parentElement!;
       const [shown, room] = [box.getBoundingClientRect(), main.getBoundingClientRect()];
       await expect(shown.top).toBeGreaterThanOrEqual(room.top);
@@ -370,6 +371,7 @@ export const TheGripsMenu = meta.story({
         .map((each) => each.textContent!.replace(/Alt.*$|⌥.*$/, "")),
     ).toEqual([
       "Turn into",
+      "Put in a card",
       "Duplicate",
       "Copy link",
       "Copy and sync",
@@ -1081,7 +1083,7 @@ export const TheListInGerman = meta.story({
     await userEvent.keyboard("{Backspace>11/}todo");
     await waitFor(async () => expect(await foundInGerman()).toEqual(["Checkliste"]));
     await userEvent.keyboard("{Backspace>4/}");
-    await waitFor(async () => expect(await foundInGerman()).toHaveLength(32));
+    await waitFor(async () => expect(await foundInGerman()).toHaveLength(33));
   },
 });
 

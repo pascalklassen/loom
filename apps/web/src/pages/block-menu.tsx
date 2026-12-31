@@ -8,6 +8,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@loom/ui/components/dropdown-menu";
+import { ColourSwatch } from "@loom/ui/components/status";
 import { Kbd } from "@loom/ui/components/kbd";
 import { Withheld } from "@loom/ui/components/withheld";
 import type { Editor } from "@tiptap/react";
@@ -19,12 +20,24 @@ import { useBlockActions, type BlockAction } from "./block-actions.ts";
 export function BlockMenuItems({ editor }: { editor: Editor }) {
   const actions = useBlockActions(editor, "click");
   if (!actions) return null;
-  const { own, columns, look, turnInto, duplicate, copyLink, synced, moveTo, moves, ask, remove } =
-    actions;
+  const {
+    own,
+    columns,
+    look,
+    card,
+    turnInto,
+    duplicate,
+    copyLink,
+    synced,
+    moveTo,
+    moves,
+    ask,
+    remove,
+  } = actions;
   const groups = [
     own,
     columns,
-    [turnInto, look],
+    [turnInto, look, ...card],
     [duplicate, copyLink, ...synced, moveTo, ...moves, ask],
     [remove],
   ]
@@ -53,6 +66,7 @@ function Item({ action }: { action: BlockAction }) {
               onSelect={choice.run}
             >
               {choice.sign && <choice.sign />}
+              {choice.swatch && <ColourSwatch colour={choice.swatch} />}
               {choice.withheld ? (
                 <Withheld why={choice.withheld}>{choice.name}</Withheld>
               ) : (

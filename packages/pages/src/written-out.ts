@@ -23,6 +23,7 @@ import { linkTargetOf } from "./links.ts";
 import { textMarkdown } from "./markdown.ts";
 import { customBlockIn } from "./custom-block-in-text.ts";
 import { newRowIn } from "./new-row-block.ts";
+import { isCard } from "./card-block.ts";
 import { headingLevelOf, lookOf, syncedIdOf } from "./section-blocks.ts";
 import { tabIn, tabInWords } from "./tab-blocks.ts";
 import { viewIn, type ViewAttrs } from "./view-block.ts";
@@ -137,7 +138,7 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
       });
     }
     // How it looks isn't written out, nor where else it stands.
-    if (lookOf(node) !== null || syncedIdOf(node) !== null)
+    if (lookOf(node) !== null || syncedIdOf(node) !== null || isCard(node))
       return node.children.flatMap((block) => written(block, false));
     if (node.type.name === "foldTitle") return [titleWritten(node, how)];
     // Only Loom can draw an icon of its own, and a callout without one is a quote.

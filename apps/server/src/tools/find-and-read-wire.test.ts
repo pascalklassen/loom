@@ -301,6 +301,7 @@ test("Read gives every kind of block as Markdown", async () => {
       attrs: { id: "5d0a3c1e-7b44-4f0e-9a51-2f6c8e1b7d90" },
       content: [line("Water early.")],
     },
+    { type: "card", attrs: { colour: "blue" }, content: [line("Pick at noon.")] },
     {
       type: "columns",
       content: [
@@ -409,6 +410,12 @@ Mind the wasps.
 Water early.
 
 </synced>
+
+<card color="blue">
+
+Pick at noon.
+
+</card>
 
 <columns>
 <column>

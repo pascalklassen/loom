@@ -3,10 +3,18 @@
 // One thing more to do is one more here. What only a phone needs, such as Indent, which
 // Tab does elsewhere, stands there.
 
-import { isPdf, type NamedLook } from "@loom/contract";
+import {
+  cardColours,
+  isPdf,
+  type CardColour,
+  type NamedLook,
+  type OptionColour,
+} from "@loom/contract";
+import { optionColourName } from "@loom/databases";
 import { t } from "@loom/language";
 import {
   attachmentOf,
+  cardColourOf,
   embeddedAs,
   embedHeights,
   embedIn,
@@ -45,6 +53,8 @@ import {
   Rows2,
   Ruler,
   Sparkles,
+  Square,
+  SquareX,
   Trash2,
   Type,
   UnfoldVertical,
@@ -61,6 +71,8 @@ import { glideBlocks } from "./block-motion.ts";
 import { kindOf, nameOfKind, pageKind, turnsInto, type KindNow } from "./block-kinds.ts";
 import {
   addColumn,
+  boxed,
+  cardAround,
   around,
   canMove,
   duplicate,
@@ -71,6 +83,7 @@ import {
   stackColumns,
   styledAround,
   turnInto,
+  unboxed,
   type Held,
 } from "./blocks.ts";
 import { glideWidths } from "./columns-view.ts";
@@ -123,6 +136,8 @@ export interface Choice {
   name: string;
   /** Without one, its action's serves where each row has a sign. */
   sign?: LucideIcon;
+  /** A colour in the place of its sign. */
+  swatch?: OptionColour | "quiet";
   isNow: boolean;
   /** Why it can't be picked now. */
   withheld?: string | null;
@@ -139,6 +154,8 @@ export interface BlockActions {
   columns: (DoingAction | PickingAction)[];
   /** One of the looks the Page has for its blocks. Null where it has none. */
   look: PickingAction | null;
+  /** Puts them in a card, or changes the one they are in, or are. */
+  card: (DoingAction | PickingAction)[];
   /** Null for what has no lines, such as a table. */
   turnInto: PickingAction | null;
   duplicate: DoingAction;
@@ -198,6 +215,7 @@ export function useBlockActions(
         : ofOthers,
     columns: columnActions(state, view, blocks.from),
     look: lookAction(state, view, blocks, looks),
+    card: cardActions(state, view, blocks),
     turnInto: kind && {
       name: t("pages.block.turnInto"),
       sign: Type,
@@ -262,6 +280,44 @@ function lookAction(
     })),
   };
 }
+
+function cardActions({ doc }: EditorState, view: EditorView, blocks: Held): BlockActions["card"] {
+  const at = cardAround(doc, blocks);
+  if (at === null) {
+    return [
+      {
+        name: t("pages.card.putIn"),
+        sign: Square,
+        run: () => act(view, (tr, each) => void boxed(tr, each, "card")),
+      },
+    ];
+  }
+  const now = cardColourOf(doc.nodeAt(at));
+  return [
+    {
+      name: t("pages.card.color"),
+      sign: PaintBucket,
+      choices: [null, ...cardColours].map((colour) => ({
+        name: nameOfCardColour(colour),
+        ...(colour === null ? { sign: Square } : { swatch: colour === "gray" ? "quiet" : colour }),
+        isNow: colour === now,
+        run: () => {
+          if (colour !== now) act(view, (tr) => tr.setNodeAttribute(at, "colour", colour));
+        },
+      })),
+    },
+    {
+      name: t("pages.card.remove"),
+      sign: SquareX,
+      run: () => act(view, (tr) => unboxed(tr, at)),
+    },
+  ];
+}
+
+const nameOfCardColour = (colour: CardColour | null): string => {
+  if (colour === null) return t("databases.setup.noColor");
+  return colour === "gray" ? t("pages.card.gray") : optionColourName(colour);
+};
 
 /** What the blocks can be turned into, with the kind they are: another one, or a Page of their own. */
 export const kindChoices = (

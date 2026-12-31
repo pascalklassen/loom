@@ -10,6 +10,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
+import { isCard } from "@loom/pages";
 import { settling, type Lifted } from "@loom/ui/lib/motion";
 import { Selection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -31,9 +32,26 @@ const near = 24;
 /** How long a drag rests on the name of a tab before that one shows, in ms. */
 const rest = 500;
 
+/** How far left of a card the pointer can be to mean the card: as far as its "+" and its grip go. */
+const besideCard = { inText: 56, inColumn: 32 };
+
+/** The card that the pointer is right beside. In it the pointer means one of its blocks, whose grip is in its padding. */
+function cardBeside(view: EditorView, x: number, y: number): number | null {
+  const { doc } = view.state;
+  const found = blocksOf(doc).find((pos) => {
+    if (!isCard(doc.nodeAt(pos))) return false;
+    const rect = rectAt(view, pos);
+    if (!rect || y < rect.top || y > rect.bottom) return false;
+    const away = rect.left - x;
+    return away > 0 && away <= besideCard[columnOf(doc, pos) === null ? "inText" : "inColumn"];
+  });
+  return found ?? null;
+}
+
 /** The block at this height, in the column under the pointer: the innermost, or the nearest between two. */
 function blockUnder(view: EditorView, x: number, y: number): number | null {
-  let found: number | null = null;
+  let found = cardBeside(view, x, y);
+  if (found !== null) return found;
   let distance = near;
   const column = columnAt(view, x, y);
   for (const pos of blocksOf(view.state.doc)) {
@@ -53,7 +71,9 @@ function placeBeside(view: EditorView, pos: number, frame: HTMLElement): React.C
   const block = view.nodeDOM(pos) as HTMLElement;
   const line = block.matches("p, h1, h2, h3")
     ? block
-    : (block.querySelector<HTMLElement>("[data-first-line], p") ?? block);
+    : (block.querySelector<HTMLElement>(
+        block.matches(".card-block") ? "[data-first-line], p, h1, h2, h3" : "[data-first-line], p",
+      ) ?? block);
   const { top, height } = line.getBoundingClientRect();
   // What is marked as one is a line whole, however high it is.
   const isLine = "firstLine" in line.dataset;

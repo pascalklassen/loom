@@ -38,6 +38,7 @@ import { addingFiles } from "./adding-files.ts";
 import { arrivedTint } from "./arrived-tint.ts";
 import { AttachedFileView } from "./attached-file-view.tsx";
 import { BlockEditing } from "./block-editing.ts";
+import { CardView } from "./card-view.tsx";
 import { CalloutView } from "./callout-view.tsx";
 import { Clipboard } from "./clipboard.ts";
 import { CodeColours } from "./code-colours.ts";
@@ -139,6 +140,7 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   ),
   styled: viewed(styledView),
   synced: viewed(ReactNodeViewRenderer(SyncedView, { className: "synced" })),
+  card: viewed(ReactNodeViewRenderer(CardView, { className: "card-block" })),
   codeBlock: viewed(ReactNodeViewRenderer(CodeView, { className: "code-block" })),
   table: viewed(tableView),
   date: viewed(ReactNodeViewRenderer(DateInTextView, { as: "span", stopEvent: stopsKeys })),

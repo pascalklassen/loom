@@ -21,6 +21,7 @@ export function ViewFigures({
   figures,
   rows,
   today,
+  isTile,
   change,
 }: ViewHandle & {
   /** What it is called, for a screen reader. */
@@ -30,6 +31,8 @@ export function ViewFigures({
   /** All that fit. */
   rows: readonly Page[];
   today: Day;
+  /** On a dashboard, where nothing is set up. */
+  isTile: boolean;
 }) {
   const onlyToRead = use(OnlyToRead);
   const [behind, setBehind] = useState<Behind | null>(null);
@@ -57,7 +60,7 @@ export function ViewFigures({
           />
         ))}
       </ul>
-      {isCountAlone && !onlyToRead && (
+      {isCountAlone && !onlyToRead && !isTile && (
         <div>
           <p className="text-muted-foreground">{t("databases.view.countsRows")}</p>
           <AddTotal setup={setup} view={view} change={change} />

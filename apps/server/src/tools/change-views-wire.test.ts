@@ -391,6 +391,40 @@ test("Claude makes a timeline from one Date to another", async () => {
   expect(await no([{ view: "Table", timeline: { step: "year" } }])).toContain("“timeline”");
 });
 
+test("Claude makes a dashboard of other Views, by their names", async () => {
+  const { chat, databaseId, view, call } = await yard("Cutters");
+  const no = async (views: Views) => refused(chat, ...call(views));
+  const [name, layout] = ["Overview", "dashboard" as const];
+  await did(
+    chat,
+    ...call([
+      { name: "How many", layout: "figures" },
+      { name, layout, tiles: [{ view: "How many", wide: true }, { view: "table" }] },
+    ]),
+  );
+  await vi.waitFor(() =>
+    expect(view(name)?.tiles).toEqual([
+      { view: view("How many")!.id, wide: true },
+      { view: view("Table")!.id, wide: false },
+    ]),
+  );
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain(
+    "Overview: a dashboard that shows these Views: How many (the whole width), Table; all rows",
+  );
+
+  expect(await no([{ view: name, tiles: [{ view: name }] }])).toContain("- Table\n- How many");
+  expect(await no([{ view: name, tiles: [{ view: "Table" }, { view: "Table" }] }])).toContain(
+    "each of its Views once",
+  );
+  expect(await no([{ view: "Table", tiles: [] }])).toContain("“dashboard”");
+
+  await did(chat, "read", { page: databaseId });
+  await did(chat, ...call([{ view: "How many", delete: true }]));
+  const { text: after } = await did(chat, "read", { page: databaseId });
+  expect(after).toContain("Overview: a dashboard that shows these Views: Table; all rows");
+});
+
 test("Claude makes a feed", async () => {
   const { chat, databaseId, view, call } = await yard("Sloops");
   await did(chat, ...call([{ name: "News", layout: "feed" }]));

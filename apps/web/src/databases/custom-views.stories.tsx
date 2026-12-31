@@ -1,4 +1,4 @@
-import { expect, waitFor } from "storybook/test";
+import { expect, waitFor, type UserEventObject } from "storybook/test";
 import type { Page, StoredValue, View } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { body, gardenJobs, known, phone } from "../../.storybook/database-story.ts";
@@ -6,7 +6,7 @@ import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { blockCodeQuery } from "../blocks/block-query.ts";
-import { faulty, jobTiles } from "../blocks/block-samples.ts";
+import { faulty, habits, jobTiles } from "../blocks/block-samples.ts";
 import { samplePage } from "../pages/page-samples.ts";
 import { trashQuery } from "../trash/trash-query.ts";
 import {
@@ -31,6 +31,7 @@ const block = samplePage("9a000000-0000-4000-8000-0000000000b2", "Job tiles", 20
 const other = samplePage("9a000000-0000-4000-8000-0000000000b3", "Season wheel", 30, {
   block: true,
 });
+const gone = samplePage("9a000000-0000-4000-8000-0000000000b4", "Bed plan", 40, { block: true });
 const rows: SampleRow[] = tenRows.map(({ page, values }, index) => {
   const held: Record<string, StoredValue> = { ...values, ...tenTasks[index]!.values };
   return { page, values: held };
@@ -58,6 +59,7 @@ function drawnBy(
       const undo = garden.beforeEach(context);
       const queryClient = context.loaded.queryClient as QueryClient;
       queryClient.setQueryData(blockCodeQuery(block).queryKey, code);
+      queryClient.setQueryData(blockCodeQuery(other).queryKey, habits);
       return undo;
     },
   };
@@ -92,16 +94,34 @@ export const OnAPhone = meta.story({
   play: async ({ canvas }) => void (await frameOver(canvas, 300)),
 });
 
+const pickAnother = async ({
+  canvas,
+  userEvent,
+}: {
+  canvas: Canvas;
+  userEvent: UserEventObject;
+}) => {
+  await frameOver(canvas, 200);
+  await userEvent.click(canvas.getByRole("button", { name: "More for the View Tiles" }));
+  (await body().findByRole("menuitem", { name: "Drawn by" })).focus();
+  await userEvent.keyboard("{ArrowRight}");
+  return body().findByRole("menuitem", { name: "Season wheel" });
+};
 /** Its "…" has the Custom blocks of the Project, to have another one draw the View. */
 export const PickingAnother = meta.story({
   ...drawnBy(jobTiles, { others: [block, other] }),
-  play: async ({ canvas, userEvent, loaded }) => {
-    await frameOver(canvas, 200);
-    await userEvent.click(canvas.getByRole("button", { name: "More for the View Tiles" }));
-    (await body().findByRole("menuitem", { name: "Drawn by" })).focus();
-    await userEvent.keyboard("{ArrowRight}");
-    await userEvent.click(await body().findByRole("menuitem", { name: "Season wheel" }));
-    await waitFor(() => expect(viewNow(loaded).block).toBe(other.id));
+  play: async (context) => {
+    await expect(await pickAnother(context)).toBeVisible();
+    await expect(body().getByRole("menuitem", { name: "Open “Job tiles”" })).toBeVisible();
+  },
+});
+
+export const AnotherPicked = meta.story({
+  ...drawnBy(jobTiles, { others: [block, other] }),
+  play: async (context) => {
+    await context.userEvent.click(await pickAnother(context));
+    await waitFor(() => expect(viewNow(context.loaded).block).toBe(other.id));
+    await frameOver(context.canvas, 100);
   },
 });
 
@@ -115,11 +135,55 @@ export const WithAFault = meta.story({
 
 /** Made a custom View by hand: Claude makes a block for it, or one that is there draws it. */
 export const WithoutABlock = meta.story({
-  ...drawnBy(null, { view: { block: null } }),
+  ...drawnBy(jobTiles, { view: { block: null } }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/^This View needs a Custom block/)).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Use Job tiles" })).toBeVisible();
+    // A row would have no place in it, so the sidebar's New is the only one.
+    await expect(canvas.getAllByRole("button", { name: "New" })).toHaveLength(1);
+  },
+});
+
+export const WithoutABlockInGerman = meta.story({
+  ...drawnBy(jobTiles, { view: { block: null }, others: [block, other] }),
+  globals: { language: "de-DE", ...phone },
+});
+
+export const UsingOneThatIsThere = meta.story({
+  ...drawnBy(jobTiles, { view: { block: null } }),
   play: async ({ canvas, userEvent, loaded }) => {
-    await expect(await canvas.findByText(/^A Custom block draws this View/)).toBeVisible();
-    await userEvent.click(canvas.getByRole("button", { name: "Use Job tiles" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Use Job tiles" }));
     await waitFor(() => expect(viewNow(loaded).block).toBe(block.id));
+    await frameOver(canvas, 200);
+  },
+});
+
+/** The block has nothing to draw, and Loom says why. */
+export const NoRowFits = meta.story({
+  ...drawnBy(jobTiles, { view: { filters: [{ property: jobs.who.id, test: "empty" }] } }),
+  beforeEach: (context) => {
+    const garden = gardenJobs({
+      rows: rows.slice(0, 2),
+      properties: [state, jobs.who],
+      views: [{ ...custom, filters: [{ property: jobs.who.id, test: "empty" }] }],
+      others: [block],
+    });
+    const { loaded } = context as unknown as { loaded: Loaded };
+    (loaded.queryClient as QueryClient).setQueryData(blockCodeQuery(block).queryKey, jobTiles);
+    return garden.beforeEach({ loaded });
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("No row fits this filter.")).toBeVisible();
+  },
+});
+
+/** Its code can't be had from the server. */
+export const NotLoaded = meta.story({
+  ...drawnBy(jobTiles, { view: { block: gone.id }, others: [gone] }),
+  play: async ({ canvas }) => {
+    const says = await canvas.findByText(/^Couldn't load Bed plan: /, {}, { timeout: 15_000 });
+    await expect(says).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Try again" })).toBeVisible();
   },
 });
 

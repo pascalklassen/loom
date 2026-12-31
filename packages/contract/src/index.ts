@@ -80,6 +80,7 @@ export * from "./mention.ts";
 export * from "./message-attachment.ts";
 export * from "./page.ts";
 export * from "./page-limits.ts";
+export * from "./page-style.ts";
 export * from "./page-tree.ts";
 export * from "./presence.ts";
 export * from "./procedure.ts";

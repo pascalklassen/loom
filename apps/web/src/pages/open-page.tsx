@@ -32,6 +32,7 @@ import { ClaudeIsEditing } from "./claude-is-editing.tsx";
 import { GonePage } from "./gone-page.tsx";
 import { OldVersion } from "./old-version.tsx";
 import { AskClaude, usePageChat } from "./page-chat.ts";
+import { usePageCover } from "./page-cover.tsx";
 import { PageEnd } from "./page-end.tsx";
 import { PageHeadIcon } from "./page-head-icon.tsx";
 import { PageHistory } from "./page-history.tsx";
@@ -154,6 +155,7 @@ function Writing({
   const [title, setTitle] = useState(page.title);
   /** The icon picked here, until the server has it. */
   const [picked, setPicked] = useState<{ icon: string | null } | null>(null);
+  const icon = picked ? picked.icon : page.icon;
   const [stopped, setStopped] = useState<StoppedBecause | null>(null);
   // What can't be kept isn't taken.
   const noRoom = useUnsent(({ trouble }) => trouble?.why === "full");
@@ -170,9 +172,9 @@ function Writing({
         setCopy((before) => ({ sync: made, page: opened, taken: (before?.taken ?? 0) + 1 }));
       },
       titled: setTitle,
-      iconSent: (icon) => {
+      iconSent: (sent) => {
         // The list may have come without it meanwhile.
-        showIcon(queryClient, page.id, icon);
+        showIcon(queryClient, page.id, sent);
         setPicked(null);
       },
       stopped: setStopped,
@@ -200,6 +202,7 @@ function Writing({
     if (start === "title") titleField.current?.focus();
   }, [opened, page.id, page.database]);
 
+  const cover = usePageCover(page);
   const closed = useClosedWorkspaceOf(page) !== undefined;
   const article = useRef<HTMLElement>(null);
   const drawn = useCallback(() => article.current?.querySelector(".page-text") ?? null, []);
@@ -212,79 +215,94 @@ function Writing({
   }, []);
 
   return (
-    <article
-      ref={article}
-      aria-busy={!opened && stopped === null}
-      className={cn(
-        "mx-auto flex w-full flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10",
-        pageWidth(page),
-      )}
-    >
-      <UnsentWords pageId={page.id} />
-      {stopped && <ReloadNote>{t(`pages.stopped.${stopped}`)}</ReloadNote>}
-      <InAClosedWorkspace page={page} />
-      <TemplateLine page={page} title={title} titleField={titleField} readOnly={closed} />
-      <MadeByItself page={page} />
-      <PageHeadIcon
-        icon={picked ? picked.icon : page.icon}
-        database={page.database}
-        block={page.block}
-        onPick={(icon) => {
-          setPicked({ icon });
-          showIcon(queryClient, page.id, icon);
-          sync?.pickIcon(icon);
-        }}
-      />
-      <PageTitle
-        title={title}
-        field={titleField}
-        readOnly={readOnly}
-        onType={(typed) => {
-          setTitle(typed);
-          sync?.retitle(typed);
-        }}
-        onLeave={() => {
-          if (page.database) toNewRow();
-          else if (!page.block || showsCode) text.current?.enter();
-        }}
-      />
-      <RowProperties page={page} />
-      <PageWorkspaces page={page} />
-      {page.database && (
-        <DatabaseRows page={page} viewId={view} mayAdd={!closed} startsAtNew={startsAtNew} />
-      )}
-      {page.block && !showsCode && code !== undefined && (
-        <BlockOnItsPage page={page} code={code} showCode={() => showCode(true)} />
-      )}
-      {opened && copy && !page.database && (
-        <PageText
-          hidden={page.block && !showsCode}
-          says={page.block && ((doc) => setCode(blockCode(doc)))}
-          key={copy.taken}
-          ref={text}
-          page={copy.page}
-          pageId={page.id}
-          sync={copy.sync}
-          readOnly={readOnly}
-          onLeave={toTitle}
-          offers={!closed && !page.block && <MakeItADatabase page={page} />}
-          startFrom={
-            !closed && (
-              <StartFrom
-                page={page}
-                starts={() => text.current?.askedFor(true)}
-                started={(done) => {
-                  if (!done) text.current?.askedFor(false);
-                  else if (title === "") toTitle();
-                  else text.current?.enter();
-                }}
-              />
-            )
-          }
-        />
-      )}
-      {opened && <PageEnd page={page} />}
-    </article>
+    <>
+      {cover.strip}
+      <article
+        ref={article}
+        aria-busy={!opened && stopped === null}
+        className={cn(
+          "mx-auto flex w-full flex-col gap-4 px-4 sm:px-14",
+          page.style?.cover ? "pt-4" : "pt-6 sm:pt-10",
+          pageWidth(page),
+        )}
+      >
+        <UnsentWords pageId={page.id} />
+        {stopped && <ReloadNote>{t(`pages.stopped.${stopped}`)}</ReloadNote>}
+        <InAClosedWorkspace page={page} />
+        <TemplateLine page={page} title={title} titleField={titleField} readOnly={closed} />
+        <MadeByItself page={page} />
+        <div
+          className={cn(
+            "group/head flex flex-col gap-4",
+            // An emoji overlaps the cover's lower edge, unless a line stands between them.
+            page.style?.cover && icon !== null && "relative first:-mt-12",
+          )}
+        >
+          <div className="flex items-center gap-2">
+            <PageHeadIcon
+              icon={icon}
+              database={page.database}
+              block={page.block}
+              onPick={(next) => {
+                setPicked({ icon: next });
+                showIcon(queryClient, page.id, next);
+                sync?.pickIcon(next);
+              }}
+            />
+            {stopped === null && cover.add}
+          </div>
+          <PageTitle
+            title={title}
+            field={titleField}
+            readOnly={readOnly}
+            onType={(typed) => {
+              setTitle(typed);
+              sync?.retitle(typed);
+            }}
+            onLeave={() => {
+              if (page.database) toNewRow();
+              else if (!page.block || showsCode) text.current?.enter();
+            }}
+          />
+        </div>
+        <RowProperties page={page} />
+        <PageWorkspaces page={page} />
+        {page.database && (
+          <DatabaseRows page={page} viewId={view} mayAdd={!closed} startsAtNew={startsAtNew} />
+        )}
+        {page.block && !showsCode && code !== undefined && (
+          <BlockOnItsPage page={page} code={code} showCode={() => showCode(true)} />
+        )}
+        {opened && copy && !page.database && (
+          <PageText
+            hidden={page.block && !showsCode}
+            says={page.block && ((doc) => setCode(blockCode(doc)))}
+            key={copy.taken}
+            ref={text}
+            page={copy.page}
+            pageId={page.id}
+            sync={copy.sync}
+            readOnly={readOnly}
+            onLeave={toTitle}
+            offers={!closed && !page.block && <MakeItADatabase page={page} />}
+            startFrom={
+              !closed && (
+                <StartFrom
+                  page={page}
+                  starts={() => text.current?.askedFor(true)}
+                  started={(done) => {
+                    if (!done) text.current?.askedFor(false);
+                    else if (title === "") toTitle();
+                    else text.current?.enter();
+                  }}
+                />
+              )
+            }
+          />
+        )}
+        {opened && <PageEnd page={page} />}
+      </article>
+    </>
   );
 }
 

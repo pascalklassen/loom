@@ -324,6 +324,7 @@ export {
   newRowProperties,
   newRowStart,
 } from "./new-row-button.ts";
+export { hasTyped, textOfRow } from "./finding-rows.ts";
 export { lostFrom, viewsThatLost } from "./lost.ts";
 export { neededBy, withoutGone } from "./view-names.ts";
 export {

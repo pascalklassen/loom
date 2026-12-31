@@ -33,7 +33,7 @@ export const faulty = `<h2>Expenses by month</h2>
 /** A bar of how far the jobs are, and under it a tile for each, with what is done stepping back. */
 export const jobTiles = `<style>
   #bar { display: flex; gap: 4px; margin-bottom: 16px; }
-  #bar div { display: flex; flex-direction: column; gap: 6px; min-width: 64px; }
+  #bar div { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
   #bar span { height: 10px; border-radius: 999px; background: var(--muted); }
   #bar .done span { background: var(--chart-2); }
   #bar .doing span { background: var(--chart-1); }

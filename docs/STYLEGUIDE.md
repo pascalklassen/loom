@@ -752,6 +752,14 @@ no Save button and nothing that says "saved".
 - Its icon stands over the title: a plain sign until the person picks an emoji
   (`EmojiPanel`, in a `Popover`). Lists, rows and the way in the top bar show it
   before the name, through `PageIcon`.
+- A cover stands across the whole width over the icon and the title (`CoverStrip`), low, medium
+  or high, and lower on a phone. An emoji overlaps its lower edge; the plain sign and any
+  line above the title stay below it. Without one, "Add cover" stands beside the icon when
+  the pointer or the focus is on the head, and always under touch. "Change cover" and
+  "Reposition" stand on it in the same way. "Add cover" and "Change cover" open
+  `CoverPanel`: the gradients, an own picture and the height. A picture is
+  moved with the pointer or the arrow keys, saved with "Done". No words of the Page
+  ever stand on a cover.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".
@@ -803,7 +811,8 @@ no Save button and nothing that says "saved".
   say for how many of its rows they are (`repeat-each.tsx`).
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
-  The icon before stands struck through beside the new one. A row's values stand in
+  The icon before stands struck through beside the new one. It has the cover it had, and a line
+  over the title says when that came, changed or went, with a sample of the one before. A row's values stand in
   their lines as on its page, marked the same way.
 
 ## An export
@@ -858,7 +867,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   shows, in words, as many as have room. It has the Groups, the totals and the order by hand
   that a table has, and no names of columns. On a narrow screen it is what a table is there.
 - A gallery is a card for each row, side by side in as many columns as have room. Over the
-  title is a glance at its Page: the first picture, which fills its place, or else the first words in
+  title is a glance at its Page: the picture of its cover or else the first one in its text, which fills its place, or else the first words in
   secondary text on `sidebar`, or nothing. "Card size" and "Preview of the page" stand in
   the View's "…". A dragged card goes in front of another, with a line at its side. On a narrow
   screen two cards stand side by side, and of the large ones one.
@@ -894,6 +903,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped. While
   that Property is in the Trash, the line has its Restore.
+- "Find rows" is a magnifier before Filter, which makes room for a field in its place; on a
+  narrow screen it is in the View's "…", and the field has a line of its own under the bar. It
+  leaves the rows that have all the words in their title or in a value that shows, counts
+  as they are typed, and changes nothing of the View: it is for whoever looks now alone. Esc
+  and its X have all rows back. Figures, a chart and a dashboard have none.
 - A Number is asked for in a field of the panel (`NumberAsked`), read as its values are:
   15 is 15% under percent. What can't be read stays, with the reason under it. Words to look
   for in a Text, a Web address or the titles are typed in one too (`WordsAsked`), which has the

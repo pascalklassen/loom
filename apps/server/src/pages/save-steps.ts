@@ -8,7 +8,7 @@ import type { Page, PageAuthor, PageEdit } from "@loom/contract";
 import { linksIn, pagesLinkedIn } from "@loom/pages";
 import { pagesHeld, pagesWithValue } from "../databases/database-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
-import { indexPage, indexValues } from "../search/search-index.ts";
+import { indexPage, indexValues, noteCover } from "../search/search-index.ts";
 import { authorColumns } from "./author-columns.ts";
 
 /** A Page just saved, and the change that made it so. */
@@ -109,6 +109,11 @@ const indexText: SaveStep = (tx, { page, doc }) => {
   if (doc) indexPage(tx, page.id, doc);
 };
 
+/** Notes the picture of a cover as one that the Page holds, as those in its text are. */
+const holdCover: SaveStep = (tx, { page, change: { edit } }) => {
+  if (edit.type === "style") noteCover(tx, page.id, edit);
+};
+
 /** Keeps the links and Search's index of what a Page holds now as a row. */
 export function keepHeld(tx: WriteTransaction, pageId: string): void {
   putLinks(tx, pageId, "in_values", pagesHeld(tx, pageId));
@@ -121,4 +126,10 @@ const followHeld: SaveStep = (tx, { page, change: { edit } }) => {
 };
 
 /** Run in this order. */
-export const saveSteps: readonly SaveStep[] = [keepChange, keepLinks, indexText, followHeld];
+export const saveSteps: readonly SaveStep[] = [
+  keepChange,
+  keepLinks,
+  indexText,
+  holdCover,
+  followHeld,
+];

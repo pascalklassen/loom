@@ -140,7 +140,7 @@ export class Repeats {
 
   /** Whether a change may be one to what rows are made for. */
   #isReadIn({ page, edit }: PageChanged): boolean {
-    if (edit.type === "steps" || edit.type === "icon") return false;
+    if (edit.type === "steps" || edit.type === "icon" || edit.type === "style") return false;
     return this.#reads.any || (page.parentId !== null && this.#reads.databases.has(page.parentId));
   }
 
@@ -334,6 +334,7 @@ export class Repeats {
   #held = (page: Page): Given => ({
     title: page.title,
     icon: page.icon,
+    cover: page.style?.cover ? JSON.stringify(page.style.cover) : null,
     ...valuesOf(this.#options.db, page.id),
   });
 
@@ -404,6 +405,10 @@ export class Repeats {
               const property = properties.get(key);
               if (key === "title") together.retitle(page.id, String(to));
               else if (key === "icon") together.setIcon(page.id, template.icon);
+              else if (key === "cover") {
+                const cover = template.style?.cover ?? null;
+                together.setStyle(page.id, { part: "cover", to: cover });
+              }
               // A link to what is inside the Template stays the row's own.
               else if (linkTrouble(db, property!, linksOf(property!.type, to), page)) continue;
               else together.setValue(page.id, key, to);
@@ -477,9 +482,14 @@ function givenEachDay(
   return (day) => {
     const before = known.get(day);
     if (before) return before;
-    const { title, icon, ...values } = its;
+    const { title, icon, cover, ...values } = its;
     const held = date ? { ...values, [date.id]: onDay(values[date.id], day) } : values;
-    const given = { ...held, icon: icon ?? null, title: titled ? titled(asHeld(held)) : title! };
+    const given = {
+      ...held,
+      icon: icon ?? null,
+      cover: cover ?? null,
+      title: titled ? titled(asHeld(held)) : title!,
+    };
     known.set(day, given);
     return given;
   };
@@ -499,6 +509,7 @@ const byLoom = (what?: string): ChangedBy => ({
 const whatFollows = (setup: DatabaseSetup): string[] => [
   "title",
   "icon",
+  "cover",
   ...propertiesOf(setup).map(({ id }) => id),
 ];
 const isSame = (one: Given, other: Given, key: string) =>

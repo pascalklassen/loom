@@ -129,6 +129,12 @@ test("a Custom block draws a View's rows, follows what changes, and leads to a r
     await expect(fleet.getByRole("button")).toHaveCount(2);
     await expect(fleet.getByRole("button", { name: "Tern: Ash" })).toBeVisible();
 
+    // What Claude sees of it is drawn from the same rows.
+    const looked = await chat.calls("read", { page: block, look: true });
+    expect(looked.text).toContain("It was given the rows of the View “Fleet” of [Boats]");
+    expect(looked.text).toContain("Nothing failed in its code");
+    expect(looked.text.match(/\[image\]/g)).toHaveLength(3);
+
     // Nothing led away by itself.
     await expect(window.getByRole("textbox", { name: "Page title" })).toHaveValue("Boats");
     await fleet.getByRole("button", { name: "Tern: Ash" }).click();

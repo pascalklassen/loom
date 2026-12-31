@@ -33,7 +33,13 @@ export const serverToHost = z.discriminatedUnion("type", [
   /** The clock stands where it was set, and what fell due by then is done. */
   z.object({ type: z.literal("clock"), requestId: z.string() }),
   /** Asks for pictures of what a Custom block draws, for the agent that wrote it. */
-  z.object({ type: z.literal("draw-block"), requestId: z.string(), pageId: z.uuid() }),
+  z.object({
+    type: z.literal("draw-block"),
+    requestId: z.string(),
+    pageId: z.uuid(),
+    /** The rows it draws (`BlockRows` of `@loom/blocks`) as JSON, as far as that agent sees them; null for none. */
+    rows: z.string().nullable(),
+  }),
 ]);
 export type ServerToHost = z.infer<typeof serverToHost>;
 

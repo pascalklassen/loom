@@ -4,6 +4,7 @@
 import {
   databaseOf,
   hasRepository,
+  pagesAbove,
   pagesUnder,
   pageTitle,
   type Page,
@@ -15,7 +16,14 @@ import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useIsMutating, type QueryClient } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
-import { isBack, remember, rememberChanges, saidGone, type Way } from "../databases/ways-back.ts";
+import {
+  isBack,
+  remember,
+  rememberChanges,
+  saidGone,
+  wayBackFrom,
+  type Way,
+} from "../databases/ways-back.ts";
 import { sayWithReason } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
@@ -47,6 +55,61 @@ export async function deletePage(queryClient: QueryClient, page: Page): Promise<
   act?.saidBy(line);
   saidGone(page.id, line);
 }
+
+/**
+ * Deletes several rows of a Database in one act; a line says so and offers Undo. False when
+ * that failed, which it says too.
+ */
+export async function deletePages(
+  queryClient: QueryClient,
+  databaseId: string,
+  rows: readonly Page[],
+): Promise<boolean> {
+  const going = rowsGo(queryClient, rows)();
+  const act = remember(queryClient, databaseId, going);
+  if (!(await going)) return false;
+  act.saidBy(
+    toast(t("trash.rowsDeleted", { count: rows.length }), {
+      description: t("trash.theyAreInTheTrash"),
+      action: { label: t("common.undo"), onClick: act.undo },
+    }),
+  );
+  return true;
+}
+
+/** Puts them into the Trash. The way back is null when that failed, which it says. */
+const rowsGo =
+  (queryClient: QueryClient, rows: readonly Page[]): Way =>
+  async () => {
+    const all = queryClient.getQueryData(pagesQuery.queryKey) ?? [];
+    const ids = new Set(rows.map(({ id }) => id));
+    const going = all.filter((page) => ids.has(page.id) || isUnder(all, page, ids));
+    const gone = new Set(going.map(({ id }) => id));
+    queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>
+      pages?.filter(({ id }) => !gone.has(id)),
+    );
+    const deleting = new MutationObserver(
+      queryClient,
+      orpc.page.removeSeveral.mutationOptions({ networkMode: "always" }),
+    );
+    try {
+      const { entries } = await deleting.mutate({ pageIds: [...ids] });
+      return rowsCome(queryClient, rows, entries);
+    } catch (error) {
+      for (const page of going) addMade(queryClient, pagesQuery, page);
+      sayWithReason(t("trash.rowsDeleteFailed", { count: rows.length }), error);
+      return null;
+    }
+  };
+
+const isUnder = (pages: readonly Page[], page: Page, ids: ReadonlySet<string>) =>
+  pagesAbove(pages, page).some(({ id }) => ids.has(id));
+
+/** Has them back, from their `entries` there. */
+const rowsCome =
+  (queryClient: QueryClient, rows: readonly Page[], entries: readonly string[]): Way =>
+  async () =>
+    (await wayBackFrom(queryClient, [], { restore: entries })()) && rowsGo(queryClient, rows);
 
 /** The way back from making a row, and from having it back: it goes into the Trash. */
 export const rowGoes =

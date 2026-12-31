@@ -94,6 +94,7 @@ import { OnlyToRead } from "./only-to-read.ts";
 import { addProperty } from "./property-changes.ts";
 import { RenamesRows } from "./rename-row.tsx";
 import { usePropertyPanel } from "./property-panel.tsx";
+import { SelectsRows } from "./selected-rows.tsx";
 import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
 import { OnPaper, useShownRows } from "./shown-rows.ts";
 import { useBoardColumns } from "./use-board-columns.ts";
@@ -460,6 +461,7 @@ export function ViewFrame({
     naming,
     order,
   };
+  const selects = { database, databaseId: page.id, viewId: view.id, rows: listed };
   const mayStart = mayAdd && !keepsDailyNotes ? startIn : null;
   // Without rows there is nothing to add up.
   const shownTotals = fitting.length > 0 || unsure ? totals : { ...totals, all: [] };
@@ -968,13 +970,17 @@ export function ViewFrame({
             rows={fitting}
           />
         ) : isList ? (
-          <RenamesRows>
-            <ViewList {...shown} {...inGroups} narrow={narrow} />
-          </RenamesRows>
+          <SelectsRows key={view.id} {...selects}>
+            <RenamesRows>
+              <ViewList {...shown} {...inGroups} narrow={narrow} />
+            </RenamesRows>
+          </SelectsRows>
         ) : (
-          <RenamesRows key={view.id}>
-            <ViewTable {...shown} {...inGroups} databaseId={page.id} database={database} />
-          </RenamesRows>
+          <SelectsRows key={view.id} {...selects}>
+            <RenamesRows>
+              <ViewTable {...shown} {...inGroups} databaseId={page.id} database={database} />
+            </RenamesRows>
+          </SelectsRows>
         )}
         {by && !onlyToRead && optionsOf(by).length === 0 && (
           <Button variant="outline" className="self-start" onClick={() => setUpColumns(by)}>

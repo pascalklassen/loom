@@ -298,6 +298,50 @@ test("a row's new title is taken back as a value is, but not once it has another
   expect((await pageOf(row.id))!.title).toBe("Persuasion");
 });
 
+/** The titles of its rows, in the order by hand. */
+const inIt = async (database: Page) =>
+  rowsIn(await pages(), database)
+    .toSorted((a, b) => a.position - b.position)
+    .map(({ title }) => title);
+
+test("several rows are moved and deleted in one act each, and come back in one", async () => {
+  const { client } = loom;
+  const [books, read] = [await newDatabase("Books"), await newDatabase("Read")];
+  const author = await add(books, "Author", "text");
+  const [length, there] = [await add(books, "Pages", "number"), await add(read, "Author", "text")];
+  const titles = ["Emma", "Piranesi", "Ulysses"];
+  const rows = [];
+  for (const title of titles) {
+    rows.push(await newRow(books, title, { [author.id]: "Somebody", [length.id]: 300 }));
+  }
+  const pageIds = rows.map(({ id }) => id);
+  const atFirst = await inIt(books);
+
+  const to = { in: { projectId, workspaceId: null, parentId: read.id } };
+  const moved = await client.page.moveSeveral({ pageIds, to });
+  expect(moved.left).toEqual(["Pages"]);
+  expect(await inIt(read)).toEqual(titles);
+  const window = await open(read);
+  expect(window.values(rows[0]!.id)).toEqual({ [there.id]: "Somebody" });
+  expect(await client.database.takeBack({ changes: moved.changes })).toMatchObject({ left: [] });
+  expect(await inIt(books)).toEqual(atFirst);
+
+  // All or none.
+  const gone = crypto.randomUUID();
+  await expect(client.page.moveSeveral({ pageIds: [...pageIds, gone], to })).rejects.toThrow(
+    "no Page",
+  );
+  await expect(client.page.removeSeveral({ pageIds: [...pageIds, gone] })).rejects.toThrow(
+    "no Page",
+  );
+  expect(await inIt(books)).toEqual(atFirst);
+
+  const { entries } = await client.page.removeSeveral({ pageIds });
+  expect(await inIt(books)).toEqual([]);
+  await client.database.takeBack({ changes: [], restore: entries });
+  expect(await inIt(books)).toEqual(atFirst);
+});
+
 test("a Page without text becomes a Database with its Pages as rows, and a plain Page again", async () => {
   const { client } = loom;
   const page = await writtenPage(loom, { projectId }, "Books");

@@ -28,34 +28,42 @@ import { thingOf } from "../shell/things.tsx";
 import { step, useKnown, type Known } from "../shell/trail.ts";
 import { orderWorkspaces } from "../workspaces/workspace-order.ts";
 import { useMovePage } from "./move-page-store.ts";
-import { movePageTo } from "./pages-query.ts";
+import { movePagesTo, movePageTo } from "./pages-query.ts";
 import { PlaceList } from "./place-list.tsx";
 
 const close = () => useMovePage.setState({ open: false });
 
 export function MovePageDialog() {
-  const { open, pageId } = useMovePage();
+  const { open, pageIds } = useMovePage();
   const known: Known = { ...useKnown(), projects: useProjects() ?? [] };
-  const page = known.pages.find(({ id }) => id === pageId);
+  const pages = known.pages.filter(({ id }) => pageIds.includes(id));
   return (
     <CommandDialog
-      open={open && page !== undefined}
+      open={open && pages.length > 0}
       onOpenChange={close}
-      title={page ? t("pages.move.to", { title: pageTitle(page) }) : t("shell.moveTo")}
+      title={pages.length > 0 ? promptFor(pages) : t("shell.moveTo")}
       description={t("pages.move.help")}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         returnFocus();
       }}
     >
-      {page && <Places page={page} known={known} />}
+      {pages.length > 0 && <Places all={pages} known={known} />}
     </CommandDialog>
   );
 }
 
+const promptFor = (pages: readonly Page[]) =>
+  pages.length === 1
+    ? t("pages.move.to", { title: pageTitle(pages[0]!) })
+    : t("pages.move.severalTo", { count: pages.length });
+
 /** To what asked, or to the Page's row: one that moved is a new row in its new place. */
 function returnFocus(): void {
-  const { opener, pageId } = useMovePage.getState();
+  const {
+    opener,
+    pageIds: [pageId],
+  } = useMovePage.getState();
   const row = () =>
     document.querySelector<HTMLElement>(
       `[data-tree="projects"] [data-tree-item="${CSS.escape(step.page(pageId ?? ""))}"]`,
@@ -63,7 +71,9 @@ function returnFocus(): void {
   (opener?.isConnected ? opener : row())?.focus();
 }
 
-function Places({ page, known }: { page: Page; known: Known }) {
+function Places({ all, known }: { all: readonly Page[]; known: Known }) {
+  // They are all from one place, so where one can go the others can.
+  const page = all[0]!;
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const workspaceOrder = useSettings()?.workspaceOrder;
@@ -72,7 +82,7 @@ function Places({ page, known }: { page: Page; known: Known }) {
     .toSorted((a, b) => fit(b, search) - fit(a, search));
   return (
     <PlaceList
-      prompt={t("pages.move.to", { title: pageTitle(page) })}
+      prompt={promptFor(all)}
       label={t("pages.move.search")}
       nothing={t("pages.move.none")}
       places={places.map((to) => {
@@ -84,7 +94,8 @@ function Places({ page, known }: { page: Page; known: Known }) {
       onSearch={setSearch}
       onPick={({ key, way, place }) => {
         close();
-        void movePageTo(queryClient, page.id, { in: place });
+        if (all.length === 1) void movePageTo(queryClient, page.id, { in: place });
+        else void movePagesTo(queryClient, all, place);
         // So that its row shows where it went.
         useSidebar.getState().setUnfolded([...way, key], true);
       }}

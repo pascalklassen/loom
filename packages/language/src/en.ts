@@ -1009,6 +1009,29 @@ export const en = {
     moreOf: "of {{group}}",
   },
   databases: {
+    /** Several rows, picked to do something with all of them. */
+    selected: {
+      /** In a row's menu: it is the first one, or one more. */
+      select: "Select",
+      key: "Space",
+      row: "Select {{row}}",
+      bar: "Selected rows",
+      count_one: "{{count}} row selected",
+      count_other: "{{count}} rows selected",
+      all: "All {{count}}",
+      none: "Select none",
+      change: "Change",
+      value_one: "{{property}} of {{count}} row",
+      value_other: "{{property}} of {{count}} rows",
+      /** In place of a value, where the rows have different ones. */
+      differ: "They differ",
+      changeIn_one: "Change {{count}} row",
+      changeIn_other: "Change {{count}} rows",
+      emptyIn_one: "Empty it in {{count}} row",
+      emptyIn_other: "Empty it in {{count}} rows",
+      changed_one: "Changed {{property}} of {{count}} row",
+      changed_other: "Changed {{property}} of {{count}} rows",
+    },
     /** A row beside its list. */
     beside: {
       at: "{{at}} of {{all}}",
@@ -3584,6 +3607,8 @@ export const en = {
       makeDatabase: "Couldn't make the Database",
       makeTemplate: "Couldn't make the Template",
       move: "Couldn't move the Page",
+      moveSeveral_one: "Couldn't move {{count}} row",
+      moveSeveral_other: "Couldn't move {{count}} rows",
       rename: "Couldn't rename “{{title}}”",
       width: "Couldn't change the width",
       cover: "Couldn't change the cover",
@@ -3602,6 +3627,10 @@ export const en = {
     },
     duplicating: "Duplicating “{{title}}”…",
     duplicated: "Duplicated as “{{title}}”",
+    movedSeveral_one: "Moved {{count}} row",
+    movedSeveral_other: "Moved {{count}} rows",
+    movedSeveralWithout:
+      "Where they are now there is no {{names}}. They have those values again once they are back.",
     movedWithout: "“{{title}}” moved without {{names}}",
     movedWithoutWhy_one:
       "There is no such Property where it is now. It has its value again once it is back.",
@@ -3616,6 +3645,8 @@ export const en = {
       workspaceClosed: "Its Workspace is closed.",
     },
     move: {
+      severalTo_one: "Move {{count}} row to…",
+      severalTo_other: "Move {{count}} rows to…",
       to: "Move “{{title}}” to…",
       help: "Type to filter; Enter moves the Page there.",
       search: "Search places",
@@ -4745,6 +4776,11 @@ export const en = {
     rowsBackWithBoth_other: "{{count}} rows are back in {{database}}, and so are {{also}}.",
     theProject: "the Project “{{project}}”",
 
+    rowsDeleted_one: "Deleted {{count}} row",
+    rowsDeleted_other: "Deleted {{count}} rows",
+    rowsDeleteFailed_one: "Couldn't delete {{count}} row",
+    rowsDeleteFailed_other: "Couldn't delete {{count}} rows",
+    theyAreInTheTrash: "They are in the Trash.",
     pageDeleted: "Deleted “{{title}}”",
     itsInTheTrash: "It's in the Trash.",
     itsInTheTrashWith: "It's in the Trash, with {{inside}}.",

@@ -395,13 +395,13 @@ export async function setValues(
   return answer !== null;
 }
 
-/** Gives several rows of a Database values in one act. */
+/** Gives several rows of a Database values in one act. Null when that failed, which it says. */
 export async function setRows(
   queryClient: QueryClient,
   databaseId: string,
   rows: readonly Given[],
   failed: string,
-): Promise<void> {
+): Promise<{ changes: number[] } | null> {
   const setting = new MutationObserver(
     queryClient,
     orpc.database.setValues.mutationOptions(atOnce),
@@ -414,7 +414,7 @@ export async function setRows(
     }));
     return withDelta(known, { rows: now });
   };
-  await aheadOf(
+  return aheadOf(
     queryClient,
     { databaseId, apply, gives: rows },
     () => setting.mutate({ rows: [...rows] }),

@@ -104,6 +104,67 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
   await expect(row("Mend the fence")).toContainText("Kim");
 });
 
+test("several rows are changed, moved and deleted in one act each, which comes back in one", async ({
+  window,
+}) => {
+  await addPlainProject(window, "Garden");
+  await addDatabase(window, "Old jobs");
+  await addDatabase(window, "Jobs");
+  const main = window.getByRole("main");
+  await main.getByRole("button", { name: "Add a Property" }).click();
+  await window.keyboard.type("Who");
+  await window.getByRole("dialog").getByRole("button", { name: "Text" }).click();
+  await main.getByRole("button", { name: "New row" }).click();
+  for (const title of ["Fence", "Gate", "Path", "Shed"]) {
+    await window.keyboard.type(title);
+    await window.keyboard.press("Enter");
+    await expect(main.getByRole("link", { name: title, exact: true })).toBeVisible();
+  }
+  await window.keyboard.press("Escape");
+  const link = (name: string) => main.getByRole("link", { name, exact: true });
+  const row = (name: string) =>
+    main.getByRole("row").filter({ has: window.getByRole("link", { name, exact: true }) });
+  const bar = main.getByRole("group", { name: "Selected rows" });
+
+  await row("Fence").hover();
+  await row("Fence").getByRole("button", { name: "Select Fence" }).click();
+  await link("Path").click({ modifiers: ["Shift"] });
+  await expect(bar.getByRole("status")).toHaveText("3 rows selected");
+  await bar.getByRole("button", { name: "Change" }).click();
+  await window.getByRole("menuitem", { name: "Who" }).click();
+  await window.keyboard.type("Kim");
+  await window.keyboard.press("Enter");
+  await window.keyboard.press("Enter");
+  for (const name of ["Fence", "Gate", "Path"]) await expect(row(name)).toContainText("Kim");
+  await expect(row("Shed")).not.toContainText("Kim");
+
+  await link("Path").click();
+  await bar.getByRole("button", { name: "Delete" }).click();
+  await expect(link("Fence")).toBeHidden();
+  await expect(link("Gate")).toBeHidden();
+  await expect(link("Path")).toBeFocused();
+  await window.keyboard.press("ControlOrMeta+z");
+  await expect(row("Fence")).toContainText("Kim");
+  await expect(row("Gate")).toContainText("Kim");
+  await window.keyboard.press("ControlOrMeta+z");
+  await expect(row("Gate")).not.toContainText("Kim");
+
+  await link("Gate").focus();
+  await window.keyboard.press("Space");
+  await link("Shed").click();
+  await bar.getByRole("button", { name: "Move to…" }).click();
+  await window.keyboard.type("Old jobs");
+  await window.getByRole("option", { name: /^Old jobs/ }).click();
+  await expect(link("Gate")).toBeHidden();
+  await window
+    .getByRole("listitem")
+    .filter({ hasText: "Moved 2 rows" })
+    .getByRole("button", { name: "Undo" })
+    .click();
+  await expect(link("Gate")).toBeVisible();
+  await expect(link("Shed")).toBeVisible();
+});
+
 test("rows are Tasks once a Database has a Status, and their links count as links", async ({
   window,
 }) => {

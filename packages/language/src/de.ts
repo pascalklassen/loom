@@ -1029,6 +1029,27 @@ export const de = {
     moreOf: "aus {{group}}",
   },
   databases: {
+    /** Several rows, picked to do something with all of them. */
+    selected: {
+      select: "Auswählen",
+      key: "Leertaste",
+      row: "{{row}} auswählen",
+      bar: "Ausgewählte Zeilen",
+      count_one: "{{count}} Zeile ausgewählt",
+      count_other: "{{count}} Zeilen ausgewählt",
+      all: "Alle {{count}}",
+      none: "Auswahl aufheben",
+      change: "Ändern",
+      value_one: "{{property}} von {{count}} Zeile",
+      value_other: "{{property}} von {{count}} Zeilen",
+      differ: "Verschieden",
+      changeIn_one: "{{count}} Zeile ändern",
+      changeIn_other: "{{count}} Zeilen ändern",
+      emptyIn_one: "In {{count}} Zeile leeren",
+      emptyIn_other: "In {{count}} Zeilen leeren",
+      changed_one: "{{property}} von {{count}} Zeile geändert",
+      changed_other: "{{property}} von {{count}} Zeilen geändert",
+    },
     /** A row beside its list. */
     beside: {
       at: "{{at}} von {{all}}",
@@ -3606,6 +3627,8 @@ export const de = {
       makeDatabase: "Die Datenbank konnte nicht angelegt werden",
       makeTemplate: "Die Vorlage konnte nicht angelegt werden",
       move: "Die Seite konnte nicht verschoben werden",
+      moveSeveral_one: "{{count}} Zeile konnte nicht verschoben werden",
+      moveSeveral_other: "{{count}} Zeilen konnten nicht verschoben werden",
       rename: "„{{title}}“ konnte nicht umbenannt werden",
       width: "Die Breite konnte nicht geändert werden",
       cover: "Das Titelbild konnte nicht geändert werden",
@@ -3624,6 +3647,10 @@ export const de = {
     },
     duplicating: "„{{title}}“ wird dupliziert …",
     duplicated: "Dupliziert als „{{title}}“",
+    movedSeveral_one: "{{count}} Zeile verschoben",
+    movedSeveral_other: "{{count}} Zeilen verschoben",
+    movedSeveralWithout:
+      "Wo sie jetzt sind, gibt es das nicht: {{names}}. Diese Werte haben sie wieder, sobald sie zurück sind.",
     movedWithout: "„{{title}}“ wurde ohne {{names}} verschoben",
     movedWithoutWhy_one:
       "Wo sie jetzt ist, gibt es diese Eigenschaft nicht. Den Wert hat sie wieder, sobald sie zurück ist.",
@@ -3638,6 +3665,8 @@ export const de = {
       workspaceClosed: "Der Workspace dazu ist geschlossen.",
     },
     move: {
+      severalTo_one: "{{count}} Zeile verschieben nach …",
+      severalTo_other: "{{count}} Zeilen verschieben nach …",
       to: "„{{title}}“ verschieben nach …",
       help: "Tippe, um zu filtern. Enter verschiebt die Seite dorthin.",
       search: "Orte durchsuchen",
@@ -4817,6 +4846,11 @@ export const de = {
       "{{count}} Zeilen sind wieder in {{database}}. Auch {{also}} sind wieder da.",
     theProject: "das Projekt „{{project}}“",
 
+    rowsDeleted_one: "{{count}} Zeile gelöscht",
+    rowsDeleted_other: "{{count}} Zeilen gelöscht",
+    rowsDeleteFailed_one: "{{count}} Zeile konnte nicht gelöscht werden",
+    rowsDeleteFailed_other: "{{count}} Zeilen konnten nicht gelöscht werden",
+    theyAreInTheTrash: "Im Papierkorb.",
     pageDeleted: "„{{title}}“ gelöscht",
     itsInTheTrash: "Im Papierkorb.",
     itsInTheTrashWith: "Im Papierkorb, zusammen mit dem Inhalt: {{inside}}.",

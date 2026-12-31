@@ -21,6 +21,7 @@ import { deletePage } from "../trash/deleting.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import { RowRenames } from "./rename-row.tsx";
 import { RowsBeside } from "./rows-beside.ts";
+import { RowsPicked } from "./selected-rows.tsx";
 import type { RowOrder } from "./use-row-order.ts";
 
 const platform = detectPlatform();
@@ -49,6 +50,7 @@ export function RowMenu({
   const queryClient = useQueryClient();
   const beside = use(RowsBeside);
   const renames = use(RowRenames);
+  const picked = use(RowsPicked);
   if (use(OnlyToRead)) return null;
   return (
     <DropdownMenu modal={false}>
@@ -77,6 +79,15 @@ export function RowMenu({
                   label: t("databases.view.rename"),
                   keys: "F2",
                   run: () => renames.start(row.id),
+                },
+              ]
+            : []),
+          ...(picked && !picked.has(row.id)
+            ? [
+                {
+                  label: t("databases.selected.select"),
+                  keys: t("databases.selected.key"),
+                  run: () => picked.toggle(row.id),
                 },
               ]
             : []),

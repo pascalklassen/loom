@@ -29,6 +29,7 @@ import {
   quote,
   samplePage,
   table,
+  wideColumns,
 } from "./page-samples.ts";
 
 // Pasting into a Page, and copying from one. What is pasted keeps its shape, never
@@ -569,6 +570,22 @@ export const CopiedAndPasted = meta.story({
   ...writingOn(page, everyBlock),
   play: async ({ canvas, loaded, userEvent }) => {
     const before = html(loaded);
+    await click(canvas, userEvent);
+    await userEvent.keyboard("{Control>}a{/Control}");
+    const copied = await copy(canvas);
+    await userEvent.keyboard("{Backspace}{Backspace}");
+    await becomes(loaded, "<p>·</p>");
+    await paste(canvas, { "text/html": copied.getData("text/html"), "text/plain": "…" });
+    await becomes(loaded, before);
+  },
+});
+
+/** Columns are as wide in the copy. */
+export const CopiedColumnsKeepTheirWidths = meta.story({
+  ...writingOn(page, docOf(wideColumns([8, 4], [line("Beans")], [line("Peas")]), line("End"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const before = html(loaded);
+    await expect(before).toContain('data-widths="8 4"');
     await click(canvas, userEvent);
     await userEvent.keyboard("{Control>}a{/Control}");
     const copied = await copy(canvas);

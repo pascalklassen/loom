@@ -4,7 +4,17 @@
 export * from "./align.ts";
 export * from "./attachment-blocks.ts";
 export * from "./blocks.ts";
+export {
+  columnParts,
+  ownWidths,
+  widestBeside,
+  widthsLike,
+  widthsOf,
+  withEdgeMoved,
+  withWidth,
+} from "./column-widths.ts";
 export * from "./format.ts";
+export { glanceAt } from "./glance.ts";
 export * from "./lines-said.ts";
 export * from "./links.ts";
 export * from "./marked-changes.ts";

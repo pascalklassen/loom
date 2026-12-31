@@ -1011,6 +1011,7 @@ export const en = {
     layouts: {
       table: "Table",
       list: "List",
+      gallery: "Gallery",
       board: "Board",
       calendar: "Calendar",
       figures: "Figures",
@@ -1244,6 +1245,7 @@ export const en = {
       layouts: {
         table: "Made “{{view}}” a table",
         list: "Made “{{view}}” a list",
+        gallery: "Made “{{view}}” a gallery",
         board: "Made “{{view}}” a board",
         calendar: "Made “{{view}}” a calendar",
         figures: "Made “{{view}}” figures",
@@ -1267,6 +1269,7 @@ export const en = {
       },
       totals: "Changed the totals of “{{view}}”",
       colors: "Changed the colors of “{{view}}”",
+      gallery: "Changed the cards of “{{view}}”",
       keptOld: "Kept the old values in the Trash, as {{property}}",
       added: "Added {{property}}",
       deleted: "Deleted {{property}}",
@@ -1612,6 +1615,10 @@ export const en = {
       noGroups: "None",
       groupForEach: "One group for each",
       drawAs: "Draw as",
+      cardSize: "Card size",
+      cardSizes: { small: "Small", medium: "Medium", large: "Large" },
+      /** Of a gallery's cards: the first picture or the first words of the row's Page. */
+      preview: "Preview of the page",
       addedUp: "Added up from one to the next",
       columnsFrom: "Columns from",
       daysFrom: "Days from",
@@ -2947,6 +2954,7 @@ export const en = {
         layouts: {
           table: "Make “{{view}}” a table",
           list: "Make “{{view}}” a list",
+          gallery: "Make “{{view}}” a gallery",
           board: "Make “{{view}}” a board",
           calendar: "Make “{{view}}” a calendar",
           figures: "Make “{{view}}” figures",
@@ -3380,6 +3388,15 @@ export const en = {
       tapCell: "Tap into a cell first.",
       addColumn: "Add a column",
       columnRoom: "There is room for {{most}}.",
+      columnWidth: "Column width",
+      columnWidths: {
+        quarter: "A quarter",
+        third: "A third",
+        half: "Half",
+        twoThirds: "Two thirds",
+        threeQuarters: "Three quarters",
+      },
+      dragColumns: "Drag to change the widths, double-click to make them equal",
       stack: "Stack the columns",
       addBelow: "Add a block below",
       moveOrChange: "Move or change this block",

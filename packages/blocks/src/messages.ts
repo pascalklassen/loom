@@ -1,0 +1,32 @@
+// What Loom and a custom block say to each other, over a port that Loom hands the frame as
+// it starts. A block is code an agent wrote, so all that comes from it is read as if a
+// stranger had sent it.
+
+import { z } from "zod";
+
+/** How Loom looks right now, for the block to draw itself alike. */
+export interface BlockLook {
+  /** A stylesheet that sets the Theme's tokens on `:root`. */
+  css: string;
+  side: "light" | "dark";
+}
+
+export type ToBlock =
+  /** The first message, and the only one that isn't sent over the port: it brings that. */
+  | { type: "start"; code: string; look: BlockLook; language: string }
+  | { type: "look"; look: BlockLook };
+
+const maxTrouble = 2000;
+
+export const fromBlock = z.discriminatedUnion("type", [
+  /** How tall what it draws is, in pixels. */
+  z.object({ type: z.literal("height"), height: z.number().nonnegative() }),
+  /** Something in its code failed, or was refused by the lock. */
+  z.object({
+    type: z.literal("trouble"),
+    words: z.string().transform((words) => words.slice(0, maxTrouble)),
+    /** Where in its code, counted from 1; absent when nobody can tell. */
+    line: z.int().positive().optional(),
+  }),
+]);
+export type FromBlock = z.infer<typeof fromBlock>;

@@ -4,26 +4,19 @@
 import type { AttachmentState } from "@loom/contract";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { use } from "react";
+import { askedTogether } from "../rpc/asked-together.ts";
 import { AttachmentServerContext, type AttachmentServer } from "./attachment-server.ts";
 import { useSending, type SendingTrouble } from "./sending.ts";
 
-/** What is asked for at the same time goes as one question. */
-const asked = new WeakMap<AttachmentServer, { ids: string[]; answer: Promise<States> }>();
-type States = ReadonlyMap<string, AttachmentState>;
+const asked = new WeakMap<
+  AttachmentServer,
+  (id: string) => Promise<{ id: string; state: AttachmentState } | undefined>
+>();
 
-function stateOf(server: AttachmentServer, id: string): Promise<AttachmentState> {
-  let batch = asked.get(server);
-  if (!batch) {
-    const ids: string[] = [];
-    const answer = new Promise((resolve) => setTimeout(resolve)).then(async (): Promise<States> => {
-      asked.delete(server);
-      const states = await server.states([...new Set(ids)]);
-      return new Map(states.map(({ id: of, state }) => [of, state]));
-    });
-    asked.set(server, (batch = { ids, answer }));
-  }
-  batch.ids.push(id);
-  return batch.answer.then((states) => states.get(id) ?? "missing");
+async function stateOf(server: AttachmentServer, id: string): Promise<AttachmentState> {
+  let ask = asked.get(server);
+  if (!ask) asked.set(server, (ask = askedTogether((ids) => server.states(ids))));
+  return (await ask(id))?.state ?? "missing";
 }
 
 const attachmentQuery = (server: AttachmentServer, id: string) =>

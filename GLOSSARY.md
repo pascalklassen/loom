@@ -52,7 +52,7 @@ _Avoid_: IDE, workbench (for all of Loom)
 
 **Layout**:
 How a workbench is arranged: its groups, splits and tabs. The server keeps one for each Workspace and one for each Main checkout.
-_Avoid_: layout (for the sidebar or a page; whether a View is a table, a list, a board, a calendar, figures or a chart is the View's layout)
+_Avoid_: layout (for the sidebar or a page; whether a View is a table, a list, a board, a gallery, a calendar, figures or a chart is the View's layout)
 
 **Draft**:
 A file's unsaved edits in the workbench; it survives a reload and is never written until the person saves.
@@ -100,10 +100,10 @@ A Block that adds a row to one Database with a press, and asks for a few of its 
 _Avoid_: button alone (that is a Property), form
 
 **View**:
-A way of looking at one Database, as a table, a list, a board, a calendar, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; those in another Page's body, one or several side by side as tabs, are separate and belong to that Page. It holds no rows, so deleting it deletes nothing else.
+A way of looking at one Database, as a table, a list, a board, a gallery, a calendar, figures or a chart, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; those in another Page's body, one or several side by side as tabs, are separate and belong to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **View's layout**:
-Whether a View shows its rows as a table, as a list, as a board or as a calendar, or its Totals alone, as figures or, for each Group, as a chart. In the View's own settings, where nothing else could be meant, it is just "Layout".
+Whether a View shows its rows as a table, as a list, as a board, as a gallery or as a calendar, or its Totals alone, as figures or, for each Group, as a chart. In the View's own settings, where nothing else could be meant, it is just "Layout".
 _Avoid_: layout (for it, away from a View: that is a workbench's)
 
 **Group**:
@@ -113,6 +113,10 @@ _Avoid_: section, category, bucket
 **Total**:
 One number or day that a View works out over a Property of all its rows, such as their sum, the latest or how many are filled in, or the count of the rows. It is worked out again for each Group, and never kept.
 _Avoid_: aggregate, summary, rollup
+
+**Custom block**:
+A small web app that Claude writes for the person: a way of showing rows, or a tool, that Loom has no View or Block for. It runs in a locked frame, gets only the rows of the Databases it is connected to, and wears the Theme. Where a kind of Block could be meant, it is never "block" alone.
+_Avoid_: widget, plugin, extension, app, embed
 
 **Template**:
 What a new Page is copied from, with everything inside it. Its title is only its own name, unless a Database's Template has braces in it: then each new row gets that title, with what stands in them filled in from its values. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it, but for the rows its Repeat made; a Database can mark one that every new row starts from.
@@ -240,6 +244,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Formula       | die Formel                 | its functions keep their English names                |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
 | New row button | der Button für neue Zeilen |                                                      |
+| Custom block  | der eigene Block           | "eigene Ansicht" as a View                            |
 | View          | die Ansicht                |                                                       |
 | Group         | die Gruppe                 |                                                       |
 | Total         | die Auswertung             | "Summe" is only the total that adds up                |

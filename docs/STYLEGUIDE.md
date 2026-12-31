@@ -666,8 +666,10 @@ no Save button and nothing that says "saved".
   the Page: they start shut, but for one just made. The caret, a match of Find in Page and a
   block that lands in one open it. An old Version, a changed passage and an export show all
   of it. Without words its title says "Untitled section".
-- Columns are two or three beside each other, equally wide, 2rem apart and without a line
-  between them. Where the text is narrower than 28rem, or 40rem for three, they stand under
+- Columns are two or three beside each other, equally wide at first, 2rem apart and without a
+  line between them. Under a mouse the gap shows an edge (`columns-view.ts`), which is dragged
+  in twelfths of the room, none below two of them; a double-click makes them equal again, and
+  Esc lets go. "Column width" in the menu of a block in one has the quarters, thirds and half. Where the text is narrower than 28rem, or 40rem for three, they stand under
   each other in the same order, so also on a phone. "Add a column" and "Stack the columns" are
   in the menu of the columns; there is no "+" between two of them. A drag lands in the
   column under the pointer, and `Alt` with an arrow goes through them one after the other.
@@ -821,6 +823,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - A list is a line of `h-list-row` for each row: its title, and at the end the values the View
   shows, in words, as many as have room. It has the Groups, the totals and the order by hand
   that a table has, and no names of columns. On a narrow screen it is what a table is there.
+- A gallery is a card for each row, side by side in as many columns as have room. Over the
+  title is a glance at its Page: the first picture, which fills its place, or else the first words in
+  secondary text on `sidebar`, or nothing. "Card size" and "Preview of the page" stand in
+  the View's "…". A dragged card goes in front of another, with a line at its side. On a narrow
+  screen two cards stand side by side, and of the large ones one.
 - "New Database" leads on to "Empty" and to Loom's own Templates by their icons
   (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command
   of its own, "New Database: Tasks". One from a Template has its name and icon already,

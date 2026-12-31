@@ -15,6 +15,7 @@ import { RPCHandler as WsRpcHandler } from "@orpc/server/ws";
 import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
+import { blockFrameHeaders, blockFramePage, blockFrameRoute } from "@loom/blocks";
 import { t } from "@loom/language";
 import { writeFileAtomic } from "./atomic-file.ts";
 import type { Credentials } from "./credentials.ts";
@@ -121,6 +122,9 @@ export async function openFront(options: FrontOptions): Promise<Front> {
     c.header("Set-Cookie", credentials.deviceCookie(port, token, { secure }));
     return c.body(null, 204);
   });
+
+  // What a custom block runs in. It holds nothing of the person's: Loom hands it the code.
+  app.get(blockFrameRoute, (c) => c.body(blockFramePage, 200, { ...blockFrameHeaders }));
 
   options.routes?.(app);
 

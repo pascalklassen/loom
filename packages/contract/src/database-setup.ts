@@ -263,7 +263,15 @@ export const plainTitleName = "Title";
  * a calendar: a month with the rows on their days; figures: its totals alone, large; or a
  * chart: its totals drawn, one group beside the other.
  */
-export const viewLayouts = ["table", "list", "board", "calendar", "figures", "chart"] as const;
+export const viewLayouts = [
+  "table",
+  "list",
+  "board",
+  "gallery",
+  "calendar",
+  "figures",
+  "chart",
+] as const;
 export const viewLayout = z.enum(viewLayouts);
 export type ViewLayout = z.infer<typeof viewLayout>;
 
@@ -295,6 +303,19 @@ export const viewChart = z.object({
   running: z.boolean(),
 });
 export type ViewChart = z.infer<typeof viewChart>;
+
+/** How large the cards of a gallery are. */
+export const cardSizes = ["small", "medium", "large"] as const;
+export const cardSize = z.enum(cardSizes);
+export type CardSize = z.infer<typeof cardSize>;
+
+/** How a gallery draws its cards. */
+export const viewGallery = z.object({
+  size: cardSize,
+  /** Whether each shows the first picture in its Page, or else its first words. */
+  preview: z.boolean(),
+});
+export type ViewGallery = z.infer<typeof viewGallery>;
 
 /**
  * One group: the id of an option or of a Page, "true" or "false", the first day of the
@@ -356,6 +377,8 @@ export const viewSettings = z.object({
   groups: viewGroups.nullable().default(null),
   /** Of a chart: how it draws the totals of those groups. */
   chart: viewChart.default({ kind: "bars", running: false }),
+  /** Of a gallery: how it draws its cards. */
+  gallery: viewGallery.default({ size: "medium", preview: true }),
   /** What is worked out over the rows, in order, once for each Property. */
   totals: z.array(viewTotal).max(100).default([]),
   /** Which rows have a colour. The first rule that holds for a row counts. */
@@ -571,6 +594,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("on"),
     viewSetting("groups"),
     viewSetting("chart"),
+    viewSetting("gallery"),
     viewSetting("totals"),
     viewSetting("colours"),
   ]),

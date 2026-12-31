@@ -31,6 +31,8 @@ export default defineConfig({
       // The pictures and files in Pages.
       "/attachments": { target },
       "/exports": { target },
+      // What a custom block runs in.
+      "/block-frame": { target },
     },
   },
   // Monaco's editor worker as one pre-bundled file (src/code/editor.worker.ts),

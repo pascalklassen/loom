@@ -647,6 +647,7 @@ test("Which rows fit, and in which order, goes by the day it is", () => {
     groups: null,
     totals: [],
     chart: { kind: "bars", running: false },
+    gallery: { size: "medium", preview: true },
     colours: [],
     match: "all",
     filters: [{ property: "overdue", test: "unticked" }],

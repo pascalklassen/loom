@@ -66,7 +66,7 @@ import { aboutNewRows, newRowWords } from "./new-row-in-text.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, gallery, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
   aboutNewRows;
 
 type Line = keyof ViewInText;
@@ -78,6 +78,7 @@ const layoutLines: readonly Line[] = [
   "columnsFrom",
   "groups",
   "chart",
+  "gallery",
   "totals",
   "folded",
   "on",
@@ -315,6 +316,7 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
       ? { groups: { property: grouped.by.name, ...(grouped.step ? { step: grouped.step } : {}) } }
       : {}),
     ...(isChart ? { chart: view.chart } : {}),
+    ...(view.layout === "gallery" ? { gallery: view.gallery } : {}),
     ...(totals.length > 0
       ? {
           totals: totals.map(({ property, total, label }) => ({
@@ -444,16 +446,18 @@ function settingsIn(
       };
     }) ?? [];
   const laidOut = () => {
-    const { by, on, folded, groups, chart, totals } = like?.view ?? plain;
+    const { by, on, folded, groups, chart, gallery, totals } = like?.view ?? plain;
     const layout = of("layout") ?? "table";
     const isFolding = isInLines(layout);
     const isChart = layout === "chart";
+    const isGallery = layout === "gallery";
     const asked = {
       layout,
       ...(layout === "board" ? { columnsFrom: of("columnsFrom"), folded: of("folded") } : {}),
       ...(layout === "calendar" ? { on: of("on") } : {}),
       ...(isFolding ? { groups: of("groups"), folded: of("folded") } : {}),
       ...(isChart ? { groups: of("groups"), chart: of("chart") } : {}),
+      ...(isGallery ? { gallery: of("gallery") } : {}),
       ...(hasTotals(layout) ? { totals: of("totals") } : {}),
     };
     // What is folded of a table's groups is no line where it can't be said.
@@ -467,6 +471,7 @@ function settingsIn(
       on,
       groups: hasGroups(layout) ? null : groups,
       chart: isChart ? plain.chart : chart,
+      gallery: isGallery ? plain.gallery : gallery,
       totals: hasTotals(layout) ? [] : totals,
       folded: [],
       ...settingsGiven(asked, setup, { ...plain, by, on }, refuseUnseen),
@@ -486,6 +491,7 @@ function settingsIn(
           by: like.view.by,
           groups: like.view.groups,
           chart: like.view.chart,
+          gallery: like.view.gallery,
           totals: like.view.totals,
           folded: like.view.folded,
           on: like.view.on,

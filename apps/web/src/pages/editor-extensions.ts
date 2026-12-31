@@ -39,6 +39,7 @@ import { Clipboard } from "./clipboard.ts";
 import { CodeColours } from "./code-colours.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
+import { columnsView } from "./columns-view.ts";
 import { fetchingPictures } from "./fetching-pictures.ts";
 import { linesSaid } from "./lines-said.ts";
 import { LinkEditing } from "./link-editing.ts";
@@ -108,6 +109,7 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   table: viewed(tableView),
   fold: viewed(foldView),
   foldTitle: viewed(foldTitleView),
+  columns: viewed(columnsView),
   picture: viewed(ReactNodeViewRenderer(PictureView, { className: "picture", stopEvent })),
   file: viewed(ReactNodeViewRenderer(AttachedFileView, { className: "attached-file", stopEvent })),
 };

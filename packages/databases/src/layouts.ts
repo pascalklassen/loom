@@ -30,6 +30,7 @@ export function layoutSet(
   switch (layout) {
     case "table":
     case "list":
+    case "gallery":
     case "figures":
       return { layout };
     case "board": {

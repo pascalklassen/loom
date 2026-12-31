@@ -17,6 +17,7 @@ import {
   moveBy,
   moveTo,
   remove,
+  removeColumn,
   stackColumns,
   turnInto,
 } from "./blocks.ts";
@@ -184,6 +185,21 @@ test("columns get one more, and stand under each other once stacked", () => {
       expect(tr.selection.$from.parent.textContent).toBe("x");
     }),
   ).toBe("z a b x y");
+});
+
+function widthsAfter(short: string, widths: number[], doIt: (tr: Transaction) => void) {
+  const { tr } = EditorState.create({ doc: parsed(short) });
+  tr.setNodeAttribute(0, "widths", widths);
+  doIt(tr);
+  tr.doc.check();
+  return [inShort(tr.doc), tr.doc.firstChild!.attrs["widths"]];
+}
+const withoutC = (tr: Transaction) => removeColumn(tr, placeOf(tr.doc, "c") - 2);
+
+test("columns of their own widths keep their proportions as one comes or goes", () => {
+  expect(widthsAfter("[a|b]", [8, 4], (tr) => addColumn(tr, 0))).toEqual(["[a|b|_]", [5, 3, 4]]);
+  expect(widthsAfter("[a|b|c]", [6, 3, 3], withoutC)).toEqual(["[a|b]", [8, 4]]);
+  expect(widthsAfter("[a|b|c]", [3, 3, 6], withoutC)).toEqual(["[a|b]", null]);
 });
 
 test("the mark goes on into columns, and takes them whole from one column to the next", () => {

@@ -449,7 +449,7 @@ function ThisBlock({
     document.getElementById(panelId)!.focus({ preventScroll: true });
     setPicking(from);
   };
-  const picked = [...own, turnInto].find((action) => action?.name === picking);
+  const picked = [...own, turnInto, ...columns].find((action) => action?.name === picking);
   if (picked && "choices" in picked) {
     return (
       <>

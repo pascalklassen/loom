@@ -94,6 +94,31 @@ test("one comes in a part at a time, goes on where it was cut off, and is kept o
   expect(kept()).toEqual([id]);
 });
 
+test("a video is served in the parts a player asks for, and to nobody as a page of its own", async () => {
+  const [server, window] = await start();
+  const id = await send(server, window, "0123456789");
+  const part = async (range: string, more = {}) => {
+    const answer = await fetched(server, id, "gate.mp4", { range, ...more });
+    return [answer.status, answer.headers.get("content-range"), await answer.text()];
+  };
+  const whole = await fetched(server, id, "gate.mp4");
+  expect(whole.headers.get("accept-ranges")).toBe("bytes");
+  expect(whole.headers.get("content-type")).toBe("video/mp4");
+  expect(whole.headers.get("content-disposition")).toMatch(/^attachment/);
+
+  expect(await part("bytes=0-3")).toEqual([206, "bytes 0-3/10", "0123"]);
+  expect(await part("bytes=7-")).toEqual([206, "bytes 7-9/10", "789"]);
+  expect(await part("bytes=-2")).toEqual([206, "bytes 8-9/10", "89"]);
+  expect(await part("bytes=8-99")).toEqual([206, "bytes 8-9/10", "89"]);
+  expect(await part("bytes=10-")).toEqual([416, "bytes */10", ""]);
+  const all = [200, null, "0123456789"];
+  for (const other of ["bytes=0-1,4-5", "bytes=5-2", "lines=1-2", "bytes=-"]) {
+    expect(await part(other)).toEqual(all);
+  }
+  expect(await part("bytes=0-3", { "if-range": `"${id}"` })).toEqual([206, "bytes 0-3/10", "0123"]);
+  expect(await part("bytes=0-3", { "if-range": '"another"' })).toEqual(all);
+});
+
 test("an empty file is one too", async () => {
   const [server, window] = await start();
   const id = await send(server, window, "");

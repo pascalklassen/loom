@@ -60,9 +60,42 @@ async function serve(c: Context<GuardEnv>, attachments: Attachments, db: Reader)
   c.header("Content-Type", type);
   c.header("Content-Disposition", `${shows ? "inline" : "attachment"}; ${savedAs(name)}`);
   if (c.req.header("if-none-match") === `"${id}"`) return c.body(null, 304);
-  c.header("Content-Length", String(found.size));
-  if (c.req.method === "HEAD") return c.body(null);
-  return c.body(Readable.toWeb(createReadStream(found.path)) as ReadableStream<Uint8Array>);
+  // A video is asked for in parts: Safari plays none without them, and nobody could skip in it.
+  c.header("Accept-Ranges", "bytes");
+  const asked = partAsked(c, id, found.size);
+  if (asked === "none") {
+    c.header("Content-Range", `bytes */${found.size}`);
+    return c.body(null, 416);
+  }
+  const { from, to } = asked ?? { from: 0, to: found.size - 1 };
+  if (asked) {
+    c.status(206);
+    c.header("Content-Range", `bytes ${from}-${to}/${found.size}`);
+  }
+  c.header("Content-Length", String(to - from + 1));
+  if (c.req.method === "HEAD" || found.size === 0) return c.body(null);
+  const bytes = createReadStream(found.path, { start: from, end: to });
+  return c.body(Readable.toWeb(bytes) as ReadableStream<Uint8Array>);
+}
+
+/**
+ * The one part that is asked for, from its first byte to its last (RFC 9110); null for all
+ * of it, also where several are asked for, and "none" for one behind its end.
+ */
+function partAsked(
+  c: Context<GuardEnv>,
+  id: string,
+  size: number,
+): { from: number; to: number } | "none" | null {
+  const [, first, last] = /^bytes=(\d*)-(\d*)$/.exec(c.req.header("range") ?? "") ?? [];
+  if (first === undefined || last === undefined || (first === "" && last === "")) return null;
+  // One that goes on with another file's part takes all of this one.
+  const since = c.req.header("if-range");
+  if (since !== undefined && since !== `"${id}"`) return null;
+  const from = first === "" ? Math.max(0, size - Number(last)) : Number(first);
+  const to = first === "" || last === "" ? size - 1 : Math.min(Number(last), size - 1);
+  if (first !== "" && last !== "" && Number(last) < from) return null;
+  return from > to ? "none" : { from, to };
 }
 
 /** Its name for a file that is saved, whatever letters it has (RFC 6266). */

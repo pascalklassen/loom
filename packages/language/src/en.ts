@@ -4075,7 +4075,7 @@ export const en = {
       table: "rows columns",
       divider: "line rule",
       picture: "photo image",
-      file: "attachment pdf upload",
+      file: "attachment pdf upload video audio sound",
       date: "today day time",
       reminder: "remind me",
       view: "table board database tasks",

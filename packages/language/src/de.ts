@@ -4099,7 +4099,7 @@ export const de = {
       table: "zeilen spalten",
       divider: "strich linie",
       picture: "foto grafik",
-      file: "anhang hochladen",
+      file: "anhang hochladen video ton musik",
       date: "heute tag uhrzeit termin",
       reminder: "erinnern",
       view: "tabelle board aufgaben",

@@ -51,7 +51,14 @@ function rowsInOrder(of: InView): string[] {
   if (columns) return narrow ? ids(columns.picked?.rows ?? []) : open(columns.all);
   if (groups) return open(groups.all);
   if (!on) return ids(listed);
-  // Those without a day are listed under the month.
+  // Those without a day are listed under the month, and under the lines of a timeline, which
+  // stand in the View's own order.
+  if (view.layout === "timeline") {
+    const [placed, none] = [true, false].map((has) =>
+      listed.filter((row) => (dayOf(row, of) !== null) === has),
+    );
+    return ids([...placed!, ...none!]);
+  }
   const byDay = Map.groupBy(listed, (row) => dayOf(row, of));
   const days = [...byDay.keys()].filter((day) => day !== null).toSorted();
   return ids([...days, null].flatMap((day) => byDay.get(day) ?? []));

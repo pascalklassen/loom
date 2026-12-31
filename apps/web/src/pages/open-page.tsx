@@ -124,7 +124,10 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
       <TopBarEnd>
         <ClaudeIsEditing pageId={page.id} />
         {version === undefined && <StartWorkspaceButton page={page} />}
-        <AskClaudeToggle shown={chatShows} ask={() => asking.ask()} close={asking.close} />
+        {/* On a phone a row over the list has its own. */}
+        {(wide || !row) && (
+          <AskClaudeToggle shown={chatShows} ask={() => asking.ask()} close={asking.close} />
+        )}
       </TopBarEnd>
       <TopBarEnd corner>
         <PageMenu

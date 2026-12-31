@@ -996,6 +996,8 @@ export const en = {
     /** A row beside its list. */
     beside: {
       at: "{{at}} of {{all}}",
+      /** In place of that, once it fits its View no more. */
+      fitsNoMore: "Not in this View",
       next: "Next row",
       previous: "Previous row",
       ask: "Ask Claude about this row",

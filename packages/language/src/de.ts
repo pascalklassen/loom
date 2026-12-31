@@ -1017,6 +1017,7 @@ export const de = {
     /** A row beside its list. */
     beside: {
       at: "{{at}} von {{all}}",
+      fitsNoMore: "Nicht in dieser Ansicht",
       next: "Nächste Zeile",
       previous: "Vorherige Zeile",
       ask: "Claude zu dieser Zeile fragen",

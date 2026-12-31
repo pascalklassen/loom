@@ -12,8 +12,17 @@ import { scrollerOf, scrollNearEdges } from "./edge-scroll.ts";
 /** How far a press may stray and still be a click. */
 const click = 5;
 
-/** Keeps a drag from selecting words. */
-const noWords = (event: Event) => event.preventDefault();
+/**
+ * Keeps the browser from selecting words with this press. Told no later than here: once the
+ * press is its own, it extends whatever is selected with each move, also what marking blocks
+ * selected, and those are let go of again for the words. The rest of what a press beside the
+ * text does stays: what had the focus and what was selected lose it.
+ */
+function noWords(event: Event): void {
+  event.preventDefault();
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  document.getSelection()?.removeAllRanges();
+}
 
 /** A part of the window. */
 interface Box {
@@ -143,7 +152,7 @@ export function MarkByMouse({
         letGo?.();
       };
       const stopScrolling = scrollNearEdges(scroller, () => (isDragged ? now.y : null), show);
-      document.addEventListener("selectstart", noWords);
+      document.addEventListener("mousedown", noWords, { once: true });
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
       window.addEventListener("pointercancel", up);
@@ -151,7 +160,7 @@ export function MarkByMouse({
       letGo = () => {
         letGo = null;
         stopScrolling();
-        document.removeEventListener("selectstart", noWords);
+        document.removeEventListener("mousedown", noWords);
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", up);
         window.removeEventListener("pointercancel", up);

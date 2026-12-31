@@ -14,7 +14,7 @@ import { Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
-import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
+import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { LayoutSign } from "./layout-signs.tsx";
 import { OtherName } from "./name-field.tsx";
 import { useSetupStays } from "./only-to-read.ts";
@@ -27,6 +27,8 @@ export interface ViewTabs {
   pills: ReactNode;
   /** For its "…": its name, its place, and Delete. */
   items: TreeMenuItem[];
+  /** The way to the others where the pills don't show; null without any others. */
+  menu: MenuOfChoices | null;
   /** The name of the one that shows, where there are others: on paper it stands for the pills. */
   shownName: string | null;
 }
@@ -114,6 +116,17 @@ export function useViewTabs({
   const closeRenaming = () => setRenaming(undefined);
 
   return {
+    menu:
+      views.length > 1
+        ? {
+            label: t("databases.view.views"),
+            choices: views.map(({ id, name }) => ({
+              label: name,
+              picked: id === shown,
+              run: () => show(id),
+            })),
+          }
+        : null,
     shownName: views.length > 1 ? (views.find(({ id }) => id === shown)?.name ?? null) : null,
     pills: (
       <div ref={pills} className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1.5">
@@ -125,9 +138,10 @@ export function useViewTabs({
               // In a Page's text the grip stands beside it (pages/block-grip.tsx).
               {...(index === 0 && { "data-first-line": "" })}
               className={cn(
-                // The last one keeps room for "+", which never goes on to a line alone.
                 "relative flex max-w-full",
-                !stays && "last:mr-7.5 last:touch:mr-11.5",
+                // The last one keeps room for "+", which never goes on to a line alone. By its
+                // place among them, as the copy of a dragged one stands after it for a while.
+                !stays && index === views.length - 1 && "mr-7.5 touch:mr-11.5",
                 order.isDragged(id) && "opacity-50",
               )}
               {...order.target(id)}

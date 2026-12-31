@@ -4258,6 +4258,9 @@ export const en = {
       viewsOf: "Views of {{title}}",
       viewNamed: "{{name}}: {{view}}",
       copyFrom: "Copy from {{title}}",
+      /** The line over a View's rows with its tabs, Filter, Sort and New. */
+      hideControls: "Hide controls",
+      showControls: "Show controls",
       openDatabase: "Open {{title}}",
       viewDeleted: "This View's Database was deleted.",
       viewDeletedNamed: "This View's Database, “{{title}}”, was deleted.",

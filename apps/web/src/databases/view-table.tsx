@@ -89,6 +89,7 @@ export function ViewTable({
   subItemsOf,
   goesOn,
   newRow,
+  hidesControls,
 }: ShownRows &
   InGroups & {
     databaseId: string;
@@ -97,6 +98,8 @@ export function ViewTable({
     goesOn: readonly string[];
     /** What a row holds that is made for what is pasted under the last one; null where none is made. */
     newRow: (() => GivenValues) | null;
+    /** Whether "+" after the last column is hidden, with the line over the rows. */
+    hidesControls: boolean;
   }) {
   const queryClient = useQueryClient();
   const stays = useSetupStays();
@@ -303,7 +306,7 @@ export function ViewTable({
               />
             ))}
             <div className={cn(atRight, "relative flex items-center justify-end py-1")}>
-              {!stays && (
+              {!stays && !hidesControls && (
                 <Button
                   variant="ghost"
                   size={properties.length === 0 ? "sm" : "icon-sm"}

@@ -399,3 +399,31 @@ test("an equation and a diagram are drawn under the server's own rules, and stil
   expect(await window.evaluate(`document.fonts.check("16px KaTeX_Math")`)).toBe(true);
   expect(refused).toEqual([]);
 });
+
+test("blocks marked with the mouse stay marked, and no words are selected on the way", async ({
+  window,
+}) => {
+  const nav = await addPlainProject(window, "Garden");
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Page" }).click();
+  await expect(titleOf(window)).toBeFocused();
+  await window.keyboard.type("Beds\nBeans by the fence\nPeas behind them\nSquash at the end");
+  const lines = textOf(window).locator("p");
+  await expect(lines).toHaveCount(3);
+  const [first, last] = [(await lines.first().boundingBox())!, (await lines.last().boundingBox())!];
+  // From beside the first line into the last, as a hand does it.
+  await window.mouse.move(first.x - 70, first.y + 5);
+  await window.mouse.down();
+  const marked = textOf(window).locator("[data-marked]");
+  const seen = [0];
+  for (let step = 1; step <= 20; step += 1) {
+    const [x, y] = [first.x - 70 + step * 15, first.y + 5 + ((last.y - first.y) * step) / 20];
+    await window.mouse.move(x, y);
+    seen.push(await marked.count());
+  }
+  await window.mouse.up();
+  await expect(marked).toHaveCount(3);
+  // One block after the other, and none let go of again.
+  expect(seen).toEqual(seen.toSorted());
+  await expect(window.getByRole("toolbar", { name: "Selected text" })).toHaveCount(0);
+});

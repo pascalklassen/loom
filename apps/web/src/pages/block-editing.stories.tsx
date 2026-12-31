@@ -18,7 +18,9 @@ import {
   columns,
   divider,
   docOf,
+  equationBlock,
   everyBlock,
+  foldingHeading,
   heading,
   line,
   numbers,
@@ -590,6 +592,8 @@ async function dragBeside(
   const middle = async (text: string) => middleOf(await words(canvas, text)).clientY;
   const [start, end] = [await middle(from), await middle(to)];
   await fireEvent.pointerDown(main, { ...mouse, clientX: left - 70, clientY: start });
+  // Or the browser selects words along the way (e2e/pages.spec.ts has a real mouse).
+  await expect(await fireEvent.mouseDown(main, { clientX: left - 70, clientY: start })).toBe(false);
   for (const part of [0.1, 0.5, 1]) {
     await fireEvent.pointerMove(main, {
       ...mouse,
@@ -611,6 +615,50 @@ export const MarkedWithTheMouse = meta.story({
       expect(await marked(canvas)).toEqual(["Peas, the early ones", squash]),
     );
     await expect(marking()).toBeVisible();
+  },
+});
+
+const seeMore = docOf(
+  heading(1, "Along the fence"),
+  line("Beans need something to climb."),
+  heading(2, "See more"),
+  foldingHeading(3, "What the beds hold", line("Beans and peas.")),
+  foldingHeading(3, "What is still to do", line("Mend the fence.")),
+  foldingHeading(3, "The year ahead", line("Sow in May.")),
+  equationBlock("\\frac{a}{b}"),
+);
+
+/** Folding sections and an equation are marked whole, as lines are. */
+export const FoldingSectionsMarked = meta.story({
+  ...writingOn(page, seeMore),
+  play: async ({ canvas }) => {
+    const { letGo } = await dragBeside(canvas, "See more", "The year ahead");
+    await letGo();
+    await waitFor(async () =>
+      expect(await marked(canvas)).toEqual([
+        "See more",
+        expect.stringContaining("What the beds hold"),
+        expect.stringContaining("What is still to do"),
+        expect.stringContaining("The year ahead"),
+      ]),
+    );
+    await expect(canvas.queryByRole("toolbar", { name: "Selected text" })).toBeNull();
+  },
+});
+
+/** A press beside the text that isn't dragged takes the caret out of it, as anywhere. */
+export const APressBesideTheText = meta.story({
+  ...writingOn(page, beds),
+  play: async ({ canvas }) => {
+    await caretAfter(canvas, "Peas, the early");
+    await expect(await textOf(canvas)).toHaveFocus();
+    const main = canvas.getByRole("main");
+    const at = { clientX: main.getBoundingClientRect().left + 20, clientY: 300 };
+    await fireEvent.pointerDown(main, { ...mouse, ...at });
+    await fireEvent.mouseDown(main, at);
+    await fireEvent.pointerUp(main, { ...mouse, ...at });
+    await expect(await textOf(canvas)).not.toHaveFocus();
+    await expect(await marked(canvas)).toEqual([]);
   },
 });
 

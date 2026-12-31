@@ -399,7 +399,15 @@ message box, in `text-chat`.
 - What Claude does is one quiet line each (`ToolLine`): an icon, a verb, what
   it is about, and an edit's `+1 −1`. The verb says how far it is: "Wants to
   edit", "Editing", "Edited", "Couldn't edit", "Was editing" (cut off). A line folds open under itself
-  to its diff, its command and output, or its plan; a link in it stays one.
+  to its diff, its command and output, or its plan; a link in it stays one. Every line is as
+  wide as the column, with its arrow at the end, so the arrows of all of them stand in one column.
+- The steps between two messages are one line (`StepStretch`): "Read 3 files and ran 2 commands",
+  with "1 failed" after it. It folds open to a line for each step. While Claude is at them it is
+  the step it is at, and how many there were: "Running pnpm test 8 steps". One step alone is its
+  own line. Open, it says what is done so far, and a step that runs says so itself. A question
+  and a plan stand by themselves, since the person has a part in them.
+- What Claude thinks is a step too: "Thought" and its first words, with all of it behind that.
+- An approval that was answered is among the steps, under the call it was about.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
   "Read Landing", and a picture or a file in it first: "Looked at gauge.jpg in
   Landing". One of a message stands alone: "Looked at gauge.jpg". A search says how
@@ -426,7 +434,7 @@ message box, in `text-chat`.
 - A picture from another website is never loaded: its words are a link to it, "[A map]".
 - A turn's end puts one summary (`ChangedInTurn`) in place of its edits: every
   Page, then three files and "Show N more". An edit that failed or was cut off
-  keeps its line.
+  keeps its line, among the steps.
 - A changed Page's row says where it was put and what became of it: "New",
   "Moved", "Deleted". Across all Projects every row names its Project, whole.
   The way on to the place shortens from its start (`FolderPath`). The row

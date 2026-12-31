@@ -17,27 +17,23 @@ export function chatToFind({
 }: {
   store: TranscriptStore;
   sessionId: string;
-  /** Holds the drawn rows, each with its `data-index` in the Transcript's order. */
+  /** Holds the drawn rows, each with its id in `data-row`. A stretch of steps that is folded has the id of its first in `data-from`. */
   scroller: HTMLElement;
   /** Holds the cards that wait for the person, each with its row's id in `data-row`. */
   cards: HTMLElement;
-  /** Stops following the chat down, and scrolls to where the row is or will be. */
-  drawRow: (index: number, isDrawn: boolean) => void;
+  /** Stops following the chat down. A row that isn't drawn yet it scrolls to, and folds open what holds it. */
+  drawRow: (rowId: string, isDrawn: boolean) => void;
 }): TextToFind {
-  /** The passages' rows, by their index in the order. */
-  let rows: number[] = [];
-  const drawnRow = (index: number) =>
-    scroller.querySelector<HTMLElement>(`[data-index="${index}"]`);
-  const cardOf = (index: number) =>
-    cards.querySelector(`[data-row="${CSS.escape(store.order(sessionId)[index] ?? "")}"]`);
+  /** The passages' rows, by their id. */
+  let rows: string[] = [];
   const words = () => {
     const found: FoldedText[] = [];
     rows = [];
-    for (const [index, id] of store.order(sessionId).entries()) {
+    for (const id of store.order(sessionId)) {
       const row = store.row(sessionId, id);
       const text = row && wordsOfRow(row);
       if (!text) continue;
-      rows.push(index);
+      rows.push(id);
       found.push(text);
     }
     return found;
@@ -45,25 +41,30 @@ export function chatToFind({
   return {
     passages: words,
     drawn: (passage) => {
-      const row = cardOf(rows[passage]!) ?? drawnRow(rows[passage]!);
+      const row = rowIn(cards, rows[passage]!) ?? rowIn(scroller, rows[passage]!);
       return row && drawnText(row);
     },
     firstInSight: () => {
       words();
       const { top } = scroller.getBoundingClientRect();
-      const first = [...scroller.querySelectorAll<HTMLElement>("[data-index]")]
-        .filter((row) => row.getBoundingClientRect().bottom > top)
-        .map((row) => Number(row.dataset.index));
-      const passage = rows.findIndex((index) => index >= Math.min(...first));
+      const first = [...scroller.querySelectorAll<HTMLElement>("[data-row], [data-from]")].find(
+        (row) => row.getBoundingClientRect().bottom > top,
+      );
+      const order = store.order(sessionId);
+      const seen = new Set(
+        first && order.slice(order.indexOf(first.dataset.row ?? first.dataset.from ?? "")),
+      );
+      const passage = rows.findIndex((id) => seen.has(id));
       return passage < 0 ? rows.length : passage;
     },
     goTo: (passage) => {
-      const index = rows[passage];
-      if (index === undefined || cardOf(index)) return;
-      const row = drawnRow(index);
-      drawRow(index, row !== null);
-      // A plan that was answered is folded away under its line.
-      if (store.row(sessionId, store.order(sessionId)[index]!)?.kind === "tool") {
+      const id = rows[passage];
+      if (id === undefined || rowIn(cards, id)) return;
+      const row = rowIn(scroller, id);
+      drawRow(id, row !== null);
+      // A thought and a plan that was answered are folded away under their line.
+      const found = store.row(sessionId, id);
+      if (found?.kind === "tool" || (found?.kind === "text" && found.thinking)) {
         row?.querySelector<HTMLElement>("button[aria-expanded=false]")?.click();
       }
     },
@@ -83,6 +84,9 @@ export function chatToFind({
     },
   };
 }
+
+const rowIn = (place: HTMLElement, id: string) =>
+  place.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`);
 
 /** Works out the words of a long chat a little at a time, so that the first letters typed don't wait for it. */
 function readAhead(store: TranscriptStore, sessionId: string): () => void {

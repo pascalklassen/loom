@@ -4,6 +4,7 @@ import type { UserEventObject } from "storybook/test";
 import { expect, screen, waitFor, within } from "storybook/test";
 import { cornerMore, seeded } from "../../.storybook/app-at.ts";
 import { pressEsc } from "../../.storybook/press-esc.ts";
+import { openSteps } from "../../.storybook/open-steps.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleDoneChat, sampleStoppedChat, tell } from "../chats/chat-samples.ts";
 import { sessionsQuery } from "../chats/sessions-query.ts";
@@ -137,6 +138,7 @@ export const Working = meta.story({
     await expect(land).toHaveAccessibleDescription("Landing waits until Claude is done.");
     await expect(canvas.getByText("Landing waits until Claude is done.")).toBeVisible();
     // The edit's file is named relative to the Worktree, and opens in Code.
+    await openSteps(canvas, userEvent);
     await userEvent.click(canvas.getByRole("button", { name: /^Edited composer\.tsx/ }));
     await expect(await canvas.findByRole("button", { name: "Open file" })).toHaveAttribute(
       "title",

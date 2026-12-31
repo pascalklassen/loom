@@ -29,8 +29,17 @@ import {
 } from "lucide-react";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { pageLink } from "../shell/links.ts";
-import { LineFrame, Output, Said, StateIcon, type ToolRow, type ToolWords } from "./tool-line.tsx";
+import { useFold } from "./folds.ts";
 import { ChangedPages, PageChanges, PageSign } from "./page-changes.tsx";
+import type { ToolRow } from "./steps.ts";
+import {
+  LineFrame,
+  Output,
+  Said,
+  StateIcon,
+  type ToolLineProps,
+  type ToolWords,
+} from "./tool-line.tsx";
 import type { ChangedPage } from "./transcript.ts";
 
 const searching: ToolWords = { icon: Search, does: "searchingPages" };
@@ -213,49 +222,64 @@ export function LoomToolSubject({
   );
 }
 
-export function LoomToolLine({ row, tool }: { row: ToolRow; tool: LoomToolName }) {
+type LoomToolLineProps = ToolLineProps & { tool: LoomToolName };
+
+/** What a call found, all of it, and what it changed. */
+function cameOf({ result }: ToolRow, tool: LoomToolName) {
+  const { isError = false, pages = [] } = result ?? {};
+  return {
+    isError,
+    pages,
+    found: tool === "find" && result && !isError ? pages : undefined,
+    // An older answer doesn't say how many there are.
+    inAll: result?.found ?? pages.length,
+    changed: pages.flatMap(({ change, ...page }) =>
+      change ? [{ ...page, changes: [change] }] : [],
+    ),
+  };
+}
+
+/** What the line of a call says, without what is behind it. */
+export function LoomToolSaid({ row, live, tool }: LoomToolLineProps) {
   const asked = askedFor(tool, row.input);
   const own = wordsFor[tool](asked);
-  const { isError = false, output = "", pages = [] } = row.result ?? {};
-  const found = tool === "find" && row.result && !isError ? pages : undefined;
-  // An older answer doesn't say how many there are.
-  const inAll = row.result?.found ?? pages.length;
-  const changed = pages.flatMap(({ change, ...page }) =>
-    change ? [{ ...page, changes: [change] }] : [],
-  );
+  const { isError, pages, found, inAll, changed } = cameOf(row, tool);
   const isNothingNew =
     tool === "import_csv" && !asked.looks && row.result && !isError && changed.length === 0;
-  const folds = isError || Boolean(found?.length) || changed.length > 0;
+  return (
+    <>
+      <StateIcon row={row} icon={own.icon} said live={live} />
+      <Said row={row} does={own.does}>
+        <LoomToolSubject
+          tool={tool}
+          input={row.input}
+          before={tool === "find" ? undefined : pages[0]?.title}
+          made={tool === "create" || tool === "import_csv" ? pages[0]?.id : undefined}
+          rowsOf={sharedBy(pages)}
+          linked
+        />
+      </Said>
+      {isNothingNew && <span className="shrink-0 text-2xs">{t("chats.call.nothingNew")}</span>}
+      {found && (
+        <span className="shrink-0 text-2xs">
+          {inAll === 0 ? t("chats.call.nothingFound") : t("chats.call.found", { number: inAll })}
+        </span>
+      )}
+    </>
+  );
+}
+
+export function LoomToolLine({ row, live, tool }: LoomToolLineProps) {
+  const { isError, found, inAll, changed } = cameOf(row, tool);
   return (
     <LineFrame
       row={row}
-      folds={folds}
-      line={
-        <>
-          <StateIcon row={row} icon={own.icon} said />
-          <Said row={row} does={own.does}>
-            <LoomToolSubject
-              tool={tool}
-              input={row.input}
-              before={tool === "find" ? undefined : pages[0]?.title}
-              made={tool === "create" || tool === "import_csv" ? pages[0]?.id : undefined}
-              rowsOf={sharedBy(pages)}
-              linked
-            />
-          </Said>
-          {isNothingNew && <span className="shrink-0 text-2xs">{t("chats.call.nothingNew")}</span>}
-          {found && (
-            <span className="shrink-0 text-2xs">
-              {inAll === 0
-                ? t("chats.call.nothingFound")
-                : t("chats.call.found", { number: inAll })}
-            </span>
-          )}
-        </>
-      }
+      fold={useFold(row.id)}
+      folds={isError || Boolean(found?.length) || changed.length > 0}
+      line={<LoomToolSaid row={row} live={live} tool={tool} />}
     >
       {isError ? (
-        <Output label={t("chats.call.error")} text={output} isError />
+        <Output label={t("chats.call.error")} text={row.result?.output ?? ""} isError />
       ) : changed.length > 0 ? (
         <Changed pages={changed} fold={row.id} />
       ) : (

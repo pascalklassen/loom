@@ -4,6 +4,7 @@ import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { pressEsc } from "../../.storybook/press-esc.ts";
+import { openSteps } from "../../.storybook/open-steps.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { useComposerStore } from "../chats/composer-store.ts";
@@ -374,6 +375,7 @@ export const BackToTheRightSidebar = meta.story({
 /** Opens the file of the working chat's one edit, from its line in the Transcript. */
 async function openEditedFile(canvas: Canvas, userEvent: { click(on: Element): Promise<void> }) {
   const chat = within(await chatBeside(canvas));
+  await openSteps(chat, userEvent);
   await userEvent.click(await chat.findByRole("button", { name: /^Edited composer\.tsx/ }));
   await userEvent.click(await chat.findByRole("button", { name: "Open file" }));
 }

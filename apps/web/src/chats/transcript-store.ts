@@ -3,7 +3,7 @@
 // stream status, and each row. A Session's stream runs while anything reads one
 // of its keys.
 
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from "react";
 import {
   followLive,
   type LiveEvent,
@@ -14,6 +14,7 @@ import {
 } from "@loom/contract";
 import { streamOf } from "../live/live-query.ts";
 import { client } from "../rpc/client.ts";
+import { blocksOf, type Block } from "./steps.ts";
 import {
   applyEntry,
   foldTranscript,
@@ -29,6 +30,7 @@ export type OpenSession = (
 
 type Listener = () => void;
 const noRows: readonly string[] = [];
+const noBlocks: readonly Block[] = [];
 
 interface Followed {
   state: TranscriptState | null;
@@ -44,6 +46,8 @@ export interface TranscriptStore {
   order(sessionId: string): readonly string[];
   /** The Waiting point rows' ids, in order; the same array until a row is added. */
   waiting(sessionId: string): readonly string[];
+  /** The rows as they are drawn, by block; the same array until a row is added or goes. */
+  blocks(sessionId: string): readonly Block[];
   row(sessionId: string, rowId: string): TranscriptRow | undefined;
   status(sessionId: string): LiveStatus;
 }
@@ -52,6 +56,7 @@ export function createTranscriptStore(open: OpenSession): TranscriptStore {
   const followed = new Map<string, Followed>();
   /** Row order → its Waiting point rows, so a read returns the same array. */
   const waitingByOrder = new WeakMap<readonly string[], readonly string[]>();
+  const blocksByOrder = new WeakMap<readonly string[], readonly Block[]>();
 
   const notify = (entry: Followed, key: string) => {
     for (const listener of entry.listeners.get(key) ?? []) listener();
@@ -134,6 +139,16 @@ export function createTranscriptStore(open: OpenSession): TranscriptStore {
       }
       return ids;
     },
+    blocks: (sessionId) => {
+      const state = followed.get(sessionId)?.state;
+      if (!state) return noBlocks;
+      let blocks = blocksByOrder.get(state.order);
+      if (!blocks) {
+        blocks = blocksOf(state.order, (id) => state.rows.get(id));
+        blocksByOrder.set(state.order, blocks);
+      }
+      return blocks;
+    },
     row: (sessionId, rowId) => followed.get(sessionId)?.state?.rows.get(rowId),
     status: (sessionId) => followed.get(sessionId)?.status ?? "connecting",
   };
@@ -164,6 +179,11 @@ export function useTranscriptOrder(sessionId: string): readonly string[] {
   return useKey(sessionId, "order", (store) => store.order(sessionId));
 }
 
+/** What the Transcript draws, in order; a new array only when a row is added. */
+export function useTranscriptBlocks(sessionId: string): readonly Block[] {
+  return useKey(sessionId, "order", (store) => store.blocks(sessionId));
+}
+
 /** A Session's Waiting point rows, answered and withdrawn ones included. */
 export function useWaitingRows(sessionId: string): readonly string[] {
   return useKey(sessionId, "order", (store) => store.waiting(sessionId));
@@ -171,6 +191,31 @@ export function useWaitingRows(sessionId: string): readonly string[] {
 
 export function useTranscriptRow(sessionId: string, rowId: string): TranscriptRow | undefined {
   return useKey(sessionId, `row:${rowId}`, (store) => store.row(sessionId, rowId));
+}
+
+/** Several rows, for what sums them up; a new array only when one of them changes. */
+export function useTranscriptRows(
+  sessionId: string,
+  rowIds: readonly string[],
+): readonly TranscriptRow[] {
+  const store = useContext(TranscriptStoreContext);
+  const last = useRef<readonly TranscriptRow[]>([]);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = rowIds.map((id) => store.subscribe(sessionId, `row:${id}`, listener));
+      return () => {
+        for (const stop of stops) stop();
+      };
+    },
+    [store, sessionId, rowIds],
+  );
+  return useSyncExternalStore(subscribe, () => {
+    const rows = rowIds.flatMap((id) => store.row(sessionId, id) ?? []);
+    const isSame =
+      rows.length === last.current.length && rows.every((row, at) => row === last.current[at]);
+    if (!isSame) last.current = rows;
+    return last.current;
+  });
 }
 
 export function useTranscriptStatus(sessionId: string): LiveStatus {

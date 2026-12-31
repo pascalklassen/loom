@@ -12,15 +12,24 @@ export interface Folds {
 
 export const FoldsContext = createContext<Folds>({ open: new Set(), onFold: () => {} });
 
-/** One fold, by a key of its own in the Transcript, and what opens and closes it. */
-export function useFold(key: string) {
+export interface Fold {
+  open: boolean;
+  fresh: boolean;
+  toggle: () => void;
+}
+
+/**
+ * One fold, by a key of its own in the Transcript, and what opens and closes it. One around
+ * others starts open where one of those is, and closes them with itself.
+ */
+export function useFold(key: string, within: readonly string[] = []): Fold {
   const folds = use(FoldsContext);
-  const [open, setOpen] = useState(() => folds.open.has(key));
+  const [open, setOpen] = useState(() => [key, ...within].some((each) => folds.open.has(each)));
   /** The person just opened it here: what it shows may come into view. */
   const [fresh, setFresh] = useState(false);
   const toggle = () => {
     folds.onFold(!open);
-    if (open) folds.open.delete(key);
+    if (open) for (const each of [key, ...within]) folds.open.delete(each);
     else folds.open.add(key);
     setOpen(!open);
     setFresh(!open);

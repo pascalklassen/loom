@@ -1,4 +1,5 @@
 import { expect, within } from "storybook/test";
+import { openSteps } from "../../.storybook/open-steps.ts";
 import preview from "../../.storybook/preview.tsx";
 import { settled } from "../../.storybook/settled.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
@@ -28,6 +29,7 @@ const meta = preview.meta({
 export const WaitingOnApproval = meta.story({
   args: { sessionId: sampleSessions[0]!.id },
   play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const approval = await canvas.findByRole("region", { name: "Approval" });
     const transcript = canvas.getByRole("log", { name: "Transcript" });
     await expect(transcript).not.toContainElement(approval);
@@ -48,6 +50,17 @@ export const WaitingOnApproval = meta.story({
     ).toBeVisible();
     await userEvent.click(within(transcript).getByRole("button", { name: /^Read README\.md/ }));
     await expect(within(transcript).getByRole("button", { name: "Open file" })).toBeVisible();
+  },
+});
+
+/** The same, folded: the one line of the steps is the call that waits. */
+export const StepsThatWait = meta.story({
+  args: { sessionId: sampleSessions[0]!.id },
+  play: async ({ canvas }) => {
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    await expect(
+      await within(transcript).findByRole("button", { name: /Wants to edit README\.md/ }),
+    ).toHaveAttribute("aria-expanded", "false");
   },
 });
 
@@ -76,6 +89,7 @@ export const Working = meta.story({
 export const WithoutACheckout = meta.story({
   args: { sessionId: sampleSessions[0]!.id, checkout: null },
   play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const read = await canvas.findByRole("button", { name: /^Read README\.md/ });
     // Folded open sooner, it would be followed down with the rest.
     await settled();

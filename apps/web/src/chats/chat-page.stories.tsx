@@ -5,6 +5,7 @@ import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import { writtenIn } from "../../.storybook/message-box.ts";
 import type { Canvas } from "../../.storybook/page-story.ts";
+import { openSteps } from "../../.storybook/open-steps.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sent } from "../attachments/attachment-samples.ts";
 import { loadHighlighter } from "../code/highlighter.ts";
@@ -471,7 +472,8 @@ function changedPart(diff: HTMLElement, kind: "addition" | "deletion", part = "d
  */
 export const EditingFiles = meta.story({
   args: { chatId: states.editing.session.id },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const transcript = await canvas.findByRole("log", { name: "Transcript" });
     const edited = await within(transcript).findByRole("button", { name: /Edited fetch\.ts/ });
     await expect(edited).toHaveAccessibleName("Edited fetch.ts +5 −1");
@@ -791,6 +793,7 @@ export const ReadingPages = meta.story({
   ...withPages,
   args: { chatId: states.readingPages.session.id },
   play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const transcript = within(await canvas.findByRole("log", { name: "Transcript" }));
     const search = await transcript.findByRole("button", { name: /^Searched Pages for/ });
     await expect(search).toHaveAccessibleName("Searched Pages for “boats quay” 2 found");
@@ -842,7 +845,8 @@ const looked = async (canvas: Canvas) => {
 export const LookingAtAPictureAndAPdf = meta.story({
   ...withPages,
   args: { chatId: states.lookingAtFiles.session.id },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     await expect(await looked(canvas)).toEqual([
       "ReadThe quay wall",
       "Looked atgauge at low water.jpginThe quay wall",
@@ -904,7 +908,7 @@ export const ASearchThatFoundMany = meta.story({
   args: { chatId: states.foundMany.session.id },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(
-      await canvas.findByRole("button", { name: "Searched Pages for “boats” 34 found" }),
+      await canvas.findByRole("button", { name: /Searched Pages for “boats” 34 found$/ }),
     );
     const found = within(canvas.getByRole("list", { name: "Found Pages" }));
     await expect(found.getAllByRole("listitem")).toHaveLength(20);
@@ -917,6 +921,7 @@ export const LookingThroughThePages = meta.story({
   ...withPages,
   args: { chatId: states.listedPages.session.id },
   play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     await userEvent.click(
       await canvas.findByRole("button", { name: "Looked through the Pages 3 found" }),
     );
@@ -985,6 +990,7 @@ export const ChangingPages = meta.story({
   ...withPages,
   args: { chatId: wrote.changing.session.id },
   play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const transcript = within(await canvas.findByRole("log", { name: "Transcript" }));
     const made = await transcript.findByRole("button", { name: "Made Boats this week" });
     await userEvent.click(made);
@@ -1017,6 +1023,7 @@ export const AnEditedAndADeletedPage = meta.story({
   ...withPages,
   args: { chatId: wrote.changed.session.id },
   play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const edited = await canvas.findByRole("button", { name: "Edited Landing" });
     const deleted = canvas.getByRole("button", { name: "Deleted Ropes and fenders" });
     // The name is a link over the button that folds the line open.
@@ -1238,6 +1245,7 @@ export const ChangingRows = meta.story({
   ...withRows(tenRows),
   args: { chatId: rowsBy.making.session.id },
   play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const made = await canvas.findByRole("button", { name: "Made Jobs in the garden" });
     await userEvent.click(made);
     await expect(canvas.getByText(/^Properties:/)).toHaveTextContent("Who, Hours, Done, Due");
@@ -1342,6 +1350,7 @@ export const ImportingAFile = meta.story({
   ...withRows(tenRows),
   args: { chatId: rowsBy.importing.session.id },
   play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const imported = "Imported jobs-2027.csv into Jobs in the garden";
     await userEvent.click(await canvas.findByRole("button", { name: imported }));
     await expect(canvas.getByText("214 rows").parentElement).toHaveTextContent(
@@ -1398,6 +1407,7 @@ export const TryingOutADatabase = meta.story({
   ...withRows(tenRows),
   args: { chatId: rowsBy.tryingOut.session.id },
   play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const [tried, onACopy] = (await canvas.findAllByText("Tried out")).map(
       (each) => each.parentElement!,
     ) as [HTMLElement, HTMLElement];
@@ -1742,6 +1752,7 @@ export const ReadingPagesOnAPhone = meta.story({
   ...withPages,
   args: { chatId: states.readingPages.session.id },
   play: async ({ canvas, canvasElement, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const reading = await canvas.findByRole("link", { name: "The quay wall" });
     await expect(reading).toBeVisible();
     const words = canvas.getByText("“boats quay”");
@@ -1761,7 +1772,8 @@ export const LookingAtAPictureAndAPdfOnAPhone = meta.story({
   ...onAPhone,
   ...withPages,
   args: { chatId: states.lookingAtFiles.session.id },
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await openSteps(canvas, userEvent);
     await expect(await looked(canvas)).toHaveLength(3);
     for (const name of ["gauge at low water.jpg", "Survey 2026.pdf"]) {
       await expect(linesOf(canvas.getByText(name))).toBe(1);

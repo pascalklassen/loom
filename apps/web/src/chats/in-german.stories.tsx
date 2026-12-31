@@ -2,6 +2,7 @@ import type { Page, Session, TrashEntry } from "@loom/contract";
 import { expect, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import type { Canvas } from "../../.storybook/page-story.ts";
+import { openSteps } from "../../.storybook/open-steps.ts";
 import preview from "../../.storybook/preview.tsx";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { databasePage, tenRows } from "../databases/database-samples.ts";
@@ -78,7 +79,8 @@ async function saysOnTheCard(canvas: Canvas, lines: readonly string[]) {
 export const ReadingPages = meta.story({
   args: { chatId: chatsInStates.readingPages.session.id },
   play: async ({ canvas, userEvent }) => {
-    const search = await canvas.findByRole("button", { name: /gesucht/ });
+    await openSteps(canvas, userEvent);
+    const search = await canvas.findByRole("button", { name: /gesucht:/ });
     await expect(search).toHaveAccessibleName("In Seiten gesucht: „boats quay“ 2 gefunden");
     await expect(canvas.getByRole("link", { name: "Landing" }).closest("p")).toHaveTextContent(
       /^Landinggelesen$/,
@@ -91,8 +93,9 @@ export const ReadingPages = meta.story({
 export const ReadingPagesOnAPhone = meta.story({
   globals: phone,
   args: { chatId: chatsInStates.readingPages.session.id },
-  play: async ({ canvas, canvasElement }) => {
-    await expect(await canvas.findByRole("button", { name: /gesucht/ })).toBeVisible();
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await openSteps(canvas, userEvent);
+    await expect(await canvas.findByRole("button", { name: /gesucht:/ })).toBeVisible();
     await fitsThePhone(canvasElement);
   },
 });
@@ -167,6 +170,7 @@ export const UndoneInPartOnAPhone = meta.story({
 export const ImportingAFile = meta.story({
   args: { chatId: chatsChangingRows.importing.session.id },
   play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
     const imported = "jobs-2027.csv in Jobs in the garden importiert";
     await userEvent.click(await canvas.findByRole("button", { name: imported }));
     await expect(canvas.getByText("214 Zeilen").parentElement).toHaveTextContent(

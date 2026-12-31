@@ -57,10 +57,10 @@ export function WaitingCard({
   /** The person's answer here was taken: the card goes now, or has gone. */
   onAnswered?: (card: HTMLElement | null) => void;
   /**
-   * The Session's title, where cards of several Sessions show together (the
-   * Inbox beside a chat): each card's region is then named apart.
+   * What tells its region apart where several cards show: the Session's title in the
+   * Inbox beside a chat, or what was asked where answered ones stand among other steps.
    */
-  of?: string;
+  of?: string | undefined;
 }) {
   const { point } = row;
   const open = !row.answered && !row.withdrawn;

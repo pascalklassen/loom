@@ -183,6 +183,6 @@ function changed<Thing extends { id: string }>(
 
 /** What a Property has besides its kind. */
 const ofAnyType = (thing: object): object => {
-  const { id, position, name, deleted, hidden } = thing as Property;
-  return { id, position, name, deleted, ...(hidden ? { hidden } : {}) };
+  const { id, position, name, deleted, hidden, was } = thing as Property;
+  return { id, position, name, deleted, ...(hidden ? { hidden } : {}), ...(was ? { was } : {}) };
 };

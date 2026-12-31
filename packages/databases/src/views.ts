@@ -565,6 +565,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   gallery: { size: "medium", preview: true },
   timeline: { until: null, step: "month" },
   tiles: [],
+  block: null,
   totals: [],
   colours: [],
 };

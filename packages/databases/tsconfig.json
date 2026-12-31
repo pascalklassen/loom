@@ -5,5 +5,10 @@
     "types": ["node"]
   },
   "include": ["src"],
-  "references": [{ "path": "../contract" }, { "path": "../formula" }, { "path": "../language" }]
+  "references": [
+    { "path": "../blocks" },
+    { "path": "../contract" },
+    { "path": "../formula" },
+    { "path": "../language" }
+  ]
 }

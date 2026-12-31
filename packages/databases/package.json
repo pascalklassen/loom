@@ -7,6 +7,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@loom/blocks": "workspace:*",
     "@loom/contract": "workspace:*",
     "@loom/formula": "workspace:*",
     "@loom/language": "workspace:*"

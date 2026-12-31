@@ -206,7 +206,7 @@ const changedView = z.strictObject({
   layout: viewLayout
     .optional()
     .describe(
-      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month with the rows on their days, “timeline”: a bar for each row from the day it begins to the day it ends, “feed”: one row under the other, each with what it shows and the beginning of its Page to read, “figures”: its `totals` alone as large numbers, each with its name under it, “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says, or “dashboard”: other Views of this Database side by side, those in its `tiles`, each with the rows that fit both its own filters and the dashboard's. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it other days.",
+      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month with the rows on their days, “timeline”: a bar for each row from the day it begins to the day it ends, “feed”: one row under the other, each with what it shows and the beginning of its Page to read, “figures”: its `totals` alone as large numbers, each with its name under it, “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says, “dashboard”: other Views of this Database side by side, those in its `tiles`, each with the rows that fit both its own filters and the dashboard's, or “custom”: the rows as the Custom block in `block` draws them, for what no other layout can show. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it other days.",
     ),
   columnsFrom: propertyName
     .optional()
@@ -293,6 +293,7 @@ const changedView = z.strictObject({
     .describe(
       "Of a dashboard: all the Views it shows, in order, each once. They stay Views of their own: what changes in one, by `view`, changes on the dashboard too.",
     ),
+  block: pageAddress("Of a custom one: the Custom block that draws its rows").optional(),
   totals: z
     .array(
       z.strictObject({
@@ -389,6 +390,7 @@ export const viewInText = changedView
     gallery: true,
     timeline: true,
     tiles: true,
+    block: true,
     totals: true,
   })
   .extend({

@@ -872,3 +872,31 @@ test("Claude sees the rows in the one order by hand", async () => {
   expect(lines).toEqual(inOrder);
   expect(lines[0]).toBe(last!.title);
 });
+
+test("Claude has a Custom block draw a View, and its Page knows which", async () => {
+  const { chat, databaseId, view, call } = await yard("Skiffs");
+  const no = async (views: Views) => refused(chat, ...call(views));
+  const text = "```html\n<script>loom.onRows(() => {})</script>\n```";
+  const { pages } = await did(chat, "create", { pages: [{ title: "Fleet", block: true, text }] });
+  const { id } = pages![0]!;
+  const block = `/pages/${id}`;
+  await did(chat, ...call([{ name: "Fleet", layout: "custom", block }]));
+  await vi.waitFor(() => expect(view("Fleet")).toMatchObject({ layout: "custom", block: id }));
+  const read = await did(chat, "read", { page: databaseId });
+  expect(read.text).toContain(`Fleet: a Custom block draws its rows: ${block}; all rows`);
+  expect(await loom.client.page.blockCode({ pageId: id })).toContain("loom.onRows");
+  const drawn = await loom.client.page.drawsViews({ pageId: id });
+  expect(drawn).toEqual([{ databaseId, viewId: view("Fleet")!.id }]);
+
+  expect(await no([{ name: "Bare", layout: "custom" }])).toContain("Make that first");
+  expect(await no([{ view: "Table", block }])).toContain("“custom”");
+  expect(await no([{ view: "Fleet", block: `/pages/${databaseId}` }])).toContain(
+    "that Page is none",
+  );
+
+  // In a Page's text it is a line of its own, and reads as it was written.
+  const inText = `\`\`\`view\ndatabase: /pages/${databaseId}\nlayout: "custom"\nblock: "${block}"\n\`\`\``;
+  const page = await did(chat, "create", { pages: [{ title: "Harbor", text: inText }] });
+  const harbor = await did(chat, "read", { page: page.pages![0]!.id });
+  expect(harbor.text).toContain(`block: "${block}"`);
+});

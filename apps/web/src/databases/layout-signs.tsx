@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   List,
   Newspaper,
+  Shapes,
   SquareKanban,
   Table2,
 } from "lucide-react";
@@ -25,6 +26,7 @@ const signs: Record<ViewLayout, typeof Table2> = {
   figures: Hash,
   chart: ChartColumn,
   dashboard: LayoutDashboard,
+  custom: Shapes,
 };
 
 export function LayoutSign({ layout }: { layout: ViewLayout }) {

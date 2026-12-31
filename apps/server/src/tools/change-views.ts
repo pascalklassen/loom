@@ -84,7 +84,7 @@ export function changeView(
       `This Database has no such View. It has these:\n${asContent(names.join("\n"))}`,
     );
   };
-  const refuseUnseen = refusingUnseen({ databases, sight }, databaseId);
+  const seen = seenBy({ databases, sight }, databaseId);
   const before = asked.before == null ? asked.before : idOf(asked.before);
   const name = asked.name === undefined ? undefined : asLine(asked.name);
   const refuseTaken = (own?: string) => {
@@ -97,12 +97,7 @@ export function changeView(
     if (!name) throw new ToolRefusal("A new View needs a `name`.");
     if (asked.delete) throw new ToolRefusal("Say which `view` to delete.");
     refuseTaken();
-    const settings = settingsGiven(
-      asked,
-      setup(),
-      newView({ name, shown: [] }, 0, ""),
-      refuseUnseen,
-    );
+    const settings = settingsGiven(asked, setup(), newView({ name, shown: [] }, 0, ""), seen);
     told.run(() => {
       const { id } = addViewTo(pages, databaseId, { ...settings, name });
       told.changed.add(id);
@@ -129,7 +124,7 @@ export function changeView(
   if (asked.delete) return told.run(() => removeViewOf(pages, databaseId, id));
   if (name === "") throw new ToolRefusal("A View needs a name.");
   refuseTaken(id);
-  const settings = settingsGiven(asked, setup(), view, refuseUnseen);
+  const settings = settingsGiven(asked, setup(), view, seen);
   told.run(() => changeViewOf(pages, databaseId, id, { ...settings, name, before }));
   // Moving one may count the others anew.
   if (before !== undefined) for (const each of setup().views) told.changed.add(each.id);
@@ -140,6 +135,27 @@ const stays = (had: readonly object[], asked: object) =>
   had.some((each) => isDeepStrictEqual(each, asked));
 
 type RefuseUnseen = (property: Property) => void;
+
+/** What a View may go by, as far as the Session sees it. */
+interface Seen {
+  refuseUnseen: RefuseUnseen;
+  /** The id of the Custom block at an address. */
+  blockAt: (address: string) => string;
+}
+
+export const seenBy = (
+  tools: Pick<SessionTools, "databases" | "sight">,
+  databaseId: string,
+): Seen => ({
+  refuseUnseen: refusingUnseen(tools, databaseId),
+  blockAt: (address) => {
+    const page = tools.sight.page(address);
+    if (page.block) return page.id;
+    throw new ToolRefusal(
+      "`block` is the address of a Custom block, and that Page is none. create makes one, with `block`.",
+    );
+  },
+});
 
 /** Refuses to go by what a Formula of this Database gives where some of that isn't told. */
 export const refusingUnseen =
@@ -190,10 +206,11 @@ export function settingsGiven(
     | "gallery"
     | "timeline"
     | "tiles"
+    | "block"
     | "totals"
     | "colours"
   >,
-  refuseUnseen: RefuseUnseen,
+  { refuseUnseen, blockAt }: Seen,
 ): ViewPatch {
   const { match, filters, sorts, shown, widths, layout, columnsFrom: columns, folded, on } = asked;
   const properties = propertiesOf(setup);
@@ -285,6 +302,9 @@ export function settingsGiven(
   if (drawn !== "dashboard" && asked.tiles) {
     throw new ToolRefusal("`tiles` is for a View whose `layout` is “dashboard”.");
   }
+  if (drawn !== "custom" && asked.block !== undefined) {
+    throw new ToolRefusal("`block` is for a View whose `layout` is “custom”.");
+  }
   if (folded?.length && nothingToFold[drawn]) {
     throw new ToolRefusal(`${nothingToFold[drawn]} nothing to fold.`);
   }
@@ -335,6 +355,15 @@ export function settingsGiven(
     if (id !== null && id !== view.timeline.until) refuseUnseen(propertyOf(id));
     return given;
   }
+  if (drawn === "custom") {
+    if (asked.block !== undefined) return { ...given, block: blockAt(asked.block) };
+    if (layout && view.block === null) {
+      throw new ToolRefusal(
+        "A custom View needs in `block` the address of the Custom block that draws its rows. Make that first, with create.",
+      );
+    }
+    return given;
+  }
   if (drawn === "gallery") {
     const { gallery } = asked;
     return gallery ? { ...given, gallery: { ...view.gallery, ...withoutLeftOut(gallery) } } : given;
@@ -373,6 +402,7 @@ const nothingToFold: Partial<Record<ViewLayout, string>> = {
   figures: "Figures have",
   chart: "A chart has",
   dashboard: "A dashboard has",
+  custom: "A custom View has",
 };
 
 const withoutLeftOut = <Of extends object>(given: Of) =>

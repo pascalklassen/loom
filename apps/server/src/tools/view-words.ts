@@ -2,6 +2,7 @@
 // the words it gives them back with.
 
 import {
+  pageAddressOf,
   titleColumn,
   type DatabaseSetup,
   type View,
@@ -117,6 +118,11 @@ function dashboardInWords(setup: DatabaseSetup, view: View): string {
     ? `a dashboard that shows these Views: ${tiles.join(", ")}`
     : "a dashboard without Views [it has no `tiles`]";
 }
+/** "a Custom block draws its rows: /pages/<id>" */
+const customInWords = (_setup: DatabaseSetup, { block }: View): string =>
+  block === null
+    ? "a custom View that draws nothing [it has no `block`]"
+    : `a Custom block draws its rows: ${pageAddressOf(block)}`;
 
 const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => string> = {
   table: tableInWords,
@@ -129,6 +135,7 @@ const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => st
   figures: figuresInWords,
   chart: drawnInWords,
   dashboard: dashboardInWords,
+  custom: customInWords,
 };
 
 /** "Open: a table; rows where all of these are true: State is To do; …" */

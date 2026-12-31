@@ -10,6 +10,7 @@ import {
   chartKinds,
   groupSteps,
   noValueColumn,
+  pageTitle,
   rowsIn,
   templatesOf,
   timelineSteps,
@@ -110,6 +111,7 @@ import { dayAt, dayOfNew, ViewCalendar } from "./view-calendar.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 import { ViewChart } from "./view-chart.tsx";
 import { ViewDashboard, type DrawnTile } from "./view-dashboard.tsx";
+import { blocksFor, ViewCustom } from "./view-custom.tsx";
 import { ViewFeed } from "./view-feed.tsx";
 import { ViewFigures } from "./view-figures.tsx";
 import { ViewGalleryCards } from "./view-gallery.tsx";
@@ -211,6 +213,7 @@ export function ViewFrame({
   const isGallery = view.layout === "gallery";
   const isFeed = view.layout === "feed";
   const isDashboard = view.layout === "dashboard";
+  const isCustom = view.layout === "custom";
   const isTable = view.layout === "table";
   /** One row under the other. Where a table has no room it is a list too. */
   const inLines = isInLines(view.layout);
@@ -250,7 +253,7 @@ export function ViewFrame({
   const on = hasDays(view.layout) ? fromDays.on : null;
   const until = isTimeline ? untilOf(setup, view) : null;
   /** What it goes by is there, so it has a place for its rows. */
-  const isLaidOut = inLines || isGallery || isFeed || by !== null || on !== null;
+  const isLaidOut = inLines || isGallery || isFeed || isCustom || by !== null || on !== null;
   // The column a card stands in says that value, and so does the day a row stands on; nothing
   // is pressed where it is only read.
   const properties = shownIn(setup, view).filter(
@@ -468,6 +471,17 @@ export function ViewFrame({
       run: () => change({ gallery: { ...gallery, preview: !gallery.preview } }),
     },
   ];
+  const blocks = isCustom ? blocksFor(pages ?? [], page) : [];
+  const drawnBy: MenuOfChoices[] = [
+    {
+      label: t("blocks.drawnBy"),
+      choices: blocks.map((block) => ({
+        label: pageTitle(block),
+        picked: block.id === view.block,
+        run: () => block.id !== view.block && change({ block: block.id }),
+      })),
+    },
+  ];
   const others = columnProperties(setup);
   const comeFrom: MenuOfChoices = {
     label: t("databases.view.columnsFrom"),
@@ -579,6 +593,7 @@ export function ViewFrame({
             ...(hasDays(view.layout) && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
             ...(on && isTimeline ? time : []),
             ...(isGallery ? cards : []),
+            ...(blocks.length > 0 ? drawnBy : []),
             ...(isChart ? drawnAs : []),
             ...(hasGroups(view.layout) && groupProperties(setup).length > 0 ? groupBy : []),
             ...(hasTotals(view.layout)
@@ -791,6 +806,16 @@ export function ViewFrame({
           <ViewGalleryCards {...shown} gallery={gallery} narrow={narrow} />
         ) : isFeed ? (
           <ViewFeed {...shown} />
+        ) : isCustom ? (
+          <ViewCustom
+            {...shown}
+            view={view}
+            change={change}
+            setup={setup}
+            blocks={blocks}
+            // All of them: what a block leaves out is its own to say.
+            rows={fitting}
+          />
         ) : isList ? (
           <ViewList {...shown} {...inGroups} narrow={narrow} />
         ) : (
@@ -815,7 +840,9 @@ export function ViewFrame({
         {listed.length === 0 &&
           !naming &&
           noRows &&
-          (isLaidOut || (isFigures && filtered) || (isChart && grouped.by)) && (
+          ((isLaidOut && !(isCustom && !unsure)) ||
+            (isFigures && filtered) ||
+            (isChart && grouped.by)) && (
             <p
               className={cn(
                 "py-3 text-row text-muted-foreground",

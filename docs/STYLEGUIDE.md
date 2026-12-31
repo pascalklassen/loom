@@ -633,6 +633,9 @@ no Save button and nothing that says "saved".
   and "Show the code" in its "…" (`apps/web/src/blocks`). What Loom has to say of it is on a
   card over it, with Ask Claude: that something in it failed, in the code's own words, since
   Claude mends it by them, or that it drew nothing. It wears the Theme by its tokens.
+- A View that a Custom block draws has the block where a layout's rows stand, with Loom's own
+  line of Views, Filter, Sort and New over it. On the block's own Page the first such View's
+  rows show, with a link to it over them.
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).

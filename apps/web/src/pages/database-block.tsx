@@ -17,7 +17,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import type { Node } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { NodeViewWrapper, useEditorState, type ReactNodeViewProps } from "@tiptap/react";
-import { use, useRef, type ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { OnlyToRead } from "../databases/only-to-read.ts";
 import { notText } from "../find/drawn-text.ts";
 import { formatChord } from "../keyboard/chords.ts";
@@ -33,7 +33,7 @@ import { InBox } from "./page-look.tsx";
 import { PageIcon } from "./page-icon.tsx";
 import { useClosedWorkspaceOf } from "./page-menu.tsx";
 import { usePages } from "./pages-query.ts";
-import { TextOf } from "./text-of.ts";
+import { LockedText, TextOf } from "./text-of.ts";
 
 const platform = detectPlatform();
 
@@ -219,11 +219,16 @@ export function changeBlock(
   if (tr.docChanged) editor.view.dispatch(closeHistory(tr));
 }
 
-/** Whether the text can be written in, and the lines of the block's "…" that are about its place there. */
+/**
+ * Whether the text can be written in, whether what stands in it can be used, and the lines of
+ * the block's "…" that are about its place there.
+ */
 export function useBlockPlace({ editor, getPos }: InText): {
   editable: boolean;
+  usable: boolean;
   items: TreeMenuItem[];
 } {
+  const locked = use(LockedText);
   const { editable, up, down } = useEditorState({
     editor,
     selector: ({ editor: { isEditable, state } }) => {
@@ -253,6 +258,7 @@ export function useBlockPlace({ editor, getPos }: InText): {
   };
   return {
     editable,
+    usable: editable || locked,
     items: [
       {
         label: t("shell.moveUp"),

@@ -859,9 +859,8 @@ export const RowInASortedView = meta.story({
     const up = await item(/^Move up/);
     await waitFor(() => expect(up).toBeVisible());
     await expect(up).toHaveTextContent("This View is sorted.");
-    await expect(canvas.getByRole("row", { name: /^Mend the fence/ })).not.toHaveAttribute(
-      "data-drag-source",
-    );
+    const row = canvas.getByRole("row", { name: /^Mend the fence/ });
+    await expect(row.querySelector("[data-drag-source]")).not.toBeInTheDocument();
   },
 });
 

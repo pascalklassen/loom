@@ -27,7 +27,7 @@ import {
 } from "@loom/formula";
 import { t } from "@loom/language";
 import { hasOptions, optionsOf } from "./options.ts";
-import { listIn } from "./values.ts";
+import { isStamp, listIn } from "./values.ts";
 
 /** What a Formula gives is shown, asked for and sorted as a value of this type is. */
 export interface Gives {
@@ -95,6 +95,12 @@ export function withGives<Setup extends Pick<DatabaseSetup, "properties">>(
 
 const isFormula = ({ type }: Pick<Property, "type">): boolean => type === "formula";
 
+/** What of a Page is read here. */
+export type PageLooked = Pick<
+  Page,
+  "id" | "title" | "parentId" | "template" | "createdAt" | "updatedAt"
+>;
+
 /** What there is to work Formulas out with. */
 export interface ToWorkOut<Setup> {
   /** The Database's. */
@@ -112,9 +118,11 @@ export interface ToWorkOut<Setup> {
    * value yet, instead of a wrong one.
    */
   isThere?: ((databaseId: string) => boolean) | undefined;
-  /** Every Page but those in the Trash. It is asked only once a Formula needs one. */
-  pages: () => Iterable<Pick<Page, "id" | "title" | "parentId" | "template">>;
+  /** Every Page but those in the Trash. It is asked only once a Formula needs one, or a row's times are. */
+  pages: () => Iterable<PageLooked>;
   today: Day;
+  /** The day and the time of a moment, by the clock where Loom runs: "2027-01-05T09:00". */
+  momentAt: (at: number) => string;
   /** Whether whoever looks may see a Page. What is worked out from any other isn't told. */
   sees?: ((pageId: string) => boolean) | undefined;
 }
@@ -136,8 +144,8 @@ export interface WorkedOut<Setup = Pick<DatabaseSetup, "properties">> {
   setup: Setup;
   formulas: Formulas;
   /**
-   * What a row holds, and beside it what its Formulas give, each worked out once it is
-   * asked for. One that is empty or has an error is undefined.
+   * What a row holds, and beside it what its Formulas give and when it was made and last
+   * changed, each worked out once it is asked for. One that is empty or has an error is undefined.
    */
   valuesOf: (rowId: string) => RowValues;
   failureOf: (rowId: string, propertyId: string) => Failure | undefined;
@@ -193,7 +201,9 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
   ]);
   const setup = withGives(looked.setup, formulas);
   const own = setup.properties.filter((each) => isFormula(each) && !each.deleted);
-  const work = workOut(sourceOf(looked));
+  const stamps = setup.properties.filter((each) => isStamp(each) && !each.deleted);
+  const there = once(() => new Map([...looked.pages()].map((page) => [page.id, page])));
+  const work = workOut(sourceOf(looked, there));
   const isWaiting = (formula: Formula) => !databasesRead(formula).every(isThere);
 
   const give = (formula: Formula, rowId: string) => {
@@ -234,7 +244,7 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
       return formula ? isWaiting(formula) : false;
     },
     valuesOf: (rowId) => {
-      if (own.length === 0) return held(rowId);
+      if (own.length + stamps.length === 0) return held(rowId);
       let values = known.get(rowId);
       if (!values) {
         values = { ...held(rowId) };
@@ -245,6 +255,12 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
               const given = giveOf(property.id, rowId);
               return "value" in given ? (given.value ?? undefined) : undefined;
             },
+          });
+        }
+        for (const property of stamps) {
+          Object.defineProperty(values, property.id, {
+            enumerable: true,
+            get: () => stampOf(property, there().get(rowId), looked.momentAt),
           });
         }
         known.set(rowId, values);
@@ -259,23 +275,35 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
   };
 }
 
+/** When a row was made, or last changed; undefined for one that isn't there. */
+const stampOf = (
+  { type }: Pick<Property, "type">,
+  row: PageLooked | undefined,
+  momentAt: (at: number) => string,
+): string | undefined => row && momentAt(type === "created" ? row.createdAt : row.updatedAt);
+
+const once = <Made>(make: () => Made): (() => Made) => {
+  let kept: { made: Made } | undefined;
+  return () => (kept ??= { made: make() }).made;
+};
+
 /** Whether a Page counts for one that is elsewhere: outside of Templates, or in the same one. */
 const isInReach = (from: Pick<Page, "template"> | undefined, page: Pick<Page, "template">) =>
   page.template === undefined || page.template === from?.template;
 
-function sourceOf({
-  id,
-  setup,
-  others,
-  valuesOf,
-  pages,
-  today,
-  sees = () => true,
-}: ToWorkOut<Pick<DatabaseSetup, "properties">>): Source {
-  type There = Pick<Page, "id" | "title" | "parentId" | "template">;
-  let all: Map<string, There> | undefined;
-  const there = () => (all ??= new Map([...pages()].map((page) => [page.id, page])));
-  let rows: Map<string | null, There[]> | undefined;
+function sourceOf(
+  {
+    id,
+    setup,
+    others,
+    valuesOf,
+    today,
+    momentAt,
+    sees = () => true,
+  }: ToWorkOut<Pick<DatabaseSetup, "properties">>,
+  there: () => ReadonlyMap<string, PageLooked>,
+): Source {
+  let rows: Map<string | null, PageLooked[]> | undefined;
   const rowsOf = (databaseId: string) =>
     (rows ??= Map.groupBy(there().values(), ({ parentId }) => parentId)).get(databaseId) ?? [];
   /** Each Property of them all, with the Database it is one of. */
@@ -321,6 +349,7 @@ function sourceOf({
     value: (pageId, propertyId) => {
       see(pageId);
       const { property, home } = known.get(propertyId)!;
+      if (isStamp(property)) return stampOf(property, there().get(pageId), momentAt);
       return property.type === "pages"
         ? linksOf(pageId, property, home)
         : valuesOf(pageId, home)[propertyId];

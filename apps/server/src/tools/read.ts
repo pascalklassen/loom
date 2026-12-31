@@ -139,6 +139,11 @@ export function readTool(
         ...(page.block
           ? ["It is a Custom block: the person sees what its code draws, not this text."]
           : []),
+        ...(page.locked
+          ? [
+              "The person locked it: its title, its look and its text can't be changed, and it can't be deleted, until they unlock it.",
+            ]
+          : []),
         ...(isTemplate(page)
           ? [
               "It is a Template: new Pages are made from it with create, and those that were stay as they are.",

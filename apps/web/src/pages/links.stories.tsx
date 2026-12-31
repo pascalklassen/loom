@@ -105,7 +105,13 @@ const phone = { viewport: { value: "phone" } };
 /** The text the server has, a line for each line: *words with looks*, [words](address), <the Page's id>. */
 function written(loaded: Loaded): string[] {
   const lines: string[] = [];
-  const signs: Record<string, string> = { bold: "**", italic: "_", strike: "~~", code: "`" };
+  const signs: Record<string, string> = {
+    bold: "**",
+    italic: "_",
+    strike: "~~",
+    code: "`",
+    highlight: "==",
+  };
   const inline = (node: Node) => {
     if (!node.isText)
       return `<${[page, beans, ...around].find((each) => each.id === node.attrs["id"])?.title ?? node.type.name}>`;
@@ -150,6 +156,7 @@ export const SelectedText = meta.story({
       "Bold",
       "Italic",
       "Strikethrough",
+      "Highlight",
       "Code",
       "Link",
       "Ask Claude about this",

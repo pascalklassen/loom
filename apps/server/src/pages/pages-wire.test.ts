@@ -630,6 +630,37 @@ test("a Page takes all the width on every device, and that is no change to what 
   });
 });
 
+test("a Page is locked on every device, which no Version has, and a Database can't be", async () => {
+  const desk = await connect();
+  const { client } = desk;
+  const list = await followList(await connect());
+  const page = await newPage(desk, "Contract");
+  const versions = await client.page.versions({ pageId: page.id });
+
+  expect(await client.page.setLocked({ pageId: page.id, locked: true })).toEqual({
+    ...page,
+    locked: true,
+  });
+  const inList = () => list.pages.find(({ id }) => id === page.id);
+  await vi.waitFor(() => expect(inList()?.locked).toBe(true));
+  expect(await client.page.versions({ pageId: page.id })).toEqual(versions);
+  // What a window had typed before it heard of the lock isn't lost.
+  await client.page.update({ pageId: page.id, client: "late", nth: 1, title: "The contract" });
+  await vi.waitFor(() => expect(inList()?.title).toBe("The contract"));
+  // A copy is there to be written in.
+  expect((await client.page.duplicate({ pageId: page.id })).locked).toBeUndefined();
+
+  expect(await client.page.setLocked({ pageId: page.id, locked: false })).not.toHaveProperty(
+    "locked",
+  );
+
+  const { projectId } = page;
+  const table = await client.page.create({ ...directlyIn(projectId), database: true });
+  await expect(client.page.setLocked({ pageId: table.id, locked: true })).rejects.toMatchObject({
+    code: "CONFLICT",
+  });
+});
+
 test("a Page's icon is one emoji, or none, and is kept with who picked it", async () => {
   const desk = await connect();
   const { client } = desk;

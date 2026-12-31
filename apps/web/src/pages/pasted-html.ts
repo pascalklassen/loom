@@ -99,18 +99,58 @@ const markdownSigns = [
   /^(?:-{3,}|\*{3,}|_{3,})$/m,
   /^\|?.+\|.*\n\|?(?: *:?-+:? *\|)+/m,
   /\[[^\]\n]+\]\([^)\s]+\)/,
-  /(\*\*|~~)(?=\S)[^\n]*?\S\1/,
+  /(\*\*|~~|==)(?=[^\s=])[^\n]*?\S\1/,
   /(?<!`)`[^`\n]+`(?!`)/,
 ];
 export const isMarkdown = (text: string): boolean =>
   markdownSigns.some((sign) => sign.test(text.replaceAll("\r\n", "\n")));
 
+/** Stands for "\\=", which is no sign of a highlight. No text has it: it is no character. */
+const plainSign = "\ufdd0";
+
 export function markdownHtml(text: string): string {
   const body = read("");
-  body.append(
-    ...drawnIn(body.ownerDocument, markdown({ children: text, remarkPlugins: [remarkGfm] })),
-  );
+  const children = text.replaceAll("\\=", plainSign);
+  body.append(...drawnIn(body.ownerDocument, markdown({ children, remarkPlugins: [remarkGfm] })));
+  highlight(body);
   return body.innerHTML;
+}
+
+/** What stands between two "==" in a line becomes a highlight, with the looks and links in it. */
+function highlight(line: Element): void {
+  const isCode = line.matches("code, pre");
+  const words = () => [...line.childNodes].filter((node) => node instanceof Text);
+  let from = 0;
+  for (let start = isCode ? undefined : words()[0]; start; start = words()[from]) {
+    const at = start.data.search(/==(?![\s=])/);
+    const [end, until] = at < 0 ? [] : endOf(words().slice(from), at + 2);
+    if (!end || until === undefined) {
+      from += 1;
+      continue;
+    }
+    const range = line.ownerDocument.createRange();
+    range.setStart(start, at);
+    range.setEnd(end, until + 2);
+    const mark = line.ownerDocument.createElement("mark");
+    mark.append(range.extractContents());
+    range.insertNode(mark);
+    (mark.firstChild as Text).deleteData(0, 2);
+    const last = mark.lastChild as Text;
+    last.deleteData(last.length - 2, 2);
+    from = words().findIndex((node) => mark.compareDocumentPosition(node) & 4);
+  }
+  for (const node of words()) node.data = node.data.replaceAll(plainSign, isCode ? "\\=" : "=");
+  for (const inside of line.children) highlight(inside);
+}
+
+/** Where a highlight ends that starts in the first of these before `after`. */
+function endOf(words: readonly Text[], after: number): [Text, number] | [] {
+  for (const [index, node] of words.entries()) {
+    const start = index === 0 ? after : 0;
+    const found = /(?<!\s)==/.exec(node.data.slice(start));
+    if (found) return [node, start + found.index];
+  }
+  return [];
 }
 
 const attributes = {

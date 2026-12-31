@@ -16,6 +16,7 @@ import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
 import { useFactsAndBars, useRowFacts } from "./row-facts.ts";
+import { RowHandle } from "./row-handle.tsx";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { RowTick } from "./selected-rows.tsx";
@@ -254,6 +255,7 @@ export function ListRow({
       )}
     >
       <DropLine edge={line} start={startOf(depth)} />
+      {"data-drag-source" in props && <RowHandle />}
       <RowTick row={row} />
       <AtItsPlace row={row} sub={sub}>
         {isRenamed ? (

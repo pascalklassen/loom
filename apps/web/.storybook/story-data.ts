@@ -94,6 +94,7 @@ export const sampleProjects = [
     addedAt: 0,
     setupCommand: null,
     checkCommand: null,
+    instructions: null,
   },
   {
     id: "docs",
@@ -103,6 +104,7 @@ export const sampleProjects = [
     addedAt: 1,
     setupCommand: null,
     checkCommand: null,
+    instructions: null,
   },
 ];
 
@@ -307,6 +309,7 @@ const answers = new Map<string, Answer>(
       ],
       [orpc.database.changeProperty.mutationKey(), () => ({ changes: [4] })],
       [orpc.database.setValues.mutationKey(), () => ({ changes: [5] })],
+      [orpc.database.giveCells.mutationKey(), () => ({ changes: [18] })],
       [orpc.page.update.mutationKey(), () => ({ changeId: 16 })],
       [orpc.database.press.mutationKey(), press],
       [orpc.database.setDueDate.mutationKey(), () => ({ changes: [12] })],
@@ -335,6 +338,7 @@ const answers = new Map<string, Answer>(
       [orpc.page.moveSeveral.mutationKey(), () => ({ left: [], changes: [17] })],
       [orpc.page.removeSeveral.mutationKey(), () => ({ entries: ["several"] })],
       [orpc.page.setWide.mutationKey(), () => undefined],
+      [orpc.page.setLocked.mutationKey(), () => undefined],
       [orpc.page.setStyle.mutationKey(), () => undefined],
       [
         orpc.page.remove.mutationKey(),

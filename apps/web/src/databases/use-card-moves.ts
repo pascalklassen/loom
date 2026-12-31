@@ -15,7 +15,7 @@ import type { MenuOfChoices } from "../shell/tree-menu.tsx";
 import { inView, partWithFocus } from "./at-view.ts";
 import { setValues } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
-import { stepped, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
+import { stepped, useFocusAfter, type Edge } from "./use-drag-order.tsx";
 import { useRowDrag, type RowDrag } from "./use-row-drag.ts";
 import type { RowOrder } from "./use-row-order.ts";
 import type { SubItems } from "./use-sub-items.ts";

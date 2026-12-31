@@ -138,7 +138,9 @@ function Colours({ setup, view, change, inPage }: Of) {
                 start={
                   <>
                     <DropLine edge={order.lineAt(id)} />
-                    <DragHandle {...order.source(id)} className="-ml-1 h-control-sm" />
+                    <span className="-ml-1 flex h-control-sm items-center touch:hidden">
+                      <DragHandle {...order.source(id)} />
+                    </span>
                   </>
                 }
                 end={

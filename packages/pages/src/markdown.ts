@@ -15,7 +15,7 @@ import {
 import { dateInWords } from "@loom/databases";
 import { Extension, type Extensions, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
-import { Fragment, type Mark, type Node, type NodeType } from "@tiptap/pm/model";
+import { Fragment, Mark, type Node, type NodeType } from "@tiptap/pm/model";
 import {
   pictureWidths,
   wordsOfAttachment,
@@ -26,6 +26,7 @@ import {
 import { pageBlocks } from "./blocks.ts";
 import { dateNode, dateValueIn, dateValueOf } from "./dates-in-text.ts";
 import { pageSchema } from "./format.ts";
+import { Highlight, withSignsAsWords } from "./highlight.ts";
 import { LineBreakAlone } from "./line-break.ts";
 import { linkedBy, linkNode, linkTargetOf, type NameOf } from "./links.ts";
 import { linesIn, pictureLinesIn } from "./picture-lines.ts";
@@ -285,8 +286,27 @@ function withNames(node: JSONContent, nameOf: NameOf, views: Writes): JSONConten
   };
 }
 
+/**
+ * Stands for a backslash until the block is written, as Tiptap would escape that one too. No
+ * text has it: it is no character.
+ */
+const escaping = "\ufdd0";
+
+/** The block with its words so put that Markdown takes none of them for a highlight. */
+function withoutSigns(node: JSONContent): JSONContent {
+  if (node.type === "codeBlock") return node;
+  if (node.content) return { ...node, content: node.content.map(withoutSigns) };
+  const has = (type: string) => node.marks?.some((mark) => mark.type === type) ?? false;
+  return node.text === undefined || has("code")
+    ? node
+    : { ...node, text: withSignsAsWords(node.text, has(Highlight.name), escaping) };
+}
+
 const blockMarkdown = (block: JSONContent): string =>
-  markdown.serialize({ type: "doc", content: [block] }).replaceAll(/^\n+|\n+$/g, "");
+  markdown
+    .serialize({ type: "doc", content: [withoutSigns(block)] })
+    .replaceAll(/^\n+|\n+$/g, "")
+    .replaceAll(escaping, "\\");
 
 /** Words as they stand in Markdown: none of their signs means anything there. */
 const wordsMarkdown = (text: string): string => blockMarkdown(line(text));
@@ -391,7 +411,9 @@ function read({ type = "", text, attrs, marks = [], content = [] }: JSONContent,
     if (own) return [own];
     // A line of Markdown that goes on in the next one is one line of text.
     const words = inCode ? text : text?.replaceAll(/ *\n */g, " ");
-    return words ? [pageSchema.text(words, marks.flatMap(readMark))] : [];
+    // Code takes no other look: added one by one, those that don't go together aren't.
+    const fitting = marks.flatMap(readMark).reduce((all, mark) => mark.addToSet(all), Mark.none);
+    return words ? [pageSchema.text(words, fitting)] : [];
   }
   const kind = pageSchema.nodes[type];
   const inside: Node[] = content.flatMap((each) => read(each, Boolean(kind?.spec.code)));

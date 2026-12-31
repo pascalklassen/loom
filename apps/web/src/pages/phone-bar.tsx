@@ -195,11 +195,14 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
               </>
             )}
             <span className="flex-1" />
-            <Tool
-              name={t("pages.writing.keyboardAway")}
-              sign={ChevronDown}
-              onClick={() => leaveFor(() => {})}
-            />
+            {/* Beside all the looks there is no room, and a tap on the text brings it back. */}
+            {!words && (
+              <Tool
+                name={t("pages.writing.keyboardAway")}
+                sign={ChevronDown}
+                onClick={() => leaveFor(() => {})}
+              />
+            )}
           </>
         )}
       </div>

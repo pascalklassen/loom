@@ -135,6 +135,26 @@ export const InAPage = meta.story({
   },
 });
 
+/** In a locked Page it adds rows as ever: only how it is set up, and where it stands, stays. */
+export const InALockedPage = meta.story({
+  ...household(around(buttonOf({ label: "Add an expense", asks: [] })), {
+    more: (queryClient) =>
+      queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>
+        pages?.map((page) => (page.id === plan.id ? { ...page, locked: true } : page)),
+      ),
+  }),
+  play: async ({ canvas, loaded }) => {
+    await waitFor(async () =>
+      expect(await textOf(canvas)).toHaveAttribute("contenteditable", "false"),
+    );
+    await press(canvas, "Add an expense");
+    await waitFor(() => expect(made(loaded)).toHaveLength(1));
+    await expect(
+      canvas.queryByRole("button", { name: "More for the button Add an expense" }),
+    ).toBeNull();
+  },
+});
+
 /** The amount, Enter, what for, Enter: the row is there, and a line says so, with Undo. */
 export const AnAmountAndDone = meta.story({
   ...household(around(anExpense)),

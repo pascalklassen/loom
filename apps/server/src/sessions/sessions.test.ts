@@ -119,14 +119,61 @@ test("a Session waits on a Waiting point as needs-you, apart from its verdict", 
   expect(stopped.lastTurn).toMatchObject({ verdict: "cancelled" });
 });
 
-/** Says "reasoning" in the Session, and reads what its agent answers. */
-async function reasons(list: Sessions, id: string): Promise<string | undefined> {
+/** Says this in the Session, and reads all it has said once its agent has answered. */
+async function answerTo(list: Sessions, id: string, text: string): Promise<string> {
   const before = list.get(id)?.lastTurn?.at ?? 0;
   await new Promise((resolve) => setTimeout(resolve, 2));
-  await list.send(id, "reasoning");
+  await list.send(id, text);
   await settled(list, id, ({ state, lastTurn }) => state === "idle" && lastTurn!.at > before);
-  return (await everythingSaid(list, id)).split("\n").at(-1);
+  return everythingSaid(list, id);
 }
+
+/** Says "reasoning" in the Session, and reads what its agent answers. */
+const reasons = async (list: Sessions, id: string): Promise<string | undefined> =>
+  (await answerTo(list, id, "reasoning")).split("\n").at(-1);
+
+test("a Project's instructions hold in every chat there, and changed ones from the next message on", async () => {
+  const adapter = fakeAdapter({ chunkDelayMs: 1 });
+  const start = vi.spyOn(adapter, "start");
+  const list = open(adapter);
+  const { id: garden } = await projects.add({ name: "Garden" });
+  const { id } = await list.create({ projectId: garden, text: "hello" });
+  await settled(list, id, (session) => session.lastTurn !== null);
+  expect(await answerTo(list, id, "instructed")).toMatch(/Instructed: nothing$/);
+
+  projects.update({ id: garden, instructions: "Write German." });
+  const states: SessionState[] = [];
+  const stop = list.onChange((session) => states.push(session.state));
+  expect(await answerTo(list, id, "instructed")).toMatch(
+    /Instructed: The person wrote these instructions for every chat in their Project “Garden”[^]*\n\nWrite German\.$/,
+  );
+  stop();
+  // The agent started anew for it, and nothing was cut off.
+  expect(states).not.toContain("interrupted");
+  expect(start).toHaveBeenCalledTimes(2);
+  expect(start.mock.calls[1]![0]).toMatchObject({ resume: expect.anything() });
+  await answerTo(list, id, "hello again");
+  expect(start).toHaveBeenCalledTimes(2);
+
+  // Nowhere else.
+  for (const elsewhere of [projectId, null]) {
+    const other = await list.create({ projectId: elsewhere, text: "instructed" });
+    await settled(list, other.id, (session) => session.lastTurn !== null);
+    expect(await everythingSaid(list, other.id)).toBe("Instructed: nothing");
+  }
+});
+
+test("instructions changed while a turn runs wait for the message after it", async () => {
+  const list = open();
+  const { id: garden } = await projects.add({ name: "Garden" });
+  const { id } = await list.create({ projectId: garden, text: "ask" });
+  await settled(list, id, inState("needs-you"));
+  projects.update({ id: garden, instructions: "Write German." });
+  expect(list.get(id)?.state).toBe("needs-you");
+  await list.stop(id);
+  await settled(list, id, inState("idle"));
+  expect(await answerTo(list, id, "instructed")).toMatch(/Write German\.$/);
+});
 
 test("a Chat reasons as much as was picked, before it starts and after", async () => {
   const adapter = fakeAdapter({ chunkDelayMs: 1 });

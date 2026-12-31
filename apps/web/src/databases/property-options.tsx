@@ -175,7 +175,9 @@ export function PropertyOptions({
                 }}
               >
                 {line(part, option.id)}
-                <DragHandle {...drag.source(option.id)} className="h-control w-5" />
+                <span className="flex h-control w-5 shrink-0 items-center touch:hidden">
+                  <DragHandle {...drag.source(option.id)} />
+                </span>
                 <OtherName
                   listed
                   autoFocus={false}

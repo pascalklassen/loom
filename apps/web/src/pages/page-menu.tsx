@@ -39,11 +39,12 @@ import { closeHistory, openHistory } from "./history-place.ts";
 import { askWhereTo } from "./move-page-store.ts";
 import { askRepeat } from "../repeats/repeat-store.ts";
 import { outlineItem, useOutline } from "./outline.ts";
-import { newPage, setWide, usePages } from "./pages-query.ts";
+import { newPage, setLocked, setWide, usePages } from "./pages-query.ts";
 import { StylePanel } from "./style-panel.tsx";
 import { saveAsTemplate } from "./template-changes.ts";
 import { useEveryRowItem } from "./templates.tsx";
 import { Covered } from "./with-side.tsx";
+import { WordCount } from "./word-count.tsx";
 
 /** The Workspace a Page is in, if that is closed: it takes no more Pages. */
 export function useClosedWorkspaceOf(page: Page) {
@@ -95,6 +96,7 @@ export function PageMenu({
           </Button>
         </DropdownMenuTrigger>
         <TreeDropdownItems
+          foot={!covered && !page.database && !page.block && <WordCount pageId={page.id} />}
           items={[
             ...(covered ? [] : [find]),
             ...((isPhone || coversEnd) && !covered && outline ? [outlineItem(outline)] : []),
@@ -144,7 +146,13 @@ export function PageMenu({
               : []),
             ...(covered
               ? []
-              : [{ label: t("pages.look.name"), run: () => setStyling(button.current) }]),
+              : [
+                  {
+                    label: t("pages.look.name"),
+                    run: () => setStyling(button.current),
+                    withheld: page.locked ? t("pages.lock.isLocked") : null,
+                  },
+                ]),
             // A phone shows every Page in all its width, and a card is as wide as it is dragged.
             ...(isPhone || isBeside
               ? []
@@ -153,6 +161,16 @@ export function PageMenu({
                     label: t("pages.menu.fullWidth"),
                     picked: page.wide,
                     run: () => void setWide(router.options.context.queryClient, page, !page.wide),
+                  },
+                ]),
+            // What a Database is lies in its rows and its Views, which a lock has no say over.
+            ...(page.database
+              ? []
+              : [
+                  {
+                    label: t(page.locked ? "pages.lock.unlock" : "pages.lock.lock"),
+                    run: () =>
+                      void setLocked(router.options.context.queryClient, page, !page.locked),
                   },
                 ]),
             {

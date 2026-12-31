@@ -27,13 +27,14 @@ import {
 import {
   databasesRead,
   formulasAmong,
+  isStamp,
   valueInWords,
   workedOut,
   type GivenValues,
   type NamedDatabase,
   type WorkedOut,
 } from "@loom/databases";
-import { t } from "@loom/language";
+import { momentsIn, t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import {
   MutationObserver,
@@ -80,6 +81,19 @@ export const todayQuery = liveQueryOptions<Day, Day>({
 /** The day it is where Loom runs; undefined until it is known. */
 export const useToday = (): Day | undefined => useQuery(todayQuery).data;
 
+const timeZoneQuery = liveQueryOptions<string, string>({
+  queryKey: ["system", "time-zone"],
+  open: (resumeFrom, signal) =>
+    streamOf(client.system.timeZone(undefined, { lastEventId: resumeFrom, signal })),
+  apply: (_, timeZone) => timeZone,
+});
+
+/** Writes a moment by the clock where Loom runs; by this device's until that is known, which is nearly always the same. */
+function useMoments(): (at: number) => string {
+  const { data: timeZone } = useQuery(timeZoneQuery);
+  return useMemo(() => momentsIn(timeZone), [timeZone]);
+}
+
 /** A Database after one act: the setup is replaced, and what the rows it names hold. */
 export function withDelta(
   { setup, rows }: DatabaseSnapshot,
@@ -102,6 +116,8 @@ interface Ahead {
   apply: (known: DatabaseSnapshot) => DatabaseSnapshot;
   /** The values it gives rows, for the list of open Tasks. */
   gives?: readonly Given[];
+  /** It makes rows besides, which go into the Trash as it is taken back. */
+  makesRows?: boolean;
 }
 export const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: [] }));
 
@@ -191,6 +207,7 @@ export function useDatabase(
   const { data } = useQuery(databaseQuery(databaseId));
   const { changes } = useAhead();
   const today = useToday();
+  const momentAt = useMoments();
   const pages = usePages();
   const named = useOtherDatabases(databaseId);
   const known = useMemo(
@@ -218,6 +235,7 @@ export function useDatabase(
   return useMemo(() => {
     if (!known || !today) return undefined;
     if (hasFormulas(known) && !(named && pages)) return undefined;
+    if (known.setup.properties.some(isStamp) && !pages) return undefined;
     const values = new Map([
       [databaseId, valuesIn(known)],
       ...[...followed].map(([id, each]) => [id, valuesIn(each)] as const),
@@ -236,8 +254,9 @@ export function useDatabase(
       isThere: (id) => values.has(id),
       pages: () => pages ?? [],
       today,
+      momentAt,
     });
-  }, [known, named, name, template, followed, pages, today, databaseId]);
+  }, [known, named, name, template, followed, pages, today, momentAt, databaseId]);
 }
 
 /**
@@ -317,7 +336,7 @@ export async function aheadOf<Answer>(
   const over = () =>
     useAhead.setState(({ changes }) => ({ changes: changes.filter((each) => each !== ahead) }));
   const calling = call();
-  rememberChanges(queryClient, ahead.databaseId, calling);
+  rememberChanges(queryClient, ahead.databaseId, calling, { withPages: ahead.makesRows ?? false });
   let answer: Answer;
   try {
     answer = await calling;
@@ -406,7 +425,18 @@ export async function setRows(
     queryClient,
     orpc.database.setValues.mutationOptions(atOnce),
   );
-  const apply = (known: DatabaseSnapshot) => {
+  return aheadOf(
+    queryClient,
+    { databaseId, apply: withRows(rows), gives: rows },
+    () => setting.mutate({ rows: [...rows] }),
+    failed,
+  );
+}
+
+/** Has several rows hold these values besides those they have. */
+export const withRows =
+  (rows: readonly Given[]) =>
+  (known: DatabaseSnapshot): DatabaseSnapshot => {
     const held = new Map(known.rows.map(({ page, values }) => [page, values]));
     const now = rows.map(({ page, values }) => ({
       page,
@@ -414,13 +444,7 @@ export async function setRows(
     }));
     return withDelta(known, { rows: now });
   };
-  return aheadOf(
-    queryClient,
-    { databaseId, apply, gives: rows },
-    () => setting.mutate({ rows: [...rows] }),
-    failed,
-  );
-}
+
 const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date", "web"]);
 
 /**

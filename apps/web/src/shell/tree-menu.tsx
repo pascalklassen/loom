@@ -137,11 +137,14 @@ export function TreeContextMenu({
 export function TreeDropdownItems({
   items,
   about,
+  foot,
   align = "end",
 }: {
   items: readonly TreeMenuLine[];
   /** A sentence over them. */
   about?: string | undefined;
+  /** What is said under them. */
+  foot?: ReactNode;
   align?: "start" | "end";
 }) {
   return (
@@ -177,6 +180,7 @@ export function TreeDropdownItems({
           )}
         </Fragment>
       ))}
+      {foot}
     </DropdownMenuContent>
   );
 }

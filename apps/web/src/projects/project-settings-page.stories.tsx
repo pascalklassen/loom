@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
-import { seedSidebar } from "../../.storybook/sidebar-data.ts";
+import { garden, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { orpc } from "../rpc/client.ts";
 import { projectsQuery } from "./projects-query.ts";
 
@@ -62,6 +62,8 @@ export const FromTheMenu = meta.story({
     await expect(settings.getByRole("textbox", { name: /^Setup command/ })).toHaveValue("");
     await expect(settings.getByRole("textbox", { name: /^Check command/ })).toHaveValue("");
     await expect(settings.getByRole("definition")).toHaveTextContent("D:\\loom-reimagined");
+    // Its repository has a CLAUDE.md for that.
+    await expect(instructionsIn(settings)).toBeNull();
     await expect(settings.getByRole("button", { name: "Save" })).toBeDisabled();
     await expect(canvas.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(
       "loom-reimagined/Project settings",
@@ -142,6 +144,60 @@ export const Refused = meta.story({
     );
     await expect(settings.getByRole("button", { name: "Base branch: try-things" })).toBeVisible();
     await expect(settings.getByRole("button", { name: "Save" })).toBeEnabled();
+  },
+});
+
+/** Garden, with these fields, beside the others. */
+const withGarden = (fields: Partial<Project> = {}) =>
+  seeded((queryClient: QueryClient) =>
+    queryClient.setQueryData<Project[]>(projectsQuery.queryKey, (all) => [
+      ...all!,
+      { ...garden, ...fields },
+    ]),
+  );
+
+const instructionsIn = (settings: Awaited<ReturnType<typeof form>>) =>
+  settings.queryByRole("textbox", { name: /^Instructions for Claude/ });
+
+/** Without a repository it says what Claude is to keep to in every chat here. */
+export const InstructionsForClaude = meta.story({
+  ...appAt("/projects/garden/settings"),
+  beforeEach: withGarden(),
+  play: async ({ canvas, userEvent }) => {
+    const settings = await form(canvas);
+    const field = instructionsIn(settings)!;
+    await expect(field).toHaveValue("");
+    await userEvent.type(field, "Write in German.{Enter}What I sow goes into the Database Beds.");
+    await userEvent.click(settings.getByRole("button", { name: "Save" }));
+    const instructions = "Write in German.\nWhat I sow goes into the Database Beds.";
+    await waitFor(() => expect(updated.mock.calls).toEqual([[{ id: "garden", instructions }]]));
+    await expect(settings.getByRole("button", { name: "Save" })).toBeDisabled();
+    await expect(field).toHaveValue(instructions);
+  },
+});
+
+/** Given a repository since, it keeps the instructions it has, and they can be changed. */
+export const InstructionsFromBeforeTheRepository = meta.story({
+  ...appAt("/projects/garden/settings"),
+  beforeEach: withGarden({
+    path: "/home/ada/garden",
+    baseBranch: "main",
+    instructions: "Write in German.",
+  }),
+  play: async ({ canvas }) => {
+    await expect(instructionsIn(await form(canvas))).toHaveValue("Write in German.");
+  },
+});
+
+/** The same on a phone, in German. */
+export const InstructionsInGermanOnAPhone = meta.story({
+  ...appAt("/projects/garden/settings"),
+  beforeEach: withGarden(),
+  globals: { viewport: { value: "phone" }, language: "de-DE" },
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByRole("textbox", { name: /^Anweisungen für Claude/ }),
+    ).toBeVisible();
   },
 });
 

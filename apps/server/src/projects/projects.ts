@@ -43,6 +43,7 @@ interface ProjectRow {
   added_at: number;
   setup_command: string | null;
   check_command: string | null;
+  instructions: string | null;
 }
 
 const inTrash = projectInTrash("projects.id");
@@ -55,6 +56,7 @@ const fromRow = (row: ProjectRow): Project => ({
   addedAt: row.added_at,
   setupCommand: row.setup_command,
   checkCommand: row.check_command,
+  instructions: row.instructions,
 });
 
 export class Projects {
@@ -186,13 +188,15 @@ export class Projects {
         base_branch: input.baseBranch ?? row.base_branch,
         setup_command: input.setupCommand === undefined ? row.setup_command : input.setupCommand,
         check_command: input.checkCommand === undefined ? row.check_command : input.checkCommand,
+        instructions: input.instructions === undefined ? row.instructions : input.instructions,
       };
       tx.run(
-        "UPDATE projects SET name = ?, base_branch = ?, setup_command = ?, check_command = ? WHERE id = ?",
+        "UPDATE projects SET name = ?, base_branch = ?, setup_command = ?, check_command = ?, instructions = ? WHERE id = ?",
         next.name,
         next.base_branch,
         next.setup_command,
         next.check_command,
+        next.instructions,
         input.id,
       );
       return fromRow(next);

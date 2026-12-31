@@ -9,6 +9,7 @@ export const lookKeys = {
   bold: "Mod+B",
   italic: "Mod+I",
   strike: "Mod+Shift+S",
+  highlight: "Mod+Shift+H",
   code: "Mod+E",
   link: "Mod+K",
 } satisfies Record<string, Chord>;

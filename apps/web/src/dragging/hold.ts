@@ -43,6 +43,12 @@ function scrollersAround(element: Element): Element[] {
   return all;
 }
 
+/** Only the way it is dragged, so that what is taken near an edge stays there at first. */
+function scrolledBy(at: number, from: number, first: number, last: number): number {
+  if (at < first + edge && at < from - click) return -step;
+  return at > last - edge && at > from + click ? step : 0;
+}
+
 /** Lists and tables can hold nothing but their own. */
 const isOfItsOwn = "ul, ol, table, thead, tbody, tfoot, tr";
 
@@ -89,18 +95,13 @@ export function hold(
   };
   const scroll = () => {
     next = requestAnimationFrame(scroll);
-    // Only the way it is dragged, so that what is taken near an edge stays there at first.
-    const by = (at: number, from: number, first: number, last: number) => {
-      if (at < first + edge && at < from - click) return -step;
-      return at > last - edge && at > from + click ? step : 0;
-    };
     for (const each of scrollers) {
       const { left, right, top, bottom } = each.getBoundingClientRect();
       const { scrollLeft, scrollTop } = each;
       const isAcross = each.scrollWidth > each.clientWidth;
       const isDown = each.scrollHeight > each.clientHeight;
-      if (isAcross) each.scrollLeft += by(now.x, start.x, left, right);
-      if (isDown) each.scrollTop += by(now.y, start.y, top, bottom);
+      if (isAcross) each.scrollLeft += scrolledBy(now.x, start.x, left, right);
+      if (isDown) each.scrollTop += scrolledBy(now.y, start.y, top, bottom);
       if (each.scrollLeft !== scrollLeft || each.scrollTop !== scrollTop) return;
     }
   };

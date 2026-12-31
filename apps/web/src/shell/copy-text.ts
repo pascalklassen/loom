@@ -4,6 +4,7 @@ import { withReason } from "../failure.ts";
 
 type Copied =
   | "branchName"
+  | "cells"
   | "code"
   | "details"
   | "link"

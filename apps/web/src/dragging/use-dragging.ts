@@ -164,7 +164,9 @@ export function useDragging<Aim>({
             "data-drag-source": "",
             onPointerDown: ({ currentTarget, nativeEvent }) => {
               const mark = `[data-place="${CSS.escape(scope)} ${CSS.escape(id)}"]`;
-              const line = currentTarget.closest<HTMLElement>(mark);
+              const line =
+                currentTarget.closest<HTMLElement>(mark) ??
+                document.querySelector<HTMLElement>(mark);
               const held = "place" in currentTarget.dataset ? currentTarget : line;
               const aimed = (aim: Aim | undefined) => {
                 if (!now.current || JSON.stringify(now.current.aim) === JSON.stringify(aim)) return;

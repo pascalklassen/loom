@@ -37,6 +37,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
+| Highlight | `highlight` | under words the person highlights in a Page, and nothing else; there is one, so a Page stays calm. What is written on it is `foreground`, captions too, and a link keeps its colour |
 | Coloured values | `tag-red`, `tag-orange`, `tag-yellow`, `tag-green`, `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | the tag of a Choice's or a Tag's value that the person gave a colour (`OptionTag`), with `foreground` on it, and nothing else. In a `row-faint` they are all `chip` |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
@@ -636,6 +637,18 @@ no Save button and nothing that says "saved".
   and so for a Database and a Template, whose Pages start with it. It is no change to
   what the Page says, so no Version has it, and an old Version shows in it too. A phone
   has no such line.
+- "Lock" in its "…" has a Page stay as it is, on every device: title, icon, cover, style and
+  text. While it is locked the top bar says "Locked", with the sign alone where the bar is
+  short (`LockedSign`), and a press there unlocks it, with "Lock again" in the line that says so.
+  Nothing that would change it is offered, but for "Style" and a row's "Rename", which are
+  withheld with the reason. What isn't the Page's own can still change: the values of a
+  row, the rows a View in its text shows, and what a button there adds; how those are set up
+  stays (`useSetupStays`). Claude is refused too, and is told why. A copy isn't locked, and a
+  Database can't be.
+- The last line of its "…" says how many words and characters its text has, counted as the menu
+  opens (`WordCount`), and the one over it those of the
+  selected words or the marked blocks. A Database, a
+  Custom block and a Page without a word have no such line.
 - "Duplicate" stands after "Move to…" in the "…" of a Page and of a row, and in the
   sidebar's (`duplicatePage`). The copy stands right under it with all that is in it, and is
   called "Plan (2)". From the Page itself, or the card of a row, the copy opens in its
@@ -671,7 +684,7 @@ no Save button and nothing that says "saved".
   another Page (`send-blocks-dialog.tsx`): the ones changed last first, and rows once they
   are searched for. A line says that either is done, with Undo, which `Ctrl+Z` does too.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
-  block, bold, italic, strikethrough, code and link, each with its shortcut in
+  block, bold, italic, strikethrough, highlight, code and link, each with its shortcut in
   its tooltip, and last Ask Claude. It waits until the pointer lets go, goes below
   where there is no room above, and at the top of what is seen of words that go on
   past both edges. It never shows over code.
@@ -788,7 +801,8 @@ no Save button and nothing that says "saved".
   takes its room from the page. "+" and "⠿" open a panel where the keyboard was, as high
   as that was, with rows as high as the bar (`panel-row`); a panel stays while what it does can be done again.
   The list for "@" stands over the bar, and the field for an address in its place, each
-  with a Close. What a panel is about is drawn in the text: the block, and the selected
+  with a Close. Over selected words the bar is full on a narrow phone, so the button that
+  puts the keyboard away is there only without any. What a panel is about is drawn in the text: the block, and the selected
   words.
 - Whatever takes room from a Page, the caret or the marked block stays in sight
   (`showCaret`), and so does a caption that is written. A tap on the bar never takes the
@@ -1172,6 +1186,18 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   changes the rows, once something is picked, and emptying them is a button of its own.
   Each is one act with one Undo. A row that leaves
   the View is no longer picked, and Esc ends it. A phone's bar shows the last two as icons.
+- In a table the arrow keys go from cell to cell, with `Mod` to the end of the row or column, and
+  typing at a Text, a Number or a Web address writes over what is there (`useCells`). `Shift`
+  with an arrow or a press, `Mod+A`, or dragging with the mouse from a value picks a range,
+  filled in `chosen` with one line in ink around it (`picked-cell`), and a bar like that of the picked rows has Copy, Fill
+  down, Fill right and Empty (`FloatingBar`). So a row is dragged by its title there. Either
+  cells or rows are picked, never both, and Esc ends it.
+- Cells are copied as a table that a spreadsheet reads, and as their exact values for Loom. What is
+  pasted goes on from the first cell, over the columns that show, into the rows under "Show 50
+  more", and past the last one into new rows. A name that a Choice or Tags don't have is made; a
+  Status isn't. What doesn't fit leaves its cell as it was, and a toast says how many, with
+  one of them; so with the title of a locked row. A title is never filled down or emptied. Each is one act with one Undo, and at a
+  cell `Ctrl+Z` is the Database's, also in a Page's text.
 - A Web address shows without `https://` and opens on a click. The pencil beside it
   changes it; an empty one is typed in place.
 - A Status has its colours by its parts: In progress `working`, Done `ready` (`StatusTag`). A
@@ -1248,6 +1274,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   row's page keeps hidden ones under a fold at the end, "2 hidden Properties", and a new
   View leaves them out. A View there already keeps what it shows. One hidden from its own
   `Panel` stays until that shuts, and the focus then goes to the fold.
+- When a row was created and last edited are two types of Property that Loom fills in: day
+  and time as a Date says them, only read, so nothing shows under the pointer and Tab passes
+  them by. "Sort by" offers both in every Database, the newest first. Picked there, one that
+  is missing is made, and the View doesn't show it.
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
   "Day of the press" or so many "Days after the press", and a Number can "Add" instead of

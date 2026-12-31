@@ -11,13 +11,13 @@ import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-
 import { Panel } from "@loom/ui/components/panel";
 import { cn } from "@loom/ui/lib/class-names";
 import { Plus } from "lucide-react";
-import { use, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { LayoutSign } from "./layout-signs.tsx";
 import { OtherName } from "./name-field.tsx";
-import { OnlyToRead } from "./only-to-read.ts";
+import { useSetupStays } from "./only-to-read.ts";
 import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 
 const platform = detectPlatform();
@@ -64,7 +64,7 @@ export function useViewTabs({
   remove,
   keepsOne,
 }: ViewsBeside): ViewTabs {
-  const onlyToRead = use(OnlyToRead);
+  const stays = useSetupStays();
   const ids = views.map(({ id }) => id);
   const pills = useRef<HTMLDivElement>(null);
   const pillOf = (id: string) =>
@@ -99,12 +99,12 @@ export function useViewTabs({
     order.glides();
     place(shown, before);
   };
-  const order = useDragOrder({ ids, across: true, place });
+  const order = useDragOrder({ ids, across: true, withheld: stays, place });
   const onKeyDown = (event: KeyboardEvent) => {
     const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!by) return;
     event.preventDefault();
-    if (event.altKey) return onlyToRead ? undefined : step(by);
+    if (event.altKey) return stays ? undefined : step(by);
     const next = ids[ids.indexOf(shown) + by];
     if (next === undefined) return;
     show(next);
@@ -127,7 +127,7 @@ export function useViewTabs({
               className={cn(
                 // The last one keeps room for "+", which never goes on to a line alone.
                 "relative flex max-w-full",
-                !onlyToRead && "last:mr-7.5 last:touch:mr-11.5",
+                !stays && "last:mr-7.5 last:touch:mr-11.5",
                 order.isDragged(id) && "opacity-50",
               )}
               {...order.target(id)}
@@ -150,7 +150,7 @@ export function useViewTabs({
             </span>
           ))}
         </div>
-        {!onlyToRead && (
+        {!stays && (
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button

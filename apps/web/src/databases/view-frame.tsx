@@ -90,7 +90,7 @@ import { NewRowButton } from "./new-row-button.tsx";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { NothingToGoBy } from "./nothing-to-go-by.tsx";
 import { OneColumn } from "./one-column.tsx";
-import { OnlyToRead } from "./only-to-read.ts";
+import { OnlyToRead, useSetupStays } from "./only-to-read.ts";
 import { addProperty } from "./property-changes.ts";
 import { RenamesRows } from "./rename-row.tsx";
 import { usePropertyPanel } from "./property-panel.tsx";
@@ -205,6 +205,7 @@ export function ViewFrame({
   tile?: OnDashboard;
 }) {
   const onlyToRead = use(OnlyToRead);
+  const setupStays = useSetupStays();
   const onPaper = use(OnPaper);
   const thisPage = inPage?.page;
   // Each row of a feed has a text of its own to draw.
@@ -684,22 +685,73 @@ export function ViewFrame({
     const column = narrow ? columns.picked?.id : undefined;
     startIn(column ?? columnOfNew(by, values), at, template);
   };
+  const drawnAsTable: TreeMenuItem[] = isChart
+    ? [
+        {
+          label: t(asTable ? "databases.view.asDrawing" : "databases.view.asTable"),
+          run: () => setAsTable(!asTable),
+        },
+      ]
+    : [];
+  const wayOut: TreeMenuItem[] = narrow && inPage ? [{ ...inPage.open.item, separated: true }] : [];
+  /** What is there to do where it stays as it is set up. */
+  const withoutSetup = [...(finds ? findRows.items : []), ...drawnAsTable, ...wayOut];
+  const everything = [
+    ...(finds ? findRows.items : []),
+    { label: t("things.properties"), run: () => panels.openList(more.current!) },
+    layouts,
+    ...(isBoard && others.length > 0 ? [comeFrom] : []),
+    ...(hasDays(view.layout) && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
+    ...(on && isTimeline ? time : []),
+    ...(isGallery ? cards : []),
+    ...(blocks.length > 0 ? drawnBy : []),
+    ...(drawingBlock
+      ? [
+          {
+            label: t("pages.openNamed", { title: pageTitle(drawingBlock) }),
+            run: () => void router.navigate(pageLink(drawingBlock)),
+          },
+        ]
+      : []),
+    ...(isChart ? drawnAs : []),
+    ...(hasGroups(view.layout) && groupProperties(setup).length > 0 ? groupBy : []),
+    ...(inLines ? [subItems] : []),
+    ...(hasTotals(view.layout)
+      ? [{ label: t("databases.lines.totals"), run: () => setTotalsAt(more.current) }]
+      : []),
+    ...drawnAsTable,
+    // Its rules are for rows, and neither of these has any of its own.
+    ...(isChart || isDashboard
+      ? []
+      : [{ label: t("databases.view.colors"), run: () => setColoursAt(more.current) }]),
+    ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
+    // A quick note for a day goes into that day's note.
+    ...(keepsDailyNotes
+      ? []
+      : [{ label: t("actions.titles.quickNoteOpen"), run: () => setQuickAt(more.current) }]),
+    ...(tabs?.items ?? []),
+    ...wayOut,
+    ...(inPage?.items ?? []),
+  ];
   const tools = (
     <div className="ml-auto flex items-center gap-0.5">
       {finds && findRows.inBar}
       {/* The panel of a View that goes meanwhile isn't the next one's. */}
-      <FilterButton
-        key={`filter ${view.id}`}
-        setup={setup}
-        view={view}
-        change={change}
-        inPage={inPage !== undefined}
-        narrow={narrow}
-      />
+      {!setupStays && (
+        <FilterButton
+          key={`filter ${view.id}`}
+          setup={setup}
+          view={view}
+          change={change}
+          inPage={inPage !== undefined}
+          narrow={narrow}
+        />
+      )}
       {/* What a figure adds up has no order, a chart has that of its groups, and each tile its own. */}
-      {!isFigures && !isChart && !isDashboard && (
+      {!setupStays && !isFigures && !isChart && !isDashboard && (
         <SortButton
           key={`sort ${view.id}`}
+          databaseId={page.id}
           setup={setup}
           view={view}
           change={change}
@@ -707,67 +759,22 @@ export function ViewFrame({
         />
       )}
       {!narrow && inPage?.open.button}
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            ref={more}
-            variant="ghost"
-            size="icon-sm"
-            data-block-more=""
-            aria-label={t("databases.view.more", { view: view.name })}
-          >
-            <Ellipsis />
-          </Button>
-        </DropdownMenuTrigger>
-        <TreeDropdownItems
-          items={[
-            ...(finds ? findRows.items : []),
-            { label: t("things.properties"), run: () => panels.openList(more.current!) },
-            layouts,
-            ...(isBoard && others.length > 0 ? [comeFrom] : []),
-            ...(hasDays(view.layout) && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
-            ...(on && isTimeline ? time : []),
-            ...(isGallery ? cards : []),
-            ...(blocks.length > 0 ? drawnBy : []),
-            ...(drawingBlock
-              ? [
-                  {
-                    label: t("pages.openNamed", { title: pageTitle(drawingBlock) }),
-                    run: () => void router.navigate(pageLink(drawingBlock)),
-                  },
-                ]
-              : []),
-            ...(isChart ? drawnAs : []),
-            ...(hasGroups(view.layout) && groupProperties(setup).length > 0 ? groupBy : []),
-            ...(inLines ? [subItems] : []),
-            ...(hasTotals(view.layout)
-              ? [{ label: t("databases.lines.totals"), run: () => setTotalsAt(more.current) }]
-              : []),
-            ...(isChart
-              ? [
-                  {
-                    label: t(asTable ? "databases.view.asDrawing" : "databases.view.asTable"),
-                    run: () => setAsTable(!asTable),
-                  },
-                ]
-              : []),
-            // Its rules are for rows, and neither of these has any of its own.
-            ...(isChart || isDashboard
-              ? []
-              : [{ label: t("databases.view.colors"), run: () => setColoursAt(more.current) }]),
-            ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
-            // A quick note for a day goes into that day's note.
-            ...(keepsDailyNotes
-              ? []
-              : [
-                  { label: t("actions.titles.quickNoteOpen"), run: () => setQuickAt(more.current) },
-                ]),
-            ...(tabs?.items ?? []),
-            ...(narrow && inPage ? [{ ...inPage.open.item, separated: true }] : []),
-            ...(inPage?.items ?? []),
-          ]}
-        />
-      </DropdownMenu>
+      {(!setupStays || withoutSetup.length > 0) && (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              ref={more}
+              variant="ghost"
+              size="icon-sm"
+              data-block-more=""
+              aria-label={t("databases.view.more", { view: view.name })}
+            >
+              <Ellipsis />
+            </Button>
+          </DropdownMenuTrigger>
+          <TreeDropdownItems items={setupStays ? withoutSetup : everything} />
+        </DropdownMenu>
+      )}
       {/* A board without columns has no place for a card, nor a calendar without days. */}
       {mayAdd && isLaidOut && (
         <NewRowButton database={page} templates={templates} every={every} start={startNew} />
@@ -978,11 +985,18 @@ export function ViewFrame({
         ) : (
           <SelectsRows key={view.id} {...selects}>
             <RenamesRows>
-              <ViewTable {...shown} {...inGroups} databaseId={page.id} database={database} />
+              <ViewTable
+                {...shown}
+                {...inGroups}
+                databaseId={page.id}
+                database={database}
+                goesOn={standing.slice(most).map(({ id }) => id)}
+                newRow={mayStart && !unsure ? () => newValues(every ?? null) : null}
+              />
             </RenamesRows>
           </SelectsRows>
         )}
-        {by && !onlyToRead && optionsOf(by).length === 0 && (
+        {by && !setupStays && optionsOf(by).length === 0 && (
           <Button variant="outline" className="self-start" onClick={() => setUpColumns(by)}>
             {t("databases.view.addValues", { property: by.name })}
           </Button>
@@ -1006,7 +1020,7 @@ export function ViewFrame({
             </p>
           )}
         {/* A table has "+" after its last column; a list has no columns. */}
-        {isList && !onlyToRead && !tile && propertiesOf(setup).length === 0 && (
+        {isList && !setupStays && !tile && propertiesOf(setup).length === 0 && (
           <Button
             variant="ghost"
             size="sm"

@@ -8,7 +8,7 @@
 // line of totals, which stays at the bottom of the page.
 
 import { pageTitle, titleColumn, type Page, type Property } from "@loom/contract";
-import { askedTitle, shownType, titleNameOf, wrappedIn } from "@loom/databases";
+import { askedTitle, shownType, titleNameOf, wrappedIn, type GivenValues } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -24,18 +24,21 @@ import { dueDateItems } from "./due-date.ts";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { useNamesOverTable } from "./names-over-table.ts";
 import { FirstValue, isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
-import { OnlyToRead } from "./only-to-read.ts";
+import { useSetupStays } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { RenamePencil, RowTitleField, useIsRenamed } from "./rename-row.tsx";
 import { colouredRow } from "./row-colours.ts";
+import { RowHandles } from "./row-handle.tsx";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { RowTick, SelectButton } from "./selected-rows.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { OnPaper, useShownRows } from "./shown-rows.ts";
 import { AtItsPlace, FoldedAway, NewAtItsPlace, startOf } from "./sub-item-parts.tsx";
+import { TableCell } from "./table-cell.tsx";
 import { TotalCell, TotalWords } from "./table-totals.tsx";
 import { cardsOf } from "./use-board-columns.ts";
+import { useCells } from "./use-cells.tsx";
 import { useDragOrder, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
 import { groupRowsAtOnce, type RowGroup } from "./use-row-groups.ts";
 import { rowMark } from "./use-staying-row.ts";
@@ -83,13 +86,24 @@ export function ViewTable({
   totals,
   sub,
   subItemsOf,
-}: ShownRows & InGroups & { databaseId: string; database: OpenDatabase }) {
+  goesOn,
+  newRow,
+}: ShownRows &
+  InGroups & {
+    databaseId: string;
+    database: OpenDatabase;
+    /** Those that "Show more" would show under the rows that stand in no groups. */
+    goesOn: readonly string[];
+    /** What a row holds that is made for what is pasted under the last one; null where none is made. */
+    newRow: (() => GivenValues) | null;
+  }) {
   const queryClient = useQueryClient();
-  const onlyToRead = use(OnlyToRead);
+  const stays = useSetupStays();
   const onPaper = use(OnPaper);
   const names = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const panels = usePropertyPanel({
     databaseId,
     database,
@@ -114,6 +128,7 @@ export function ViewTable({
   const columns = useDragOrder({
     ids,
     across: true,
+    withheld: stays,
     place,
     // With its name goes all that is under it.
     drawn: (id) => {
@@ -150,6 +165,20 @@ export function ViewTable({
   // One without a width takes the room that is left. If every column has one, the last does.
   const allSet = [titleColumn, ...ids].every(isSet);
 
+  const unfolded = groups?.all.filter(({ isFolded }) => !isFolded);
+  const drawnIds = (unfolded?.flatMap(({ shown }) => shown) ?? rows).map(({ id }) => id);
+  const cells = useCells({
+    viewId: view.id,
+    databaseId,
+    table,
+    rowIds: drawnIds,
+    goesOn: groups ? [] : goesOn,
+    columns: [askedTitle(database.setup), ...properties],
+    valuesOf,
+    today,
+    newRow: groups ? null : newRow,
+  });
+
   const { aside, scrolled } = useShownRows.getState();
   useLayoutEffect(() => {
     table.current!.scrollLeft = aside[view.id] ?? 0;
@@ -159,7 +188,8 @@ export function ViewTable({
 
   const totalOf = (column: string) => totals.all.find((total) => total.column === column);
   /** A row, with what moves it: by itself, or in and out of a group. */
-  const drawn = (row: Page, { line, depth, isDragged, menu, ...moving }: Moving) => {
+  const drawn = (row: Page, { line, depth, isDragged, menu, grab, ...moving }: Moving) => {
+    const { "data-place": itsPlace, ...ofTitle } = grab;
     const values = valuesOf(row.id);
     const colour = colourOf(row.id);
     return (
@@ -167,6 +197,7 @@ export function ViewTable({
         key={row.id}
         {...rowMark(row.id)}
         {...moving}
+        {...(itsPlace && { "data-place": itsPlace })}
         data-line={line ?? undefined}
         className={cn(
           rowByItself,
@@ -175,9 +206,14 @@ export function ViewTable({
           isDragged && "opacity-50",
         )}
       >
-        <th
+        <TableCell
+          as="th"
           scope="row"
+          viewId={view.id}
+          row={row.id}
+          column={titleColumn}
           {...wraps(titleColumn)}
+          {...ofTitle}
           className={cn(sub ? plainCell : cell, atLeft, "max-w-0")}
         >
           {sub && line && (
@@ -197,10 +233,13 @@ export function ViewTable({
               <RowTitle row={row} sub={sub} />
             </AtItsPlace>
           </span>
-        </th>
+        </TableCell>
         {properties.map((property) => (
-          <td
+          <TableCell
             key={property.id}
+            viewId={view.id}
+            row={row.id}
+            column={property.id}
             data-set={isSet(property.id) || undefined}
             {...wraps(property.id)}
             className={cn(cell, "data-set:max-w-0")}
@@ -213,7 +252,7 @@ export function ViewTable({
               today={today}
               setUp={(at) => panels.open(property, at, { row: row.id })}
             />
-          </td>
+          </TableCell>
         ))}
         {!onPaper && <td className={cn(cell, atRight)}>{menu}</td>}
       </tr>
@@ -223,243 +262,248 @@ export function ViewTable({
   const drawnNew = (each: Naming) => <NewRow naming={each} properties={properties} sub={sub} />;
 
   return (
-    <div className="group/table">
-      <div
-        ref={names}
-        role="group"
-        aria-label={t("things.properties")}
-        data-on-screen=""
-        className="sticky top-0 z-20 overflow-clip border-b bg-background"
-      >
-        <div className="grid">
-          <div className={cn(atLeft, "relative")}>
-            <TitleName
-              view={view}
-              change={change}
-              title={askedTitle(database.setup)}
-              isEdited={panels.isTitleOpen}
-              edit={panels.openTitle}
-              resize={resize}
-            />
-          </div>
-          {properties.map((property) => (
-            <ColumnName
-              key={property.id}
-              databaseId={databaseId}
-              view={view}
-              change={change}
-              property={property}
-              ids={ids}
-              order={columns}
-              place={place}
-              broken={broken.get(property.id)}
-              isEdited={panels.isOpen(property)}
-              edit={(at, asks) => panels.open(property, at, { asks })}
-              focusAfter={focusAfter}
-              resize={resize}
-              due={dueDateItems(queryClient, { databaseId, setup: database.setup }, property)}
-            />
-          ))}
-          <div className={cn(atRight, "relative flex items-center justify-end py-1")}>
-            {!onlyToRead && (
-              <Button
-                variant="ghost"
-                size={properties.length === 0 ? "sm" : "icon-sm"}
-                aria-label={t("databases.setup.add")}
-                title={t("databases.setup.add")}
-                data-add-property=""
-                aria-expanded={panels.isOpen(null)}
-                className={cn(properties.length === 0 && "mr-auto")}
-                onClick={(event) => panels.open(null, event.currentTarget)}
-              >
-                <Plus />
-                {properties.length === 0 && t("databases.setup.add")}
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
-      <div
-        ref={table}
-        role="region"
-        aria-label={label}
-        // It scrolls by itself, so the keyboard has to reach it.
-        tabIndex={0}
-        onScroll={(event) => {
-          scrolled(view.id, event.currentTarget.scrollLeft);
-        }}
-        className={cn(
-          "overflow-x-auto overscroll-x-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-          clearOfBoth,
-          hasFoot && clearOfTotals,
-        )}
-      >
-        {/* Without rows it would have no height, and what has none can't be scrolled sideways. */}
-        <table
-          // What needs one line stands beside the first one of what needs several.
-          data-tops={wrapped.size > 0 || undefined}
-          className="group/lines h-px w-full border-separate border-spacing-0 text-left text-row"
-        >
-          <thead>
-            <tr>
-              <ColumnHead
-                {...columnMark(titleColumn)}
-                style={widthStyle(view.widths[titleColumn])}
-                className={cn(
-                  !isSet(titleColumn) && "w-[45%] min-w-56 paper:w-[30%] paper:min-w-32",
-                )}
-              >
-                {titleName}
-              </ColumnHead>
-              {properties.map(({ id, name, ...property }) => (
-                <ColumnHead
-                  key={id}
-                  className={cn(shownType(property) === "number" && "paper:text-right")}
-                  {...columnMark(id)}
-                  style={widthStyle(view.widths[id])}
-                  total={totalOf(id)}
-                >
-                  {name}
-                  {broken.has(id) && <span className="inline-block w-5" />}
-                </ColumnHead>
-              ))}
-              {!onPaper && (
-                <td className={cn("p-0", !allSet && "w-10")}>
-                  {/* Held open for "+": without rows nothing else in this column is as wide. */}
-                  <span className="block w-10" />
-                </td>
-              )}
-            </tr>
-          </thead>
-          {groups ? (
-            groups.all.map((group) => {
-              const newHere = isNewIn(naming, group);
-              return (
-                <tbody key={group.id} {...moves.target(group)}>
-                  <GroupRow
-                    group={group}
-                    properties={properties}
-                    totals={totals.of(group.fitting)}
-                    isOver={moves.isOver(group.id)}
-                    startIn={startIn && canStartIn(groups, group) ? startIn : null}
-                    view={view}
-                    change={change}
-                  />
-                  {!group.isFolded && (
-                    <>
-                      {withNew(
-                        group.shown,
-                        newHere,
-                        (row) =>
-                          drawn(row, {
-                            ...moves.source(row.id),
-                            onKeyDown: moves.onKeyDown(row.id),
-                            line: moves.lineAt(row.id),
-                            depth: moves.depthAt(row.id),
-                            isDragged: moves.isDragged(row.id),
-                            menu: (
-                              <RowMenu
-                                row={row}
-                                order={moves}
-                                into={moves.into(row.id)}
-                                sub={subItemsOf(row, group)}
-                              />
-                            ),
-                          }),
-                        drawnNew,
-                      )}
-                      {group.hidden.length > 0 && (
-                        <tr>
-                          <td className={cn("h-list-row", atLeft)}>
-                            <ShowMoreRows
-                              of={cardsOf(view.id, group.id)}
-                              hidden={group.hidden}
-                              atOnce={groupRowsAtOnce}
-                              label={t("databases.view.in", { group: group.name })}
-                            />
-                          </td>
-                          <td colSpan={properties.length + 1} />
-                        </tr>
-                      )}
-                    </>
-                  )}
-                </tbody>
-              );
-            })
-          ) : (
-            <tbody>
-              {withNew(
-                rows,
-                naming,
-                (row) =>
-                  drawn(row, {
-                    ...order.source(row.id),
-                    ...order.target(row.id),
-                    onKeyDown: order.onKeyDown(row.id),
-                    line: order.lineAt(row.id),
-                    depth: order.depthAt(row.id),
-                    isDragged: order.isDragged(row.id),
-                    menu: <RowMenu row={row} order={order} sub={subItemsOf(row)} />,
-                  }),
-                drawnNew,
-              )}
-            </tbody>
-          )}
-          {/* Where nothing stays in sight, the totals are the table's own last line. */}
-          {onPaper && hasFoot && (
-            <tfoot>
-              <tr>
-                {[titleColumn, ...ids].map((column) => (
-                  <td key={column} className="px-0.5 py-1">
-                    <TotalCell
-                      total={totalOf(column)}
-                      property={properties.find(({ id }) => id === column)}
-                      name=""
-                      view={view}
-                      change={change}
-                    />
-                  </td>
-                ))}
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      </div>
-      {hasFoot && (
+    <>
+      <div ref={frame} className="group/table relative">
+        <RowHandles frame={frame} source={groups ? moves.source : order.source} />
         <div
-          ref={foot}
+          ref={names}
           role="group"
-          aria-label={t("databases.lines.totals")}
+          aria-label={t("things.properties")}
           data-on-screen=""
-          // Its line lies on that of the last row.
-          className="sticky bottom-0 z-20 -mt-px overflow-clip border-t bg-background"
+          className="sticky top-0 z-20 overflow-clip border-b bg-background"
         >
           <div className="grid">
-            <div className={cn(atLeft, "relative px-0.5 py-1")}>
-              <TotalCell
-                total={totalOf(titleColumn)}
-                name={titleName}
+            <div className={cn(atLeft, "relative")}>
+              <TitleName
                 view={view}
                 change={change}
+                title={askedTitle(database.setup)}
+                isEdited={panels.isTitleOpen}
+                edit={panels.openTitle}
+                resize={resize}
               />
             </div>
             {properties.map((property) => (
-              <div key={property.id} className="min-w-0 px-0.5 py-1">
+              <ColumnName
+                key={property.id}
+                databaseId={databaseId}
+                view={view}
+                change={change}
+                property={property}
+                ids={ids}
+                order={columns}
+                place={place}
+                broken={broken.get(property.id)}
+                isEdited={panels.isOpen(property)}
+                edit={(at, asks) => panels.open(property, at, { asks })}
+                focusAfter={focusAfter}
+                resize={resize}
+                due={dueDateItems(queryClient, { databaseId, setup: database.setup }, property)}
+              />
+            ))}
+            <div className={cn(atRight, "relative flex items-center justify-end py-1")}>
+              {!stays && (
+                <Button
+                  variant="ghost"
+                  size={properties.length === 0 ? "sm" : "icon-sm"}
+                  aria-label={t("databases.setup.add")}
+                  title={t("databases.setup.add")}
+                  data-add-property=""
+                  aria-expanded={panels.isOpen(null)}
+                  className={cn(properties.length === 0 && "mr-auto")}
+                  onClick={(event) => panels.open(null, event.currentTarget)}
+                >
+                  <Plus />
+                  {properties.length === 0 && t("databases.setup.add")}
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+        <div
+          ref={table}
+          role="region"
+          aria-label={label}
+          {...cells.inTable}
+          // It scrolls by itself, so the keyboard has to reach it.
+          tabIndex={0}
+          onScroll={(event) => {
+            scrolled(view.id, event.currentTarget.scrollLeft);
+          }}
+          className={cn(
+            "overflow-x-auto overscroll-x-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            clearOfBoth,
+            hasFoot && clearOfTotals,
+          )}
+        >
+          {/* Without rows it would have no height, and what has none can't be scrolled sideways. */}
+          <table
+            // What needs one line stands beside the first one of what needs several.
+            data-tops={wrapped.size > 0 || undefined}
+            className="group/lines h-px w-full border-separate border-spacing-0 text-left text-row"
+          >
+            <thead>
+              <tr>
+                <ColumnHead
+                  {...columnMark(titleColumn)}
+                  style={widthStyle(view.widths[titleColumn])}
+                  className={cn(
+                    !isSet(titleColumn) && "w-[45%] min-w-56 paper:w-[30%] paper:min-w-32",
+                  )}
+                >
+                  {titleName}
+                </ColumnHead>
+                {properties.map(({ id, name, ...property }) => (
+                  <ColumnHead
+                    key={id}
+                    className={cn(shownType(property) === "number" && "paper:text-right")}
+                    {...columnMark(id)}
+                    style={widthStyle(view.widths[id])}
+                    total={totalOf(id)}
+                  >
+                    {name}
+                    {broken.has(id) && <span className="inline-block w-5" />}
+                  </ColumnHead>
+                ))}
+                {!onPaper && (
+                  <td className={cn("p-0", !allSet && "w-10")}>
+                    {/* Held open for "+": without rows nothing else in this column is as wide. */}
+                    <span className="block w-10" />
+                  </td>
+                )}
+              </tr>
+            </thead>
+            {groups ? (
+              groups.all.map((group) => {
+                const newHere = isNewIn(naming, group);
+                return (
+                  <tbody key={group.id} {...moves.target(group)}>
+                    <GroupRow
+                      group={group}
+                      properties={properties}
+                      totals={totals.of(group.fitting)}
+                      isOver={moves.isOver(group.id)}
+                      startIn={startIn && canStartIn(groups, group) ? startIn : null}
+                      view={view}
+                      change={change}
+                    />
+                    {!group.isFolded && (
+                      <>
+                        {withNew(
+                          group.shown,
+                          newHere,
+                          (row) =>
+                            drawn(row, {
+                              grab: moves.source(row.id),
+                              onKeyDown: moves.onKeyDown(row.id),
+                              line: moves.lineAt(row.id),
+                              depth: moves.depthAt(row.id),
+                              isDragged: moves.isDragged(row.id),
+                              menu: (
+                                <RowMenu
+                                  row={row}
+                                  order={moves}
+                                  into={moves.into(row.id)}
+                                  sub={subItemsOf(row, group)}
+                                />
+                              ),
+                            }),
+                          drawnNew,
+                        )}
+                        {group.hidden.length > 0 && (
+                          <tr>
+                            <td className={cn("h-list-row", atLeft)}>
+                              <ShowMoreRows
+                                of={cardsOf(view.id, group.id)}
+                                hidden={group.hidden}
+                                atOnce={groupRowsAtOnce}
+                                label={t("databases.view.in", { group: group.name })}
+                              />
+                            </td>
+                            <td colSpan={properties.length + 1} />
+                          </tr>
+                        )}
+                      </>
+                    )}
+                  </tbody>
+                );
+              })
+            ) : (
+              <tbody>
+                {withNew(
+                  rows,
+                  naming,
+                  (row) =>
+                    drawn(row, {
+                      grab: order.source(row.id),
+                      ...order.target(row.id),
+                      onKeyDown: order.onKeyDown(row.id),
+                      line: order.lineAt(row.id),
+                      depth: order.depthAt(row.id),
+                      isDragged: order.isDragged(row.id),
+                      menu: <RowMenu row={row} order={order} sub={subItemsOf(row)} />,
+                    }),
+                  drawnNew,
+                )}
+              </tbody>
+            )}
+            {/* Where nothing stays in sight, the totals are the table's own last line. */}
+            {onPaper && hasFoot && (
+              <tfoot>
+                <tr>
+                  {[titleColumn, ...ids].map((column) => (
+                    <td key={column} className="px-0.5 py-1">
+                      <TotalCell
+                        total={totalOf(column)}
+                        property={properties.find(({ id }) => id === column)}
+                        name=""
+                        view={view}
+                        change={change}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+        {hasFoot && (
+          <div
+            ref={foot}
+            role="group"
+            aria-label={t("databases.lines.totals")}
+            data-on-screen=""
+            // Its line lies on that of the last row.
+            className="sticky bottom-0 z-20 -mt-px overflow-clip border-t bg-background"
+          >
+            <div className="grid">
+              <div className={cn(atLeft, "relative px-0.5 py-1")}>
                 <TotalCell
-                  total={totalOf(property.id)}
-                  property={property}
-                  name={property.name}
+                  total={totalOf(titleColumn)}
+                  name={titleName}
                   view={view}
                   change={change}
                 />
               </div>
-            ))}
-            <div className={cn(atRight, "relative")} />
+              {properties.map((property) => (
+                <div key={property.id} className="min-w-0 px-0.5 py-1">
+                  <TotalCell
+                    total={totalOf(property.id)}
+                    property={property}
+                    name={property.name}
+                    view={view}
+                    change={change}
+                  />
+                </div>
+              ))}
+              <div className={cn(atRight, "relative")} />
+            </div>
           </div>
-        </div>
-      )}
-      {panels.panel}
-    </div>
+        )}
+        {panels.panel}
+      </div>
+      {cells.bar}
+    </>
   );
 }
 
@@ -468,13 +512,14 @@ const plainCell =
 /** A line at its upper or lower edge says where a dragged row goes. */
 const cell = cn(
   plainCell,
-  "group-data-[line=end]/row:shadow-mark-below group-data-[line=start]/row:shadow-mark-above",
+  "group-data-[line=end]/row:shadow-landing-below group-data-[line=start]/row:shadow-landing-above",
 );
 
 /** What has a row move, and its "…". */
 type Moving = Pick<ComponentProps<"tr">, "onKeyDown"> &
-  ReturnType<DragOrder["source"]> &
   Partial<ReturnType<DragOrder["target"]>> & {
+    /** For its title: in the other cells the mouse picks them. */
+    grab: ReturnType<DragOrder["source"]> & { "data-place"?: string };
     line: Edge | null;
     /** How deep it would stand there: the line starts as far in. */
     depth: number;

@@ -388,6 +388,17 @@
 .page-text strong {
   font-weight: 650;
 }
+/* Ink on the marker, whatever colour the words have around it: captions and headings too. */
+.page-text mark {
+  --muted-foreground: var(--foreground);
+  border-radius: 0.125em;
+  background-color: var(--highlight);
+  color: var(--foreground);
+  box-decoration-break: clone;
+}
+.page-text a mark {
+  color: inherit;
+}
 .page-text :not(pre) > code {
   padding: 0.125em 0.3em;
   border-radius: var(--radius-sm);

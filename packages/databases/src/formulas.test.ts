@@ -28,6 +28,7 @@ import {
   type ToWorkOut,
   type WorkedOut,
 } from "./index.ts";
+import { momentAt, untouched } from "./testing/untouched.ts";
 
 const today = "2026-12-28";
 const home = "boats";
@@ -95,11 +96,11 @@ const drawings: Record<string, RowValues> = {
   sail: { pages: 5, stage: "Draft", boat: ["raft", "canoe"] },
 };
 const pages = [
-  { id: "mould", title: "New boat", parentId: home, template: "mould" },
-  ...Object.keys(rows).map((id) => ({ id, title: `The ${id}`, parentId: home })),
-  { id: "hull", title: "Hull plan", parentId: "drawings" },
-  { id: "sail", title: "Sail plan", parentId: "drawings" },
-  { id: "elsewhere", title: "No drawing", parentId: null },
+  { id: "mould", title: "New boat", parentId: home, template: "mould", ...untouched },
+  ...Object.keys(rows).map((id) => ({ id, title: `The ${id}`, parentId: home, ...untouched })),
+  { id: "hull", title: "Hull plan", parentId: "drawings", ...untouched },
+  { id: "sail", title: "Sail plan", parentId: "drawings", ...untouched },
+  { id: "elsewhere", title: "No drawing", parentId: null, ...untouched },
 ];
 
 function look(
@@ -113,6 +114,7 @@ function look(
     others: [plans],
     valuesOf: (id, databaseId) => (databaseId === home ? { ...rows, mould } : drawings)[id] ?? {},
     pages: () => pages,
+    momentAt,
     today,
     ...more,
   });
@@ -230,10 +232,11 @@ describe("What is in a Template", () => {
       others: all.filter((each) => each !== at),
       valuesOf: (id) => held[id] ?? {},
       pages: () => [
-        { id: "dock", title: "Dock", parentId: "yards" },
-        { id: "kayak", title: "Kayak", parentId: "inside", template: "kit" },
-        { id: "crew", title: "Crew", parentId: "beside", template: "kit" },
+        { id: "dock", title: "Dock", parentId: "yards", ...untouched },
+        { id: "kayak", title: "Kayak", parentId: "inside", template: "kit", ...untouched },
+        { id: "crew", title: "Crew", parentId: "beside", template: "kit", ...untouched },
       ],
+      momentAt,
       today,
     }).valuesOf(row)["it"];
   };
@@ -338,7 +341,7 @@ describe("in a View", () => {
     valueInWords(of(id), value, { today });
   const show = (view: Partial<View>) =>
     rowsOf(
-      Object.keys(rows).map((id) => ({ id, title: id })),
+      Object.keys(rows).map((id) => ({ id, title: id, ...untouched })),
       { setup, view: { match: "all", filters: [], sorts: [], ...view }, valuesOf, today },
     )
       .map(({ id }) => id)
@@ -670,11 +673,12 @@ test("Which rows fit, and in which order, goes by the day it is", () => {
       others: [],
       valuesOf: (id) => due[id] ?? {},
       pages: () => pages,
+      momentAt,
       today: day,
     });
     const all = [
-      { id: "raft", title: "Raft" },
-      { id: "punt", title: "Punt" },
+      { id: "raft", title: "Raft", ...untouched },
+      { id: "punt", title: "Punt", ...untouched },
     ];
     return rowsOf(all, { setup, view: asked, valuesOf, today: day }).map(({ id }) => id);
   };
@@ -701,10 +705,11 @@ test("a Property for one Page that holds two: they are counted and shown, and no
     others: [plans],
     valuesOf: (row): RowValues => (row === "punt" ? { for: ["hull", "deck"] } : { pages: 4 }),
     pages: () => [
-      { id: "punt", title: "Punt", parentId: home },
-      { id: "hull", title: "Hull", parentId: "drawings" },
-      { id: "deck", title: "Deck", parentId: "drawings" },
+      { id: "punt", title: "Punt", parentId: home, ...untouched },
+      { id: "hull", title: "Hull", parentId: "drawings", ...untouched },
+      { id: "deck", title: "Deck", parentId: "drawings", ...untouched },
     ],
+    momentAt,
     today,
   });
   expect(valuesOf("punt")).toMatchObject({ count: 2, shown: ["hull", "deck"] });

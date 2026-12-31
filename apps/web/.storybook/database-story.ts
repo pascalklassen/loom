@@ -144,14 +144,16 @@ export function dragging(
   onto: Element,
   { x = 4, y = 4 }: { x?: number; y?: number },
 ) {
+  // The mouse picks the cells of a table: a row is held by its title.
+  const held = from.matches("tr") ? from.querySelector("th")! : from;
   const { left, top } = onto.getBoundingClientRect();
   const at = { clientX: left + x, clientY: top + y };
   return {
     over: async () => {
-      const box = from.getBoundingClientRect();
+      const box = held.getBoundingClientRect();
       const start = { clientX: box.left + 4, clientY: box.top + 4 };
-      pointer("pointerdown", from, start);
-      pointer("pointermove", from, { ...start, clientY: start.clientY + 8 });
+      pointer("pointerdown", held, start);
+      pointer("pointermove", held, { ...start, clientY: start.clientY + 8 });
       // What is dragged shows before anything can be under it.
       await waitFor(() => expect(from.closest(".opacity-50")).toBeInTheDocument());
       pointer("pointermove", onto, at);

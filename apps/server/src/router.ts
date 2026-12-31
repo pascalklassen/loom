@@ -221,6 +221,9 @@ export function createRouter({
       today: base.system.today.handler(({ lastEventId, signal }) =>
         today.stream.follow(lastEventId, signal),
       ),
+      timeZone: base.system.timeZone.handler(({ lastEventId, signal }) =>
+        today.timeZone.follow(lastEventId, signal),
+      ),
       ticks: base.system.ticks.handler(({ input, lastEventId, signal }) =>
         ticker.stream(input.rate).follow(lastEventId, signal),
       ),
@@ -407,6 +410,9 @@ export function createRouter({
         pages.setStyle(input.pageId, input.change, personOf(context)),
       ),
       setWide: base.page.setWide.handler(({ input }) => pages.setWide(input.pageId, input.wide)),
+      setLocked: base.page.setLocked.handler(({ input }) =>
+        pages.setLocked(input.pageId, input.locked),
+      ),
       endCopy: base.page.endCopy.handler(({ input }) => pages.endCopy(input.pageId, input.client)),
       move: base.page.move.handler(({ input, context }) =>
         pages.move(input.pageId, input.to, personOf(context)),
@@ -497,6 +503,9 @@ export function createRouter({
       ),
       setValues: base.database.setValues.handler(({ input, context }) =>
         databases.setValues(input.rows, personOf(context)),
+      ),
+      giveCells: base.database.giveCells.handler(({ input, context }) =>
+        databases.giveCells(input, personOf(context)),
       ),
       press: base.database.press.handler(({ input, context }) =>
         databases.press(input, personOf(context)),

@@ -150,6 +150,16 @@ export function PageText({
   useEffect(() => {
     // Told, as a callout and code are drawn without their buttons then.
     if (editor.isEditable === readOnly) editor.setEditable(!readOnly);
+    // Nor does a box look as if it could be ticked, also one that comes meanwhile.
+    const setBoxes = () => {
+      const { dom } = editor.view;
+      const boxes = dom.querySelectorAll<HTMLInputElement>("li[data-checked] > label > input");
+      for (const box of boxes) box.disabled = readOnly;
+    };
+    setBoxes();
+    if (!readOnly) return;
+    editor.on("transaction", setBoxes);
+    return () => void editor.off("transaction", setBoxes);
   }, [editor, readOnly]);
   useEffect(() => {
     sync.attach({

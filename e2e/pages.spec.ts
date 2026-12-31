@@ -249,6 +249,39 @@ const filesKept = `new Promise((resolve) => {
   };
 })`;
 
+test("a link to a block opens its Page there, also after more was written above it", async ({
+  app,
+  window,
+}) => {
+  await addPlainProject(window, "Garden");
+  await pickInRow(window, "Garden", "New Page");
+  await expect(titleOf(window)).toBeFocused();
+  const above = Array.from({ length: 60 }, (_, line) => `Line ${line + 1}`).join("\n");
+  await window.keyboard.type(`Beds\n${above}\n## The right mix\nTwo parts brown\n`);
+  const heading = window.getByRole("heading", { name: "The right mix" });
+  await heading.hover();
+  await window.getByRole("button", { name: "Move or change this block" }).click();
+  await window.getByRole("menuitem", { name: "Copy link" }).click();
+  await expect(window.getByText("Link copied")).toBeVisible();
+  const copied = await window.evaluate<string>("navigator.clipboard.readText()");
+  expect(copied).toMatch(/\/pages\/[^#]+#.+$/);
+  await textOf(window).getByText("Line 1", { exact: true }).click();
+  await window.keyboard.type(", and one more\nLine 0");
+
+  const { tab, browser } = await openBrowserTab(app);
+  try {
+    const { pathname, hash } = new URL(copied);
+    await tab.goto(new URL(`${pathname}${hash}`, tab.url()).href);
+    await expect(tab.getByRole("heading", { name: "The right mix" })).toBeInViewport();
+    await expect(tab.getByRole("heading", { name: "The right mix" })).toHaveAttribute(
+      "data-led-to",
+      "",
+    );
+  } finally {
+    await browser.close();
+  }
+});
+
 test("a picture and a PDF in a Page are there on another device, also after a reload", async ({
   app,
   window,

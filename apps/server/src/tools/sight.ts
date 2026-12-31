@@ -16,6 +16,8 @@ import {
   linkAddressOf,
   linkedFilePath,
   pageIdFrom,
+  pageTitle,
+  partName,
   pagesUnder,
   projectIdFrom,
   workspaceIdFrom,
@@ -225,8 +227,16 @@ export class Sight {
     const pages = this.linked();
     const things = { workspace: this.#has.workspaces(), chat: this.#has.sessions() };
     const isThere = this.#isThere();
+    const sees = this.seeing();
     return (to, words) => {
-      if (to.kind === "page") return pages.get(to.id)?.title.trim() ?? null;
+      if (to.kind === "page") {
+        const page = pages.get(to.id);
+        // What a block of it says is no name, but words of a Page it may not see.
+        const part = sees(to.id) ? page?.parts?.find(({ id }) => id === to.part) : undefined;
+        return page
+          ? partName(part ? pageTitle(page) : page.title.trim(), part?.words ?? "")
+          : null;
+      }
       if (to.kind === "file") {
         const file = linkedFilePath(files.get(linkKey(to, words)) ?? to);
         const project = to.projectId === own ? undefined : projects.get(to.projectId);

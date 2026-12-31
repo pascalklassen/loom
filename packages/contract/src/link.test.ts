@@ -15,6 +15,7 @@ const file = (path: string, lines: [number, number] | null = null): LinkTarget =
 test("each kind has one address, which leads back to it", () => {
   const table: [to: LinkTarget, address: string][] = [
     [{ kind: "page", id }, `/pages/${id}`],
+    [{ kind: "page", id, part: other }, `/pages/${id}#${other}`],
     [{ kind: "workspace", id }, `/workspaces/${id}`],
     [{ kind: "chat", id }, `/chats/${id}`],
     [file("src/landing.ts"), "/projects/loom/files/src/landing.ts"],

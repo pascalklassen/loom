@@ -22,7 +22,8 @@ export function useSamePlace(main: RefObject<HTMLElement | null>): void {
       const scroller = main.current;
       // An address with an anchor says itself where to go.
       if (!scroller || !pathChanged || toLocation.hash) return;
-      stop = scrollTo(scroller, tops.get(keyOf(toLocation) ?? "") ?? 0);
+      const top = tops.get(keyOf(toLocation) ?? "") ?? 0;
+      stop = stayAt(scroller, () => top);
     });
     return () => {
       leaving();
@@ -36,10 +37,20 @@ const keyOf = (location: { state: object } | undefined): string | undefined =>
   // oxlint-disable-next-line no-underscore-dangle
   (location?.state as { __TSR_key?: string } | undefined)?.__TSR_key;
 
-/** Scrolls there, also once what is on the page has loaded, unless the person moves first. */
-function scrollTo(scroller: HTMLElement, top: number): () => void {
-  scroller.scrollTop = top;
-  const isThere = () => Math.abs(scroller.scrollTop - top) <= 1;
+/**
+ * Scrolls to where `top` says, also once what is on the page has loaded, unless the person
+ * moves first. A place that `moves` with what is over it is gone to again until then.
+ */
+export function stayAt(
+  scroller: HTMLElement,
+  top: () => number,
+  { moves: goesOn = false } = {},
+): () => void {
+  const go = () => {
+    scroller.scrollTop = top();
+  };
+  go();
+  const isThere = () => !goesOn && Math.abs(scroller.scrollTop - top()) <= 1;
   if (isThere()) return () => {};
   const over = new AbortController();
   const stop = () => {
@@ -48,7 +59,7 @@ function scrollTo(scroller: HTMLElement, top: number): () => void {
     clearTimeout(timer);
   };
   const grown = new ResizeObserver(() => {
-    scroller.scrollTop = top;
+    go();
     if (isThere()) stop();
   });
   for (const child of scroller.children) grown.observe(child);

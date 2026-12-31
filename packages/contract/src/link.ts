@@ -53,7 +53,9 @@ export type LinkedFile = {
   path: string;
   lines: LinkedLines | null;
 };
-export type LinkTarget = { kind: "page" | "workspace" | "chat"; id: string } | LinkedFile;
+/** A Page, or a block in its text by the id that has as one of its `parts`. */
+export type LinkedPage = { kind: "page"; id: string; part?: string };
+export type LinkTarget = LinkedPage | { kind: "workspace" | "chat"; id: string } | LinkedFile;
 
 /** What a link shows once what it led to is gone for good, and its name with it. */
 export const deletedName: Record<Exclude<LinkTarget["kind"], "file">, string> = {
@@ -61,6 +63,10 @@ export const deletedName: Record<Exclude<LinkTarget["kind"], "file">, string> = 
   workspace: "Deleted Workspace",
   chat: "Deleted chat",
 };
+
+/** What a link to a block shows: "Beds for next year › Order the seeds". One that says nothing has its Page's title. */
+export const partName = (title: string, words: string): string =>
+  words === "" ? title : `${title} › ${words}`;
 
 export const nameOfFile = (path: string): string => path.slice(path.lastIndexOf("/") + 1);
 
@@ -95,7 +101,7 @@ const encoded = (part: string): string =>
 export function linkAddressOf(to: LinkTarget): string {
   switch (to.kind) {
     case "page":
-      return pageAddressOf(to.id);
+      return pageAddressOf(to.id) + (to.part === undefined ? "" : `#${to.part}`);
     case "workspace":
       return `/workspaces/${to.id}`;
     case "chat":
@@ -129,7 +135,9 @@ export function linkTargetAt(address: string): LinkTarget | null {
   if (kind) {
     const known = id.safeParse(named);
     if (!known.success || (kind === "pages" && !pathname.startsWith("/pages/"))) return null;
-    return { kind: kind.slice(0, -1) as "page" | "workspace" | "chat", id: known.data };
+    if (kind !== "pages") return { kind: kind === "chats" ? "chat" : "workspace", id: known.data };
+    const part = id.safeParse(hash.slice(1));
+    return { kind: "page", id: known.data, ...(part.success ? { part: part.data } : {}) };
   }
   const [, inFiles, path] = /^\/projects\/([^/]+)\/files\/(.+)$/.exec(pathname) ?? [];
   if (inFiles) return fileAt(inFiles, decoded(path!), hash.slice(1));

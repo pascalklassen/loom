@@ -731,6 +731,11 @@ no Save button and nothing that says "saved".
   written as; it never waits.
 - "Copy link" is in the "…" of whatever opens as a page, and in Code in the menu of a
   file and of the selected lines. Pasted into a Page, the address becomes such a link.
+- A block's menu has "Copy link" too (`part-links.ts`). Such a link says its Page and what the
+  block says now, "Beds for next year › Order the seeds". It opens the Page there: the block
+  is near the top, in a tint that fades within two seconds, and has the caret, but not on a
+  phone, where the keyboard would come up. A deleted block's says "deleted" and opens the
+  Page at its top, with the toast "The block this link led to isn't there anymore."
 - From two headings on, a Page has an outline (`outline-lines.tsx`): thin lines at its right
   edge, in the middle of what is in sight, longer for larger headings, and in ink for the one
   the person is reading under. Resting on them opens the headings without taking the caret;
@@ -801,9 +806,10 @@ no Save button and nothing that says "saved".
   a dashed box with that button in the website's place, the line has the whole address, and
   nobody is contacted. A video stands 16 to 9, a player of sound as high as its site says, and
   any other website low, medium or high, in its menu. Whoever puts one in sees it at once. "/" asks for the
-  address in the list itself. In a chat, on paper and in a picture of the Page it is the line alone.
-- When marked, they get a line in ink around them instead of the fill. "…" in
-  their corner opens their menu under touch and from the keyboard.
+  address in the list itself, and the card of a link that is all of its line has "Show it here"
+  under the whole address. A spinner on white stands there while the website is on its way. Where
+  the Page can't be changed, "Hide" stands at the end of the line. In a chat, on paper and in a picture of the Page it is the line alone.
+- "…" in their corner opens their menu under touch and from the keyboard.
 - What is pasted keeps its shape and takes the Page's look. Nothing in a
   Page is loaded from another website by itself: Loom gets its own copy of a picture in
   what is pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,

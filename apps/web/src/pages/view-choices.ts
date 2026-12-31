@@ -18,7 +18,6 @@ import { databaseQuery } from "../databases/database-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { pagesToLink, whyNoNewPage } from "./linked-pages.ts";
 import { makePage, pagesQuery } from "./pages-query.ts";
-import { isElsewhere } from "./shown-websites.ts";
 
 /** Which of the lists. */
 export type ViewStep =
@@ -38,6 +37,21 @@ export type ViewChoice =
   | { kind: "custom-block"; id: string; page: Page }
   | { kind: "website"; id: "website"; address: string };
 
+/** The website these words are the address of; without one `why`, as `pages.embed` says it. */
+export function websiteTyped(
+  words: string,
+): { address: string } | { address: null; why: "example" | "wrong" | "unencrypted" | "inLoom" } {
+  const typed = typedAddress(addressInCode(words));
+  const address = embedAddress(typed);
+  if (typed && new URL(typed).host === globalThis.location.host) {
+    return { address: null, why: "inLoom" };
+  }
+  if (address !== null) return { address };
+  if (typed?.startsWith("http:")) return { address: null, why: "unencrypted" };
+  // One word may be an address yet.
+  return { address: null, why: /\S\s/.test(words) ? "wrong" : "example" };
+}
+
 /** What a list has for these words. Null while the Database's Views aren't known yet. */
 export function viewChoices(
   known: {
@@ -49,10 +63,8 @@ export function viewChoices(
   { pageId, step, words }: { pageId: string; step: ViewStep; words: string },
 ): ViewChoice[] | null {
   if (step.is === "website") {
-    const address = embedAddress(typedAddress(addressInCode(words)));
-    return address !== null && isElsewhere(address)
-      ? [{ kind: "website", id: "website", address }]
-      : [];
+    const { address } = websiteTyped(words);
+    return address === null ? [] : [{ kind: "website", id: "website", address }];
   }
   if (step.is === "views") {
     if (!known.setup) return null;

@@ -59,8 +59,8 @@ async function draw({ mayDraw, part, tallest }: Asked): Promise<Drawn> {
     first(client.page.subscribe({ pageId })),
     queryClient.ensureQueryData(settingsQuery),
     queryClient.ensureQueryData(ownThemesQuery),
-    onlyNames(queryClient),
   ]);
+  await onlyNames(queryClient, pageId);
   const page = pages.find(({ id }) => id === pageId);
   if (!page) return { height: 0, parts: 1 };
   // After the person's own, which the settings bring.
@@ -93,12 +93,16 @@ async function draw({ mayDraw, part, tallest }: Asked): Promise<Drawn> {
  * Of what it links to a chat may know the name and no more: not what became of a Workspace or
  * a file, and nothing of what is in the Trash.
  */
-async function onlyNames(queryClient: QueryClient): Promise<void> {
+async function onlyNames(queryClient: QueryClient, pageId: string): Promise<void> {
   const [projects, workspaces] = await Promise.all([
     first(client.project.list()),
     first(client.workspace.list()),
   ]);
   queryClient.setQueryData(trashQuery.queryKey, []);
+  // What a block says is no name.
+  queryClient.setQueryData(pagesQuery.queryKey, (pages) =>
+    pages?.map((page) => (page.id === pageId ? page : { ...page, parts: [] })),
+  );
   queryClient.setQueryData(
     projectsQuery.queryKey,
     projects.map((project) => ({ ...project, path: null })),

@@ -31,7 +31,7 @@ import { Aside, CaretList, FootList, type CaretOption, type ListToPick } from ".
 import { AskClaude } from "./page-chat.ts";
 import { PageIcon } from "./page-icon.tsx";
 import { usePages } from "./pages-query.ts";
-import { viewChoices } from "./view-choices.ts";
+import { viewChoices, websiteTyped } from "./view-choices.ts";
 
 export function AddList({
   editor,
@@ -79,6 +79,7 @@ export function AddList({
     onPoint: (at) => pointAt(editor.view, at),
     onPick: (at) => pick(editor.view, choices![at]!, around),
   };
+  const website = step?.is === "website" ? websiteTyped(words) : null;
   const noBlocks =
     step?.is === "blocks" && !pages.some(({ block, projectId }) => block && projectId === here);
   const nothing = noBlocks ? (
@@ -103,8 +104,8 @@ export function AddList({
     >
       {choices === null
         ? t("pages.add.loadingViews")
-        : step?.is === "website"
-          ? t(words.trim() ? "pages.embed.wrong" : "pages.embed.example")
+        : website?.address === null
+          ? t(`pages.embed.${website.why}`)
           : t("pages.add.nothing")}
     </p>
   );

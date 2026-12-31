@@ -306,7 +306,7 @@ const hidden = z
 const newProperty = z.strictObject({
   name: propertyName,
   type: propertyType.describe(
-    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value.",
+    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value. “created” and “edited” say when each row was made and last changed, day and time, for the rows that are there too: Loom notes that itself, and it is there to show, filter and sort by.",
   ),
   choices: z
     .array(z.union([optionName, z.strictObject({ name: optionName, colour: colourOfOption })]))
@@ -900,7 +900,7 @@ export const loomToolInputs = {
           type: propertyType
             .optional()
             .describe(
-              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages, a Formula and a Button can't become another type, nor another type one of them.",
+              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages, a Formula, a Button, “created” and “edited” can't become another type, nor another type one of them.",
             ),
           emptying: whole
             .optional()

@@ -29,6 +29,7 @@ import {
 import { oneCalled } from "@loom/formula";
 import { t } from "@loom/language";
 import { makesColumns } from "./boards.ts";
+import { isSettable } from "./buttons.ts";
 import { asLine, fits, type Condition } from "./conditions.ts";
 import { withoutReminder } from "./dates.ts";
 import { addDays, dayInWords } from "./days.ts";
@@ -41,7 +42,7 @@ import type { Gives } from "./formulas.ts";
 import { makesGroups, nextStep, stepStart } from "./groups.ts";
 import { makesSubItems } from "./sub-items.ts";
 import { totalsOfColumn, withTotal } from "./totals.ts";
-import { givesDays, shownType, siteOf, valueInWords } from "./values.ts";
+import { givesDays, isStamp, shownType, siteOf, valueInWords } from "./values.ts";
 
 type Properties = Pick<DatabaseSetup, "properties" | "titleName">;
 type Views = Pick<DatabaseSetup, "views">;
@@ -82,6 +83,9 @@ export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
   // One that works is asked as what it gives (`shownType`).
   formula: [],
   button: [],
+  // Asked as the Date they are shown as.
+  created: [],
+  edited: [],
 };
 
 /** The Page a View in a text stands in; one with its Database has none. */
@@ -526,17 +530,27 @@ export interface Viewed {
   page?: ThisPage | undefined;
 }
 
+/** What of a row a View goes by besides its values. */
+export type RowLooked = Pick<Page, "id" | "title" | "createdAt" | "updatedAt">;
+
 /** The rows that fit a View, sorted as it says. `rows` come in the order by hand, which those that tie keep. */
-export function rowsOf<Row extends Pick<Page, "id" | "title">>(
+export function rowsOf<Row extends RowLooked>(
   rows: readonly Row[],
   { setup, view, valuesOf, today, page }: Viewed,
 ): Row[] {
   const fit = fitsIn({ setup, view, today, page });
-  const sorts = sortsOf(setup, view).map(({ property, down }) => ({
-    id: property,
-    down,
-    keyOf: sortKey(propertyIn(setup, property)!),
-  }));
+  const sorts = sortsOf(setup, view).map(({ property: id, down }) => {
+    const property = propertyIn(setup, id)!;
+    const keyOf = sortKey(property);
+    return {
+      id,
+      down,
+      // Several made within a minute look alike by their values.
+      of: isStamp(property)
+        ? (row: Row) => (property.type === "created" ? row.createdAt : row.updatedAt)
+        : (_: Row, values: RowValues) => keyOf(values[id]),
+    };
+  });
   const asksTitle = [
     ...conditionsOf(setup, view),
     ...sorts.map(({ id }) => ({ property: id })),
@@ -548,7 +562,7 @@ export function rowsOf<Row extends Pick<Page, "id" | "title">>(
   return fitting
     .map((row) => {
       const values = heldBy(row);
-      return { row, keys: sorts.map(({ id, keyOf }) => keyOf(values[id])) };
+      return { row, keys: sorts.map(({ of }) => of(row, values)) };
     })
     .toSorted((a, b) => {
       for (const [index, { down }] of sorts.entries()) {
@@ -596,7 +610,7 @@ export function valuesOfNew(
 ): RowValues {
   const values: RowValues = {};
   for (const { property: id, test, value } of surelyAsked(view.match, filtersOf(setup, view))) {
-    if (propertyIn(setup, id)!.type === "formula") continue;
+    if (!isSettable(propertyIn(setup, id)!)) continue;
     if (test === "exactly" && typeof value === "number") values[id] = value;
     if (test === "ticked") values[id] = true;
     if (test === "today") values[id] = today;
@@ -633,7 +647,7 @@ export function valuesOverTemplate(
   const conditions = surelyAsked(view.match, filtersOf(setup, view));
   for (const [id, value] of Object.entries(held)) {
     const property = propertyIn(setup, id);
-    if (!property || property.type === "formula" || id in given) continue;
+    if (!property || !isSettable(property) || id in given) continue;
     const fit = (having: StoredValue | null) =>
       conditions.every((each) => each.property !== id || holds(property, each, having, at));
     const at = { today, page };

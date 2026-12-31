@@ -35,7 +35,7 @@ export const useIsRenamed = (rowId: string): boolean => use(RowRenames)?.row ===
 
 export function RenamePencil({ row }: { row: Page }) {
   const renames = use(RowRenames);
-  if (!renames) return null;
+  if (!renames || row.locked) return null;
   return (
     <Button
       variant="ghost"

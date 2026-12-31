@@ -355,6 +355,17 @@ class ClaudeSession implements AgentSession {
         ...(hooks.length > 0 ? { hooks: { PreToolUse: hooks } } : {}),
         ...(spec.model ? { model: spec.model } : {}),
         ...(spec.reasoning ? { effort: spec.reasoning } : {}),
+        // Without any, a Session has no system prompt of its own (the SDK's default). Not
+        // recorded, or a resumed conversation would keep to those it began with.
+        ...(spec.instructions
+          ? {
+              systemPrompt: {
+                type: "custom" as const,
+                prompt: spec.instructions,
+                snapshot: false,
+              },
+            }
+          : {}),
         // Claude Code would tell a resumed conversation of the tools as they were with its
         // first message. A newer Loom's do more, and refuse what they don't know. While
         // nothing changed, the same words go out, so the model's cache holds (tried on

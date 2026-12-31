@@ -3,7 +3,7 @@
 // Tasks, as "All tasks" lists no others, and wherever one is marked already.
 
 import type { DatabaseSetup, Property } from "@loom/contract";
-import { dueDateOf, givesDays, propertiesOf, statusOf } from "@loom/databases";
+import { dueDateOf, plansDays, propertiesOf, statusOf } from "@loom/databases";
 import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
@@ -24,7 +24,7 @@ export function dueDateItems(
   { databaseId, setup }: Where,
   property: Property,
 ): TreeMenuItem[] {
-  if (!givesDays(property) || !isOffered(setup)) return [];
+  if (!plansDays(property) || !isOffered(setup)) return [];
   const isMarked = dueDateOf(setup)?.id === property.id;
   return [
     {
@@ -39,7 +39,7 @@ export function dueDateItems(
 /** For the "…" of a View: every Date, and none of them. */
 export function dueDateChoices(queryClient: QueryClient, where: Where): MenuOfChoices[] {
   const { setup } = where;
-  const dates = propertiesOf(setup).filter(givesDays);
+  const dates = propertiesOf(setup).filter(plansDays);
   if (dates.length === 0 || !isOffered(setup)) return [];
   const marked = dueDateOf(setup);
   return [

@@ -40,6 +40,7 @@ test("adding a repository records its top level, name and base branch", async ()
     addedAt: 1000,
     setupCommand: null,
     checkCommand: null,
+    instructions: null,
   });
   expect(projects.list()).toEqual([added]);
 });
@@ -80,6 +81,20 @@ test("one repository can't be added twice, and same-named ones get distinct ids"
 });
 
 const deletion = { by: { kind: "person" }, at: 1000 } as const;
+
+test("a Project keeps its instructions through other changes, the Trash and a repository, until they are blank", async () => {
+  const { id } = await projects.add({ name: "Garden" });
+  const now = () => projects.get(id)?.instructions;
+  expect(now()).toBeNull();
+  projects.update({ id, instructions: "Write German." });
+  projects.update({ id, name: "Allotment" });
+  projects.remove(id, deletion)();
+  projects.restore(id);
+  await projects.addRepository(id, await repo());
+  expect(now()).toBe("Write German.");
+  projects.update({ id, instructions: null });
+  expect(now()).toBeNull();
+});
 
 test("removing takes the Project away and leaves its files", async () => {
   const path = await repo();

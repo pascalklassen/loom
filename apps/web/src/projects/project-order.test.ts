@@ -10,6 +10,7 @@ const p = (id: string, addedAt: number): Project => ({
   addedAt,
   setupCommand: null,
   checkCommand: null,
+  instructions: null,
 });
 const ids = (projects: Project[]) => projects.map((project) => project.id);
 const all = [p("a", 1), p("b", 2), p("c", 3), p("d", 4)];

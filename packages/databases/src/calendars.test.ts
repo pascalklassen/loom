@@ -3,11 +3,13 @@
 import type { DatabaseSetup, Property, RowValues } from "@loom/contract";
 import { describe, expect, test } from "vitest";
 import {
+  barsIn,
   dayProperties,
   daysFrom,
   layoutSet,
   rowsAsDrawn,
   rowsByDay,
+  rowsOnDays,
   setupChangesInWords,
   toldIn,
   viewInALine,
@@ -107,6 +109,43 @@ test("each day has its rows in the order they came in", () => {
     ["2026-12-31", ["early"]],
   ]);
   expect(none).toEqual([{ id: "none" }]);
+});
+
+const spans: Record<string, RowValues> = {
+  trip: { due: "2027-01-01/2027-01-06" },
+  short: { due: "2027-01-05/2027-01-06" },
+  long: { due: "2027-01-05T14:30/2027-01-20T09:00" },
+  day: { due: "2027-01-05" },
+  later: { due: "2027-01-07/2027-01-08" },
+  over: { due: "2026-12-01/2026-12-31" },
+  none: {},
+};
+const overDays = Object.keys(spans).map((id) => ({ id }));
+const week = {
+  on: due,
+  valuesOf: (id: string) => spans[id]!,
+  stretch: { from: "2027-01-04", to: "2027-01-10" },
+};
+
+test("rows over several days have lanes in each week, cut to it", () => {
+  const told = barsIn(overDays, week).map(
+    ({ row, from, to, lane, isFromBefore, goesOn }) =>
+      `${row.id} ${isFromBefore ? "<" : ""}${from.slice(8)}-${to.slice(8)}${goesOn ? ">" : ""} ${lane}`,
+  );
+  expect(told).toEqual(["trip <04-06 0", "long 05-10> 1", "short 05-06 2", "later 07-08 0"]);
+});
+
+test("a day has the rows that go on over it, before those of its own", () => {
+  const days = rowsOnDays(rowsByDay(overDays, week), week);
+  expect([...days].map(([day, all]) => [day, all.map(({ id }) => id).join(" ")])).toEqual([
+    ["2027-01-04", "trip"],
+    ["2027-01-05", "trip long short day"],
+    ["2027-01-06", "trip long short"],
+    ["2027-01-07", "long later"],
+    ["2027-01-08", "long later"],
+    ["2027-01-09", "long"],
+    ["2027-01-10", "long"],
+  ]);
 });
 
 const calendar = newView({ name: "Month", layout: "calendar", on: "due", shown: ["paid"] }, 0, "v");

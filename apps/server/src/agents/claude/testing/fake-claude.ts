@@ -47,6 +47,7 @@ import {
   fakeHunk,
   fakeTurn,
   heard,
+  instructedTo,
   reasonsAt,
   type FakeStep,
 } from "../../fake/scenarios.ts";
@@ -103,6 +104,8 @@ interface PermissionSettings {
 
 /** The host's own MCP servers and hooks, as its initialize request names them. */
 interface HostServers {
+  /** The system prompt. */
+  systemPrompt?: string[];
   sdkMcpServerManifests?: Record<
     string,
     {
@@ -462,6 +465,11 @@ async function play(
         step.tool === undefined
           ? asTold(loom?.instructions ?? "")
           : (descriptions[step.tool] ?? "");
+      await say(said.lastText, signal);
+      return null;
+    }
+    case "say-instructed": {
+      said.lastText = instructedTo(hostServers.systemPrompt?.join("\n"));
       await say(said.lastText, signal);
       return null;
     }

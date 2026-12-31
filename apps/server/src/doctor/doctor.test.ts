@@ -27,6 +27,7 @@ const project = (path: string): Project => ({
   addedAt: 0,
   setupCommand: null,
   checkCommand: null,
+  instructions: null,
 });
 
 function doctor(root: string, projects: Project[] = []) {

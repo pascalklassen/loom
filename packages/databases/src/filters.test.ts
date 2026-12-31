@@ -20,6 +20,7 @@ import {
   viewTrouble,
   withoutGone,
 } from "./index.ts";
+import { untouched } from "./testing/untouched.ts";
 
 const today = "2026-12-28";
 const setup: DatabaseSetup = {
@@ -63,7 +64,7 @@ const rows: Record<string, RowValues> = {
 };
 const show = (asked: ReturnType<typeof view>) =>
   rowsOf(
-    Object.keys(rows).map((id) => ({ id, title: id })),
+    Object.keys(rows).map((id) => ({ id, title: id, ...untouched })),
     { setup, view: asked, valuesOf: (id) => rows[id]!, today },
   ).map(({ id }) => id);
 

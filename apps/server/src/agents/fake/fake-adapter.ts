@@ -35,7 +35,15 @@ import { callTool, type AgentTool } from "../agent-tool.ts";
 import { writeFileAtomic } from "../../atomic-file.ts";
 import { approvalTitle, toolEdits } from "../tool-calls.ts";
 import { approvalOptions, checkAnswer, commandApprovalOptions } from "../waiting-points.ts";
-import { chunks, fakeHunk, fakeTurn, heard, reasonsAt, type FakeStep } from "./scenarios.ts";
+import {
+  chunks,
+  fakeHunk,
+  fakeTurn,
+  heard,
+  instructedTo,
+  reasonsAt,
+  type FakeStep,
+} from "./scenarios.ts";
 
 export const fakeAgentDefinition: AgentDefinition = {
   id: "fake",
@@ -98,6 +106,7 @@ class FakeSession implements AgentSession {
   readonly #tools: readonly AgentTool[];
   /** What came with them. */
   readonly #told: string;
+  readonly #instructions: string | undefined;
   readonly #toolSet: ToolSet;
   #mode: PermissionMode;
   #reasoning: Reasoning | null;
@@ -129,6 +138,7 @@ class FakeSession implements AgentSession {
     this.#cwd = spec.cwd;
     this.#tools = spec.tools?.tools ?? [];
     this.#told = spec.tools?.instructions ?? "";
+    this.#instructions = spec.instructions;
     this.#toolSet = spec.toolSet;
     this.#mode = spec.permissionMode;
     this.#reasoning = spec.reasoning ?? null;
@@ -228,6 +238,9 @@ class FakeSession implements AgentSession {
       case "say-told":
         // At once: it is long, and nobody watches it come.
         this.#emit({ type: "text", blockId, kind: "text", text: this.#toldOf(step.tool) });
+        return null;
+      case "say-instructed":
+        await this.#say(blockId, instructedTo(this.#instructions), signal);
         return null;
       case "say-reasoning":
         await this.#say(blockId, reasonsAt(this.#reasoning), signal);

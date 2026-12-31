@@ -378,6 +378,7 @@ test("Projects from when each had a repository keep it, and one may have none", 
       added_at: 1,
       setup_command: null,
       check_command: "pnpm check",
+      instructions: null,
     },
   ]);
   for (const id of ["garden", "trip"]) {

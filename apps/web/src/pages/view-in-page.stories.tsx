@@ -380,6 +380,41 @@ export const ItsSettingsAreTheBlocks = meta.story({
   },
 });
 
+/**
+ * In a locked Page its rows are the Database's as ever, and change; only how it is set up stays,
+ * so a line says that. A row that is locked itself keeps its title.
+ */
+export const InALockedPage = meta.story({
+  ...planning(
+    around(viewOf({ shown: threeColumns, filters: [{ ...isDone, test: "not" }], name: "To do" })),
+    {
+      more: (queryClient) =>
+        queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>
+          pages?.map((page) =>
+            [plan.id, tenRows[1]!.page.id].includes(page.id) ? { ...page, locked: true } : page,
+          ),
+        ),
+    },
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await expect(await textOf(canvas)).toHaveAttribute("contenteditable", "false");
+    await expect(canvas.queryByRole("button", { name: "Filter" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Add a View" })).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: `More for the View ${garden.title}` }),
+    ).toBeNull();
+    await expect(canvas.getByRole("button", { name: "New row" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: `Rename ${mended}` })).toBeNull();
+
+    await userEvent.click(await value(canvas, `State of ${mended}`));
+    await userEvent.click(await body().findByRole("option", { name: "Done" }));
+    await waitFor(async () =>
+      expect(await value(canvas, `State of ${mended}`)).toHaveTextContent("Done"),
+    );
+  },
+});
+
 const byState = { property: state.id };
 /** Its groups and totals are the block's own as well. */
 export const GroupsInAPage = meta.story({

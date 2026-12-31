@@ -3,7 +3,13 @@
 // dragging, by Alt+↑ and Alt+↓, or by a line's own "…".
 
 import { rowColours, type RowColour, type ViewColour } from "@loom/contract";
-import { colourName, isAskable, newCondition, propertiesOf, skippedBecause } from "@loom/databases";
+import {
+  colourName,
+  isAskable,
+  newCondition,
+  skippedBecause,
+  titleAndProperties,
+} from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
@@ -15,7 +21,7 @@ import { useRef } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
-import { ConditionAsked } from "./condition-asked.tsx";
+import { ConditionAsked, lastWords } from "./condition-asked.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { inTrash, OpenLine, Restore, signed } from "./panel-lines.tsx";
 import { AddFrom, Picker } from "./picker.tsx";
@@ -79,7 +85,7 @@ const partsOf = (line: Element | undefined) => [
 function Colours({ setup, view, change, inPage }: Of) {
   const { colours } = view;
   const list = useRef<HTMLUListElement>(null);
-  const askable = propertiesOf(setup).filter(isAskable);
+  const askable = titleAndProperties(setup).filter(isAskable);
   const set = (next: ViewColour[]) => change({ colours: next });
   // A rule has no name of its own, so its place is what it goes by.
   const ids = colours.map((_, index) => String(index));
@@ -200,31 +206,26 @@ function Colours({ setup, view, change, inPage }: Of) {
           })}
         </ul>
       )}
-      {askable.length === 0 ? (
-        <p className="px-1 text-muted-foreground">{t("databases.lines.noProperty")}</p>
-      ) : (
-        <>
-          <p className="px-1 text-xs text-muted-foreground">
-            {colours.length > 1 ? t("databases.lines.firstRule") : t("databases.lines.aRule")}
-          </p>
-          <AddFrom
-            label={t("databases.lines.addRule")}
-            choices={askable.map(signed)}
-            onAdd={(id) =>
-              set([
-                ...colours,
-                {
-                  ...newCondition(
-                    askable.find((each) => each.id === id)!,
-                    inPage,
-                  ),
-                  colour: afterThat(colours.at(-1)?.colour),
-                },
-              ])
-            }
-          />
-        </>
-      )}
+      <p className="px-1 text-xs text-muted-foreground">
+        {colours.length > 1 ? t("databases.lines.firstRule") : t("databases.lines.aRule")}
+      </p>
+      <AddFrom
+        label={t("databases.lines.addRule")}
+        choices={askable.map(signed)}
+        thenTo={() => lastWords(list.current)}
+        onAdd={(id) =>
+          set([
+            ...colours,
+            {
+              ...newCondition(
+                askable.find((each) => each.id === id)!,
+                inPage,
+              ),
+              colour: afterThat(colours.at(-1)?.colour),
+            },
+          ])
+        }
+      />
     </>
   );
 }

@@ -50,6 +50,7 @@ import {
   valueInColumn,
   valueOfNew,
   valuesOverTemplate,
+  withTitle,
   type GivenValues,
   type ThisPage,
 } from "@loom/databases";
@@ -322,8 +323,9 @@ export function ViewFrame({
 
   const colourOf = useMemo(() => {
     const colourWith = colourIn({ setup, view, waits, today, page: thisPage });
-    return (rowId: string) => colourWith(valuesOf(rowId));
-  }, [setup, view, waits, today, thisPage, valuesOf]);
+    const titles = new Map(all.map(({ id, title }) => [id, title]));
+    return (rowId: string) => colourWith(withTitle(valuesOf(rowId), titles.get(rowId) ?? ""));
+  }, [all, setup, view, waits, today, thisPage, valuesOf]);
 
   const filtered = all.length > 0 && conditionsOf(setup, view).length > 0;
   const working =

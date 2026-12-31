@@ -1,14 +1,15 @@
 // What a View shows of its rows, as tables of input and answer. Today is Monday,
 // 28 December 2026, as in the prototype.
 
-import type {
-  Property,
-  RowValues,
-  StatusPart,
-  StoredValue,
-  View,
-  ViewCondition,
-  ViewSort,
+import {
+  titleColumn,
+  type Property,
+  type RowValues,
+  type StatusPart,
+  type StoredValue,
+  type View,
+  type ViewCondition,
+  type ViewSort,
 } from "@loom/contract";
 import { describe, expect, test } from "vitest";
 import {
@@ -77,7 +78,7 @@ const show = (
   on = setup,
 ) =>
   rowsOf(
-    Object.keys(rows).map((id) => ({ id })),
+    Object.keys(rows).map((id) => ({ id, title: id })),
     {
       setup: on,
       view: { match: "all", filters: [], sorts: [], ...view },
@@ -124,6 +125,19 @@ describe("one condition", () => {
     ],
     // Nothing is not 0, and 0 is not nothing.
     ["hours", { test: "empty" }, [0, 5, null], "null"],
+    // As Search finds words: without regard to case or accents.
+    ["who", { test: "contains", value: "zoe" }, ["Zoë", "Kim, ZOE", "Kim", null], "Zoë Kim, ZOE"],
+    ["who", { test: "contains", value: " a  b " }, ["a b", "ab", null], "a b"],
+    ["who", { test: "lacks", value: "kim" }, ["Zoë", "Kim", null], "Zoë null"],
+    // Words nobody typed yet count for nothing.
+    ["who", { test: "contains", value: " " }, ["Zoë", null], "Zoë null"],
+    ["who", { test: "lacks", value: "" }, ["Zoë", null], "Zoë null"],
+    [
+      "shop",
+      { test: "contains", value: "loom" },
+      ["https://loom.dev", "https://a.b"],
+      "https://loom.dev",
+    ],
     ["ticked", { test: "ticked" }, [true, null], "true"],
     ["ticked", { test: "unticked" }, [true, null], "null"],
     ["plans", { test: "filled" }, [["a page"], null], "a page"],
@@ -190,6 +204,47 @@ test("a condition or a sorting that counts for nothing is named, and says why", 
 });
 
 const by = (id: string, down = false) => ({ property: id, down });
+
+const title = (condition: Omit<ViewCondition, "property">) => ({
+  property: titleColumn,
+  ...condition,
+});
+describe("the rows' titles", () => {
+  const rows = { "Mend the fence": {}, "Fix the butt": { hours: 2 }, "Sow beans": { hours: 1 } };
+  test("are asked what a Text is, beside any other condition", () => {
+    const the = title({ test: "contains", value: "THE" });
+    expect(show(rows, { filters: [the] })).toEqual(["Mend the fence", "Fix the butt"]);
+    expect(show(rows, { filters: [title({ test: "lacks", value: "the" })] })).toEqual([
+      "Sow beans",
+    ]);
+    expect(show(rows, { filters: [the, { property: "hours", test: "filled" }] })).toEqual([
+      "Fix the butt",
+    ]);
+    expect(show(rows, { filters: [title({ test: "empty" })] })).toEqual([]);
+  });
+  test("sort the rows, alone or where others tie", () => {
+    expect(show(rows, { sorts: [by(titleColumn)] })).toEqual([
+      "Fix the butt",
+      "Mend the fence",
+      "Sow beans",
+    ]);
+    expect(show(rows, { sorts: [by("size"), by(titleColumn, true)] })).toEqual([
+      "Sow beans",
+      "Mend the fence",
+      "Fix the butt",
+    ]);
+  });
+  test("go by the name the person gave them", () => {
+    const named = { ...setup, titleName: "Job" };
+    expect(conditionInWords(named, title({ test: "contains", value: "the" }))).toBe(
+      "Job contains “the”",
+    );
+  });
+  test("give a new row nothing", () => {
+    const view = { match: "all" as const, filters: [title({ test: "contains", value: "the" })] };
+    expect(valuesOfNew(setup, view, today)).toEqual({});
+  });
+});
 
 describe("sorted", () => {
   test.each<[string, boolean, (StoredValue | null)[], string]>([
@@ -347,9 +402,9 @@ describe("the row the person is at stays where it was", () => {
     ["as what was over it goes", ["c", "d"], "bcd"],
     ["as others come", ["new", "a", "x", "c"], "newabxc"],
   ])("%s", (_, fitting, shown) => {
-    const rows = fitting.map((id) => ({ id }));
+    const rows = fitting.map((id) => ({ id, title: id }));
     expect(
-      withStaying(rows, { id: "b", among }, { id: "b" })
+      withStaying(rows, { id: "b", among }, { id: "b", title: "b" })
         .map(({ id }) => id)
         .join(""),
     ).toBe(shown);
@@ -430,6 +485,8 @@ test("a condition in words", () => {
     "Status is not any under Done",
   );
   expect(words({ property: "needs", test: "is", value: "Rope" })).toBe("Needs is Rope");
+  expect(words({ property: "who", test: "contains", value: "Kim" })).toBe("Who contains “Kim”");
+  expect(words({ property: titleColumn, test: "empty" })).toBe("Title is empty");
   expect(words({ property: "due", test: "next-7-days" })).toBe("Due is in the next 7 days");
 });
 
@@ -439,7 +496,7 @@ describe("this Page", () => {
   const filters: ViewCondition[] = [{ property: "plans", test: "this-page" }];
   const shows = (filter: Partial<Pick<View, "match" | "filters">>, at?: typeof page) =>
     rowsOf(
-      Object.keys(rows).map((id) => ({ id })),
+      Object.keys(rows).map((id) => ({ id, title: id })),
       {
         setup,
         view: { match: "all", sorts: [], filters, ...filter },

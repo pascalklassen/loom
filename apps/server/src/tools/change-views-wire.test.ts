@@ -161,6 +161,47 @@ test("Claude changes, renames and deletes Views, and is told what can't be", asy
   await did(chat, ...call([{ view: "Mine", match: "all" }]));
 });
 
+test("Claude asks for words and by the rows' titles, and reads both back", async () => {
+  const { chat, databaseId, view, call } = await yard("Mast");
+  await did(chat, "change_database", {
+    database: databaseId,
+    add: [{ name: "Who", type: "text" }],
+  });
+  await did(
+    chat,
+    ...call([
+      {
+        name: "Found",
+        filters: [
+          { property: "Title", test: "contains", words: "raft" },
+          { property: "Who", test: "lacks", words: "Kim" },
+        ],
+        colours: [{ property: "title", test: "contains", words: "old", colour: "faint" }],
+        sorts: [{ property: "Title", down: true }],
+      },
+    ]),
+  );
+  await vi.waitFor(() => expect(view("Found")).toBeDefined());
+  expect(view("Found")).toMatchObject({
+    filters: [
+      { property: "title", test: "contains", value: "raft" },
+      { test: "lacks", value: "Kim" },
+    ],
+    colours: [{ property: "title", test: "contains", value: "old", colour: "faint" }],
+    sorts: [{ property: "title", down: true }],
+  });
+  expect((await did(chat, "read", { page: databaseId })).text).toContain(
+    "rows where all of these are true: Title contains “raft”, Who doesn't contain “Kim”; colours, the first that is true counts: faint where Title contains “old”; sorted by Title (Z to A)",
+  );
+  const no = (condition: NonNullable<NonNullable<Views>[number]["filters"]>[number]) =>
+    refused(chat, ...call([{ view: "Found", filters: [condition] }]));
+  expect(await no({ property: "Title", test: "contains" })).toContain("need `words`");
+  expect(await no({ property: "Title", test: "empty", words: "raft" })).toContain("`words` is for");
+  expect(await no({ property: "Wood", test: "contains", words: "Oak" })).toContain(
+    "A Choice is asked one of: is, not",
+  );
+});
+
 test("Claude makes boards, folds their columns and reads them back, and it is undone", async () => {
   const { chat, databaseId, idOf, optionOf, names, view, call, undo } = await yard("Rib");
   const table = view("Table")!;

@@ -15,15 +15,11 @@ import {
 } from "@loom/contract";
 import { t } from "@loom/language";
 import { hasOptions, optionOf, settled } from "./options.ts";
-import { newProperty, propertiesOf, titleNameOf } from "./properties.ts";
+import { askedTitle, propertiesOf } from "./properties.ts";
 import { isQuick, quickEntryOf, quickProperties, readQuickValue } from "./quick-entry.ts";
 import { valueToEdit } from "./values.ts";
 
 type Setup = Pick<DatabaseSetup, "properties" | "views" | "quickEntry" | "titleName">;
-
-/** The rows' title as one more to ask for: a text, by the id `titleColumn`. */
-export const askedTitle = (setup: Pick<DatabaseSetup, "titleName">): Property =>
-  newProperty({ name: titleNameOf(setup), type: "text" }, -1, () => titleColumn);
 
 /** All that such a button can ask for: the title first, then the others in the Database's order. */
 export const newRowProperties = (setup: Setup): Property[] => [

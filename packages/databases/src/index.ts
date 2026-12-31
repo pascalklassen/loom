@@ -129,6 +129,7 @@ export {
   newProperty,
   newSetup,
   propertiesOf,
+  askedTitle,
   titleNameOf,
   shownAtFirst,
   shownIn,
@@ -253,6 +254,8 @@ export {
 export { barOf, hasBar, usualBar } from "./bars.ts";
 export {
   asksForNumber,
+  asksForWords,
+  conditionCounts,
   asksForValue,
   conditionsOf,
   conditionInWords,
@@ -265,6 +268,8 @@ export {
   newView,
   plainView,
   rowsOf,
+  titleAndProperties,
+  withTitle,
   skippedBecause,
   sortsOf,
   sortWays,

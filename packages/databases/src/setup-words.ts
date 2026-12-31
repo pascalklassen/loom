@@ -28,7 +28,14 @@ import { setupChanges } from "./setup-changes.ts";
 import { todayWhenInWords } from "./today-when.ts";
 import { totalKindName, totalsIn, type CountingTotal } from "./totals.ts";
 import { lookName, valueInWords } from "./values.ts";
-import { conditionInWords, conditionsOf, sortsOf, sortWays, viewsOf } from "./views.ts";
+import {
+  conditionInWords,
+  conditionsOf,
+  sortsOf,
+  sortWays,
+  titleAndProperties,
+  viewsOf,
+} from "./views.ts";
 
 /** A change to a setup, as far as its words go by it. */
 export type SetupTold = SetupEdit extends infer Edit
@@ -362,7 +369,7 @@ export function viewInWords(
   const folded = foldedIn(setup, view);
   const asked = askedIn(setup, view);
   const sorted = sortsOf(setup, view).map(({ property: id, down }) => {
-    const property = named(id, setup.properties)!;
+    const property = named(id, titleAndProperties(setup))!;
     const way = sortWays(property)[down ? 1 : 0];
     // "A to Z" keeps its capital.
     return { property: property.name, way: /^[A-Z] /.test(way) ? way : way.toLowerCase() };
@@ -408,7 +415,7 @@ export function viewInWords(
 export function viewInALine(setup: DatabaseSetup, view: ViewSettings): string {
   const asked = askedIn(setup, view);
   const sorted = sortsOf(setup, view).map(
-    ({ property }) => named(property, setup.properties)!.name,
+    ({ property }) => named(property, titleAndProperties(setup))!.name,
   );
   return [
     kindOfView(setup, view),

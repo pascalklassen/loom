@@ -5,6 +5,7 @@
 import { t } from "@loom/language";
 import { embedAddress } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
+import { cn } from "@loom/ui/lib/class-names";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { useRef, type RefObject } from "react";
 import { copyText } from "../shell/copy-text.ts";
@@ -61,7 +62,7 @@ export function LinkCard({
       role="group"
       aria-label={t("pages.link.name")}
       style={place}
-      className="absolute z-30 flex w-max max-w-[min(100%,28rem)] items-center gap-1 rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float"
+      className="absolute z-30 flex w-max flex-wrap justify-end max-w-[min(100%,28rem)] items-center gap-1 rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float"
       onPointerEnter={stay}
       onPointerLeave={() => {
         if (!typing) leave();
@@ -75,7 +76,14 @@ export function LinkCard({
         <AddressField editor={editor} around={around} />
       ) : (
         <>
-          <span title={href} className="min-w-0 truncate pr-1 pl-2 text-muted-foreground">
+          <span
+            title={href}
+            className={cn(
+              "min-w-0 flex-1 pr-1 pl-2 text-muted-foreground",
+              // All of an address is read before its website is contacted.
+              line ? "basis-full py-1 wrap-anywhere" : "truncate",
+            )}
+          >
             {href.replace(/^https?:\/\//, "").replace(/\/$/, "")}
           </span>
           <Button variant="ghost" size="sm" onClick={() => copyText(href, "link")}>

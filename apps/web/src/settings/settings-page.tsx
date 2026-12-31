@@ -10,6 +10,7 @@ import { DevicesSection } from "./devices-section.tsx";
 import { FormatsSection } from "./formats-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
 import { LanguageSection } from "./language-section.tsx";
+import { PhotosSection } from "./photos-section.tsx";
 import { RemoteAccessSection } from "./remote-access-section.tsx";
 import { useSettings } from "./settings-query.ts";
 import { ThemeSection } from "./theme-section.tsx";
@@ -27,6 +28,7 @@ export function SettingsPage() {
           <FormatsSection />
           <KeyboardSection />
           <WorktreesSection />
+          <PhotosSection />
           <BackupsSection />
           <ExportSection />
           <DevicesSection />

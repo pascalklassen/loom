@@ -37,7 +37,8 @@ import {
   viewLayout,
 } from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
-import { coverHeight, gradientColours, pageCover } from "./page-style.ts";
+import { coverHeight, gradientColours, pageCover, styleColour } from "./page-style.ts";
+import { maxPhotoWords, photoColours, photoId } from "./photo.ts";
 
 /** Loom's MCP server, as an agent knows it. */
 export const loomServerName = "loom";
@@ -64,6 +65,9 @@ const cover = z.strictObject({
     .describe(
       "A picture: its address in a Page as read gives it, /attachments/<id>/<name>, or the path of one in this chat's Worktree or in the person's message. Never a web address.",
     ),
+  photo: photoId
+    .optional()
+    .describe("Instead of a picture, a photo that find_photos found in this chat, by its number."),
   gradient: gradientColours
     .optional()
     .describe("Instead of a picture, two to four colors that run into each other: “#d9e4ec”."),
@@ -869,6 +873,19 @@ export const loomToolInputs = {
     misfits: csvPicks.shape.misfits.describe(
       "What becomes of a value that its Property can't hold: “empty” leaves it empty, “leave-out” leaves out its row. Without it, nothing is made while there is one, and you are told which.",
     ),
+  }),
+  find_photos: z.strictObject({
+    words: z
+      .string()
+      .trim()
+      .min(1)
+      .max(maxPhotoWords)
+      .describe("What the photo shows, in a few English words: “calm sea at dawn”."),
+    color: z
+      .union([z.enum(photoColours), styleColour])
+      .optional()
+      .describe("Mostly in this color: a name, or one such as #3d7ea6."),
+    page: z.int().min(1).max(20).optional().describe("Further ones: 2 for the next, and so on."),
   }),
   try_out: z.strictObject({
     steps: z

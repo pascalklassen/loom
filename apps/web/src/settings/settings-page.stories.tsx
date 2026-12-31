@@ -608,6 +608,7 @@ export const InGerman = meta.story({
       "Zahlen und Datum",
       "Tastatur",
       "Worktrees",
+      "Fotos",
       "Backups",
       "Export",
       "Geräte",

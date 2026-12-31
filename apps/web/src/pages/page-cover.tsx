@@ -2,7 +2,7 @@
 // it, and drag a picture until the right part of it shows. Each is one change in the Page's
 // history (docs/adr/0017-a-page-style-is-values-not-css.md).
 
-import type { Page, PageCover } from "@loom/contract";
+import type { Page, PageCover, Photo } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
@@ -13,8 +13,9 @@ import { use, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } 
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import { NotAddedError, prepareFile } from "../attachments/prepare-file.ts";
 import { blockGoes, sendAttachment } from "../attachments/sending.ts";
+import { PhotoServerContext } from "../photos/photo-server.ts";
 import { CoverPanel } from "./cover-panel.tsx";
-import { CoverStrip } from "./cover-strip.tsx";
+import { CoverCredit, CoverStrip } from "./cover-strip.tsx";
 import { setCover } from "./pages-query.ts";
 
 /** What a file waits for that is on its way into a cover, beside those in the Page's text. */
@@ -28,6 +29,7 @@ const onHover =
 export function usePageCover(page: Page): { strip: ReactNode; add: ReactNode } {
   const queryClient = useQueryClient();
   const server = use(AttachmentServerContext);
+  const photos = use(PhotoServerContext);
   const [open, setOpen] = useState(false);
   /** Which stands there now: a first cover takes the one away and brings the other. */
   const [adds, setAdds] = useState<HTMLButtonElement | null>(null);
@@ -64,6 +66,17 @@ export function usePageCover(page: Page): { strip: ReactNode; add: ReactNode } {
     }
   };
 
+  const pickPhoto = async (photo: Photo) => {
+    const taken = await photos.take(photo.id).catch(() => null);
+    if (!taken) {
+      toast.error(t("photos.notTaken"));
+      return;
+    }
+    const { id, name, by } = taken;
+    const of = { type: "picture", id, name, by } as const;
+    await pick({ of, height: cover?.height ?? "medium", at: 50 });
+  };
+
   return {
     strip: (
       <>
@@ -82,6 +95,7 @@ export function usePageCover(page: Page): { strip: ReactNode; add: ReactNode } {
           cover={cover}
           onPick={(next) => void pick(next)}
           onPicture={(file) => void pickPicture(file)}
+          onPhoto={pickPhoto}
           onClose={() => setOpen(false)}
         />
       </>
@@ -143,29 +157,32 @@ function Cover({
           onLeave={leave}
         />
       ) : (
-        <div className={cn("absolute right-3 bottom-3 flex gap-1", onHover)}>
-          {cover.of.type === "picture" && isHigher && (
-            // Under touch nothing is dragged: the panel has its top, its middle and its bottom.
+        <div className="absolute right-3 bottom-3 flex max-w-[calc(100%-6rem)] flex-wrap items-end justify-end gap-1">
+          <div className={cn("flex gap-1", onHover)}>
+            {cover.of.type === "picture" && isHigher && (
+              // Under touch nothing is dragged: the panel has its top, its middle and its bottom.
+              <Button
+                ref={reposition}
+                variant="on-picture"
+                size="sm"
+                className="touch:hidden"
+                onClick={() => setAt(cover.at)}
+              >
+                {t("pages.cover.reposition")}
+              </Button>
+            )}
             <Button
-              ref={reposition}
+              ref={button}
               variant="on-picture"
               size="sm"
-              className="touch:hidden"
-              onClick={() => setAt(cover.at)}
+              aria-haspopup="dialog"
+              aria-expanded={panelOpen}
+              onClick={onChange}
             >
-              {t("pages.cover.reposition")}
+              {t("pages.cover.change")}
             </Button>
-          )}
-          <Button
-            ref={button}
-            variant="on-picture"
-            size="sm"
-            aria-haspopup="dialog"
-            aria-expanded={panelOpen}
-            onClick={onChange}
-          >
-            {t("pages.cover.change")}
-          </Button>
+          </div>
+          <CoverCredit of={cover.of} />
         </div>
       )}
     </div>

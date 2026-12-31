@@ -17,7 +17,13 @@ export interface Web {
   /** Every address a name leads to, the one to try first in front. */
   addressesOf: (name: string) => Promise<string[]>;
   /** Asks the website at `address`, and no other, for `url`. */
-  ask: (url: URL, address: string, signal: AbortSignal) => Promise<IncomingMessage>;
+  ask: (
+    url: URL,
+    address: string,
+    signal: AbortSignal,
+    /** Beside the usual ones, or in their place. */
+    headers?: Record<string, string>,
+  ) => Promise<IncomingMessage>;
 }
 
 /** Another of the name's addresses is tried when one doesn't answer for this long. */
@@ -33,7 +39,7 @@ export const theWeb = (
   }),
 ): Web => ({
   addressesOf,
-  ask: (url, address, signal) =>
+  ask: (url, address, signal, headers) =>
     new Promise((resolve, reject) => {
       const isSecure = url.protocol === "https:";
       const name = url.hostname;
@@ -48,6 +54,7 @@ export const theWeb = (
           "user-agent": "Mozilla/5.0 (compatible; Loom)",
           accept: "image/avif,image/webp,image/*;q=0.9",
           "accept-encoding": "identity",
+          ...headers,
         },
         // The website has to prove that it is the one of that name.
         ...(isSecure && isIP(name) === 0 ? { servername: name } : {}),
@@ -80,7 +87,7 @@ const standInWeb = z.object({
 /** A web of a test's own, on this computer (`--web`). What may be asked is decided as ever. */
 export function webFrom(json: string): Web {
   const { names, websites, home } = standInWeb.parse(JSON.parse(json));
-  return theWeb(
+  const web = theWeb(
     async (name) => {
       const answers = names[name];
       if (!answers) throw new Error(`There's no ${name}`);
@@ -88,4 +95,9 @@ export function webFrom(json: string): Web {
     },
     (address) => ({ host: "127.0.0.1", port: isPublicAddress(address) ? websites : home }),
   );
+  return {
+    ...web,
+    // The websites here have no certificate.
+    ask: (url, ...others) => web.ask(new URL(url.href.replace(/^https:/, "http:")), ...others),
+  };
 }

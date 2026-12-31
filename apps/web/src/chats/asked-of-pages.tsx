@@ -17,8 +17,9 @@ import {
 import { lookName, partName, testInWords, typeName, valueInWords } from "@loom/databases";
 import { inFigures, listed, t } from "@loom/language";
 import { linesIn, pictureLinesIn } from "@loom/pages";
-import type { ComponentProps, ReactNode } from "react";
+import { use, type ComponentProps, type ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
+import { PhotoServerContext } from "../photos/photo-server.ts";
 import { CoverSample } from "../pages/cover-strip.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { LoomToolSubject } from "./loom-tool-line.tsx";
@@ -26,6 +27,7 @@ import { LoomToolSubject } from "./loom-tool-line.tsx";
 /** The question over the card. */
 export function askingAbout(tool: LoomToolName, input: Record<string, unknown>): string {
   if (tool === "find") return t("chats.asks.find");
+  if (tool === "find_photos") return t("chats.asks.findPhotos");
   if (tool === "read") {
     const { attachment } = input;
     if (typeof attachment !== "string") return t("chats.asks.readPage");
@@ -44,9 +46,10 @@ export function askingAbout(tool: LoomToolName, input: Record<string, unknown>):
     count: Array.isArray(pages) && pages.length > 1 ? pages.length : 1,
   });
 }
-type OnlyLooks = "find" | "read" | "try_out";
+const onlyLook = ["find", "find_photos", "read", "try_out"] as const;
+type OnlyLooks = (typeof onlyLook)[number];
 const changesNothing = (tool: LoomToolName): tool is OnlyLooks =>
-  tool === "find" || tool === "read" || tool === "try_out";
+  onlyLook.some((each) => each === tool);
 
 /** What the call is about. */
 export function AskedOfPages({
@@ -84,8 +87,21 @@ type AskedCover = LoomToolInput<"edit">["edits"][number]["cover"];
 
 /** A cover's gradient as it will look; a picture by its name, as it may not be in Loom yet. */
 function AskedCover({ cover }: { cover: NonNullable<AskedCover> | null }) {
+  const photos = use(PhotoServerContext);
   if (cover === null) return <p>{t("chats.asked.withoutCover")}</p>;
-  const { picture, gradient, angle = 135 } = cover;
+  const { picture, photo, gradient, angle = 135 } = cover;
+  if (photo !== undefined) {
+    return (
+      <p className="flex flex-wrap items-center gap-2">
+        {t("chats.asked.cover")}
+        <img
+          src={photos.url(photo)}
+          alt={t("photos.numbered", { number: String(photo) })}
+          className="h-8 w-24 max-w-full rounded-md object-cover"
+        />
+      </p>
+    );
+  }
   if (gradient) {
     const of = { type: "gradient", colours: gradient, angle } as const;
     return (

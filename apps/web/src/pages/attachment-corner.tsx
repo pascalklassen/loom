@@ -10,7 +10,7 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import type { Editor } from "@tiptap/react";
 import { Ellipsis } from "lucide-react";
-import { closeMenu, grip, grippedIn } from "./block-editing.ts";
+import { closeMenu, goesOn, grip } from "./block-editing.ts";
 import { BlockMenuItems } from "./block-menu.tsx";
 
 export function AttachmentCorner({
@@ -49,8 +49,8 @@ export function AttachmentCorner({
         align="end"
         className="min-w-52"
         onCloseAutoFocus={(event) => {
-          // The caption is being written now.
-          if (grippedIn(view.state)?.by === "caption") event.preventDefault();
+          // The caption is being written now, or it is asked where the block goes.
+          if (goesOn(view.state)) event.preventDefault();
         }}
       >
         <BlockMenuItems editor={editor} />

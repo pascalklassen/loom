@@ -39,6 +39,8 @@ import { useToldOutline } from "./outline.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
 import { clearOf } from "./seen-of.ts";
+import { SendBlocksDialog } from "./send-blocks-dialog.tsx";
+import { SendingBlocksContext, sendingBlocks } from "./sending-blocks.ts";
 import { SelectionBar } from "./selection-bar.tsx";
 import { TextOf } from "./text-of.ts";
 import { databasesAround } from "./view-choices.ts";
@@ -85,8 +87,16 @@ export function PageText({
   const [around] = useState(() => pagesAround(queryClient, router, pageId));
   const [databases] = useState(() => databasesAround(queryClient, pageId));
   const [extensions] = useState(() =>
-    editorExtensions(page.version, sync.client, { pageId, around, databases, attachments, sync }),
+    editorExtensions(page.version, sync.client, {
+      pageId,
+      queryClient,
+      around,
+      databases,
+      attachments,
+      sync,
+    }),
   );
+  const [sending] = useState(() => sendingBlocks(queryClient, pageId, sync));
   const atFoot = useWritingAtFoot();
   const frame = useRef<HTMLDivElement>(null);
   const editor = useEditor({
@@ -167,42 +177,51 @@ export function PageText({
     return () => resized.disconnect();
   }, [editor]);
   return (
-    // As wide as the column with the room beside it, where the grip is.
-    <div ref={frame} hidden={hidden} className="relative sm:-mx-14 sm:px-14">
-      <PageOfTextContext value={pageId}>
-        <TextOf value={pageId}>
-          <EditorContent editor={editor} />
-        </TextOf>
-        <FileCard editor={editor} frame={frame} />
-      </PageOfTextContext>
-      {!readOnly && (
-        <>
-          {nothingWritten && (
-            // Under the first line and as wide, until the first letter.
-            <div className="absolute inset-x-0 top-9 -ml-2.5 flex flex-wrap gap-y-1.5 sm:inset-x-14 touch:-ml-4">
-              {startFrom}
-              <AskToWrite />
-              {offers}
-            </div>
-          )}
-          <AddList
-            editor={editor}
-            frame={frame}
-            pageId={pageId}
-            around={databases}
-            atFoot={atFoot}
-          />
-          <LinkList editor={editor} frame={frame} pageId={pageId} around={around} atFoot={atFoot} />
-          {atFoot ? (
-            <PhoneBar editor={editor} around={around} />
-          ) : (
-            <SelectionBar editor={editor} frame={frame} around={around} />
-          )}
-          <LinkCard editor={editor} frame={frame} around={around} />
-          <BlockGrip editor={editor} frame={frame} />
-        </>
-      )}
-    </div>
+    <SendingBlocksContext value={sending}>
+      {/* As wide as the column with the room beside it, where the grip is. */}
+      <div ref={frame} hidden={hidden} className="relative sm:-mx-14 sm:px-14">
+        <PageOfTextContext value={pageId}>
+          <TextOf value={pageId}>
+            <EditorContent editor={editor} />
+          </TextOf>
+          <FileCard editor={editor} frame={frame} />
+        </PageOfTextContext>
+        {!readOnly && (
+          <>
+            {nothingWritten && (
+              // Under the first line and as wide, until the first letter.
+              <div className="absolute inset-x-0 top-9 -ml-2.5 flex flex-wrap gap-y-1.5 sm:inset-x-14 touch:-ml-4">
+                {startFrom}
+                <AskToWrite />
+                {offers}
+              </div>
+            )}
+            <AddList
+              editor={editor}
+              frame={frame}
+              pageId={pageId}
+              around={{ pages: around, databases }}
+              atFoot={atFoot}
+            />
+            <LinkList
+              editor={editor}
+              frame={frame}
+              pageId={pageId}
+              around={around}
+              atFoot={atFoot}
+            />
+            {atFoot ? (
+              <PhoneBar editor={editor} around={around} />
+            ) : (
+              <SelectionBar editor={editor} frame={frame} around={around} />
+            )}
+            <LinkCard editor={editor} frame={frame} around={around} />
+            <BlockGrip editor={editor} frame={frame} />
+            <SendBlocksDialog editor={editor} pageId={pageId} />
+          </>
+        )}
+      </div>
+    </SendingBlocksContext>
   );
 }
 

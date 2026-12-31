@@ -29,7 +29,7 @@ import {
   Undo2,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useRef, useState, type ReactNode } from "react";
 import { Foot } from "../shell/foot.tsx";
 import { pickFiles } from "./adding-files.ts";
 import { AddressField } from "./address-field.tsx";
@@ -60,6 +60,7 @@ import {
   writeOn,
   type Panel,
 } from "./phone-panel.ts";
+import { SendingBlocksContext } from "./sending-blocks.ts";
 import { looks } from "./selection-bar.tsx";
 
 const panelName = (panel: Panel): string =>
@@ -78,6 +79,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
     equalityFn: (a, b) => a.state === b?.state && a.isFocused === b.isFocused,
   });
   const askAbout = useAskAbout(editor);
+  const sending = use(SendingBlocksContext);
   const panel = panelIn(state);
   const height = useKeyboardPlace(panel !== null);
   const typing = addressingIn(state)?.in === "bar";
@@ -216,7 +218,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
                 sign={kind.sign}
                 onClick={() => {
                   closePanel(view);
-                  addHere(view, kind);
+                  addHere(view, kind, around);
                   writeOn(view);
                 }}
               >
@@ -225,7 +227,7 @@ export function PhoneBar({ editor, around }: { editor: Editor; around: PagesArou
             ))}
           {panel === "kind" && (
             <Choices
-              of={kindChoices(view, kindHere(state)!)}
+              of={kindChoices(view, kindHere(state)!, sending)}
               onPick={(choice) => {
                 if (choice.isNow) return;
                 choice.run();
@@ -418,6 +420,7 @@ function Choices({
     <Row
       key={choice.name}
       sign={(choice.sign ?? sign)!}
+      withheld={choice.withheld ?? null}
       aria-pressed={choice.isNow}
       onClick={() => onPick(choice)}
     >
@@ -443,7 +446,7 @@ function ThisBlock({
   const [picking, setPicking] = useState<string | null>(null);
   const actions = useBlockActions(editor, "tap");
   if (!actions) return null;
-  const { own, columns, turnInto, duplicate, moves, ask, remove } = actions;
+  const { own, columns, turnInto, duplicate, moveTo, moves, ask, remove } = actions;
   const pick = (from: string | null) => {
     // The row that was pressed goes, and would take the focus along.
     document.getElementById(panelId)!.focus({ preventScroll: true });
@@ -480,6 +483,7 @@ function ThisBlock({
     const { goesTo, run, withheld } = action;
     const onClick = {
       chat: () => onLeave(run),
+      dialog: () => onLeave(run),
       caption: () => {
         closePanel(view);
         run();
@@ -516,7 +520,9 @@ function ThisBlock({
           </Row>
         </>
       )}
-      {[turnInto, ...columns, duplicate, ask, remove].map((action) => action && rowOf(action))}
+      {[turnInto, ...columns, duplicate, moveTo, ask, remove].map(
+        (action) => action && rowOf(action),
+      )}
     </>
   );
 }

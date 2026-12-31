@@ -28,6 +28,7 @@ import {
 import { ListKeymap } from "@tiptap/extension-list";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import type { Node as PageNode } from "@tiptap/pm/model";
+import type { QueryClient } from "@tanstack/react-query";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import type { AttachmentServer } from "../attachments/attachment-server.ts";
 import { addingFiles } from "./adding-files.ts";
@@ -49,6 +50,7 @@ import { foldTitleView, foldView } from "./fold-view.ts";
 import type { PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
 import { PhonePanel } from "./phone-panel.ts";
+import { SentBlocks } from "./sending-blocks.ts";
 import { StillUnderPointer } from "./still-under-pointer.ts";
 import { SectionEditing } from "./section-editing.ts";
 import { PictureView } from "./picture-view.tsx";
@@ -212,12 +214,14 @@ export function editorExtensions(
   client: string,
   {
     pageId,
+    queryClient,
     around,
     databases,
     attachments,
     sync,
   }: {
     pageId: string;
+    queryClient: QueryClient;
     around: PagesAround;
     databases: DatabasesAround;
     attachments: AttachmentServer;
@@ -231,7 +235,8 @@ export function editorExtensions(
     ListKeymap,
     Folds.configure({ pageId }),
     SectionEditing,
-    BlockEditing.configure({ databases }),
+    BlockEditing.configure({ around: { pages: around, databases } }),
+    SentBlocks.configure({ queryClient, pageId }),
     LinkEditing.configure({ around }),
     PhonePanel,
     Clipboard.configure({ around }),

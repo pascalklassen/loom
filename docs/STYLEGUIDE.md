@@ -644,6 +644,11 @@ no Save button and nothing that says "saved".
 - `/` and "+" open one list of blocks under the caret, with rows of
   `h-row`; what is typed narrows it, and Enter takes the first. The kinds, their
   names and icons are in `block-kinds.ts` alone, for "Turn into" as well.
+- "Page" stands in both: "/page" makes an empty one inside the open Page and opens it at its
+  title, and "Turn into" makes the blocks one, with their first line as its title. A link
+  to it is in their place. "Move to…" in a block's menu takes the blocks to the end of
+  another Page (`send-blocks-dialog.tsx`): the ones changed last first, and rows once they
+  are searched for. A line says that either is done, with Undo, which `Ctrl+Z` does too.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
   block, bold, italic, strikethrough, code and link, each with its shortcut in
   its tooltip, and last Ask Claude. It waits until the pointer lets go, goes below

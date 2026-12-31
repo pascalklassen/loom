@@ -101,6 +101,19 @@ export const Filter = meta.story({
   },
 });
 
+/** Rows found by their words, on a phone. */
+export const FindingRowsOnAPhone = meta.story({
+  ...inViews({ name: "Klein und offen", filters: [isOpen] }),
+  globals: { ...german, ...phone },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await button(canvas, "Mehr für die Ansicht Klein und offen"));
+    await userEvent.click(await item("Zeilen suchen"));
+    await userEvent.keyboard("tauchboot");
+    await expect(await canvas.findByText("Keine Zeile enthält diese Wörter.")).toBeVisible();
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  },
+});
+
 /** The setup of a Number: a label stands beside each of its three choices. */
 export const SetupOfANumber = meta.story({
   ...inViews({ name: "Alle" }),

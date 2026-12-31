@@ -352,6 +352,66 @@ export const SortedByTitle = meta.story({
   },
 });
 
+const find = (canvas: Canvas) => canvas.findByRole("button", { name: "Find rows" });
+
+/** The rows are narrowed down to those with the words, for whoever looks alone. Esc has all of them back. */
+export const FindingRows = meta.story({
+  ...inViews([{ name: "All jobs" }]),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    const before = viewNow(loaded, "All jobs");
+    await userEvent.click(await find(canvas));
+    const field = canvas.getByRole("textbox", { name: "Find rows" });
+    await expect(field).toHaveFocus();
+    await expect(rowTitles(canvas)).toHaveLength(10);
+    await userEvent.keyboard("FENCE");
+    await waitFor(() => expect(rowTitles(canvas)).toEqual(["Mend the fence"]));
+    await expect(canvas.getByText("1 row")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(rowTitles(canvas)).toHaveLength(10));
+    await expect(await find(canvas)).toHaveFocus();
+    // A value that shows counts as the title does.
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("small");
+    await waitFor(() => expect(rowTitles(canvas).length).toBeLessThan(10));
+    await expect(viewNow(loaded, "All jobs")).toEqual(before);
+  },
+});
+
+/** None of the rows has the words. */
+export const NothingFound = meta.story({
+  ...inViews([{ name: "All jobs" }]),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await userEvent.click(await find(canvas));
+    await userEvent.keyboard("submarine");
+    await expect(await canvas.findByText("No row has these words.")).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "Show all rows again" })).toBeVisible();
+  },
+});
+
+/** Where the View is narrow, its "…" has it, and the field has a line of its own. */
+export const FindingRowsOnAPhone = meta.story({
+  ...inViews([{ name: "All jobs" }]),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await more(canvas, "All jobs"));
+    await userEvent.click(await item("Find rows"));
+    await expect(canvas.getByRole("textbox", { name: "Find rows" })).toHaveFocus();
+    await userEvent.keyboard("fence");
+    await expect(await canvas.findByRole("link", { name: /Mend the fence/ })).toBeVisible();
+    await waitFor(() => expect(canvas.queryByText(/Sharpen the shears/)).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "Show all rows again" }));
+    await expect(await canvas.findByText(/Sharpen the shears/)).toBeVisible();
+    await expect(await more(canvas, "All jobs")).toHaveFocus();
+    await userEvent.click(await more(canvas, "All jobs"));
+    await userEvent.click(await item("Find rows"));
+    await userEvent.keyboard("fence");
+    await waitFor(() => expect(canvas.queryByText(/Sharpen the shears/)).toBeNull());
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+  },
+});
+
 /** Each change counts at once: another condition, "any", another test, and one that goes. */
 export const FilterChanged = meta.story({
   ...inViews(),

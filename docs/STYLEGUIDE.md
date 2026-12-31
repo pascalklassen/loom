@@ -889,6 +889,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped. While
   that Property is in the Trash, the line has its Restore.
+- "Find rows" is a magnifier before Filter, which makes room for a field in its place; on a
+  narrow screen it is in the View's "…", and the field has a line of its own under the bar. It
+  leaves the rows that have all the words in their title or in a value that shows, counts
+  as they are typed, and changes nothing of the View: it is for whoever looks now alone. Esc
+  and its X have all rows back. Figures, a chart and a dashboard have none.
 - A Number is asked for in a field of the panel (`NumberAsked`), read as its values are:
   15 is 15% under percent. What can't be read stays, with the reason under it. Words to look
   for in a Text, a Web address or the titles are typed in one too (`WordsAsked`), which has the

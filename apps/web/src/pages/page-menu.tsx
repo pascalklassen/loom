@@ -36,6 +36,7 @@ import { copyMarkdownItem } from "./copy-page.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
 import { askWhereTo } from "./move-page-store.ts";
 import { askRepeat } from "../repeats/repeat-store.ts";
+import { outlineItem, useOutline } from "./outline.ts";
 import { newPage, setWide, usePages } from "./pages-query.ts";
 import { saveAsTemplate } from "./template-changes.ts";
 import { useEveryRowItem } from "./templates.tsx";
@@ -50,16 +51,20 @@ export function useClosedWorkspaceOf(page: Page) {
 export function PageMenu({
   page,
   historyShows,
+  chatShows,
   code,
 }: {
   page: Page;
   historyShows: boolean;
+  /** It floats over the Page's right part, where the outline would be. */
+  chatShows: boolean;
   /** Of a Custom block: whether its code shows in place of what it draws. */
   code?: { shows: boolean; show: (shows: boolean) => void } | undefined;
 }) {
   // Then there are no words in sight to find.
   const covered = useContext(Covered);
   const find = useFindItem();
+  const outline = useOutline(page.id);
   const router = useRouter();
   const keybindings = useSettings()?.keybindings;
   const closed = useClosedWorkspaceOf(page) !== undefined;
@@ -83,6 +88,7 @@ export function PageMenu({
       <TreeDropdownItems
         items={[
           ...(covered ? [] : [find]),
+          ...((isPhone || chatShows) && !covered && outline ? [outlineItem(outline)] : []),
           ...(isPhone && !covered && start ? [start] : []),
           // What is inside a Database are its rows, which its own New makes.
           ...(page.database

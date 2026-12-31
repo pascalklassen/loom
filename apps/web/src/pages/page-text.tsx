@@ -35,6 +35,7 @@ import { addressingIn, linkingIn } from "./link-editing.ts";
 import { LinkList } from "./link-list.tsx";
 import { PageOfTextContext } from "./linked.ts";
 import { pagesAround } from "./linked-pages.ts";
+import { useToldOutline } from "./outline.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
 import { clearOf } from "./seen-of.ts";
@@ -127,6 +128,7 @@ export function PageText({
     }),
     [editor],
   );
+  useToldOutline(editor, pageId, hidden);
   useEffect(() => {
     // Told, as a callout and code are drawn without their buttons then.
     if (editor.isEditable === readOnly) editor.setEditable(!readOnly);

@@ -3365,6 +3365,7 @@ export const en = {
     linkedFrom_one: "Linked from {{count}} Page",
     linkedFrom_other: "Linked from {{count}} Pages",
     openNamed: "Open “{{title}}”",
+    outline: "Outline",
     claudeIsEditing: "Claude is editing",
     inClosedWorkspace: "This Page is in “{{workspace}}”, a Workspace that is closed.",
     moveToProject: "Move to {{project}}",

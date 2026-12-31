@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
+  insideOf,
   plainTitleName,
   type databaseContract,
   type DatabaseDelta,
@@ -453,6 +454,42 @@ export class Databases {
           pages.move(page, to);
         }
         pages.giveValues(page, values);
+      }
+      return { changes: pages.changes() };
+    });
+  }
+
+  /** Has rows get titles and values, and makes the rows and the values of a Choice they need. */
+  giveCells({ databaseId, options, rows, added, under }: Asked<"giveCells">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      const database = this.#pages.find(databaseId);
+      if (!database) throw new PageError("not-found", () => t("refused.pages.gone"));
+      /** What a new one is called, by its Property. */
+      const made = new Map<string, Map<string, string>>();
+      for (const { propertyId, name } of options) {
+        const { id } = addOptionTo(pages, databaseId, propertyId, { name });
+        made.set(propertyId, (made.get(propertyId) ?? new Map()).set(name, id));
+      }
+      const byId = (values: Record<string, StoredValue | null>) =>
+        Object.fromEntries(
+          Object.entries(values).map(([property, value]) => {
+            const idOf = (name: string) => made.get(property)?.get(name) ?? name;
+            if (Array.isArray(value)) return [property, value.map(idOf)];
+            return [property, typeof value === "string" ? idOf(value) : value];
+          }),
+        );
+      for (const { page, title, values } of rows) {
+        if (this.#pages.find(page)?.parentId !== databaseId) {
+          throw new PageError("not-found", () => t("refused.databases.noRow"));
+        }
+        if (title !== undefined) pages.retitle(page, asLine(title));
+        pages.giveValues(page, byId(values));
+      }
+      // Each goes right under that row, or on top, so the first comes last.
+      for (const { title, values } of added.toReversed()) {
+        const row = { ...insideOf(database), title: asLine(title), values: byId(values) };
+        const { id } = pages.create(row);
+        if (under !== undefined) pages.move(id, { beside: under, edge: "after" });
       }
       return { changes: pages.changes() };
     });

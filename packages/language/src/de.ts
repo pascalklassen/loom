@@ -247,6 +247,7 @@ export const de = {
   },
   copied: {
     copying: "Wird kopiert …",
+    cells: { done: "Zellen kopiert", failed: "Die Zellen konnten nicht kopiert werden" },
     code: { done: "Code kopiert", failed: "Der Code konnte nicht kopiert werden" },
     details: { done: "Details kopiert", failed: "Die Details konnten nicht kopiert werden" },
     markdown: {
@@ -1049,6 +1050,36 @@ export const de = {
       emptyIn_other: "In {{count}} Zeilen leeren",
       changed_one: "{{property}} von {{count}} Zeile geändert",
       changed_other: "{{property}} von {{count}} Zeilen geändert",
+    },
+    /** Cells of a table that are picked together. */
+    cells: {
+      bar: "Ausgewählte Zellen",
+      count_one: "{{count}} Zelle ausgewählt",
+      count_other: "{{count}} Zellen ausgewählt",
+      copy: "Kopieren",
+      fillDown: "Nach unten ausfüllen",
+      fillRight: "Nach rechts ausfüllen",
+      empty: "Leeren",
+      changed_one: "{{count}} Zelle geändert",
+      changed_other: "{{count}} Zellen geändert",
+      emptied_one: "{{count}} Zelle geleert",
+      emptied_other: "{{count}} Zellen geleert",
+      addedRows_one: "{{count}} Zeile hinzugefügt",
+      addedRows_other: "{{count}} Zeilen hinzugefügt",
+      nothing: "Keine Zelle wurde geändert",
+      failed_one: "{{count}} Zelle konnte nicht geändert werden",
+      failed_other: "{{count}} Zellen konnten nicht geändert werden",
+      andRows_one: "{{count}} neue Zeile steht unter den anderen.",
+      andRows_other: "{{count}} neue Zeilen stehen unter den anderen.",
+      newValues_one: "Neuer Wert: {{names}}.",
+      newValues_other: "Neue Werte: {{names}}.",
+      newValuesMany_one: "{{count}} neuer Wert.",
+      newValuesMany_other: "{{count}} neue Werte.",
+      misfits_one: "{{count}} Zelle blieb, wie sie war: „{{words}}“ passt nicht in {{property}}.",
+      misfits_other:
+        "{{count}} Zellen blieben, wie sie waren. „{{words}}“ zum Beispiel passt nicht in {{property}}.",
+      outside_one: "{{count}} Zelle hatte keinen Platz in der Tabelle.",
+      outside_other: "{{count}} Zellen hatten keinen Platz in der Tabelle.",
     },
     /** A row beside its list. */
     beside: {

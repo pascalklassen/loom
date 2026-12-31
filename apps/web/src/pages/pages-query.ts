@@ -273,6 +273,18 @@ function showAhead(queryClient: QueryClient, changed: readonly Page[]): () => vo
   return () => swap((page) => (untouched(page) ? (before.get(page.id) ?? page) : page));
 }
 
+/** Shows Pages with other titles while another call does that, and answers with the way back. */
+export function showRetitled(
+  queryClient: QueryClient,
+  titles: ReadonlyMap<string, string>,
+): () => void {
+  const renamed = pagesNow(queryClient).flatMap((page) => {
+    const title = titles.get(page.id);
+    return title === undefined ? [] : [{ ...page, title }];
+  });
+  return showAhead(queryClient, renamed);
+}
+
 /** Shows a Page moved while another call does that, and answers with the way back. */
 export function showMoved(queryClient: QueryClient, pageId: string, to: PageTarget): () => void {
   const moved = movePage(pagesNow(queryClient), pageId, to);

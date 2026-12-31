@@ -216,6 +216,34 @@
 }
 
 /*
+ * A cell of a table that is picked with others (table-cell.tsx): the chosen fill over
+ * whatever the cell is set on, and a line in ink around all of them, which each cell at an
+ * edge draws its part of.
+ */
+@utility picked-cell {
+  --picked-line: 0.09375rem;
+  background-image: linear-gradient(var(--chosen), var(--chosen));
+  --muted-foreground: var(--foreground);
+  box-shadow:
+    inset 0 var(--picked-top, 0) var(--strong),
+    inset calc(-1 * var(--picked-right, 0rem)) 0 var(--strong),
+    inset 0 calc(-1 * var(--picked-bottom, 0rem)) var(--strong),
+    inset var(--picked-left, 0) 0 var(--strong);
+  &[data-picked~="top"] {
+    --picked-top: var(--picked-line);
+  }
+  &[data-picked~="right"] {
+    --picked-right: var(--picked-line);
+  }
+  &[data-picked~="bottom"] {
+    --picked-bottom: var(--picked-line);
+  }
+  &[data-picked~="left"] {
+    --picked-left: var(--picked-line);
+  }
+}
+
+/*
  * A row of a Database in the colour a rule of its View gives it (row-colours.ts). What the
  * row and its fixed ends are set on takes the fill, whether that is the page or a card, and
  * a caption steps up as on a chosen row. A faint one has no fill: its text steps back.

@@ -81,6 +81,7 @@ export function rememberChanges(
   queryClient: QueryClient,
   databaseId: string,
   call: Promise<unknown>,
+  pages: PagesOfIt = {},
 ): void {
   const act = remember(
     queryClient,
@@ -89,7 +90,7 @@ export function rememberChanges(
       (answer) => {
         const { changes = [] } = (answer ?? {}) as { changes?: number[] };
         remembered.set(changes, act);
-        return changes.length > 0 ? wayBackFrom(queryClient, changes) : null;
+        return changes.length > 0 ? wayBackFrom(queryClient, changes, pages) : null;
       },
       () => null,
     ),

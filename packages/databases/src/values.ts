@@ -216,7 +216,7 @@ export const listIn = (value: StoredValue | null | undefined): readonly string[]
   Array.isArray(value) ? value : [];
 
 /** An address without what every one starts with: "example.com/beans". */
-const siteOf = (address: string) =>
+export const siteOf = (address: string) =>
   address.replace(/^(?:https?:\/\/(?:www\.)?|mailto:|tel:)/, "").replace(/\/$/, "");
 
 /**

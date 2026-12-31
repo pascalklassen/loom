@@ -52,7 +52,7 @@ export default defineConfig({
     // No small file goes into the CSS or a script as a data: address, which the
     // server's Content-Security-Policy refuses: a subset of the mono font did.
     assetsInlineLimit: 0,
-    // Loom, and the desktop app's Quick note window.
-    rolldownOptions: { input: ["index.html", "quick-note.html"] },
+    // Loom, and the desktop app's own windows: Quick note, and the pictures of blocks.
+    rolldownOptions: { input: ["index.html", "quick-note.html", "block-picture.html"] },
   },
 });

@@ -28,6 +28,7 @@ import {
   groupStep,
   repeat,
   statusPart,
+  timelineStep,
   totalKind,
   totalLabel,
   rowColour,
@@ -205,7 +206,7 @@ const changedView = z.strictObject({
   layout: viewLayout
     .optional()
     .describe(
-      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month with the rows on their days, “feed”: one row under the other, each with what it shows and the beginning of its Page to read, “figures”: its `totals` alone as large numbers, each with its name under it, or “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it another day.",
+      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month with the rows on their days, “timeline”: a bar for each row from the day it begins to the day it ends, “feed”: one row under the other, each with what it shows and the beginning of its Page to read, “figures”: its `totals` alone as large numbers, each with its name under it, or “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it other days.",
     ),
   columnsFrom: propertyName
     .optional()
@@ -261,6 +262,20 @@ const changedView = z.strictObject({
     })
     .optional()
     .describe("Of a gallery: how its cards are drawn."),
+  timeline: z
+    .strictObject({
+      until: propertyName
+        .nullable()
+        .optional()
+        .describe(
+          "The Date the rows end on, or a Formula that gives one; null, as in a new one, for bars of one day.",
+        ),
+      step: timelineStep
+        .optional()
+        .describe("How much of it shows at once; a new one shows a “month”."),
+    })
+    .optional()
+    .describe("Of a timeline, beside `on`."),
   totals: z
     .array(
       z.strictObject({
@@ -333,7 +348,7 @@ const changedView = z.strictObject({
   on: propertyName
     .optional()
     .describe(
-      "Of a calendar: the Date whose days the rows stand on, or a Formula that gives one. Without it that is the due date, or else the first Date.",
+      "Of a calendar: the Date whose days the rows stand on, or a Formula that gives one; of a timeline the one they begin on. Without it that is the due date, or else the first Date.",
     ),
 });
 
@@ -355,6 +370,7 @@ export const viewInText = changedView
     groups: true,
     chart: true,
     gallery: true,
+    timeline: true,
     totals: true,
   })
   .extend({
@@ -496,6 +512,12 @@ export const loomToolInputs = {
   }),
   read: z.strictObject({
     page: pageAddress("The Page to read").optional(),
+    look: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Of a Custom block: pictures of what it draws, in light, in dark and on a phone, and what failed in its code. Gives you that instead of the code.",
+      ),
     attachment: z
       .string()
       .max(2000)

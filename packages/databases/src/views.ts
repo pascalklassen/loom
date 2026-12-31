@@ -35,7 +35,7 @@ import { askedTitle, propertiesOf } from "./properties.ts";
 import type { Gives } from "./formulas.ts";
 import { makesGroups } from "./groups.ts";
 import { totalsOfColumn, withTotal } from "./totals.ts";
-import { givesDays, shownType, valueInWords } from "./values.ts";
+import { givesDays, shownType, siteOf, valueInWords } from "./values.ts";
 
 type Properties = Pick<DatabaseSetup, "properties" | "titleName">;
 type Views = Pick<DatabaseSetup, "views">;
@@ -301,14 +301,21 @@ function holds(
     return test === "less-than" ? held < value : held > value;
   }
   if (asksForWords(test)) {
-    const text = valueInWords(property, held);
-    return contains(text, String(value)) === (test === "contains");
+    return (test === "contains") === hasWords(property, held, String(value));
   }
   if (!asksForValue(test)) return fits(held, plainly(test, today));
   const has = isPart(value)
     ? optionOf(property, held)?.part === value
     : held === value || (Array.isArray(held) && held.includes(String(value)));
   return has === (test === "is");
+}
+
+/** An address has them as it is shown, or as it is when it is copied. */
+function hasWords(property: Property, held: StoredValue | null, words: string): boolean {
+  if (contains(valueInWords(property, held), words)) return true;
+  if (shownType(property) !== "web" || typeof held !== "string") return false;
+  const short = siteOf(asLine(words));
+  return contains(held, words) || (short !== "" && contains(held, short));
 }
 
 /** Whether a text has these words in it, one after the other, as Search tells letters apart. */
@@ -552,6 +559,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   groups: null,
   chart: { kind: "bars", running: false },
   gallery: { size: "medium", preview: true },
+  timeline: { until: null, step: "month" },
   totals: [],
   colours: [],
 };
@@ -632,7 +640,7 @@ const isKept = (all: readonly unknown[], asked: object) =>
   all.some((each) => JSON.stringify(each) === JSON.stringify(asked));
 
 type Settings = Pick<View, "filters" | "sorts"> &
-  Partial<Pick<View, "by" | "on" | "groups" | "totals" | "colours">>;
+  Partial<Pick<View, "by" | "on" | "groups" | "timeline" | "totals" | "colours">>;
 
 /**
  * What is wrong with what a View is to be set to, or null. What stands in it already may
@@ -651,6 +659,12 @@ export function viewFault(
   }
   if (to.on && to.on !== was.on) {
     const property = propertyIn(setup, to.on);
+    if (!property) return { is: "gone" };
+    if (!givesDays(property)) return { is: "days", property };
+  }
+  const until = to.timeline?.until;
+  if (until && until !== was.timeline?.until) {
+    const property = propertyIn(setup, until);
     if (!property) return { is: "gone" };
     if (!givesDays(property)) return { is: "days", property };
   }

@@ -13,10 +13,12 @@ import type {
 import { columnProperties, columnsFrom, columnsOf } from "./boards.ts";
 import { dayProperties, daysFrom, rowsByDay } from "./calendars.ts";
 import { groupProperties, groupsFrom, newGroups } from "./groups.ts";
+import { hasDays } from "./layout-kinds.ts";
 import { shownIn } from "./properties.ts";
+import { untilOf } from "./timelines.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
-type GoesBy = Pick<View, "layout" | "by" | "on">;
+type GoesBy = Pick<View, "layout" | "by" | "on" | "timeline">;
 
 /**
  * What to set for a View to have this layout. What it goes by is what the View had for it
@@ -38,7 +40,8 @@ export function layoutSet(
       const { by } = columnsFrom(setup, was);
       return { layout, by: (by ?? columnProperties(setup)[0])?.id ?? was.by };
     }
-    case "calendar": {
+    case "calendar":
+    case "timeline": {
       const { on } = daysFrom(setup, was);
       return { layout, on: (on ?? dayProperties(setup)[0])?.id ?? was.on };
     }
@@ -54,7 +57,7 @@ export function layoutSet(
 /** The Property that says where a row stands in it, where there is one. A chart shows no rows. */
 function wentBy(setup: Properties, view: GoesBy): Property | null {
   if (view.layout === "board") return columnsFrom(setup, view).by;
-  if (view.layout === "calendar") return daysFrom(setup, view).on;
+  if (hasDays(view.layout)) return daysFrom(setup, view).on;
   return null;
 }
 
@@ -64,9 +67,12 @@ function wentBy(setup: Properties, view: GoesBy): Property | null {
  * its day.
  */
 export function toldIn(setup: Properties, view: GoesBy & Pick<View, "shown">): Property[] {
-  const by = wentBy(setup, view);
+  const until = view.layout === "timeline" ? untilOf(setup, view) : null;
   const shown = shownIn(setup, view);
-  return by && !shown.includes(by) ? [by, ...shown] : shown;
+  const first = [wentBy(setup, view), until].flatMap((each) =>
+    each && !shown.includes(each) ? each : [],
+  );
+  return [...new Set(first), ...shown];
 }
 
 /** The rows that fit a View, as they are met in it: column by column, or day by day and last those without one. */
@@ -79,7 +85,8 @@ export function rowsAsDrawn<Row extends { id: string }>(
   }: { setup: Properties; view: GoesBy; valuesOf: (rowId: string) => RowValues },
 ): readonly Row[] {
   const by = wentBy(setup, view);
-  if (!by) return rows;
+  // A timeline has a line for each, in the View's order.
+  if (!by || view.layout === "timeline") return rows;
   if (view.layout === "board") {
     return columnsOf(rows, { by, valuesOf }).flatMap((column) => column.rows);
   }

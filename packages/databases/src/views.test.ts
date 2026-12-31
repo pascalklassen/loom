@@ -138,6 +138,20 @@ describe("one condition", () => {
       ["https://loom.dev", "https://a.b"],
       "https://loom.dev",
     ],
+    // A copied address, whatever of it is shown.
+    [
+      "shop",
+      { test: "contains", value: "https://www.a.b/c/" },
+      ["https://www.a.b/c", "https://www.a.b", "https://loom.dev"],
+      "https://www.a.b/c",
+    ],
+    ["shop", { test: "lacks", value: "www.a" }, ["https://www.a.b", "https://a.b"], "https://a.b"],
+    [
+      "shop",
+      { test: "contains", value: "http://" },
+      ["https://a.b", "http://loom.dev"],
+      "http://loom.dev",
+    ],
     ["ticked", { test: "ticked" }, [true, null], "true"],
     ["ticked", { test: "unticked" }, [true, null], "null"],
     ["plans", { test: "filled" }, [["a page"], null], "a page"],

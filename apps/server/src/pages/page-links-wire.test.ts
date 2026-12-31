@@ -13,6 +13,9 @@ import { PageWindow } from "../testing/page-window.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
 import { connectClient, type WsClient } from "../testing/ws-client.ts";
 
+// Some start a server of their own, twice: on a busy machine that is close to the usual 5 s.
+vi.setConfig({ testTimeout: 30_000 });
+
 let server: SpawnedServer;
 beforeAll(async () => {
   server = await spawnServer(["--agent", "fake"], { clock: new Date(2026, 9, 1, 9) });

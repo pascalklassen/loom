@@ -21,4 +21,5 @@ Claude can write a Custom block as a small web app, one file of HTML, CSS and Ja
 - **A block that never ends** hangs by itself in the desktop window and in Chromium, which keep such a frame in a process of its own. A phone short of memory may not.
 - **What comes out of a block is a stranger's word.** Loom reads each message by a schema (`packages/blocks/src/messages.ts`), and shows what it says as text only.
 - `e2e/block-lock.spec.ts` lets a hostile block loose in the desktop app. A new way in or out of the frame gets its attempt there.
+- **Claude sees what it draws** in pictures that the desktop app takes in windows nobody sees, in the same frame (`apps/desktop/src/main/block-pictures.ts`). A Loom without the desktop app takes none, and Claude says that it hasn't seen the block.
 - A block takes its look from the Theme's tokens, and may have colours of its own. [ADR 0006](0006-a-theme-is-values-not-css.md) stays as it is: a Theme is values, and a block isn't one.

@@ -19,6 +19,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { asContent, linkToPage, titleIn } from "./content.ts";
+import { lookAtBlock } from "./look-at-block.ts";
 import type { Places } from "./place.ts";
 import { readAttachment } from "./read-attachment.ts";
 import {
@@ -52,6 +53,7 @@ export function readTool(
     | "texts"
     | "message"
     | "today"
+    | "drawBlock"
   >,
 ): AgentTool {
   const { sight, pages, databases, places, known } = tools;
@@ -59,7 +61,7 @@ export function readTool(
     description:
       "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. The Tasks that link to a Page come after its text. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
-    run: async ({ page: address, attachment, part = 1 }) => {
+    run: async ({ page: address, attachment, look, part = 1 }) => {
       if (address === undefined) {
         if (attachment === undefined) {
           throw new ToolRefusal("Name the Page to read, by its address: /pages/<id>.");
@@ -67,6 +69,7 @@ export function readTool(
         return readAttachment(tools, { of: tools.message, attachment, part });
       }
       const asked = sight.page(address);
+      if (look) return lookAtBlock(asked, tools.drawBlock);
       const before = textOf(pages, asked.id);
       if (attachment !== undefined) {
         return readAttachment(tools, { of: { page: asked, doc: before }, attachment, part });

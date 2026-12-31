@@ -745,6 +745,11 @@ no Save button and nothing that says "saved".
 - A callout is its icon, a button for another, beside its lines, on the soft
   fill. Code has the code editor's colours, with its language and Copy at the top
   right. Code and a table that are too wide scroll by themselves.
+- A table has a grip at the left of the row under the pointer and one over its column
+  (`table-grips.tsx`): dragged it moves that, clicked it selects it whole, and then `Alt` with
+  an arrow moves it too. The table's menu moves the row and column of the marked cell. The
+  first row's names stay names by their place: what comes there has them. A merged cell holds
+  its rows and columns together.
 - A picture is a third of the text wide, two thirds, or all of it, and never
   larger than it is. Its edges snap to these under a mouse; the menu has the
   same three. Its one caption stands under it in secondary text and is its `alt`.

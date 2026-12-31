@@ -1,6 +1,7 @@
 import { orpc } from "../rpc/client.ts";
+import type { Page } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import {
   caretIn,
@@ -46,7 +47,10 @@ const rules = synced(
 
 /** A Page with this text, whose synced block stands in two others as well. */
 function inThree(...blocks: Block[]) {
-  const story = writingOn(page, docOf(heading(1, "Beds"), ...blocks));
+  return standsInThree(page, ...blocks);
+}
+function standsInThree(of: Page, ...blocks: Block[]) {
+  const story = writingOn(of, docOf(heading(1, "Beds"), ...blocks));
   return {
     ...story,
     beforeEach: ({ loaded }: { loaded: Loaded }) => {
@@ -63,6 +67,9 @@ function inThree(...blocks: Block[]) {
     },
   };
 }
+
+const long =
+  "Early, before the sun is on the beds, and never on the leaves of the beans or the peas.";
 
 const says = (loaded: Loaded, ...expected: string[]) =>
   waitFor(() => expect(outline(serverOf(loaded, page.id).doc)).toBe(expected.join("\n")));
@@ -128,7 +135,7 @@ export const MadeOfABlock = meta.story({
     const html = await (await copied[0]!.getType("text/html")).text();
     await expect(html).toContain(`data-synced="${made.doc.firstChild!.attrs["id"]}"`);
     await expect(
-      whereButton(await blockWith(canvas, "Water early."), "Only here so far"),
+      whereButton(await blockWith(canvas, "Water early."), "Only on this Page"),
     ).toBeInTheDocument();
     // Pasted, it is the same block, and says the same from the first letter on.
     caretIn(await within(await textOf(canvas)).findByText("Below"), 5);
@@ -214,30 +221,99 @@ export const WrittenFromTheKeyboard = meta.story({
   },
 });
 
-/** On a phone the button is there with the caret, and the block's panel has the same. */
+/** The button stands clear of a first line that is as wide as the text. */
+export const AFullFirstLine = meta.story({
+  ...inThree(line("What goes for all of them:"), synced(id, line(long)), line("Below")),
+  play: async ({ canvas }) => {
+    const words = await within(await textOf(canvas)).findByText(long);
+    caretIn(words, 5);
+    const button = whereButton(words.closest<HTMLElement>(".synced")!, "In 3 Pages");
+    await waitFor(() => expect(button).toBeVisible());
+    const range = document.createRange();
+    range.selectNodeContents(words);
+    // A letter starts at least this far under the top of its line.
+    const letters = range.getClientRects()[0]!.top + 3;
+    await expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(letters);
+  },
+});
+
+/** In a locked Page it still says where else it stands, and stays synced. */
+export const InALockedPage = meta.story({
+  ...standsInThree(
+    { ...page, locked: true },
+    line("What goes for all of them:"),
+    rules,
+    line("The rest is as last year."),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const block = await blockWith(canvas, "Early, before the sun is on the beds.");
+    // There is no caret there: the pointer or Tab brings it.
+    whereButton(block, "In 3 Pages").focus();
+    await userEvent.keyboard("{Enter}");
+    const menu = within(await screen.findByRole("menu"));
+    const items = menu.getAllByRole("menuitem").map((each) => each.textContent);
+    await expect(items).toEqual(["Garden", "What the shed holds", "Copy and sync"]);
+  },
+});
+
+/** On a phone nothing lies over its words: the block's panel says where it stands. */
 export const OnAPhone = meta.story({
   ...inThree(line("What goes for all of them:"), rules, line("The rest is as last year.")),
   globals: { viewport: { value: "phone" } },
   play: async ({ canvas, userEvent }) => {
     const block = await blockWith(canvas, "Early, before the sun is on the beds.");
     caretIn(within(block).getByText("Early, before the sun is on the beds."), 5);
-    await waitFor(() => expect(whereButton(block, "In 3 Pages")).toBeVisible());
+    await expect(within(block).queryByRole("button")).toBeNull();
     await userEvent.click(await canvas.findByRole("button", { name: "This block" }));
     const panel = within(await canvas.findByRole("group", { name: "This block" }));
+    await expect(panel.getByRole("button", { name: "In 3 Pages" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Copy and sync" })).toBeInTheDocument();
     await expect(panel.getByRole("button", { name: "Stop syncing here" })).toBeInTheDocument();
   },
 });
 
-/** In German. */
+/** From there each of the others is a tap away. */
+export const WhereItStandsOnAPhone = meta.story({
+  ...inThree(line("What goes for all of them:"), rules, line("The rest is as last year.")),
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, userEvent }) => {
+    const block = await blockWith(canvas, "Early, before the sun is on the beds.");
+    caretIn(within(block).getByText("Early, before the sun is on the beds."), 5);
+    await userEvent.click(await canvas.findByRole("button", { name: "This block" }));
+    const panel = within(await canvas.findByRole("group", { name: "This block" }));
+    await userEvent.click(panel.getByRole("button", { name: "In 3 Pages" }));
+    const rows = panel.getAllByRole("button").map((each) => each.textContent);
+    await expect(rows).toEqual(["Back", "Garden", "What the shed holds"]);
+  },
+});
+
+/** In German, with its menu open. */
 export const InGerman = meta.story({
   ...inThree(rules),
   globals: { language: "de-DE" },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
     const words = await canvas.findByText("Early, before the sun is on the beds.");
     caretIn(words, 5);
-    const block = words.closest<HTMLElement>(".synced")!;
-    await waitFor(() => expect(whereButton(block, "In 3 Seiten")).toBeVisible());
-    await fireEvent.pointerMove(words);
+    const button = whereButton(words.closest<HTMLElement>(".synced")!, "In 3 Seiten");
+    await waitFor(() => expect(button).toBeVisible());
+    await userEvent.click(button);
+    await expect(
+      await screen.findByRole("menuitem", { name: "Hier nicht mehr synchronisieren" }),
+    ).toBeVisible();
+  },
+});
+
+/** In German on a phone, with all that can be done to it. */
+export const InGermanOnAPhone = meta.story({
+  ...inThree(rules),
+  globals: { language: "de-DE", viewport: { value: "phone" } },
+  play: async ({ canvas, userEvent }) => {
+    caretIn(await canvas.findByText("Early, before the sun is on the beds."), 5);
+    await userEvent.click(await canvas.findByRole("button", { name: "Dieser Block" }));
+    const panel = await canvas.findByRole("group", { name: "Dieser Block" });
+    const stop = within(panel).getByRole("button", { name: "Hier nicht mehr synchronisieren" });
+    stop.scrollIntoView({ block: "end" });
+    await expect(stop).toBeVisible();
+    await expect(panel.scrollWidth).toBe(panel.clientWidth);
   },
 });

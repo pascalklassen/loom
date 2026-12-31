@@ -4120,7 +4120,7 @@ export const en = {
       copy: "Copy and sync",
       stop: "Stop syncing here",
       alsoIn: "Also in",
-      onlyHere: "Only here so far",
+      onlyHere: "Only on this Page",
       inPages_one: "In {{count}} Page",
       inPages_other: "In {{count}} Pages",
     },

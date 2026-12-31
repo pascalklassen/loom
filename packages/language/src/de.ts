@@ -4144,7 +4144,7 @@ export const de = {
       copy: "Synchron kopieren",
       stop: "Hier nicht mehr synchronisieren",
       alsoIn: "Auch in",
-      onlyHere: "Bisher nur hier",
+      onlyHere: "Nur auf dieser Seite",
       inPages_one: "In {{count}} Seite",
       inPages_other: "In {{count}} Seiten",
     },

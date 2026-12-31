@@ -184,6 +184,8 @@ export async function sendBlocks(client: QueryClient, input: unknown) {
 export async function fromTable(client: QueryClient, input: unknown) {
   const { pageId, version, at } = input as { pageId: string; version: number; at: number };
   const server = SamplePageServers.in(client).of(pageId);
+  // Loom makes all of it or nothing.
+  if (!server.reachable) throw new TypeError("Failed to fetch");
   const table = server.doc.nodeAt(at)!;
   const over = server.doc.resolve(at).nodeBefore;
   const title = over?.type.name === "heading" ? over.textContent : server.title;

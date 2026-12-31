@@ -32,3 +32,9 @@ export const moveKeys = { up: "Alt+ArrowUp", down: "Alt+ArrowDown" } satisfies R
   string,
   Chord
 >;
+
+/** For a table's row or column, once it is selected as a whole. */
+export const moveLineKeys = {
+  row: { back: moveKeys.up, on: moveKeys.down },
+  column: { back: "Alt+ArrowLeft", on: "Alt+ArrowRight" },
+} satisfies Record<string, Record<string, Chord>>;

@@ -48,7 +48,7 @@ import { use } from "react";
 import { useIsHere } from "../attachments/attachment-query.ts";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import type { Chord } from "../keyboard/chords.ts";
-import { moveKeys } from "../keyboard/text-keys.ts";
+import { moveKeys, moveLineKeys } from "../keyboard/text-keys.ts";
 import { useAskAbout } from "./ask-claude.tsx";
 import { act, grip, grippedIn } from "./block-editing.ts";
 import { glideBlocks } from "./block-motion.ts";
@@ -78,6 +78,7 @@ import {
   linesIn,
   moveLine,
   placeInTable,
+  selectedLine,
   type Line,
   type TableChange,
 } from "./table-editing.ts";
@@ -272,7 +273,8 @@ export const kindChoices = (
 const move = (state: EditorState, view: EditorView, blocks: Held, by: -1 | 1): DoingAction => ({
   name: by < 0 ? t("shell.moveUp") : t("shell.moveDown"),
   sign: by < 0 ? MoveUp : MoveDown,
-  keys: by < 0 ? moveKeys.up : moveKeys.down,
+  // With a whole row selected they move that.
+  ...(selectedLine(state)?.line === "row" ? {} : { keys: by < 0 ? moveKeys.up : moveKeys.down }),
   withheld: canMove(state.doc, blocks, by) ? null : by < 0 ? t("shell.atTop") : t("shell.atBottom"),
   run: () => glideBlocks(view, () => act(view, (tr, each) => moveBy(tr, each, by))),
 });
@@ -326,6 +328,7 @@ function tableActions(
   const noCell = cell === null ? t(`pages.block.${press}Cell`) : null;
   const node = state.doc.nodeAt(table)!;
   const place = cell === null ? null : placeInTable(node, table, cell);
+  const selected = selectedLine(state)?.line;
   return [
     ...tableChanges().map(({ change, name, sign }) => ({
       name,
@@ -340,6 +343,7 @@ function tableActions(
       return {
         name,
         sign,
+        ...(line === selected ? { keys: moveLineKeys[line][by < 0 ? "back" : "on"] } : {}),
         withheld: noCell ?? (isAtEnd ? atEnd : isHeld ? t("pages.block.mergedCells") : null),
         run: () => act(view, (tr) => moveLine(tr, table, line, from, from + by)),
       };

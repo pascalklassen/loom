@@ -8,6 +8,7 @@ import { t } from "@loom/language";
 import { BrowserWindow, nativeTheme, screen } from "electron";
 import { appIcon, keepInLoom, loadWithRetry, pagePreferences } from "./loom-page.ts";
 import { boundsOn, leave, moveTo, windowKind } from "./quick-note-placing.ts";
+import { offerTextMenu } from "./right-click.ts";
 import { chromeColours } from "./title-bar.ts";
 
 export interface QuickNoteWindow {
@@ -53,6 +54,7 @@ export function quickNoteWindow({
     window = made;
     hasPainted = false;
     keepInLoom(made, origin);
+    offerTextMenu(made);
     made.on("close", (event) => {
       if (quitting()) return;
       event.preventDefault();

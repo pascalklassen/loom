@@ -35,6 +35,7 @@ import {
   hasOptions,
   takesColours,
   isLastOfPart,
+  isMirror,
   kindOf,
   kindTrouble,
   namesKept,
@@ -43,6 +44,7 @@ import {
   listIn,
   nameTrouble,
   optionTrouble,
+  otherSidesOf,
   plainView,
   repeatOf,
   ruleTrouble,
@@ -65,6 +67,7 @@ import { refuseNotesDay } from "../daily-notes/daily-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
 import { PageError, refuseFor } from "../pages/page-error.ts";
 import {
+  dropLostProperties,
   pageInTrash,
   propertyInTrash,
   putInTrash,
@@ -639,6 +642,7 @@ function changeProperty(
     if (!isBack) {
       refuseSets(setup, change.to);
       refuseRules(setup, change.to, change.to.rules ?? []);
+      refuseOtherSide(tx, databaseId, change.to);
     }
     const to = { ...change.to, name, ...kept };
     putProperty(tx, databaseId, to);
@@ -734,8 +738,18 @@ function changeProperty(
   if (before.type !== "pages") {
     throw new PageError("invalid", () => t("refused.databases.limitType"));
   }
+  if (isMirror(before)) {
+    throw new PageError("invalid", () => t("refused.databases.otherSideLimit"));
+  }
   if (change.field === "linksTo") {
     const linksTo = change.to ?? undefined;
+    const [other] = linksTo === before.linksTo ? [] : otherSidesIn(tx, before.id);
+    if (other) {
+      const { name } = other.property;
+      throw new PageError("conflict", () =>
+        t("refused.databases.hasOtherSide", { property: name }),
+      );
+    }
     if (linksTo) refuseLimit(tx, databaseId, before, { linksTo });
     writeSetup(tx, { ...before, linksTo });
     return { ...change, before: before.linksTo ?? null };
@@ -743,6 +757,87 @@ function changeProperty(
   if (change.to) refuseLimit(tx, databaseId, before, { single: true });
   writeSetup(tx, { ...before, single: change.to || undefined });
   return { ...change, before: before.single ?? false };
+}
+
+/** The other sides that a Property has, in whichever Database: one at most, but for one that came back. */
+export const otherSidesIn = (db: Reader, propertyId: string) =>
+  otherSidesOf(everyDatabase(db), propertyId);
+
+/**
+ * The Property that one is the other side of, with the Database it is in; undefined while
+ * that is in the Trash, or links elsewhere by now.
+ */
+export function linkBehind(
+  db: Reader,
+  databaseId: string,
+  { mirrors }: Pick<Property, "mirrors">,
+): { property: Property; databaseId: string } | undefined {
+  const found = mirrors === undefined ? undefined : propertyOf(db, mirrors);
+  const isIt =
+    found && !found.takenBack && !found.property.deleted && found.property.linksTo === databaseId;
+  return isIt && !isMirror(found.property) ? found : undefined;
+}
+
+/** Throws why a new Property can't be the other side of what it names, if it names anything. */
+function refuseOtherSide(tx: Reader, databaseId: string, property: Property): void {
+  if (!isMirror(property)) return;
+  const behind = linkBehind(tx, databaseId, property);
+  if (!behind || property.type !== "pages" || property.linksTo !== behind.databaseId) {
+    throw new PageError("invalid", () => t("refused.databases.otherSideOfNone"));
+  }
+  const [other] = otherSidesIn(tx, behind.property.id);
+  if (!other) return;
+  const { name } = other.property;
+  throw new PageError("conflict", () => t("refused.databases.otherSideThere", { property: name }));
+}
+
+/** The rows that link to a Page by a Property of theirs, as its other side shows them. */
+export const rowsLinking = (
+  db: Reader,
+  { property, databaseId }: { property: Pick<Property, "id">; databaseId: string },
+  { id, template }: Pick<Page, "id" | "template">,
+): string[] =>
+  db
+    .all<{ page: string }>(
+      `SELECT pages.id AS page FROM property_values JOIN pages ON pages.id = page_id
+       WHERE property_id = ? AND instr(value, ?) > 0 AND parent_id = ? AND ${isRow}
+         AND NOT ${pageInTrash} AND (template IS NULL OR template IS ?)
+       ORDER BY created_at, pages.rowid`,
+      property.id,
+      id,
+      databaseId,
+      template ?? null,
+    )
+    .map(({ page }) => page);
+
+/**
+ * What goes into the Trash or comes out of it along with a Property: the other side of a link
+ * goes with it, and comes back with it if it went then. A link comes back with its other side.
+ */
+export function alongInTrash(
+  db: Reader,
+  propertyId: string,
+  goes: boolean,
+): { databaseId: string; id: string }[] {
+  const there = everyDatabase(db).filter(({ deleted }) => !deleted);
+  if (goes) {
+    return otherSidesOf(there, propertyId).map(({ property, database }) => ({
+      databaseId: database.id,
+      id: property.id,
+    }));
+  }
+  const all = there.flatMap(({ id: databaseId, properties }) =>
+    properties.flatMap((property) => (property.deleted ? [{ ...property, databaseId }] : [])),
+  );
+  const mirrors = propertyOf(db, propertyId)?.property.mirrors;
+  // One that went with it was put there right before it.
+  const wentBefore = db.get<{ id: string }>(
+    `SELECT id FROM trash WHERE rowid = (SELECT rowid - 1 FROM trash WHERE id = ?)`,
+    propertyId,
+  )?.id;
+  return all
+    .filter((each) => (each.mirrors === propertyId ? each.id === wentBefore : each.id === mirrors))
+    .map(({ id, databaseId }) => ({ databaseId, id }));
 }
 
 /** Why a Property can't get another type, whatever else its Database has; undefined when it may. */
@@ -1030,10 +1125,23 @@ function putView(tx: WriteTransaction, databaseId: string, view: View): void {
 const restOf = ({ id: _id, position: _p, name: _n, type: _t, deleted: _d, ...rest }: Property) =>
   JSON.stringify(rest);
 
-/** Lets go of a Property for good, with its values. */
-export function forgetProperty(tx: WriteTransaction, propertyId: string): void {
+/** Lets go of a Property for good, with its values. Answers as `dropLostOtherSides` does. */
+export function forgetProperty(tx: WriteTransaction, propertyId: string): string[] {
   tx.run("DELETE FROM properties WHERE id = ?", propertyId);
   takeFromTrash(tx, propertyId);
+  return dropLostOtherSides(tx);
+}
+
+/** Lets go of the other sides of links that are gone for good, and says of which Databases they were. */
+export function dropLostOtherSides(tx: WriteTransaction): string[] {
+  const lost = "setup ->> 'mirrors' NOT IN (SELECT id FROM properties)";
+  const databases = tx.all<{ id: string }>(
+    `SELECT DISTINCT database_id AS id FROM properties WHERE ${lost}`,
+  );
+  if (databases.length === 0) return [];
+  tx.run(`DELETE FROM properties WHERE ${lost}`);
+  dropLostProperties(tx);
+  return databases.map(({ id }) => id);
 }
 
 const writeSetup = (tx: WriteTransaction, property: Property): void =>

@@ -18,7 +18,7 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { ledBy, weekdays } from "@loom/ui/lib/month";
 import { Plus } from "lucide-react";
-import { use, useLayoutEffect, useRef, type DragEvent, type KeyboardEvent } from "react";
+import { use, useLayoutEffect, useRef, type PointerEvent, type KeyboardEvent } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import type { MonthProps } from "./month-parts.tsx";
 import { NewRowTitle } from "./new-row.tsx";
@@ -259,7 +259,7 @@ const barHeight = "h-7 touch:h-11";
 const barMark = (bar: CalendarBar<Page>) => ({ "data-bar-from": bar.from, "data-bar-to": bar.to });
 
 /** The day that is under the pointer, where a bar may lie over that of its own `day`. */
-export function dayUnder({ target, clientX }: DragEvent, day: Day): Day {
+export function dayUnder({ target, clientX }: PointerEvent, day: Day): Day {
   const bar = target instanceof Element ? target.closest<HTMLElement>("[data-bar-from]") : null;
   if (!bar) return day;
   const [from, to] = [bar.dataset["barFrom"]!, bar.dataset["barTo"]!];

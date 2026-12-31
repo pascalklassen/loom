@@ -17,7 +17,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import type { Node } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
 import { NodeViewWrapper, useEditorState, type ReactNodeViewProps } from "@tiptap/react";
-import { use, useRef, type ReactNode } from "react";
+import { use, type ReactNode } from "react";
 import { OnlyToRead } from "../databases/only-to-read.ts";
 import { notText } from "../find/drawn-text.ts";
 import { formatChord } from "../keyboard/chords.ts";
@@ -87,8 +87,6 @@ export function DatabaseBlock({
       return box === null ? null : lookOf(state.doc.nodeAt(box));
     },
   });
-  /** During a press that takes the focus from the text for nothing. */
-  const takesFocus = useRef(false);
   // What a change took away isn't there to be used, and in a chat there is no room for it.
   const isGone = decorations.some(
     ({ spec, type }) => (type.attrs ?? spec)["data-change"] === "removed",
@@ -100,15 +98,9 @@ export function DatabaseBlock({
       contentEditable={false}
       // Whoever writes goes on writing after a press where there is nothing to press.
       onMouseDown={(event: React.MouseEvent<HTMLElement>) => {
-        const isAt = (selector: string) => (event.target as Element).closest(selector) !== null;
-        if (!editor.view.hasFocus() || isAt("a, button, input, textarea")) return;
-        if (!isAt("[draggable=true]")) return event.preventDefault();
-        // Stopping this press would stop a drag too, so the focus it is about to take goes back.
-        takesFocus.current = true;
-        setTimeout(() => (takesFocus.current = false));
-      }}
-      onFocus={() => {
-        if (takesFocus.current) editor.view.focus();
+        const isPressed = (event.target as Element).closest("a, button, input, textarea") !== null;
+        if (!editor.view.hasFocus() || isPressed) return;
+        event.preventDefault();
       }}
       onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
         if (event.key !== "Escape" || event.defaultPrevented || !editor.isEditable) return;

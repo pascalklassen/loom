@@ -135,14 +135,40 @@ export function attachmentPartUrl(id: string, { size, at }: { size: number; at: 
 /** Whether a file by this name opens in the browser. What isn't a PDF or a picture is only saved. */
 export const isPdf = (name: string): boolean => /\.pdf$/i.test(name);
 
+/** What a browser may play, by the ending of its name; whether it can is up to what is inside. */
+const played: Readonly<Record<string, string>> = {
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+  ogv: "video/ogg",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  oga: "audio/ogg",
+  opus: "audio/ogg",
+  flac: "audio/flac",
+};
+const playedAs = (name: string): string | undefined =>
+  played[/\.([a-z0-9]+)$/i.exec(name)?.[1]!.toLowerCase() ?? ""];
+
+/** Whether a file by this name is a video or a sound; null for any other. */
+export function playsAs(name: string): "video" | "sound" | null {
+  const type = playedAs(name);
+  if (!type) return null;
+  return type.startsWith("video") ? "video" : "sound";
+}
+
 /**
  * What an Attachment by this name is served as, and whether it may show when it is
  * opened on its own. Whatever isn't listed is bytes to save, a website above all.
- * An SVG shows inside a Page, where it can run nothing, and is saved otherwise.
+ * An SVG shows inside a Page, where it can run nothing, and is saved otherwise, as is a video.
  */
 export function attachmentServedAs(name: string): { type: string; opens: boolean } {
   if (isPdf(name)) return { type: "application/pdf", opens: true };
   const type = imageTypeOf(name);
   if (type) return { type, opens: type !== "image/svg+xml" };
-  return { type: "application/octet-stream", opens: false };
+  return { type: playedAs(name) ?? "application/octet-stream", opens: false };
 }

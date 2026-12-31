@@ -1,19 +1,21 @@
 // What a Pages Property may link to, in its panel: any Page, or the rows of one
-// Database, and one of them or several. A limit is taken once every link fits.
+// Database, and one of them or several. A limit is taken once every link fits. That one
+// Database can show the other side of it, which rows link to its own, in a Property there.
 
 import { pagesInReachOf, pageTitle, rowsIn, type Page, type Property } from "@loom/contract";
-import { limitTrouble, listIn } from "@loom/databases";
+import { limitTrouble, listIn, otherSidesOf } from "@loom/databases";
 import { t } from "@loom/language";
 import { Checkbox } from "@loom/ui/components/checkbox";
-import { useQueryClient } from "@tanstack/react-query";
+import { Switch } from "@loom/ui/components/switch";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { usePageNames } from "../pages/linked.ts";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { useProjects } from "../projects/projects-query.ts";
-import type { OpenDatabase } from "./database-query.ts";
+import { databasesQuery, did, type OpenDatabase } from "./database-query.ts";
 import { Picker } from "./picker.tsx";
-import { changeProperty } from "./property-changes.ts";
+import { addProperty, changeProperty, removeProperty } from "./property-changes.ts";
 
 export function PagesSetup({
   databaseId,
@@ -40,8 +42,14 @@ export function PagesSetup({
       (a, b) =>
         a.project.localeCompare(b.project) || pageTitle(a.page).localeCompare(pageTitle(b.page)),
     );
+  const other = useOtherSide(property);
   const limit = (to: { linksTo?: string | null; single?: boolean }) => {
     const next = { linksTo, single, ...to };
+    if (next.linksTo !== linksTo && other) {
+      const why = t("refused.databases.hasOtherSide", { property: other.property.name });
+      setTrouble({ of: "linksTo", why });
+      return;
+    }
     const held = rowsIn(pages, { id: databaseId }).map(({ id }) =>
       listIn(database.valuesOf(id)[property.id]),
     );
@@ -83,6 +91,79 @@ export function PagesSetup({
         {t("databases.setup.onePage")}
       </Checkbox>
       {troubleOf("single")}
+      {linksTo !== undefined && (
+        <ShowThere key={linksTo} databaseId={databaseId} property={property} home={linksTo} />
+      )}
     </div>
+  );
+}
+
+/** Whether the Database that the links lead to shows the other side of them, in a Property of its own. */
+function ShowThere({
+  databaseId,
+  property,
+  home,
+}: {
+  databaseId: string;
+  property: Property;
+  home: string;
+}) {
+  const queryClient = useQueryClient();
+  const nameOf = usePageNames();
+  const other = useOtherSide(property);
+  const isThere = other !== undefined;
+  /** What was asked for, until the Databases say it is so. */
+  const [asked, setAsked] = useState<boolean | null>(null);
+  if (asked === isThere) setAsked(null);
+  const turn = async (on: boolean) => {
+    setAsked(on);
+    if (!on) {
+      if (other) await removeProperty(queryClient, home, other.property, databaseId);
+      setAsked(null);
+      return;
+    }
+    const made = await addProperty(queryClient, home, {
+      name: "",
+      type: "pages",
+      mirrors: property.id,
+      at: databaseId,
+      view: undefined,
+    });
+    if (!made) {
+      setAsked(null);
+      return;
+    }
+    const words = { database: nameOf(home), property: made.property.name };
+    did(queryClient, t("databases.done.otherSide", words), made.changes);
+  };
+  return (
+    <Switch className="mx-1" checked={asked ?? isThere} onCheckedChange={(on) => void turn(on)}>
+      {home === databaseId
+        ? t("databases.setup.showOtherWay")
+        : t("databases.setup.showThere", { database: nameOf(home) })}
+    </Switch>
+  );
+}
+
+/** The Property that shows the other side of a link, and its Database. */
+function useOtherSide({ id, linksTo }: Property) {
+  const { data: databases = [] } = useQuery(databasesQuery);
+  const there = databases.filter((each) => each.id === linksTo);
+  return otherSidesOf(there, id)[0];
+}
+
+/** The same panel for the other side: it is set up where the link is. */
+export function OtherSideSetup({ property: { linksTo, mirrors } }: { property: Property }) {
+  const nameOf = usePageNames();
+  const { data: databases = [] } = useQuery(databasesQuery);
+  const link = databases
+    .find(({ id }) => id === linksTo)
+    ?.properties.find(({ id }) => id === mirrors);
+  return (
+    link && (
+      <p className="px-1 text-xs text-muted-foreground">
+        {t("databases.setup.otherSide", { database: nameOf(linksTo!), property: link.name })}
+      </p>
+    )
   );
 }

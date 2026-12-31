@@ -125,6 +125,47 @@ export const WidthsOnAPhone = meta.story({
   },
 });
 
+const played = docOf(
+  line("How the gate closes, and what it sounds like when it doesn't."),
+  file(5, "gate.webm", 18_500_000),
+  file(6, "creaking.ogg", 340_000),
+  line("The old one is only there to save."),
+  file(7, "gate-2019.mov", 48_000_000),
+);
+/** A video and a sound play over their lines. What the browser can't play has its line alone. */
+async function plays(canvas: Canvas) {
+  const text = await textOf(canvas);
+  const video = await within(text).findByLabelText<HTMLVideoElement>("gate.webm");
+  await waitFor(() => expect(video.videoWidth).toBe(640));
+  await expect(video.paused).toBe(true);
+  await expect(within(text).getByLabelText("creaking.ogg")).toBeVisible();
+  await waitFor(() => expect(within(text).queryByLabelText("gate-2019.mov")).toBeNull());
+  await expect(within(text).getByRole("link", { name: /^gate-2019.mov/ })).toBeVisible();
+  return video;
+}
+
+export const VideoAndSound = meta.story({
+  ...pageWith(played),
+  play: async ({ canvas }) => {
+    const video = await plays(canvas);
+    video.muted = true;
+    await video.play();
+    await waitFor(() => expect(video.currentTime).toBeGreaterThan(0.2));
+    video.pause();
+  },
+});
+
+/** On a phone. */
+export const VideoAndSoundOnAPhone = meta.story({
+  ...pageWith(played),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await plays(canvas);
+    const main = canvas.getByRole("main");
+    await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
 const captioned = docOf(
   line("Along the fence:"),
   picture(2, "beans.jpg", { shown: "medium", caption: beans }),

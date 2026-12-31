@@ -11,6 +11,8 @@ import {
 import type { FileAttrs, PageDoc, PictureAttrs } from "@loom/pages";
 import type { AttachmentServer } from "./attachment-server.ts";
 import samplePhoto from "./sample-photo.svg";
+import sampleSound from "./sample-sound.ogg";
+import sampleVideo from "./sample-video.webm";
 import { useSending, type SendingTrouble } from "./sending.ts";
 
 type Block = NonNullable<PageDoc["content"]>[number] & { type: string };
@@ -96,6 +98,10 @@ export class SampleAttachmentServer implements AttachmentServer {
 
   url = (id: string, name: string, options?: { save?: boolean }): string => {
     const arrived = this.arrived.get(id);
+    // A browser can't play this one.
+    if (!options?.save && name.endsWith(".mov")) return samplePhoto;
+    if (!options?.save && name.endsWith(".webm")) return sampleVideo;
+    if (!options?.save && name.endsWith(".ogg")) return sampleSound;
     if (!imageTypeOf(name) || options?.save) return attachmentUrl(id, name, options);
     return arrived ? URL.createObjectURL(arrived) : samplePhoto;
   };

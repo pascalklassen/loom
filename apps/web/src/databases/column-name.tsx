@@ -68,6 +68,7 @@ function MenuName({
   menu,
   children,
   onKeyDown,
+  onPointerDown,
   ...props
 }: Omit<ComponentProps<"button">, "type"> & { menu: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -83,7 +84,10 @@ function MenuName({
           disabled={false}
           data-disabled={undefined}
           {...props}
-          onPointerDown={() => (wasOpen.current = open)}
+          onPointerDown={(event) => {
+            onPointerDown?.(event);
+            wasOpen.current = open;
+          }}
           onClick={(event) => setOpen(event.detail === 0 || !wasOpen.current)}
           onKeyDown={(event) => {
             onKeyDown?.(event);
@@ -207,6 +211,7 @@ export function ColumnName({
     const before = stepped(ids, id, by);
     if (before === undefined) return;
     focusAfter(button);
+    order.glides();
     place(id, before);
   };
   const isDue = due.some(({ picked }) => picked);

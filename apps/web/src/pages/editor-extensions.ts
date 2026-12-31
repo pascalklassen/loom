@@ -105,7 +105,7 @@ const viewed =
 const stopEvent = ({ event }: { event: Event }): boolean =>
   !event.type.startsWith("drag") &&
   event.type !== "drop" &&
-  (event.target as Element).closest?.("a, button, textarea, [data-edge]") != null;
+  (event.target as Element).closest?.("a, button, textarea, video, audio, [data-edge]") != null;
 
 /**
  * All that is done in a View is its own: rows are dragged in it, and its keys are its

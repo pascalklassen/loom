@@ -159,10 +159,12 @@ export const RulesInOrder = meta.story({
   play: async ({ canvas, userEvent, loaded }) => {
     const panel = await openColours(canvas, userEvent);
     const lines = () => within(panel.getByRole("list", { name: "Rules" })).getAllByRole("listitem");
-    const drag = dragging(lines()[2]!.querySelector("[draggable=true]")!, lines()[1]!, { y: 2 });
+    const drag = dragging(lines()[2]!.querySelector("[data-drag-source]")!, lines()[1]!, { y: 2 });
     await drag.over();
     // A line shows where it goes.
-    await waitFor(() => expect(lines()[1]!.querySelector(".bg-strong")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(lines()[1]!.querySelector("[data-slot=landing]")).toBeInTheDocument(),
+    );
     drag.drop();
     await waitFor(() =>
       expect(coloursNow(loaded)).toEqual([every[0], every[2], every[1], every[3]]),

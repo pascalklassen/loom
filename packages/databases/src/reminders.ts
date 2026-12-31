@@ -2,16 +2,19 @@
 // said before, is the caller's to know.
 
 import {
-  firstDay,
   pageTitle,
+  spanOf,
+  type DateSpan,
   type DatabaseSetup,
   type Day,
+  type Property,
   type Reminded,
   type Reminder,
   type RowValues,
   type ValuesOfRow,
 } from "@loom/contract";
-import { t, listed } from "@loom/language";
+import { t } from "@loom/language";
+import { clockInWords, minutesLater } from "./dates.ts";
 import { addDays, dayInWords } from "./days.ts";
 import { optionsOf, statusOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
@@ -21,7 +24,24 @@ import { givesDays } from "./values.ts";
 export type Moment = string;
 
 const dayAt = (moment: Moment): Day => moment.slice(0, 10);
-const momentOf = (day: Day, { before, at }: Reminder): Moment => `${addDays(day, -before)}T${at}`;
+/** When it is said for a Date; null for minutes before one that has no time. */
+function momentOf({ from, at }: DateSpan, reminder: Reminder): Moment | null {
+  if (!("minutes" in reminder)) return `${addDays(from, -reminder.before)}T${reminder.at}`;
+  return at === undefined ? null : minutesLater(from, at, -reminder.minutes);
+}
+
+/** The moments a value is reminded of at, by its Property and by itself. */
+export const momentsOf = (property: Pick<Property, "remind">, value: unknown): Moment[] => {
+  const span = spanOf(value);
+  if (!span) return [];
+  return remindersOf(property, span).flatMap((each) => momentOf(span, each) ?? []);
+};
+
+/** All that is said for a Date: what its Property says for each, and what it has of its own. */
+const remindersOf = (
+  { remind = [] }: Pick<Property, "remind">,
+  { remind: own }: DateSpan,
+): readonly Reminder[] => (own ? [...remind, own] : remind);
 
 /** What is offered first. */
 export const usualReminders: readonly Reminder[] = [
@@ -32,42 +52,26 @@ export const usualReminders: readonly Reminder[] = [
   { before: 7, at: "09:00" },
 ];
 
+/** The same for a Date with a time, which it is counted back from. */
+export const usualMinutes: readonly number[] = [0, 5, 10, 15, 30, 60, 120];
+
+/** Whether two are one and the same. */
+export const sameReminder = (one: Reminder, other: Reminder): boolean =>
+  "minutes" in one
+    ? "minutes" in other && one.minutes === other.minutes
+    : !("minutes" in other) && one.before === other.before && one.at === other.at;
+
 /** Each once. They stay in the order they were given, so none moves under the person's hand. */
 export const tidyReminders = (reminders: readonly Reminder[]): Reminder[] =>
   reminders.filter(
-    (one, index) =>
-      reminders.findIndex(({ before, at }) => before === one.before && at === one.at) === index,
+    (one, index) => reminders.findIndex((each) => sameReminder(each, one)) === index,
   );
 
-/** As they come, the earliest first. */
-const asTheyCome = (reminders: readonly Reminder[]): Reminder[] =>
-  reminders.toSorted((a, b) => b.before - a.before || (a.at < b.at ? -1 : 1));
-
-/** "on the day", "the day before", "3 days before", "a week before". */
-function beforeWithin(before: number): string {
-  if (before === 0) return t("databases.reminders.onDay");
-  if (before === 1) return t("databases.reminders.dayBefore");
-  if (before === 7) return t("databases.reminders.weekBefore");
-  return before % 7 === 0
-    ? t("databases.reminders.weeksBefore", { many: before / 7 })
-    : t("databases.reminders.daysBefore", { many: before });
-}
-
-/** The same by itself: "On the day". */
-export function beforeInWords(before: number): string {
-  const words = beforeWithin(before);
-  return `${words[0]!.toUpperCase()}${words.slice(1)}`;
-}
-
-/** "a week before at 09:00 and on the day at 09:00" */
-export const remindersInWords = (reminders: readonly Reminder[]): string =>
-  listed(
-    asTheyCome(reminders).map(({ before, at }) =>
-      t("databases.reminders.at", { when: beforeWithin(before), time: at }),
-    ),
-  );
-
-/** Whether anything here can be due after `from` until `to`, whatever the rows hold. */
+/**
+ * Whether a reminder that a Property has for a time of day can be due after `from` until
+ * `to`, whatever the rows hold. What counts back from a Date's own time, and a reminder of its
+ * own, only the row knows: `rowsWithTimes` has those.
+ */
 export function mayBeDue(
   setup: Pick<DatabaseSetup, "properties">,
   from: Moment,
@@ -77,14 +81,19 @@ export function mayBeDue(
   const isInOne = (at: string) =>
     addDays(first, 1) < last ||
     [first, last].some((day) => `${day}T${at}` > from && `${day}T${at}` <= to);
-  return propertiesOf(setup).some(({ remind = [] }) => remind.some(({ at }) => isInOne(at)));
+  return propertiesOf(setup).some(({ remind = [] }) =>
+    remind.some((each) => !("minutes" in each) && isInOne(each.at)),
+  );
 }
 
 export interface DueReminder {
   property: string;
   page: string;
   day: Day;
-  reminder: Reminder;
+  /** Its time on that day, if it has one. */
+  at: string | undefined;
+  /** When it is said. */
+  moment: Moment;
 }
 
 /** Whether a row of a Database with a Status counts as done. */
@@ -105,16 +114,16 @@ export function dueReminders(
   to: Moment,
 ): DueReminder[] {
   return propertiesOf(setup).flatMap((property) => {
-    if (!property.remind || !givesDays(property)) return [];
-    const last = asTheyCome(property.remind).toReversed();
+    if (!givesDays(property)) return [];
     return rows.flatMap(({ page, values }): DueReminder[] => {
-      const day = firstDay(values[property.id]);
-      if (day === null || day < dayAt(to) || isDone(setup, values)) return [];
-      const reminder = last.find((each) => {
-        const moment = momentOf(day, each);
-        return moment > from && moment <= to;
-      });
-      return reminder ? [{ property: property.id, page, day, reminder }] : [];
+      const span = spanOf(values[property.id]);
+      if (!span || span.from < dayAt(to)) return [];
+      const moment = momentsOf(property, values[property.id])
+        .filter((each) => each > from && each <= to)
+        .toSorted()
+        .at(-1);
+      if (moment === undefined || isDone(setup, values)) return [];
+      return [{ property: property.id, page, day: span.from, at: span.at, moment }];
     });
   });
 }
@@ -131,55 +140,46 @@ export function comingReminders(
   after: Moment,
   until: Day,
 ): ComingReminders[] {
-  const dates = propertiesOf(table.setup).filter(({ remind = [] }) => remind.length > 0);
-  const reminders = dates.flatMap(({ remind = [] }) => remind);
-  const times = [...new Set(reminders.map(({ at }) => at))].toSorted();
-  if (times.length === 0) return [];
+  const dates = propertiesOf(table.setup).filter(givesDays);
   // Most rows have nothing to say at any one minute, and there are many of both.
-  const rowsBy = new Map<string, Set<ValuesOfRow>>();
+  const rowsBy = new Map<Moment, Set<ValuesOfRow>>();
   for (const row of table.rows) {
-    for (const { id } of dates) {
-      const day = firstDay(row.values[id]);
-      if (day === null) continue;
-      const those = rowsBy.get(day) ?? new Set();
-      rowsBy.set(day, those.add(row));
+    for (const property of dates) {
+      for (const moment of momentsOf(property, row.values[property.id])) {
+        if (moment <= after || dayAt(moment) > until) continue;
+        rowsBy.set(moment, (rowsBy.get(moment) ?? new Set()).add(row));
+      }
     }
   }
-  const coming: ComingReminders[] = [];
   let from = after;
-  for (let day = dayAt(after); day <= until; day = addDays(day, 1)) {
-    for (const at of times) {
-      const moment = `${day}T${at}`;
-      if (moment <= after) continue;
-      const days = new Set(
-        reminders.filter((each) => each.at === at).map(({ before }) => addDays(day, before)),
-      );
-      const rows = new Set([...days].flatMap((each) => [...(rowsBy.get(each) ?? [])]));
-      const due = dueReminders({ ...table, rows: [...rows] }, from, moment);
-      if (due.length > 0) coming.push({ moment, due });
-      from = moment;
-    }
-  }
-  return coming;
+  return [...rowsBy.keys()].toSorted().flatMap((moment) => {
+    const due = dueReminders({ ...table, rows: [...rowsBy.get(moment)!] }, from, moment);
+    from = moment;
+    return due.length > 0 ? [{ moment, due }] : [];
+  });
 }
 
 const namedAtMost = 5;
 
-/** "Tomorrow: Return the books", or "3 for tomorrow" over the titles. */
+/** "Tomorrow: Return the books", "Today, 14:30: Dentist", or "3 for tomorrow" over the titles. */
 export function remindedInWords(
   { rows, day, database }: Pick<Reminded, "rows" | "day" | "database">,
   today: Day,
 ): { title: string; body: string } {
   const words = dayInWords(day, today);
   if (rows.length === 1) {
+    const [{ at }] = rows as [Reminded["rows"][number]];
+    const when = at === undefined ? words : t("days.at", { day: words, time: clockInWords(at) });
     return {
-      title: t("databases.reminders.one", { day: words, title: pageTitle(rows[0]!) }),
+      title: t("databases.reminders.one", { day: when, title: pageTitle(rows[0]!) }),
       body: pageTitle(database),
     };
   }
   const many = rows.length;
   const more = rows.length - namedAtMost;
-  const named = rows.slice(0, namedAtMost).map(pageTitle);
+  const named = rows
+    .slice(0, namedAtMost)
+    .map((row) => `${row.at === undefined ? "" : `${clockInWords(row.at)} `}${pageTitle(row)}`);
   return {
     title:
       day === today

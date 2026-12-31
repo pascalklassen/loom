@@ -1,5 +1,5 @@
-// Says that a row's day is near, as the `remind` of a Date or a Formula has it: to every Device that takes
-// notifications, and in every open Loom until the person has seen it. What becomes due by the
+// Says that a row's day or its time is near, as the `remind` of a Date or a Formula has it, or
+// the reminder that a value has of its own: to every Device that takes notifications, and in every open Loom until the person has seen it. What becomes due by the
 // clock is looked for each minute from where the last look ended, also over the time Loom was
 // off. Only that counts: a reminder or a day that is set up once its time has passed says
 // nothing.
@@ -7,9 +7,9 @@
 // Titles and days leave Loom with it, and nothing else; the log has none of it.
 
 import {
-  firstDay,
   isTemplate,
   rowsIn,
+  spanOf,
   type DatabaseSetup,
   type Day,
   type Page,
@@ -29,7 +29,13 @@ import {
   type WorkedOut,
 } from "@loom/databases";
 import type { Clock } from "../clock.ts";
-import { setupOf, valuesOf, valuesOfRows } from "../databases/database-table.ts";
+import {
+  databasesWithTimes,
+  rowsWithTimes,
+  setupOf,
+  valuesOf,
+  valuesOfRows,
+} from "../databases/database-table.ts";
 import { workedOutIn } from "../databases/work-out.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
 import { LiveList } from "../live-list.ts";
@@ -104,7 +110,11 @@ export class Reminders {
   seen(id: string): { id: string } {
     const { property, day } = idOf.read(id);
     this.#options.db.write((tx) =>
-      tx.run("UPDATE reminders_said SET seen = 1 WHERE property_id = ? AND day = ?", property, day),
+      tx.run(
+        "UPDATE reminders_given SET seen = 1 WHERE property_id = ? AND day = ?",
+        property,
+        day,
+      ),
     );
     this.#tell();
     return { id };
@@ -135,13 +145,17 @@ export class Reminders {
     const now = momentAt(clock.now());
     if (now === this.#lookedAt && !again) return;
     this.#lookedAt = now;
-    const databases = db.all<{ id: string }>(
+    const reminding = db.all<{ id: string }>(
       `SELECT DISTINCT database_id AS id FROM properties
        WHERE type IN ('date', 'formula') AND taken_back = 0 AND setup ->> '$.remind' IS NOT NULL`,
     );
+    const databases = new Set([
+      ...reminding.map(({ id }) => id),
+      ...databasesWithTimes(db, dayAt(clock.now())),
+    ]);
     const kept = db.get<{ until: Moment }>("SELECT until FROM reminders_looked");
     const from = kept?.until ?? now;
-    if (databases.length === 0) {
+    if (databases.size === 0) {
       // Whoever sets up the first one doesn't ask for what was before it.
       if (kept) db.write((tx) => tx.run("DELETE FROM reminders_looked"));
       return;
@@ -149,8 +163,8 @@ export class Reminders {
     const said = db.write((tx) => {
       const day = now.slice(0, 10);
       tx.run("INSERT OR REPLACE INTO reminders_looked (only_one, until) VALUES (1, ?)", now);
-      tx.run("DELETE FROM reminders_said WHERE day < ?", day);
-      return databases.flatMap(({ id }) =>
+      tx.run("DELETE FROM reminders_given WHERE day < ?", day);
+      return [...databases].flatMap((id) =>
         this.#dueIn(id, from, now).filter(
           // What was said is said, also where the clock was put back.
           (each) => keepSaid(tx, each),
@@ -163,8 +177,11 @@ export class Reminders {
 
   #dueIn(databaseId: string, from: Moment, to: Moment): DueReminder[] {
     const setup = this.#setupOf(databaseId);
-    if (!setup || !mayBeDue(setup, from, to)) return [];
-    return dueReminders(this.#table(databaseId, setup), from, to);
+    if (!setup) return [];
+    if (mayBeDue(setup, from, to)) return dueReminders(this.#table(databaseId, setup), from, to);
+    // At most minutes only the few rows that have a time can have something to say.
+    const rows = rowsWithTimes(this.#options.db, databaseId, to.slice(0, 10));
+    return dueReminders({ setup, rows: rows.filter(({ page }) => this.#row(page)) }, from, to);
   }
 
   /** How a Database is set up; null where nothing is said of its rows. */
@@ -209,15 +226,18 @@ export class Reminders {
   }
 
   /** What is said together: all of one Date for one day. */
-  #gathered(due: readonly Pick<DueReminder, "property" | "page" | "day">[]): Reminded[] {
+  #gathered(due: readonly Said[]): Reminded[] {
     return [...Map.groupBy(due, idOf.write)].flatMap(([id, all]): Reminded[] => {
       const { property: propertyId, day } = all[0]!;
-      const rows = [...new Set(all.map(({ page }) => page))]
+      const times = new Map(all.map(({ page, at }) => [page, at]));
+      const timeOf = ({ id: page }: Page) => times.get(page) ?? "";
+      const rows = [...times.keys()]
         .flatMap((page) => this.#row(page) ?? [])
-        .toSorted((a, b) => a.position - b.position);
+        .toSorted((a, b) => timeOf(a).localeCompare(timeOf(b)) || a.position - b.position);
       const database = rows[0]?.parentId && this.#open(rows[0].parentId);
       if (!database) return [];
-      return [{ id, database: named(database), propertyId, day, rows: rows.map(named) }];
+      const said = rows.map((row) => ({ ...named(row), at: timeOf(row) || undefined }));
+      return [{ id, database: named(database), propertyId, day, rows: said }];
     });
   }
 
@@ -254,11 +274,11 @@ export class Reminders {
     const today = momentAt(clock.now()).slice(0, 10);
     const unseen = db
       .all<{ property: string; page: string; day: string }>(
-        `SELECT property_id AS property, page_id AS page, day FROM reminders_said
+        `SELECT DISTINCT property_id AS property, page_id AS page, day FROM reminders_given
          WHERE seen = 0 AND day >= ? ORDER BY day`,
         today,
       )
-      .filter(this.#stillHolds());
+      .flatMap(this.#asItIsNow());
     const now = new Map(this.#gathered(unseen).map((each) => [each.id, each]));
     const before = this.#told;
     this.#told = now;
@@ -269,47 +289,58 @@ export class Reminders {
   }
 
   /**
-   * Whether what was said of a row holds: its day is the same, and it isn't done. A Database
-   * is worked out once for all that is asked, and only where a Formula gives the day.
+   * What was said of a row, with its time by now; nothing once its day is another, or it is
+   * done. A Database is worked out once for all that is asked, and only where a Formula gives
+   * the day.
    */
-  #stillHolds() {
+  #asItIsNow() {
     const { db } = this.#options;
     const known = new Map<string, WorkedOut<DatabaseSetup> | null>();
     const workedOut = (databaseId: string) => {
       if (!known.has(databaseId)) known.set(databaseId, this.#workedOut(databaseId));
       return known.get(databaseId);
     };
-    return ({ property, page, day }: Pick<DueReminder, "property" | "page" | "day">): boolean => {
+    return ({ property, page, day }: Omit<Said, "at">): Said[] => {
       const databaseId = this.#row(page)?.parentId;
       const setup = databaseId ? setupOf(db, databaseId) : null;
       const its = setup && propertiesOf(setup).find(({ id }) => id === property);
-      if (!databaseId || !its) return false;
+      if (!databaseId || !its) return [];
       const values =
         its.type === "formula" ? workedOut(databaseId)?.valuesOf(page) : valuesOf(db, page);
-      return values !== undefined && firstDay(values[property]) === day && !isDone(setup, values);
+      const span = values && spanOf(values[property]);
+      if (!values || span?.from !== day || isDone(setup, values)) return [];
+      return [{ property, page, day, at: span.at }];
     };
   }
 }
 
+/** What is said of a row. */
+type Said = Pick<DueReminder, "property" | "page" | "day" | "at">;
+
 /** Whether it reminds of what a Formula gives. */
 const isWorkedOut = ({ type, remind }: Property) => type === "formula" && remind !== undefined;
-const mayRemind = ({ edit }: PageChanged) => edit.type === "setup" && edit.of === "property";
+const mayRemind = ({ edit }: PageChanged) =>
+  (edit.type === "setup" && edit.of === "property") ||
+  (edit.type === "value" && saysMore(edit.value)) ||
+  (edit.type === "made" && Object.values(edit.content?.values ?? {}).some(saysMore));
+/** Whether it is a Date with a time or with a reminder of its own. */
+const saysMore = (value: unknown) => {
+  const span = spanOf(value);
+  return span?.at !== undefined || span?.remind !== undefined;
+};
 const named = ({ id, title }: Page) => ({ id, title });
 
 /** Keeps that this is said. False when it was before. */
-function keepSaid(
-  tx: WriteTransaction,
-  { property, page, day, reminder: { before, at } }: DueReminder,
-): boolean {
-  const its = [property, page, day, before, at];
+function keepSaid(tx: WriteTransaction, { property, page, day, moment }: DueReminder): boolean {
+  const its = [property, page, day, moment];
   const was = tx.get(
-    `SELECT 1 FROM reminders_said
-     WHERE property_id = ? AND page_id = ? AND day = ? AND before = ? AND at = ?`,
+    `SELECT 1 FROM reminders_given
+     WHERE property_id = ? AND page_id = ? AND day = ? AND moment = ?`,
     ...its,
   );
   if (was !== undefined) return false;
   tx.run(
-    "INSERT INTO reminders_said (property_id, page_id, day, before, at) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO reminders_given (property_id, page_id, day, moment) VALUES (?, ?, ?, ?)",
     ...its,
   );
   return true;

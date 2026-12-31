@@ -4,6 +4,7 @@
 import type { BlockRows, BlockValues } from "@loom/blocks";
 import type { DatabaseSetup, Day, RowValues } from "@loom/contract";
 import { oneCalled, typeName } from "@loom/formula";
+import { keepingReminder } from "./dates.ts";
 import type { WorkedOut } from "./formulas.ts";
 import { hasOptions } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
@@ -73,7 +74,11 @@ export function blockValues(
     if ("trouble" in found) {
       return { trouble: `“${name}” can't be ${JSON.stringify(value)}: ${found.trouble}` };
     }
-    read[id] = found.value;
+    // It isn't told of a reminder of a Date's own, so it doesn't mean to take it away.
+    read[id] =
+      type === "date" && typeof found.value === "string"
+        ? keepingReminder(found.value, held[id])
+        : found.value;
   }
   return { values: read };
 }

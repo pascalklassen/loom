@@ -1084,7 +1084,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   and Number are typed in place (`Input`'s `inPlace`), a Checkbox is ticked, a Date
   opens a `Panel`, where a time and an end are typed after the day, "5 Jan 14:30 to
   15:30". Another day that is picked, dragged to or reached by a key keeps both
-  (`movedTo`). Under the calendar "Add a time" and "Add an end" make a line each, with its
+  (`movedTo`). Under the calendar "+ Time" and "+ End" make a line each, with its
   field and an X (`DateParts`); the last day is a button there, and while it is pressed the
   calendar is for that one. A panel that asks for a whole day has neither (`onlyDays`). Enter keeps, Tab goes on, Esc leaves it as it was, and leaving
   the field keeps it. What can't be read stays open, with the reason under it.
@@ -1177,12 +1177,14 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   `Ctrl+Z` takes back both. Nothing on a row says that Loom filled it in.
 - What a Date reminds of, or a Formula that gives one, is under "Remind me" in its
   `Panel`: a line for each reminder with its day, picked or typed as a number of days, and
-  its time (`ReminderSetup`). While no
+  its time (`ReminderSetup`), or how long before the time that a Date has. One Date has a
+  reminder of its own from "Remind me" under its calendar; a small bell after its words shows
+  that it has one, and a pointer on it says when. While no
   Device has notifications on it says so there, with the way to Settings, but not in the
   desktop app: that shows a notification of the system's by itself, unless its window is in
   front (`apps/desktop/src/main/reminders.ts`). In an open Loom a
   reminder is a toast that stays, with "Open" and a quiet "Dismiss" (`RemindersInLoom`):
-  "Tomorrow: Return the books" over the Database's name, or "3 for tomorrow" over the
+  "Tomorrow: Return the books" or "Today, 14:30: Dentist" over the Database's name, or "3 for tomorrow" over the
   titles. Seen in one window, it goes from all.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".

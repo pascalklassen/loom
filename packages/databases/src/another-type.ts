@@ -14,6 +14,7 @@ import {
   type StoredValue,
 } from "@loom/contract";
 import { t } from "@loom/language";
+import { withoutReminder } from "./dates.ts";
 import { setsToday } from "./buttons.ts";
 import { asLine } from "./conditions.ts";
 import {
@@ -51,9 +52,12 @@ export function kindTrouble(
 export const staysAsItIs = (type: PropertyType): boolean =>
   type === "pages" || type === "formula" || type === "button";
 
-/** A value in words, whole, so that nothing is lost on the way to another type. */
-const wordsOf = (kind: PropertyKind, value: StoredValue): string =>
-  kind.type === "web" ? String(value) : valueInWords(kind, value, { whole: true });
+/** A value in words, whole, so that nothing is lost on the way to another type but a reminder. */
+function wordsOf(kind: PropertyKind, value: StoredValue): string {
+  if (kind.type === "web") return String(value);
+  const kept = kind.type === "date" ? withoutReminder(String(value)) : value;
+  return valueInWords(kind, kept, { whole: true });
+}
 
 /** What a Choice's, Tags' or a Status's value would be called; several, each once, for Tags. */
 function namesFor(from: PropertyKind, to: PropertyType, value: StoredValue): string[] {

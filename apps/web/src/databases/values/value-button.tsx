@@ -13,6 +13,7 @@ export function ValueButton({
   empty,
   atEnd = false,
   bar = null,
+  mark,
   children,
   ...props
 }: Omit<ComponentProps<"button">, "className"> & {
@@ -25,16 +26,19 @@ export function ValueButton({
   atEnd?: boolean;
   /** How full the bar beside a number is, and the room of that number; null without one. */
   bar?: { full: number; number: CSSProperties } | null;
+  /** A small sign after the words, and what it says: the bell of a Date with a reminder. */
+  mark?: { sign: ReactNode; says: string } | undefined;
   /** Its signs or tags, side by side, in place of the words. */
   children?: ReactNode;
 }) {
+  const says = mark ? `${words}. ${mark.says}` : words;
   return (
     <button
       type="button"
       {...isText}
       data-value={spot}
-      aria-label={`${label}: ${words || (empty && empty !== t("databases.cell.empty") ? empty : t("databases.cell.isEmpty"))}`}
-      title={words || undefined}
+      aria-label={`${label}: ${says || (empty && empty !== t("databases.cell.empty") ? empty : t("databases.cell.isEmpty"))}`}
+      title={says || undefined}
       className={cn(
         "flex min-h-7.5 w-full min-w-10 items-center rounded-md px-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent touch:min-h-11",
         atEnd && "in-[td]:justify-end tabular-nums",
@@ -57,6 +61,11 @@ export function ValueButton({
           >
             {words}
           </span>
+          {mark && (
+            <span {...notText} className="ml-1.5 shrink-0 text-muted-foreground">
+              {mark.sign}
+            </span>
+          )}
         </>
       ) : (
         empty && (

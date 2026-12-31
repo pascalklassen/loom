@@ -123,3 +123,13 @@ test("rows are told of what is elsewhere by a link, and by a Formula that follow
   const own = property("own", "formula", { formula: "1+1" });
   expect(readsElsewhere(look([own], linking), ["raft"], isElsewhere)).toBe(false);
 });
+
+const dueSet = (Due: string, due: string) =>
+  blockValues({ properties }, { Due }, { given, held: { due }, today });
+test("a Date keeps the reminder of its own, which a block isn't told of", () => {
+  expect(dueSet("2026-12-24", "2026-12-20 -1dT18:00")).toEqual({
+    values: { due: "2026-12-24 -1dT18:00" },
+  });
+  // Nothing can be counted back from no time.
+  expect(dueSet("2026-12-24", "2026-12-20T10:00 -30m")).toEqual({ values: { due: "2026-12-24" } });
+});

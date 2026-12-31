@@ -602,6 +602,38 @@ export const LastDayPicked = meta.story({
   },
 });
 
+/** One Date can have a reminder of its own, which a bell beside it says and other words keep. */
+export const ItsOwnReminder = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const held = () => valueOf(loaded, tenRows[1]!, jobs.due);
+    const open = async () => {
+      await userEvent.click(await value(canvas, "Due of Mend the fence"));
+      return within(await body().findByRole("dialog", { name: "Due of Mend the fence" }));
+    };
+    const its = await open();
+    await userEvent.click(its.getByRole("button", { name: "Remind me" }));
+    await waitFor(() => expect(held()).toBe("2026-12-15 -0dT09:00"));
+    await userEvent.click(its.getByRole("button", { name: "Reminder: On the day" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "The day before" }));
+    const time = its.getByLabelText("Reminder: at which time");
+    await userEvent.clear(time);
+    await userEvent.type(time, "18:00{Enter}");
+    await waitFor(() => expect(held()).toBe("2026-12-15 -1dT18:00"));
+    const words = its.getByRole("textbox", { name: "Due of Mend the fence" });
+    await userEvent.clear(words);
+    await userEvent.type(words, "tomorrow 14:30{Enter}");
+    await waitFor(() => expect(held()).toBe("2026-12-16T14:30 -1dT18:00"));
+    await expect(await value(canvas, "Due of Mend the fence")).toHaveAccessibleName(
+      "Due of Mend the fence: Tomorrow, 14:30. Reminds the day before at 18:00",
+    );
+    const again = await open();
+    await userEvent.click(again.getByRole("button", { name: "Reminder: The day before" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "10 minutes before" }));
+    await waitFor(() => expect(held()).toBe("2026-12-16T14:30 -10m"));
+  },
+});
+
 /** What someone else wrote while a field was only open stays: nothing was typed over it. */
 export const LeftWithoutTyping = meta.story({
   ...gardenJobs(),

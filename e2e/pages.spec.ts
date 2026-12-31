@@ -374,3 +374,28 @@ async function exportFrom(page: Page, how: string): Promise<void> {
   await page.getByRole("menuitem", { name: "Export…" }).click();
   await page.getByRole("button", { name: how }).click();
 }
+
+test("an equation and a diagram are drawn under the server's own rules, and still after a reload", async ({
+  window,
+}) => {
+  const refused: string[] = [];
+  window.on("console", (message) => {
+    if (/Content Security Policy/.test(message.text())) refused.push(message.text());
+  });
+  await addPlainProject(window, "Garden");
+  await pickInRow(window, "Garden", "New Page");
+  await expect(titleOf(window)).toBeFocused();
+  await window.keyboard.type("Water\nA bed needs $\\pi r^2$ liters.\n/diagram");
+  await expect(window.getByRole("option", { name: "Diagram" })).toBeVisible();
+  await window.keyboard.press("Enter");
+  const diagram = textOf(window).getByLabel("Diagram", { exact: true });
+  await expect(diagram).toContainText("End");
+  await expect(textOf(window).locator(".katex")).toBeVisible();
+
+  await window.reload();
+  await expect(diagram).toContainText("End");
+  await expect(textOf(window).locator(".katex")).toBeVisible();
+  // Its letters are KaTeX's own.
+  expect(await window.evaluate(`document.fonts.check("16px KaTeX_Math")`)).toBe(true);
+  expect(refused).toEqual([]);
+});

@@ -1,4 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { toHex } from "@loom/ui/lib/colour";
+import { loomTheme } from "@loom/ui/lib/theme";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import { cornerMore } from "../../.storybook/app-at.ts";
 import { gardenJobs } from "../../.storybook/database-story.ts";
@@ -15,7 +17,17 @@ import {
   type SampleView,
 } from "../databases/database-samples.ts";
 import { host } from "../host.ts";
-import { code, docOf, everyBlock, line, pageIds, samplePage } from "../pages/page-samples.ts";
+import {
+  code,
+  docOf,
+  equation,
+  equationBlock,
+  everyBlock,
+  line,
+  lineWith,
+  pageIds,
+  samplePage,
+} from "../pages/page-samples.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { blockCodeQuery, drawsViewsQuery } from "../blocks/block-query.ts";
 import { habits } from "../blocks/block-samples.ts";
@@ -127,6 +139,37 @@ export const WithACover = meta.story({
     const paper = await printed(canvas);
     await expect(paper.getByLabelText("Cover")).toBeVisible();
     await expect(paper.queryByText("Change cover")).toBeNull();
+  },
+});
+
+/** Equations are drawn on it too; one that is wider than the sheet gets as small as it has to. */
+export const WithEquations = meta.story({
+  ...writingOn(
+    page,
+    docOf(
+      lineWith("A round bed has ", equation("A = \\pi r^2"), "."),
+      equationBlock("V = \\sum_{i=1}^{n} \\frac{A_i \\, d}{1000}"),
+      equationBlock(Array.from({ length: 24 }, (_, nth) => `a_{${nth + 1}}`).join(" + ")),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    await printed(canvas);
+    await expect(sheet()!.querySelectorAll(".katex")).toHaveLength(3);
+    for (const each of sheet()!.querySelectorAll(".equation-block .equation > *")) {
+      await expect(each.scrollWidth).toBeLessThanOrEqual(each.clientWidth + 1);
+    }
+  },
+});
+
+/** A diagram is drawn for the sheet, light also where Loom is dark, before it prints. */
+export const WithADiagram = meta.story({
+  ...writingOn(page, docOf(line("In summer:"), code("mermaid", "flowchart LR", "  dry --> water"))),
+  play: async ({ canvas }) => {
+    await printed(canvas);
+    const drawn = sheet()!.querySelector(".diagram svg")!;
+    await expect(drawn).toHaveTextContent("water");
+    await expect(drawn.outerHTML).toContain(toHex(loomTheme.light.tokens["background"]!));
+    await expect(sheet()!.querySelector("pre")).not.toBeVisible();
   },
 });
 

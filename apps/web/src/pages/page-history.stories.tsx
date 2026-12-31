@@ -290,6 +290,39 @@ export const AVersionWithItsChanges = meta.story({
   },
 });
 
+/** What changed in a diagram is marked in its code; drawn, both at once would be neither. */
+export const AVersionWithAChangedDiagram = meta.story({
+  ...withHistory([
+    {
+      at: at(12, 14, 8, 0),
+      content: { title: titled.first, doc: docOf(code("mermaid", "flowchart LR", "  a --> b")) },
+    },
+    {
+      at: at(12, 15, 9, 0),
+      content: {
+        title: titled.first,
+        doc: docOf(
+          code("mermaid", "flowchart LR", "  a --> c"),
+          line("And new:"),
+          code("mermaid", "flowchart LR", "  new --> one"),
+        ),
+      },
+    },
+  ]),
+  play: async ({ canvas, userEvent }) => {
+    const list = await openHistory(canvas, userEvent);
+    await choose(list, /09:00/, userEvent);
+    const version = await oldVersion(canvas);
+    await waitFor(() => expect(version.querySelectorAll(".diagram svg")).toHaveLength(1), {
+      timeout: 5000,
+    });
+    const [altered, added] = version.querySelectorAll("pre");
+    await expect(altered!).toBeVisible();
+    await expect(changed(altered!, "del")).toEqual(["b"]);
+    await expect(added!).not.toBeVisible();
+  },
+});
+
 const water = "Water early, before the sun is on the beds.";
 const beds = [
   ["Bed", "Sown"],

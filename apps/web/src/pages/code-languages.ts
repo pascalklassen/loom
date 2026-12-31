@@ -19,6 +19,7 @@ export const languages: readonly Language[] = [
   { id: "json", name: "JSON" },
   { id: "jsx", name: "JSX", also: ["javascriptreact"] },
   { id: "markdown", name: "Markdown", also: ["md"] },
+  { id: "mermaid", name: "Mermaid", also: ["mmd"] },
   { id: "python", name: "Python", also: ["py"] },
   { id: "rust", name: "Rust", also: ["rs"] },
   { id: "shellscript", name: "Shell", also: ["bash", "sh", "shell", "zsh"] },

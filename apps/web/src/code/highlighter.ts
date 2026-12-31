@@ -26,6 +26,7 @@ const languages = [
   import("shiki/langs/rust.mjs"),
   import("shiki/langs/go.mjs"),
   import("shiki/langs/sql.mjs"),
+  import("shiki/langs/mermaid.mjs"),
 ];
 
 let loading: Promise<HighlighterCore> | null = null;

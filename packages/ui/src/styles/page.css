@@ -968,7 +968,8 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
-.equation [role="button"]:is(:hover, [aria-expanded="true"]) {
+/* A new one has a fill already. */
+.equation:not(.is-empty) [role="button"]:is(:hover, [aria-expanded="true"]) {
   background-color: var(--accent);
 }
 .equation [role="button"]:focus-visible {
@@ -976,6 +977,20 @@
 }
 :root[data-keyboard] .equation [role="button"]:focus-visible {
   outline: 2px solid var(--ring);
+}
+/* A letter in a line is small under a thumb. */
+@variant touch {
+  .equation [role="button"] {
+    position: relative;
+  }
+  .equation [role="button"]::after {
+    position: absolute;
+    inset: -0.5rem;
+    content: "";
+  }
+  .equation-block .equation [role="button"]::after {
+    content: none;
+  }
 }
 .equation .new {
   padding: 0.0625rem 0.3125rem;
@@ -1000,6 +1015,28 @@
   display: inline-block;
   text-align: start;
   white-space: pre-wrap;
+}
+
+/*
+ * -- a diagram, which a block of code draws (code-view.tsx). It is as wide as it is, up to the
+ * room there is; one that would get too small to read scrolls sideways.
+ */
+.page-text .diagram {
+  padding: 0 1rem 0.875rem;
+  font-size: var(--text-row);
+}
+.page-text .code-block pre:not([hidden]) + .diagram .drawn {
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--border);
+}
+.diagram .drawn {
+  overflow: auto hidden;
+}
+.diagram svg {
+  display: block;
+  min-width: calc(var(--whole) * var(--least));
+  height: auto;
+  margin-inline: auto;
 }
 
 /* One that asks first has no address of its own, which would show the hand. */
@@ -1109,14 +1146,28 @@
   box-shadow: 0 0 0 3px var(--working);
   transition: none;
 }
-/* The block that a link led to, for as long. */
+/* The block that a link led to, for as long. It may be of any kind, so it fades by itself. */
 .page-text [data-led-to] {
   border-radius: 1px;
   background-color: var(--chosen);
   box-shadow: 0 0 0 3px var(--chosen);
   transition: none;
+  animation: led-to 1600ms ease-out forwards;
+}
+@keyframes led-to {
+  75% {
+    background-color: var(--chosen);
+    box-shadow: 0 0 0 3px var(--chosen);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 3px transparent;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
+  .page-text [data-led-to] {
+    animation: none;
+  }
   .page-text :is(p, h1, h2, h3) {
     transition: none;
   }

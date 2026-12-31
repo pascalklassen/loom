@@ -38,7 +38,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
 | Highlight | `highlight` | under words the person highlights in a Page, and nothing else; there is one, so a Page stays calm. What is written on it is `foreground`, captions too, and a link keeps its colour |
-| Coloured values | `tag-red`, `tag-orange`, `tag-yellow`, `tag-green`, `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | the tag of a Choice's or a Tag's value that the person gave a colour (`OptionTag`), with `foreground` on it, and nothing else. In a `row-faint` they are all `chip` |
+| Coloured values | `tag-red`, `tag-orange`, `tag-yellow`, `tag-green`, `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | the tag of a Choice's or a Tag's value that the person gave a colour (`OptionTag`), and the parts of a diagram in a Page that Mermaid tells apart, each with `foreground` on it, and nothing else. In a `row-faint` they are all `chip` |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
@@ -719,6 +719,12 @@ no Save button and nothing that says "saved".
   leaves it as it was. Without any TeX it goes. TeX that can't be drawn yet is no error: what
   could be drawn last stays, and the panel says so in secondary text. Kept like that, it is its
   TeX in the code's look. "$5 and $6" are prices, and stay words.
+- Code in "Mermaid" shows the diagram it draws in its place, in the letters and colours of the
+  Page and on the fill that code has (`CodeView`). A press on it, "Edit" or an arrow key brings
+  the caret to its lines, which then stand over it: what is typed is drawn at once, and they go
+  when the caret does. What can't be drawn yet stays code, with the words of the line to look at
+  in secondary text. It gets no smaller than three quarters of its size, and scrolls by itself from there.
+  Links in it lead nowhere. "/" has "Diagram", which puts in a small one.
 - A link to a Page, a Workspace, a chat or a file is its sign and its name, in ink
   over a quiet line; lines of a file follow its name, as "landing.ts:40–52". A link to
   a website has the link colour. One to something deleted is in secondary text, with

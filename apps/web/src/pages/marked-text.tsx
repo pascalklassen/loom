@@ -90,10 +90,9 @@ export function MarkedWords({ was, is }: { was: string; is: string }) {
 /** Marks each change; how it looks is page.css's. In a chat every heading comes right under its title. */
 function marking({ doc: marked, marks }: MarkedDoc, isCompact: boolean): Extension {
   const decorations = marks.flatMap(({ kind, from, to, block }) => {
-    const words = Decoration.inline(from, to, {
-      nodeName: kind === "added" ? "ins" : "del",
-      class: "page-change",
-    });
+    const look = { nodeName: kind === "added" ? "ins" : "del", class: "page-change" };
+    // A diagram that changed shows its code; one that came or went whole is drawn (code-view.tsx).
+    const words = Decoration.inline(from, to, look, { isChange: !block });
     return block ? [words, Decoration.node(from, to, { "data-change": kind })] : [words];
   });
   marked.descendants((node, at) => {

@@ -229,7 +229,7 @@ export const TheLanguages = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Language: TypeScript" }));
     const menu = within(await screen.findByRole("menu"));
-    await expect(menu.getAllByRole("menuitem")).toHaveLength(17);
+    await expect(menu.getAllByRole("menuitem")).toHaveLength(18);
     await expect(menu.getByRole("menuitem", { name: "TypeScript Now" })).toBeVisible();
   },
 });

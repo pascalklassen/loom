@@ -25,6 +25,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  FileOutput,
   Minus,
   MoveDown,
   MoveUp,
@@ -43,7 +44,7 @@ import type { Chord } from "../keyboard/chords.ts";
 import { moveKeys } from "../keyboard/text-keys.ts";
 import { useAskAbout } from "./ask-claude.tsx";
 import { act, grip, grippedIn } from "./block-editing.ts";
-import { kindOf, nameOfKind, turnsInto, type KindNow } from "./block-kinds.ts";
+import { kindOf, nameOfKind, pageKind, turnsInto, type KindNow } from "./block-kinds.ts";
 import {
   addColumn,
   around,
@@ -57,6 +58,7 @@ import {
   type Held,
 } from "./blocks.ts";
 import { areBeside, columnOf } from "./drawn-blocks.ts";
+import { SendingBlocksContext, type SendingBlocks } from "./sending-blocks.ts";
 import { cellIn, changeTable, type TableChange } from "./table-editing.ts";
 
 interface Named {
@@ -71,7 +73,7 @@ export interface DoingAction extends Named {
   withheld?: string | null;
   keys?: Chord;
   /** Where the person goes on after it, if not where they were. */
-  goesTo?: "chat" | "caption";
+  goesTo?: "chat" | "caption" | "dialog";
 }
 
 /** Opens or saves something. */
@@ -89,6 +91,8 @@ export interface Choice {
   /** Without one, its action's serves where each row has a sign. */
   sign?: LucideIcon;
   isNow: boolean;
+  /** Why it can't be picked now. */
+  withheld?: string | null;
   /** Does nothing for the one it is. */
   run: () => void;
 }
@@ -103,6 +107,8 @@ export interface BlockActions {
   /** Null for what has no lines, such as a table. */
   turnInto: PickingAction | null;
   duplicate: DoingAction;
+  /** To another Page. Null where the text is only shown. */
+  moveTo: DoingAction | null;
   moves: DoingAction[];
   /** Null where no chat can be. */
   ask: DoingAction | null;
@@ -119,6 +125,7 @@ export function useBlockActions(
 ): BlockActions | null {
   const { state, view } = editor;
   const askAbout = useAskAbout(editor);
+  const sending = use(SendingBlocksContext);
   const blocks = held(state, grippedIn(state)?.at);
   const first = blocks && state.doc.nodeAt(blocks.from)!;
   const only = first?.nodeSize === (blocks && blocks.to - blocks.from) ? first : null;
@@ -131,9 +138,15 @@ export function useBlockActions(
     turnInto: kind && {
       name: t("pages.block.turnInto"),
       sign: Type,
-      choices: kindChoices(view, kind),
+      choices: kindChoices(view, kind, sending),
     },
     duplicate: { name: t("pages.block.duplicate"), sign: Copy, run: () => act(view, duplicate) },
+    moveTo: sending && {
+      name: t("shell.moveTo"),
+      sign: FileOutput,
+      goesTo: "dialog",
+      run: () => sending.askWhere(view, blocks),
+    },
     moves: [move(state, view, blocks, -1), move(state, view, blocks, 1)],
     ask: askAbout && {
       name: t("pages.ask.claude"),
@@ -146,12 +159,13 @@ export function useBlockActions(
   };
 }
 
-/** The kinds the blocks can be turned into, with the one they are. */
+/** What the blocks can be turned into, with the kind they are: another one, or a Page of their own. */
 export const kindChoices = (
   view: EditorView,
   { now }: KindNow,
-): (Choice & Named & { id: string })[] =>
-  turnsInto.map((kind) => ({
+  sending: SendingBlocks | null,
+): (Choice & Named & { id: string })[] => [
+  ...turnsInto.map((kind) => ({
     id: kind.id,
     name: nameOfKind(kind),
     sign: kind.sign,
@@ -159,7 +173,23 @@ export const kindChoices = (
     run: () => {
       if (kind.id !== now?.id) act(view, (tr, each) => turnInto(tr, each, kind));
     },
-  }));
+  })),
+  ...(sending
+    ? [
+        {
+          id: pageKind.id,
+          name: nameOfKind(pageKind),
+          sign: pageKind.sign,
+          isNow: false,
+          withheld: sending.whyNoPage(),
+          run: () => {
+            const blocks = held(view.state, grippedIn(view.state)?.at);
+            if (blocks) sending.toNewPage(view, blocks);
+          },
+        },
+      ]
+    : []),
+];
 
 const move = (state: EditorState, view: EditorView, blocks: Held, by: -1 | 1): DoingAction => ({
   name: by < 0 ? t("shell.moveUp") : t("shell.moveDown"),

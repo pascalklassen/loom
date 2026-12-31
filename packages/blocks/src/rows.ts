@@ -22,6 +22,8 @@ export interface BlockRow {
   values: Record<string, BlockValue>;
   /** The same as Loom shows them to the person: "24 Dec", "€ 1,200", "Yes". */
   words: Record<string, string>;
+  /** Where values name Pages, their ids: a row among `rows` is found by them, whatever it is called. */
+  links: Record<string, string[]>;
 }
 
 export interface BlockRows {
@@ -33,4 +35,7 @@ export interface BlockRows {
   today: string;
   /** Names a Property had before, and what it is called now: the code goes on finding it by them. */
   renamed: Record<string, string>;
+  /** Whether the block can give these rows other values here, and whether it can add one. */
+  mayChange: boolean;
+  mayAdd: boolean;
 }

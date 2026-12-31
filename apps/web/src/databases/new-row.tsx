@@ -33,6 +33,10 @@ export const isNewIn = (naming: Naming | null, { id }: { id: string }): Naming |
 export const titleMark = (rowId: string) => ({ "data-row-title": rowId });
 export const titleOf = (rowId: string) => inView(`[data-row-title="${rowId}"]`);
 
+/** The same in one certain View. */
+export const titleIn = (viewId: string, rowId: string) =>
+  document.querySelector<HTMLElement>(`[data-view-frame="${viewId}"] [data-row-title="${rowId}"]`);
+
 export function NewRowTitle({ naming }: { naming: Naming }) {
   // Enter keeps it, and so would the field as it goes.
   const over = useRef(false);

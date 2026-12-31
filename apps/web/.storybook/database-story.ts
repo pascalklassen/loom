@@ -17,6 +17,7 @@ import {
 import { useShownRows } from "../src/databases/shown-rows.ts";
 import { samplePage } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
+import { orpc } from "../src/rpc/client.ts";
 import { appAt } from "./app-at.ts";
 import type { Canvas, Loaded } from "./page-story.ts";
 import { seedSidebar } from "./sidebar-data.ts";
@@ -101,6 +102,12 @@ export function gardenJobs({
           ...(quickEntry ? { quickEntry } : {}),
         };
         seedDatabase(queryClient, databasePage.id, setup, [...templates, ...rows]);
+        for (const { page } of rows) {
+          queryClient.setQueryData(
+            orpc.database.madeBy.queryKey({ input: { pageId: page.id } }),
+            () => null,
+          );
+        }
       }
       return undo;
     },

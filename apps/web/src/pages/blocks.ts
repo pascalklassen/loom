@@ -505,6 +505,24 @@ function joined(blocks: readonly Node[], isNew: (block: Node) => boolean): Node[
   return all;
 }
 
+/** The blocks by themselves, as a text can hold them: items in a list like their own. */
+export function nodesOf(doc: Node, { from, to }: Held): Node[] {
+  const { parent } = doc.resolve(from);
+  const { content } = doc.slice(from, to);
+  return isList(parent) ? [parent.copy(content)] : [...content.content];
+}
+
+/** Puts one line with this in it in the place of blocks; in a list that is an item, as the first was. */
+export function leaveInPlace(tr: Transaction, { from, to }: Held, what: Node): void {
+  const $from = tr.doc.resolve(from);
+  const line = tr.doc.type.schema.nodes["paragraph"]!.create(null, what);
+  tr.replaceWith(
+    from,
+    to,
+    isList($from.parent) ? $from.nodeAfter!.copy(Fragment.from(line)) : line,
+  );
+}
+
 /** What is left of a list, from one item up to another: nothing, when none is there. */
 function part(list: Node, from: number, to?: number): Node[] {
   const items = list.children.slice(from, to);
@@ -633,10 +651,7 @@ export function turnInto(
 ): void {
   const { schema } = tr.doc.type;
   if (gather) {
-    const { parent } = tr.doc.resolve(blocks.from);
-    const { content } = tr.doc.slice(blocks.from, blocks.to);
-    const all = isList(parent) ? [parent.copy(content)] : content.content;
-    replaceBlocks(tr, blocks, [gather(all, schema)]);
+    replaceBlocks(tr, blocks, [gather(nodesOf(tr.doc, blocks), schema)]);
     return;
   }
   const made: Node[] = [];

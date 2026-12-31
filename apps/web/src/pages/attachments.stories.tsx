@@ -548,6 +548,7 @@ export const Menu = meta.story({
       "Change the caption",
       "Download",
       "Duplicate",
+      "Move to…",
       expect.stringMatching(/^Move up/),
       expect.stringMatching(/^Move down/),
       "Ask Claude",
@@ -626,6 +627,7 @@ export const APicturesPanel = meta.story({
       "Move up",
       "Move down",
       "Duplicate",
+      "Move to…",
       "Ask Claude",
       "Delete",
     ]);

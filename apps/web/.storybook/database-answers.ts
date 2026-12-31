@@ -26,6 +26,7 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { typeBeforeQuery } from "../src/databases/broken-formula.tsx";
 import { databaseQuery, databasesQuery } from "../src/databases/database-query.ts";
 import { storyDay } from "../src/databases/database-samples.ts";
+import { SamplePageServers } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
 import { trashQuery } from "../src/trash/trash-query.ts";
 
@@ -229,15 +230,17 @@ function asItIs(client: QueryClient): () => void {
     [pagesQuery.queryKey, client.getQueryData(pagesQuery.queryKey)],
     [trashQuery.queryKey, client.getQueryData(trashQuery.queryKey)],
   ];
+  const sayAsNow = SamplePageServers.in(client).textsNow();
   return () => {
     for (const [key, data] of kept) client.setQueryData(key, data);
+    sayAsNow();
   };
 }
 
 /** Answers a call, and keeps the way back from the changes it says it made. */
-export function answered<Answer>(client: QueryClient, answer: () => Answer): Answer {
+export async function answered(client: QueryClient, answer: () => unknown): Promise<unknown> {
   const back = asItIs(client);
-  const given = answer();
+  const given = await answer();
   const { changes = [] } = (given ?? {}) as { changes?: number[] };
   const ways = before.get(client) ?? new Map<number, () => void>();
   before.set(client, ways);
@@ -248,5 +251,5 @@ export function answered<Answer>(client: QueryClient, answer: () => Answer): Ans
 export function takeBack(client: QueryClient, input: unknown) {
   const { changes } = input as { changes: number[] };
   before.get(client)?.get(changes[0]!)?.();
-  return { changes: [(last += 1)], left: [] };
+  return { changes: [(last += 1)], left: [], trashed: [] };
 }

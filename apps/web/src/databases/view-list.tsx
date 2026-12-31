@@ -6,16 +6,15 @@
 import { pageTitle, type Page, type RowColour } from "@loom/contract";
 import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
-import { Link } from "@tanstack/react-router";
 import type { ComponentProps, ReactNode } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
-import { pageLink } from "../shell/links.ts";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
-import { isNewIn, NewRowTitle, titleMark, type Naming } from "./new-row.tsx";
+import { isNewIn, NewRowTitle, type Naming } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
 import { useFactsAndBars, useRowFacts } from "./row-facts.ts";
+import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { cardsOf } from "./use-board-columns.ts";
@@ -218,11 +217,9 @@ export function ListRow({
       )}
     >
       <DropLine edge={line} />
-      <Link
-        {...pageLink(row)}
-        {...titleMark(row.id)}
-        // The row is dragged, not the way to it.
-        draggable={false}
+      <RowLink
+        row={row}
+        as="line"
         className={cn(
           "-ml-2 flex min-w-0 flex-1 rounded-lg px-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
           isOneLine
@@ -257,7 +254,7 @@ export function ListRow({
             </span>
           ))}
         {bars}
-      </Link>
+      </RowLink>
       {children}
     </li>
   );

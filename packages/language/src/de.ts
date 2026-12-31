@@ -92,6 +92,7 @@ export const de = {
       treeMoveUp: "Fokussierte Zeile der Seitenleiste nach oben",
       treeMoveDown: "Fokussierte Zeile der Seitenleiste nach unten",
       pageMove: "Seite verschieben nach …",
+      pagePrint: "Seite drucken",
       viewFiles: "Dateien anzeigen",
       viewChanges: "Änderungen anzeigen",
       viewSearch: "Im Code suchen",
@@ -164,6 +165,8 @@ export const de = {
       databaseNewFrom: "Neue Datenbank: {{template}}",
       databaseUndo: "In der Datenbank rückgängig machen",
       databaseRedo: "In der Datenbank wiederholen",
+      rowNext: "Nächste Zeile",
+      rowPrevious: "Vorherige Zeile",
       workspaceNewFrom: "Neuer Workspace aus {{item}}",
     },
     keywords: {
@@ -172,6 +175,8 @@ export const de = {
       goBack: "verlauf vorheriger ort",
       goForward: "verlauf nächster ort",
       pageMove: "anderes projekt workspace hinein reihenfolge",
+      rowStep: "schritt liste daneben datenbank",
+      pagePrint: "Papier PDF Drucker speichern",
       viewFiles: "explorer baum ordner code",
       viewChanges: "git staged unstaged diff commit status code",
       viewSearch: "finden text dateien grep inhalt",
@@ -651,6 +656,7 @@ export const de = {
 
     chat: { name: "Chat", width: "Breite des Chats", close: "Chat schließen" },
     history: { name: "Verlauf", width: "Breite des Verlaufs", close: "Verlauf schließen" },
+    row: { name: "Zeile", width: "Breite der Zeile", close: "Zeile schließen" },
   },
   ui: {
     closeNamed: "{{title}} schließen",
@@ -1017,6 +1023,15 @@ export const de = {
     moreOf: "aus {{group}}",
   },
   databases: {
+    /** A row beside its list. */
+    beside: {
+      at: "{{at}} von {{all}}",
+      next: "Nächste Zeile",
+      previous: "Vorherige Zeile",
+      ask: "Claude zu dieser Zeile fragen",
+      open: "Als Seite öffnen",
+      openNamed: "{{title}} als Seite öffnen",
+    },
     dueDate: "Fälligkeit",
     quickNoteHas: "Eine Zeile aus der Schnellnotiz hat {{title}} und das, wonach du hier fragst.",
     quickNoteOnly:
@@ -3417,6 +3432,13 @@ export const de = {
     rowsOf: "{{view}} in {{database}}",
     trouble: "In diesem Block ist etwas schiefgegangen:",
     atLine: "{{words}} (Zeile {{line}})",
+    notPressed:
+      "Nichts geändert: Ein eigener Block ändert Zeilen nur in den ersten Sekunden, nachdem du in ihm etwas gedrückt hast.",
+    onlyShows: "Nichts geändert: Hier zeigt dieser eigene Block die Zeilen nur.",
+    otherProject:
+      "Nichts geändert: Dieser eigene Block zeigt etwas aus einem anderen Projekt, deshalb zeigt er die Zeilen nur.",
+    noNewRows: "Nichts geändert: Diese Datenbank nimmt hier keine neuen Zeilen auf.",
+    notChanged: "{{block}} konnte seine Zeilen nicht ändern",
   },
   photos: {
     search: "Fotos suchen",
@@ -3481,6 +3503,16 @@ export const de = {
       width: "Die Breite konnte nicht geändert werden",
       cover: "Das Titelbild konnte nicht geändert werden",
       typedStays: "Was du getippt hast, ist noch da.",
+      sendBlocks: "Das konnte nicht verschoben werden. Es ist noch hier.",
+    },
+    sent: {
+      madePage: "„{{title}}“ ist jetzt eine Seite",
+      moved: "Nach „{{title}}“ verschoben",
+      othersWrite: "Hier wird gerade noch geschrieben. Versuch es gleich noch einmal.",
+      where: "Verschieben nach …",
+      help: "Tippe, um zu filtern. Enter verschiebt es ans Ende dieser Seite.",
+      search: "Seiten durchsuchen",
+      none: "Keine Seite mit diesem Namen.",
     },
     movedWithout: "„{{title}}“ wurde ohne {{names}} verschoben",
     movedWithoutWhy_one:
@@ -3671,6 +3703,7 @@ export const de = {
       callout: "Hinweis",
       code: "Code",
       fold: "Aufklappbarer Abschnitt",
+      page: "Seite",
       "columns-2": "2 Spalten",
       "columns-3": "3 Spalten",
       table: "Tabelle",
@@ -3692,6 +3725,7 @@ export const de = {
       callout: "kasten notiz info",
       code: "",
       fold: "einklappen zuklappen",
+      page: "neue unterseite dokument",
       "columns-2": "nebeneinander",
       "columns-3": "nebeneinander",
       table: "zeilen spalten",
@@ -4449,9 +4483,17 @@ export const de = {
     dataInUseAt:
       "Ein anderer Loom-Server (Prozess {{process}}, auf {{address}}) benutzt den Datenordner {{path}}. Beende ihn erst, oder gib diesem einen anderen Datenordner.",
   },
+  print: {
+    menu: "Drucken …",
+    asPdf: "Als PDF speichern …",
+    orPdf: "Drucken oder als PDF speichern …",
+    saved: "Als PDF gespeichert",
+    failed: "Die Seite konnte nicht gedruckt werden",
+  },
   desktop: {
     cantStart: "Loom kann nicht starten",
     pickFolder: "Ordner wählen",
+    savePdf: "Als PDF speichern",
     file: "&Datei",
     newWindow: "Neues Fenster",
     openInBrowser: "Im Browser öffnen",

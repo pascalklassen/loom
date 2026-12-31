@@ -13,17 +13,16 @@ import {
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { Link } from "@tanstack/react-router";
 import { FoldHorizontal, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { notText } from "../find/drawn-text.ts";
 import { Emoji } from "../pages/page-icon.tsx";
-import { pageLink } from "../shell/links.ts";
-import { isNewIn, NewRowTitle, titleMark } from "./new-row.tsx";
+import { isNewIn, NewRowTitle } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
 import { useFactsAndBars } from "./row-facts.ts";
+import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { useShownRows } from "./shown-rows.ts";
@@ -127,7 +126,7 @@ export function ViewBoard({
           <div
             key={id}
             {...moves.target(column)}
-            className="max-w-80 min-w-52 flex-1 self-stretch touch:min-w-72"
+            className="max-w-80 min-w-52 flex-1 paper:min-w-32 self-stretch touch:min-w-72"
           >
             <section aria-label={name} className={cn("group/column rounded-xl p-2", over)}>
               <div className="flex min-h-7 items-center gap-1.5 pl-1">
@@ -237,11 +236,9 @@ function Card({
       {/* In the middle between two cards. */}
       <DropLine edge={moves.lineAt(row.id)} />
       <div className="group/row relative flex flex-wrap items-start gap-1 rounded-lg bg-popover py-1.5 pr-1.5 pl-3 shadow-card">
-        <Link
-          {...pageLink(row)}
-          {...titleMark(row.id)}
-          // The card is dragged, not the way to its page.
-          draggable={false}
+        <RowLink
+          row={row}
+          as="card"
           className="flex min-w-0 flex-1 flex-col gap-0.5 py-1 outline-none after:absolute after:inset-0 after:rounded-lg hover:after:bg-accent focus-visible:after:ring-2 focus-visible:after:ring-ring"
         >
           <span className="flex items-baseline gap-2 font-medium wrap-anywhere text-strong">
@@ -254,7 +251,7 @@ function Card({
             </span>
           )}
           {bars}
-        </Link>
+        </RowLink>
         {/* Over the way to its page, which fills the card. */}
         <span className="relative z-10">
           <RowMenu row={row} order={moves} into={moves.into(row.id)} />

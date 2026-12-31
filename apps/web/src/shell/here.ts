@@ -12,6 +12,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import type { AnyRouter } from "@tanstack/react-router";
+import { rowBesideOf } from "../databases/rows-beside.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
@@ -23,10 +24,11 @@ const projectsOf = (router: AnyRouter): Project[] | undefined =>
 const pagesOf = (router: AnyRouter): Page[] | undefined =>
   router.options.context.queryClient.getQueryData(pagesQuery.queryKey);
 
-/** The Page that shows, if it is in Loom. */
+/** The Page that shows, if it is in Loom, or the row beside it that the person is in. */
 export function pageIdHere(router: AnyRouter): string | null {
   const { pageId } = (router.state.matches.at(-1)?.params ?? {}) as { pageId?: string };
-  return pageId && openIn(router) ? pageId : null;
+  if (!pageId || !openIn(router)) return null;
+  return rowBesideOf(document.activeElement) ?? pageId;
 }
 
 /** The Database the person is at: its own page, or that of one of its rows. */

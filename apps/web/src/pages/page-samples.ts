@@ -243,6 +243,14 @@ export class SamplePageServers {
   readonly of = (pageId: string): SamplePageServer =>
     this.#servers.get(pageId) ?? this.put(pageId, new SamplePageServer(this.#listed(pageId)));
 
+  /** Remembers each text as it is now, and has it again. */
+  textsNow(): () => void {
+    const texts = [...this.#servers.values()].map((server) => [server, textAt(server)] as const);
+    return () => {
+      for (const [server, doc] of texts) server.restoreElsewhere({ title: server.title, doc });
+    };
+  }
+
   #listed(pageId: string): string {
     const pages = this.#queryClient.getQueryData(pagesQuery.queryKey);
     return pages?.find(({ id }) => id === pageId)?.title ?? "";
@@ -301,6 +309,11 @@ export class SamplePageServer implements PageServer {
     this.#add("elsewhere", [
       stepAtEnd(this.#doc, [paragraph!.create(null, this.#doc.type.schema.text(words))]),
     ]);
+  }
+
+  /** Blocks from another Page go to the end. */
+  addElsewhere(blocks: PageDoc): void {
+    this.#add("elsewhere", [stepAtEnd(this.#doc, readPage(blocks).children)]);
   }
 
   /** Someone goes back to this: the title and the text become what they were. */

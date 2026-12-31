@@ -4,6 +4,7 @@
 import type { Property, StoredValue } from "@loom/contract";
 import { barOf, shownType, valueInWords } from "@loom/databases";
 import { usePageNames } from "../pages/linked.ts";
+import { useSaidFrom } from "./shown-rows.ts";
 import type { ShownRows } from "./view-frame.tsx";
 
 /** On one line with its name. */
@@ -21,11 +22,12 @@ export function useRowFacts({
   of?: readonly Property[],
 ) => string[] {
   const titleOf = usePageNames();
+  const from = useSaidFrom(today);
   /** Nothing else says what a bare number is, nor what is ticked. */
   const fact = (property: Property, value: StoredValue) => {
     const type = shownType(property);
     if (type === "checkbox") return value === true ? property.name : "";
-    const words = valueInWords(property, value, { today, titleOf });
+    const words = valueInWords(property, value, { today: from, titleOf });
     return type === "number" ? named(property, words) : words;
   };
   return (rowId, of = properties) => {

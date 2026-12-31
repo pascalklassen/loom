@@ -17,7 +17,7 @@ import {
   type BoardColumn,
   type NamedGroup,
 } from "@loom/databases";
-import { useShownRows } from "./shown-rows.ts";
+import { useAskedRows, useShownRows } from "./shown-rows.ts";
 
 /** How many cards of a column show at first, and how many more each time. */
 export const cardsAtOnce = 10;
@@ -63,11 +63,11 @@ export function useBoardColumns({
   /** The row the person is at: it shows, however many are over it. */
   staying: string | undefined;
 }): BoardColumns {
-  const most = useShownRows((state) => state.most);
+  const most = useAskedRows();
   const asked = useShownRows((state) => state.column[view.id]);
   if (!by) return { all: [], picked: undefined, into: [] };
   const all = columnsOf(rows, { by, valuesOf, withNone }).map((column): ShownColumn => {
-    const first = most[cardsOf(view.id, column.id)] ?? cardsAtOnce;
+    const first = most(cardsOf(view.id, column.id)) ?? cardsAtOnce;
     const shows = ({ id }: Page, index: number) => index < first || id === staying;
     return {
       ...column,

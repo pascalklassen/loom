@@ -383,6 +383,9 @@ export function createRouter({
       ),
       blockCode: base.page.blockCode.handler(({ input }) => pages.codeOf(input.pageId)),
       drawsViews: base.page.drawsViews.handler(({ input }) => databases.viewsDrawnBy(input.pageId)),
+      sendBlocks: base.page.sendBlocks.handler(({ input, context }) =>
+        pages.sendBlocks(input, personOf(context)),
+      ),
       openings: base.page.openings.handler(({ input }) => pages.openings(input.pageIds)),
       glances: base.page.glances.handler(({ input }) => pages.glances(input.pageIds)),
       markdown: base.page.markdown.handler(async ({ input }) => ({

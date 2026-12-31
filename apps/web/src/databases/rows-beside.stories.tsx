@@ -1,0 +1,277 @@
+import type { Page } from "@loom/contract";
+import { newView } from "@loom/databases";
+import type { QueryClient } from "@tanstack/react-query";
+import { expect, screen, waitFor, within } from "storybook/test";
+import { gardenJobs, phone, rowTitles, table } from "../../.storybook/database-story.ts";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import { textOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
+import { pressEsc } from "../../.storybook/press-esc.ts";
+import preview from "../../.storybook/preview.tsx";
+import { docOf, heading, line, pageIds, samplePage } from "../pages/page-samples.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
+import { useSideWidth } from "../shell/side-width-store.ts";
+import {
+  databasePage,
+  eachPicked,
+  idOf,
+  jobs,
+  picked,
+  seedDatabase,
+  seedToday,
+  setupOf,
+  sixtyRows,
+  tenRows,
+  tenTasks,
+} from "./database-samples.ts";
+
+// A row beside its list: opened there, gone on from to the next one, and closed again.
+
+const meta = preview.meta({
+  parameters: { layout: "fullscreen" },
+  decorators: [withKeyboardShortcuts],
+  beforeEach: () => {
+    useSideWidth.setState({ width: null, row: null });
+  },
+});
+
+const titles = tenRows.map(({ page }) => page.title);
+const [pruned, mended, ordered] = titles as [string, string, string];
+const last = titles.at(-1)!;
+
+const card = (canvas: Canvas) => canvas.findByRole("complementary", { name: "Row" });
+const isClosed = (canvas: Canvas) =>
+  waitFor(() => expect(canvas.queryByRole("complementary", { name: "Row" })).toBeNull());
+const shows = async (beside: HTMLElement, title: string, place?: string) => {
+  await waitFor(() =>
+    expect(within(beside).getByRole("textbox", { name: "Page title" })).toHaveValue(title),
+  );
+  if (place)
+    await expect(within(beside).getByRole("heading", { level: 2 })).toHaveTextContent(place);
+};
+const step = (beside: HTMLElement, name: "Next row" | "Previous row") =>
+  within(beside).getByRole("button", { name });
+const rowOf = (canvas: Canvas, title: string) => canvas.findByRole("link", { name: title });
+
+/** A press on a title opens the row, the list stays as it was, and Esc goes back to it. */
+export const BesideATable = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, step: part }) => {
+    const width = (await table(canvas)).offsetWidth;
+    await userEvent.click(await rowOf(canvas, mended));
+    const beside = await card(canvas);
+    await shows(beside, mended, "2 of 10");
+    await expect(rowTitles(canvas)).toEqual(titles);
+    await expect((await table(canvas)).offsetWidth).toBe(width);
+    await expect(await rowOf(canvas, mended)).toHaveAttribute("aria-current", "true");
+    await expect(beside).toContainElement(document.activeElement as HTMLElement);
+    await part("The next one, and back", async () => {
+      await userEvent.click(step(beside, "Next row"));
+      await shows(beside, ordered, "3 of 10");
+      await expect(step(beside, "Next row")).toHaveFocus();
+      await expect(await rowOf(canvas, mended)).not.toHaveAttribute("aria-current");
+      await userEvent.click(step(beside, "Previous row"));
+      await userEvent.click(step(beside, "Previous row"));
+      await shows(beside, pruned, "1 of 10");
+      await expect(step(beside, "Previous row")).toBeDisabled();
+    });
+    await part("Another title takes its place", async () => {
+      await userEvent.click(await rowOf(canvas, last));
+      await shows(beside, last, "10 of 10");
+      await expect(step(beside, "Next row")).toBeDisabled();
+    });
+    await part("By key", async () => {
+      await userEvent.keyboard("{Alt>}k{/Alt}");
+      await shows(beside, titles.at(-2)!, "9 of 10");
+      await userEvent.keyboard("{Alt>}j{/Alt}");
+      await shows(beside, last, "10 of 10");
+    });
+    await part("Esc closes it, at its place in the list", async () => {
+      await pressEsc();
+      await isClosed(canvas);
+      await waitFor(async () => expect(await rowOf(canvas, last)).toHaveFocus());
+    });
+  },
+});
+
+/** One that fits the View no more stays until the person goes on, and the next one is the next. */
+export const GoneThroughAFilter = meta.story({
+  ...gardenJobs({
+    views: [
+      {
+        name: "Open",
+        filters: [{ property: jobs.done.id, test: "unticked" }],
+      },
+    ],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const open = titles.filter((title) => title !== pruned && title !== "Turn the compost");
+    await userEvent.click(await rowOf(canvas, mended));
+    const beside = await card(canvas);
+    await shows(beside, mended, "1 of 8");
+    await userEvent.click(within(beside).getByRole("checkbox", { name: `Done of ${mended}` }));
+    await waitFor(() =>
+      expect(within(beside).getByRole("checkbox", { name: `Done of ${mended}` })).toBeChecked(),
+    );
+    await expect(rowTitles(canvas)).toEqual(open);
+    await userEvent.click(step(beside, "Next row"));
+    await shows(beside, ordered);
+    await userEvent.click(within(beside).getByRole("textbox", { name: "Page title" }));
+    await waitFor(() => expect(rowTitles(canvas)).toEqual(open.slice(1)));
+    await shows(beside, ordered, "1 of 7");
+  },
+});
+
+/** Its columns one after the other, and the card's fill in its column. */
+export const BesideABoard = meta.story({
+  ...gardenJobs({
+    rows: tenTasks,
+    properties: eachPicked,
+    views: [{ name: "Board", layout: "board", by: picked.state.id, shown: [picked.size.id] }],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const board = await canvas.findByRole("tabpanel", { name: "Board" });
+    const inBoard = within(board).getAllByRole("link");
+    await userEvent.click(inBoard[0]!);
+    const beside = await card(canvas);
+    await expect(within(beside).getByRole("heading", { level: 2 })).toHaveTextContent("1 of 10");
+    await userEvent.click(step(beside, "Next row"));
+    await waitFor(() => expect(inBoard[1]).toHaveAttribute("aria-current", "true"));
+  },
+});
+
+/** A row that isn't drawn yet comes into sight as a step leads to it. */
+export const PastWhatShows = meta.story({
+  ...gardenJobs({ rows: sixtyRows }),
+  play: async ({ canvas, userEvent }) => {
+    const shown = await waitFor(() => {
+      const all = rowTitles(canvas);
+      expect(all).toHaveLength(50);
+      return all;
+    });
+    await userEvent.click(await rowOf(canvas, shown.at(-1)!));
+    const beside = await card(canvas);
+    await waitFor(() =>
+      expect(within(beside).getByRole("heading", { level: 2 })).toHaveTextContent("50 of 60"),
+    );
+    await userEvent.click(step(beside, "Next row"));
+    await waitFor(() => expect(rowTitles(canvas)).toHaveLength(51));
+    await waitFor(async () => {
+      const { bottom } = (await rowOf(canvas, sixtyRows[50]!.page.title)).getBoundingClientRect();
+      await expect(bottom).toBeLessThan(window.innerHeight + 1);
+    });
+  },
+});
+
+/** One place beside a Page: a row takes that of the chat, which is there again once it closes. */
+export const InPlaceOfAChat = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, step: part }) => {
+    await table(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Ask Claude" }));
+    await canvas.findByRole("complementary", { name: "Chat" });
+    await userEvent.click(await rowOf(canvas, pruned));
+    const beside = await card(canvas);
+    await expect(canvas.queryByRole("complementary", { name: "Chat" })).toBeNull();
+    await userEvent.click(within(beside).getByRole("button", { name: "Close the row" }));
+    await canvas.findByRole("complementary", { name: "Chat" });
+    await part("A chat about the row stands beside its page", async () => {
+      await userEvent.click(await rowOf(canvas, mended));
+      const again = await card(canvas);
+      await userEvent.click(
+        within(again).getByRole("button", { name: "Ask Claude about this row" }),
+      );
+      const chat = await canvas.findByRole("complementary", { name: "Chat" });
+      await isClosed(canvas);
+      await expect(await canvas.findByRole("textbox", { name: "Page title" })).toHaveValue(mended);
+      await expect(within(chat).getByRole("list", { name: "Context" })).toHaveTextContent(mended);
+      await userEvent.click(within(chat).getByRole("button", { name: "Close the chat" }));
+      await shows(await card(canvas), mended, "2 of 10");
+    });
+  },
+});
+
+/** Its "…" is about the row, whose history stands beside its page. */
+export const ItsHistory = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await rowOf(canvas, mended));
+    const beside = await card(canvas);
+    await userEvent.click(within(beside).getByRole("button", { name: `More for ${mended}` }));
+    const items = (await screen.findAllByRole("menuitem")).map(({ textContent }) => textContent);
+    await expect(items.some((item) => item?.startsWith("Full width"))).toBe(false);
+    await userEvent.click(screen.getByRole("menuitem", { name: "History" }));
+    await canvas.findByRole("complementary", { name: "History" });
+    await userEvent.click(canvas.getByRole("button", { name: "Close the history" }));
+    await shows(await card(canvas), mended, "2 of 10");
+  },
+});
+
+const {
+  id: _id,
+  position: _at,
+  ...inText
+} = newView({ name: "", shown: [jobs.who.id, jobs.due.id] }, 0, "");
+const plan: Page = samplePage(pageIds.plan, "Beds for next year", 50);
+const inAPage = writingOn(
+  plan,
+  docOf(heading(1, "What is to do"), line("All of it before March."), {
+    type: "view",
+    attrs: { database: databasePage.id, ...inText, name: null },
+  }),
+);
+
+/** A View in a Page's text has its rows beside that Page. */
+export const BesideAPage = meta.story({
+  ...inAPage,
+  beforeEach: ({ loaded }: { loaded: Loaded }) => {
+    const undo = inAPage.beforeEach({ loaded });
+    const queryClient = loaded.queryClient as QueryClient;
+    queryClient.setQueryData(pagesQuery.queryKey, [
+      plan,
+      databasePage,
+      ...tenRows.map(({ page }) => page),
+    ]);
+    seedDatabase(queryClient, databasePage.id, setupOf([jobs.who, jobs.due]), tenRows);
+    seedToday(queryClient);
+    return undo;
+  },
+  play: async ({ canvas, userEvent }) => {
+    await textOf(canvas);
+    await userEvent.click(await rowOf(canvas, mended));
+    const beside = await card(canvas);
+    await shows(beside, mended, "2 of 10");
+    await expect(canvas.getAllByRole("textbox", { name: "Page title" })[0]).toHaveValue(plan.title);
+  },
+});
+
+/** It covers the list there, and has the same steps. */
+export const OnAPhone = meta.story({
+  ...gardenJobs(),
+  globals: { viewport: phone.viewport },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("link", { name: new RegExp(`^${mended}`) }));
+    const beside = await card(canvas);
+    await shows(beside, mended, "2 of 10");
+    await expect(beside.getBoundingClientRect().width).toBe(window.innerWidth);
+    await userEvent.click(step(beside, "Next row"));
+    await shows(beside, ordered, "3 of 10");
+  },
+});
+
+export const InGerman = meta.story({
+  ...gardenJobs(),
+  globals: { language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await rowOf(canvas, mended));
+    const beside = await canvas.findByRole("complementary", { name: "Zeile" });
+    await expect(within(beside).getByRole("heading", { level: 2 })).toHaveTextContent("2 von 10");
+  },
+});
+
+/** The link names the row's own page, for a press with Ctrl and for copying it. */
+export const ItsOwnAddress = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas }) => {
+    await expect(await rowOf(canvas, mended)).toHaveAttribute("href", `/pages/${idOf("ba", 2)}`);
+  },
+});

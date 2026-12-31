@@ -3,7 +3,7 @@
 // remembers the last look it had, and public/first-paint.js puts it on <html>
 // before the first paint; the settings on the server decide.
 
-import { applyAppearance, applyTheme } from "@loom/ui/lib/document-theme";
+import { applyAppearance, applyTheme, printInLight } from "@loom/ui/lib/document-theme";
 import { loomTheme, resolveTheme, shippedThemes, themeCss, type Theme } from "@loom/ui/lib/theme";
 import { toast } from "@loom/ui/components/sonner";
 import { QueryObserver, type QueryClient } from "@tanstack/react-query";
@@ -46,6 +46,7 @@ export function themeOf(id: string, file: ThemeFile | null | undefined): Theme {
 /** main.tsx calls this once, before the first render. */
 export function followLook(queryClient: QueryClient): void {
   let look = readHint();
+  printInLight();
   let stopFollowing = applyAppearance(look.appearance);
   applyTheme(themeOf(look.theme, look.file));
   let settings: Settings | undefined;

@@ -73,7 +73,13 @@ import {
   restoreProperty,
   takeBack,
 } from "./database-answers.ts";
-import { createPage, repeatRow, saveAsTemplate, startFrom } from "./template-answers.ts";
+import {
+  createPage,
+  repeatRow,
+  saveAsTemplate,
+  sendBlocks,
+  startFrom,
+} from "./template-answers.ts";
 import { layoutQueryKey } from "../src/workbench/layout-query.ts";
 import { workspacesQuery } from "../src/workspaces/workspaces-query.ts";
 
@@ -202,6 +208,7 @@ const answers = new Map<string, Answer>(
       [orpc.page.create.mutationKey(), createPage],
       [orpc.page.saveAsTemplate.mutationKey(), saveAsTemplate],
       [orpc.page.startFrom.mutationKey(), startFrom],
+      [orpc.page.sendBlocks.mutationKey(), sendBlocks],
       [orpc.database.setEveryTemplate.mutationKey(), () => ({ changes: [12] })],
       [orpc.database.setQuickEntry.mutationKey(), () => ({ changes: [13] })],
       [

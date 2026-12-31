@@ -1,6 +1,6 @@
 // A Page with something beside it (`shell/side-place.tsx`), such as its history.
 // Alone it scrolls with the frame, as every page does; beside something it
-// scrolls by itself, at the same place. A chat floats over its right part: the Page keeps
+// scrolls by itself, at the same place. A chat or a row floats over its right part: the Page keeps
 // its width, and scrolls sideways as far as the chat covers it. `over` covers the Page, which stays as it
 // is under it: its caret, its place, and what it still has to send.
 
@@ -13,7 +13,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { useCardWidth } from "../shell/side-width-store.ts";
+import { useCardWidth, type Beside } from "../shell/side-width-store.ts";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
 
 /** Whether something covers the Page around it. */
@@ -23,15 +23,15 @@ export function WithSide({
   children,
   over,
   side,
-  floats = false,
+  floats,
   widest,
 }: {
   children: ReactNode;
   over?: ReactNode;
   /** A `SidePlace`. */
   side?: ReactNode;
-  /** `side` lies over the Page instead of beside it. */
-  floats?: boolean;
+  /** What `side` is, where it lies over the Page instead of beside it. */
+  floats?: Beside | undefined;
   /** How wide the Page's column gets, as a CSS length (`pageWidest`). */
   widest: string;
 }) {
@@ -40,8 +40,8 @@ export function WithSide({
   const alone = !over && !side;
   // On a phone what is beside the Page lies over it.
   const covered = Boolean(over || (side && !wide));
-  const card = useCardWidth(floats);
-  const under = floats && wide;
+  const card = useCardWidth(floats ?? "history", floats !== undefined);
+  const under = floats !== undefined && wide;
   useSamePlace(column, alone);
   return (
     <div className={alone ? undefined : "relative flex h-full min-h-0"}>

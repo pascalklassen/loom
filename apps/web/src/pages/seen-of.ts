@@ -19,7 +19,8 @@ export const clearOf = (within: () => Element | null, room: number) => ({
   get right() {
     const column = within()?.closest("[data-page-column]");
     const over = column?.closest("main")?.querySelector("[data-floats]");
-    if (!column || !over) return room;
+    // In a row beside its list nothing lies over that itself.
+    if (!column || !over || over.contains(column)) return room;
     return room + column.getBoundingClientRect().right - over.getBoundingClientRect().left;
   },
 });

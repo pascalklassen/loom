@@ -378,7 +378,7 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   (`WidthEdge`), and never less than 30%; the width is kept on the device. In Code it is
   the chat Ask Claude opens, in the right sidebar's place; its sections come
   back, as they were, when it closes or when the person asks for them. Beside a
-  Page it is its history. The button that opened it is pressed while it shows, and closes
+  Page it is its history, or a row of a list on it. The button that opened it is pressed while it shows, and closes
   it too.
 - The chat Ask Claude opens on a Page floats over it (`floats`), so nothing on the Page is
   laid out anew. What it covers of the Page's column can be scrolled to sideways, and the
@@ -634,8 +634,10 @@ no Save button and nothing that says "saved".
   card over it, with Ask Claude: that something in it failed, in the code's own words, since
   Claude mends it by them, or that it drew nothing. It wears the Theme by its tokens.
 - A View that a Custom block draws has the block where a layout's rows stand, with Loom's own
-  line of Views, Filter, Sort and New over it. On the block's own Page the first such View's
-  rows show, with a link to it over them.
+  line of Views, Filter, Sort and New over it. What a press in it changes shows at once, as in
+  any layout, and `Mod+Z` takes it back. What Loom doesn't let it change it says in a toast,
+  “Nothing changed: …”, with the reason. On the block's own Page the first such View's rows
+  show, only to look at, with a link to it over them.
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).
@@ -644,6 +646,11 @@ no Save button and nothing that says "saved".
 - `/` and "+" open one list of blocks under the caret, with rows of
   `h-row`; what is typed narrows it, and Enter takes the first. The kinds, their
   names and icons are in `block-kinds.ts` alone, for "Turn into" as well.
+- "Page" stands in both: "/page" makes an empty one inside the open Page and opens it at its
+  title, and "Turn into" makes the blocks one, with their first line as its title. A link
+  to it is in their place. "Move to…" in a block's menu takes the blocks to the end of
+  another Page (`send-blocks-dialog.tsx`): the ones changed last first, and rows once they
+  are searched for. A line says that either is done, with Undo, which `Ctrl+Z` does too.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
   block, bold, italic, strikethrough, code and link, each with its shortcut in
   its tooltip, and last Ask Claude. It waits until the pointer lets go, goes below
@@ -831,6 +838,23 @@ and a Project, and in Settings for everything. All open the shell's one `ExportD
 - A folder that is there already is no failure: the dialog names the new one, and offers
   another place. What didn't work says why in `destructive`, then in grey what is left
   on the disk, and no more than Loom knows of it.
+
+## A Page on paper
+
+- "Print…" and "Save as PDF…" stand after "Export…" in a Page's "…". A browser has one, "Print
+  or save as PDF…", because its own dialog does both. `Mod+P` prints the Page that shows.
+- Paper has the Page alone: its cover, its icon, its title, a row's values that aren't empty, and its text
+  or the View that shows. It is drawn once more for this, as wide as a sheet
+  (`apps/web/src/print/printed-page.tsx`), and always on the Theme's light side.
+- Nothing is left out because it would have to be pressed for: every row shows, sections are
+  open, long words and code go on to the next line, and what is wider than the sheet is made
+  smaller. A View's groups and columns that are folded stay folded.
+- Nothing to press is on it. A kit `Button` is left out by itself; one that says something, as
+  "2 rows without a day" does, stays with `data-on-paper`, and what else is only for the screen
+  goes with `data-on-screen`. The variant `paper:` is for a class that holds there alone.
+- A day is written whole there, never "Today": paper is read on another one.
+- What a new block or View layout looks like on paper is part of building it:
+  `print/printing.stories.tsx` shows sheets, and a browser's print preview how they break.
 
 ## An import
 
@@ -1032,7 +1056,15 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   under "Restored the Version of …", in the line that has Undo.
 - Where a filter leaves nothing it says "No row fits this filter.", and never "No rows
   yet."
-- A row is a hairline and `h-list-row`. Its title is the way to its page. The titles
+- A press on a row's title, or on its card, opens the row beside the list (`RowBeside`), in the
+  card a chat has, which floats over the list so that nothing in it moves. The list marks it as
+  chosen and keeps it in sight. Over the row stand its place, "2 of 10", the arrows to the row
+  before and the next one (`Alt+K`, `Alt+J`), Ask Claude, "Open as a page", its "…" and Close.
+  The steps follow the View as it stands, column by column on a board and without what is
+  folded. A row that doesn't fit the View any more stays until the person has gone on. Esc
+  closes it and gives the focus back to its title. Each layout takes `RowLink` for this. A row
+  that is a Database itself, and one in a View inside such a card, opens as a page.
+- A row is a hairline and `h-list-row`. Its title is the way to it. The titles
   stay in sight at the left, "+" and a row's "…" at the right, the names of the
   Properties at the top; what scrolls goes on under them, and a line sets the titles
   off only then.

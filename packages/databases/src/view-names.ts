@@ -27,6 +27,7 @@ export function withoutGone<Of extends ViewSettings>(
     },
     groups: view.groups && isThere(view.groups) ? view.groups : null,
     totals: view.totals.filter(isThere),
+    wrapped: view.wrapped.filter((property) => isThere({ property })),
     colours: view.colours.filter(isThere),
   };
 }

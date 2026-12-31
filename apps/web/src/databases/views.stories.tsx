@@ -21,15 +21,18 @@ import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import {
   databasePage,
+  idOf,
   jobs,
   optionIn,
   picked,
+  plans,
   sixtyRows,
   tenRows,
   tenTasks,
   type SampleRow,
   type SampleView,
 } from "./database-samples.ts";
+import { samplePage } from "../pages/page-samples.ts";
 import { databaseQuery } from "./database-query.ts";
 
 // The Views of a Database: going from one to another, what each asks for and shows,
@@ -723,6 +726,61 @@ export const WidthsOfItsOwn = meta.story({
     await userEvent.click(await item("Medium"));
     await waitFor(() => expect(widths()[2]).toBe(176));
     await expect(viewNow(loaded, "All jobs").widths[jobs.who.id]).toBe(176);
+  },
+});
+
+/** A row whose words are longer than any column. */
+const longRow: SampleRow = {
+  page: samplePage(
+    idOf("ba", 77),
+    "Find out why the pump in the lower greenhouse stops whenever the one by the gate starts",
+    -1,
+    { parentId: databasePage.id, icon: "🪵" },
+  ),
+  values: {
+    [jobs.who.id]: "Kim and Robin, and whoever of the neighbours has an hour on Saturday",
+    [jobs.hours.id]: 3,
+    [jobs.due.id]: "2027-01-05",
+    [picked.needs.id]: picked.needs.options!.slice(0, 4).map(({ id }) => id),
+    [picked.shop.id]: "https://garden.example/pumps/for-greenhouses/with-a-switch-of-their-own",
+    [picked.plans.id]: Object.values(plans).map(({ id }) => id),
+  },
+};
+
+/** Long words go on in a next line, where their column is set to that, and what is short stays beside the first. */
+export const WrappedText = meta.story({
+  ...gardenJobs({
+    others: Object.values(plans),
+    rows: [longRow, ...tenRows],
+    properties: [jobs.who, jobs.hours, picked.needs, picked.shop, picked.plans],
+    views: [
+      {
+        name: "All jobs",
+        widths: { title: 240, [picked.needs.id]: 170 },
+        wrapped: [jobs.who.id, picked.needs.id, picked.shop.id, picked.plans.id],
+      },
+    ],
+  }),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const row = await canvas.findByRole("row", { name: /^Find out why/ });
+    const title = within(row).getByRole("link", { name: /^Find out why/ });
+    const words = within(title).getByText(/^Find out why/);
+    await expect(words.scrollWidth).toBeGreaterThan(words.clientWidth);
+    await userEvent.click(await nameIn(canvas, "Title"));
+    await userEvent.click(await item("Wrap text"));
+    await waitFor(() => expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth));
+    await expect(viewNow(loaded, "All jobs").wrapped).toContain("title");
+    const who = within(row).getByRole("button", { name: /^Who/ });
+    await expect(who.getBoundingClientRect().height).toBeGreaterThan(40);
+    // As wide as on one line.
+    await expect(who.getBoundingClientRect().width).toBeGreaterThan(200);
+    // A row of short words is as high as it was.
+    const short = await canvas.findByRole("row", { name: /^Mend the fence/ });
+    await expect(Math.round(short.getBoundingClientRect().height)).toBe(38);
+    await userEvent.click(await nameIn(canvas, "Hours"));
+    await item("Width");
+    await expect(body().queryByRole("menuitem", { name: "Wrap text" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
   },
 });
 

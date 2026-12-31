@@ -141,6 +141,7 @@ export const viewPatch = z.object({
   sorts: viewSettings.shape.sorts.unwrap().optional(),
   shown: viewSettings.shape.shown.optional(),
   widths: viewSettings.shape.widths.unwrap().optional(),
+  wrapped: viewSettings.shape.wrapped.unwrap().optional(),
   layout: viewLayout.optional(),
   by: viewSettings.shape.by.unwrap().optional(),
   folded: viewSettings.shape.folded.unwrap().optional(),
@@ -165,6 +166,7 @@ export const viewColumn = z.object({
   before: propertyId.nullable().optional(),
   /** With null it fits what is in it. */
   width: columnWidth.nullable().optional(),
+  wrapped: z.boolean().optional(),
   /** What is worked out over its values; with null nothing is. */
   total: totalKind.nullable().optional(),
   /** What that total is called, where it has one; with null Loom names it. */

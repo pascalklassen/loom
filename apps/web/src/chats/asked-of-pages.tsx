@@ -440,7 +440,7 @@ type GivenView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
 /** What is asked of one View, a line for each thing: "“Open”: rows where State is not any under Done". */
 function viewInWords(asked: GivenView): string[] {
   const { view: was, name, before, match, filters, sorts, shown, widths } = asked;
-  const { layout, columnsFrom, folded, on } = asked;
+  const { layout, columnsFrom, folded, on, wrapped } = asked;
   if (asked.delete) return [t("chats.asked.view.delete", { view: was ?? "" })];
   const view = name ?? was ?? "";
   const lines: (string | false | undefined)[] = [
@@ -486,6 +486,10 @@ function viewInWords(asked: GivenView): string[] {
         names: [t("chats.asked.view.theTitle"), ...shown].join(", "),
       }),
     widths && t("chats.asked.view.widths", { view, names: Object.keys(widths).join(", ") }),
+    wrapped &&
+      (wrapped.length === 0
+        ? t("chats.asked.view.noneWrapped", { view })
+        : t("chats.asked.view.wrapped", { view, names: wrapped.join(", ") })),
   ];
   return lines.filter((line) => typeof line === "string");
 }

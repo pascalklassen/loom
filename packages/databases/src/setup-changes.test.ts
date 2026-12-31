@@ -173,6 +173,11 @@ const cases: [what: string, now: DatabaseSetup, words: string[]][] = [
     ["Changed how wide the columns of “Table” are"],
   ],
   [
+    "only a column that wraps",
+    viewed({ wrapped: ["title"] }),
+    ["Changed which columns of “Table” wrap their text"],
+  ],
+  [
     "a width beside something else, which isn't worth a line",
     viewed({ widths: { title: 300 }, name: "Everything" }),
     ["Renamed the View “Table” to “Everything”"],

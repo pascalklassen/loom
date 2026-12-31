@@ -1324,6 +1324,7 @@ export const de = {
       sorting: "Sortierung von „{{view}}“ geändert",
       shown: "Geändert, welche Eigenschaften „{{view}}“ zeigt",
       widths: "Spaltenbreiten von „{{view}}“ geändert",
+      wrapped: "Zeilenumbruch in Spalten von „{{view}}“ geändert",
       layouts: {
         table: "„{{view}}“ zur Tabelle gemacht",
         list: "„{{view}}“ zur Liste gemacht",
@@ -1686,6 +1687,7 @@ export const de = {
         medium: "Mittel",
         wide: "Breit",
       },
+      wrap: "Text umbrechen",
       templates: "Vorlagen",
       emptyOne: "Leer",
       fromCsv: "Aus einer CSV-Datei …",
@@ -3195,6 +3197,8 @@ export const de = {
         shows: "„{{view}}“: zeigt {{names}}",
         theTitle: "den Titel",
         widths: "„{{view}}“: wie breit {{names}} ist",
+        wrapped: "„{{view}}“: Text umbrechen in {{names}}",
+        noneWrapped: "„{{view}}“: Text in keiner Spalte umbrechen",
       },
     },
     state: {

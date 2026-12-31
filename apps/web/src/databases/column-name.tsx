@@ -9,7 +9,7 @@ import {
   type Property,
   type PropertyFit,
 } from "@loom/contract";
-import { isSortable, shownType, sortWays } from "@loom/databases";
+import { canWrap, isSortable, shownType, sortWays } from "@loom/databases";
 import { t } from "@loom/language";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
@@ -107,6 +107,20 @@ function MenuName({
   );
 }
 
+/** Whether its long words go on in a next line; for a column that may have some. */
+function wrapItem({ view, change }: ViewHandle, property: Property): TreeMenuItem[] {
+  if (!canWrap(property)) return [];
+  const { id } = property;
+  const wrapped = view.wrapped.includes(id);
+  return [
+    {
+      label: t("databases.view.wrap"),
+      picked: wrapped,
+      run: () => change({ column: { id, wrapped: !wrapped } }),
+    },
+  ];
+}
+
 /** The two ways to sort by a column alone; none for one that nothing is sorted by. */
 function sortChoices({ view, change }: ViewHandle, property: Property): TreeMenuItem[] {
   if (!isSortable(property)) return [];
@@ -143,6 +157,7 @@ export function TitleName({
     ...sortChoices(handle, title),
     totalChoices(handle, undefined)!,
     { label: t("databases.view.width"), choices: widthChoices(handle, titleColumn) },
+    ...wrapItem(handle, title),
   ];
   return (
     <div className="relative min-w-0 px-0.5 py-1">
@@ -237,6 +252,7 @@ export function ColumnName({
       run: () => step(1),
     },
     { label: t("databases.view.width"), choices: widthChoices({ view, change }, id) },
+    ...wrapItem({ view, change }, property),
     {
       label: t("databases.view.hide"),
       run: () => {

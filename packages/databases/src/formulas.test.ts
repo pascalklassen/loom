@@ -643,6 +643,7 @@ test("Which rows fit, and in which order, goes by the day it is", () => {
     folded: [],
     shown: [],
     widths: {},
+    wrapped: [],
     on: null,
     groups: null,
     totals: [],

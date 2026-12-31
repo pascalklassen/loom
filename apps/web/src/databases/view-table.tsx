@@ -8,7 +8,7 @@
 // line of totals, which stays at the bottom of the page.
 
 import { pageTitle, titleColumn, type Page, type Property } from "@loom/contract";
-import { askedTitle, shownType, titleNameOf } from "@loom/databases";
+import { askedTitle, shownType, titleNameOf, wrappedIn } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
@@ -39,6 +39,7 @@ import { groupRowsAtOnce, type RowGroup } from "./use-row-groups.ts";
 import { notFromFields } from "./use-row-order.ts";
 import { rowMark } from "./use-staying-row.ts";
 import { RowValue } from "./values/row-value.tsx";
+import { wrapping } from "./values/wrapping.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import type { ShownTotal } from "./use-totals.ts";
 import type { ShownRows } from "./view-frame.tsx";
@@ -126,6 +127,9 @@ export function ViewTable({
   };
   /** Whether a column is as wide as it was set, whatever is in it. */
   const isSet = (column: string) => column === resized || view.widths[column] !== undefined;
+  const wrapped = new Set(wrappedIn(database.setup, view).map(({ id }) => id));
+  /** Marks a cell whose words go on in a next line. */
+  const wraps = (column: string) => (wrapped.has(column) ? { "data-wraps": "" } : {});
   // One without a width takes the room that is left. If every column has one, the last does.
   const allSet = [titleColumn, ...ids].every(isSet);
 
@@ -154,13 +158,14 @@ export function ViewTable({
           isDragged && "opacity-50",
         )}
       >
-        <th scope="row" className={cn(cell, atLeft, "max-w-0")}>
+        <th scope="row" {...wraps(titleColumn)} className={cn(cell, atLeft, "max-w-0")}>
           <RowTitle row={row} />
         </th>
         {properties.map((property) => (
           <td
             key={property.id}
             data-set={isSet(property.id) || undefined}
+            {...wraps(property.id)}
             className={cn(cell, "data-set:max-w-0")}
           >
             <RowValue
@@ -253,7 +258,11 @@ export function ViewTable({
         )}
       >
         {/* Without rows it would have no height, and what has none can't be scrolled sideways. */}
-        <table className="h-px w-full border-separate border-spacing-0 text-left text-row">
+        <table
+          // What needs one line stands beside the first one of what needs several.
+          data-tops={wrapped.size > 0 || undefined}
+          className="group/lines h-px w-full border-separate border-spacing-0 text-left text-row"
+        >
           <thead>
             <tr>
               <ColumnHead
@@ -410,7 +419,7 @@ export function ViewTable({
 
 /** A line at its upper or lower edge says where a dragged row goes. */
 const cell =
-  "h-list-row border-b px-0.5 py-0 font-normal group-data-[line=end]/row:shadow-mark-below group-data-[line=start]/row:shadow-mark-above";
+  "h-list-row border-b px-0.5 py-0 font-normal group-data-tops/lines:pt-1 group-data-tops/lines:pb-0.75 group-data-tops/lines:align-top group-data-[line=end]/row:shadow-mark-below group-data-[line=start]/row:shadow-mark-above";
 
 /** What has a row move, and its "…". */
 type Moving = Pick<ComponentProps<"tr">, "onKeyDown" | "onPointerDown"> &
@@ -430,10 +439,10 @@ function RowTitle({ row }: { row: Page }) {
         row={row}
         as="line"
         title={pageTitle(row)}
-        className="flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
+        className="flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring in-data-wraps:items-start in-data-wraps:py-1.25 touch:min-h-11"
       >
         {row.icon && <Emoji>{row.icon}</Emoji>}
-        <span className="truncate">{pageTitle(row)}</span>
+        <span className={cn("truncate", wrapping)}>{pageTitle(row)}</span>
       </RowLink>
       <RenamePencil row={row} />
     </span>

@@ -5,6 +5,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { isText, notText } from "../../find/drawn-text.ts";
 import { Bar } from "../row-bars.tsx";
+import { wideAsOneLine, wrapping } from "./wrapping.ts";
 
 export function ValueButton({
   label,
@@ -40,13 +41,18 @@ export function ValueButton({
       aria-label={`${label}: ${says || (empty && empty !== t("databases.cell.empty") ? empty : t("databases.cell.isEmpty"))}`}
       title={says || undefined}
       className={cn(
-        "flex min-h-7.5 w-full min-w-10 items-center rounded-md px-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent touch:min-h-11",
+        "flex min-h-7.5 w-full min-w-10 items-center rounded-md px-2 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent in-data-wraps:py-1.25 touch:min-h-11",
         atEnd && "in-[td]:justify-end tabular-nums",
       )}
       {...props}
     >
       {children ? (
-        <span className="flex min-w-0 flex-wrap items-center gap-1.5 py-1 in-[td:not([data-set])]:max-w-56 in-[td]:flex-nowrap in-[td]:py-0">
+        <span
+          className={cn(
+            "flex min-w-0 flex-wrap items-center gap-1.5 py-1 in-[td:not([data-set])]:max-w-56 in-[td]:flex-nowrap in-[td]:py-0 in-[td[data-wraps]]:flex-wrap",
+            wideAsOneLine,
+          )}
+        >
           {children}
         </span>
       ) : words ? (
@@ -56,6 +62,8 @@ export function ValueButton({
             style={bar?.number}
             className={cn(
               "truncate in-[td:not([data-set])]:max-w-56",
+              wrapping,
+              wideAsOneLine,
               bar && "shrink-0 in-[td]:text-right",
             )}
           >

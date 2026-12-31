@@ -416,6 +416,24 @@ const unsorted: Partial<Record<PropertyType, "pages" | "button" | "broken">> = {
   button: "button",
   formula: "broken",
 };
+
+/** Whether a column can have words that need more than a line. */
+export const canWrap = (property: Pick<Property, "type"> & Gives): boolean =>
+  wrapping.has(shownType(property));
+const wrapping: ReadonlySet<PropertyType | "broken"> = new Set([
+  "text",
+  "web",
+  "choice",
+  "tags",
+  "pages",
+]);
+/** The columns whose words go on in a next line: the titles' and those of Properties. */
+export const wrappedIn = (
+  setup: Parameters<typeof titleAndProperties>[0],
+  { wrapped }: Pick<View, "wrapped">,
+): Property[] =>
+  titleAndProperties(setup).filter((each) => wrapped.includes(each.id) && canWrap(each));
+
 function sortFault(property: Property | undefined): ViewFault | null {
   if (!property) return { is: "gone" };
   const is = unsorted[shownType(property)];
@@ -624,6 +642,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   filters: [],
   sorts: [],
   widths: {},
+  wrapped: [],
   on: null,
   groups: null,
   chart: { kind: "bars", running: false },
@@ -641,11 +660,14 @@ export const newView = (
   id: string,
 ): View => ({ id, position, ...plainView, ...asked });
 
+/** What a View has for each of its columns. */
+export type ColumnsOf = Pick<View, "shown" | "widths" | "wrapped" | "totals">;
+
 /** What a View shows, how wide and with which totals, with one column changed and the others as they are. */
 export function withColumn(
-  { shown, widths, totals: were }: Pick<View, "shown" | "widths" | "totals">,
-  { id, shown: isToShow, before, width, total, label }: ViewColumn,
-): Pick<View, "shown" | "widths" | "totals"> {
+  { shown, widths, wrapped: wrap, totals: were }: ColumnsOf,
+  { id, shown: isToShow, before, width, wrapped: isToWrap, total, label }: ViewColumn,
+): ColumnsOf {
   const isShown = shown.includes(id);
   const others = shown.filter((each) => each !== id);
   let columns = shown;
@@ -657,11 +679,16 @@ export function withColumn(
   }
   const totals =
     total === undefined && label === undefined ? were : withTotal(were, id, { total, label });
-  if (width === undefined) return { shown: columns, widths, totals };
+  let wrapped = wrap;
+  if (isToWrap !== undefined && isToWrap !== wrap.includes(id)) {
+    wrapped = isToWrap ? [...wrap, id] : wrap.filter((each) => each !== id);
+  }
+  if (width === undefined) return { shown: columns, widths, wrapped, totals };
   const { [id]: _was, ...otherWidths } = widths;
   return {
     shown: columns,
     widths: width === null ? otherWidths : { ...widths, [id]: width },
+    wrapped,
     totals,
   };
 }

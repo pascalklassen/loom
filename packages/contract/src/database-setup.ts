@@ -427,6 +427,8 @@ export const viewSettings = z.object({
   shown: z.array(propertyId),
   /** In pixels, by the Property's id or `titleColumn`; a column without one fits what is in it. */
   widths: z.record(propertyOrTitle, columnWidth).default({}),
+  /** Of a table: the columns whose words go on in a next line instead of ending in "…". */
+  wrapped: z.array(propertyOrTitle).max(1000).default([]),
   /**
    * Of a calendar: the Date whose days its rows stand on, or a Formula that gives one. Of a
    * timeline: the one its rows begin on.
@@ -652,6 +654,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("sorts"),
     viewSetting("shown"),
     viewSetting("widths"),
+    viewSetting("wrapped"),
     viewSetting("layout"),
     viewSetting("by"),
     viewSetting("folded"),

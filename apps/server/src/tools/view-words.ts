@@ -22,6 +22,7 @@ import {
   sortWays,
   tilesOf,
   titleAndProperties,
+  wrappedIn,
   titleNameOf,
   totalInFull,
   totalsShown,
@@ -141,6 +142,7 @@ const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => st
 /** "Open: a table; rows where all of these are true: State is To do; …" */
 export function viewForAgent(setup: DatabaseSetup, view: View): string {
   const { name, layout, match, filters, sorts, widths, colours } = view;
+  const wrapped = layout === "table" ? wrappedIn(setup, view) : [];
   const propertyOf = (id: string) => setup.properties.find((each) => each.id === id);
   const skipped = (asked: Parameters<typeof skippedBecause>[1]) =>
     skippedBecause(setup, asked)
@@ -185,6 +187,9 @@ export function viewForAgent(setup: DatabaseSetup, view: View): string {
             })
             .join(", ")}`,
         ]
+      : []),
+    ...(wrapped.length > 0
+      ? [`long words over several lines in ${wrapped.map((each) => each.name).join(", ")}`]
       : []),
   ];
   return `${name}: ${about.join("; ")}`;

@@ -18,7 +18,7 @@ export const RowHandle = ({ className }: { className?: string }) => (
     data-row-handle=""
     className={cn(
       notWhileDragging,
-      "absolute -left-11.5 opacity-0 group-hover/row:opacity-100 group-data-filled/row:-left-9.5",
+      "absolute -left-12.5 opacity-0 group-hover/row:opacity-100 group-data-filled/row:-left-10.5",
       className,
     )}
   >

@@ -3,11 +3,14 @@
 
 import type { PageStyle } from "@loom/contract";
 import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
-import { pageLook, type PageLook } from "@loom/ui/lib/page-look";
-import { createContext, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { lookInBox, pageLook, type PageLook } from "@loom/ui/lib/page-look";
+import { createContext, use, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 /** That of the Page around it, for what can't inherit it: the frame of a Custom block. */
 export const LookAround = createContext<PageLook | undefined>(undefined);
+
+/** The style itself, for what goes by more of it than its colours. */
+export const StyleAround = createContext<PageStyle | undefined>(undefined);
 
 export function InItsLook({
   style,
@@ -34,11 +37,23 @@ export function InItsLook({
   });
   return (
     <LookAround value={look}>
-      <div ref={inside} {...look}>
-        {children}
-      </div>
+      <StyleAround value={style}>
+        <div ref={inside} {...look}>
+          {children}
+        </div>
+      </StyleAround>
     </LookAround>
   );
+}
+
+/** What is drawn by itself in a box with this look, or in none. */
+export function InBox({ look, children }: { look: string | null; children: ReactNode }) {
+  const around = use(LookAround);
+  const own = useMemo(
+    () => (around && look !== null ? lookInBox(around, { look }) : around),
+    [around, look],
+  );
+  return <LookAround value={own}>{children}</LookAround>;
 }
 
 function scrollerOf(inside: HTMLElement): HTMLElement | null {

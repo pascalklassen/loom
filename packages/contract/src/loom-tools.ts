@@ -38,13 +38,20 @@ import {
 } from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 import {
+  boxFill,
+  boxLook,
   cardsOn,
   coverHeight,
   gradientColours,
+  lookName,
+  maxLooks,
   pageCards,
   pageCover,
+  pageDividers,
+  pageFigures,
   pageHeadings,
   pageStyle,
+  pageTables,
   styleColour,
   styleEdit,
   styleFont,
@@ -100,6 +107,19 @@ const cover = z.strictObject({
       "Which part of a picture shows, since it is cut to a wide strip: 0 its top, 50 its middle, 100 its bottom. Look at the picture first.",
     ),
 });
+const aBox = z.strictObject({
+  color: boxLook.shape.colour
+    .optional()
+    .describe("“main” for the main color, “quiet” for a gray, or a color; “main” by default."),
+  fill: boxFill.optional().describe("How much of it lies behind the words; “soft” by default."),
+  edge: boxLook.shape.edge
+    .optional()
+    .describe("A line around it, or “side” for a thick one down its left; “none” by default."),
+  words: z
+    .enum(["theme", "colored"])
+    .optional()
+    .describe("Whether the words are in that color too."),
+});
 const howItLooks = z.strictObject({
   color: styleColour
     .nullable()
@@ -144,6 +164,40 @@ const howItLooks = z.strictObject({
     .nullable()
     .optional()
     .describe("Null for no cards."),
+  callouts: aBox.nullable().optional().describe("How every callout in its text is drawn."),
+  dividers: z
+    .strictObject({
+      color: pageDividers.shape.colour.optional(),
+      line: pageDividers.shape.line.optional(),
+    })
+    .nullable()
+    .optional(),
+  tables: z
+    .strictObject({
+      color: pageTables.shape.colour.optional().describe("Of the names, the fill and the line."),
+      fill: boxFill.optional(),
+      line: pageTables.shape.line.optional().describe("The line under them."),
+    })
+    .nullable()
+    .optional()
+    .describe("The names over the columns of the tables in its text, not of Databases."),
+  figures: z
+    .strictObject({
+      color: pageFigures.shape.colour.optional().describe("Of the numbers."),
+      standsOut: pageFigures.shape.standsOut
+        .optional()
+        .describe("The one figure that matters most, by its name as the View shows it."),
+    })
+    .nullable()
+    .optional()
+    .describe("The Views in its text that are figures."),
+  looks: z
+    .record(lookName, aBox.nullable())
+    .nullable()
+    .optional()
+    .describe(
+      `Looks of this Page's own, by names that say what they are for: {"Warning": {"color": "#b3541e", "edge": "side"}}. Give one to blocks in the text by <styled look="Warning">, with a line of its own for each tag, an empty line, the blocks, an empty line and </styled>. Those that aren't named stay; null takes one away. At most ${maxLooks}.`,
+    ),
 });
 const insideOf = z
   .string()

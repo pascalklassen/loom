@@ -22,7 +22,7 @@ import { coverFrom, coversBrought } from "./cover.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
-import { newStyle } from "./page-look.ts";
+import { looksMissing, newStyle } from "./page-look.ts";
 import { rememberLines } from "./lines-said.ts";
 import {
   knownValues,
@@ -179,7 +179,9 @@ export function createTool(tools: SessionTools): AgentTool {
                 ? `, from the Template ${linkToPage(from)}`
                 : "";
             const titled = titleTold(tools, page);
-            const more = [titled, days].filter(Boolean).map((each) => `. ${each}`);
+            const more = [titled, days, looksMissing(doc, page.style)]
+              .filter(Boolean)
+              .map((each) => `. ${each}`);
             return { page, change, knows, about: `${about}${more.join("")}` };
           }),
         };

@@ -2,8 +2,10 @@
 // columns side by side. Both hold blocks as the text itself does. Whether a section is
 // folded shut is no part of the text: each device keeps that (apps/web/src/pages/folds.ts).
 //
-// Markdown has a sign for neither, so they are written as tags on lines of their own, with
-// Markdown between them: `<details>` as GitHub has it, and `<columns>` for Loom alone.
+// A third, `styled`, puts blocks in a box that a look of the Page's own draws.
+//
+// Markdown has a sign for none of them, so they are written as tags on lines of their own, with
+// Markdown between them: `<details>` as GitHub has it, `<columns>` and `<styled>` for Loom alone.
 
 import {
   type JSONContent,
@@ -13,7 +15,10 @@ import {
   type MarkdownTokenizer,
   Node,
 } from "@tiptap/core";
+import type { Node as ProseNode } from "@tiptap/pm/model";
 import { areWidths, ownWidths, widthsLike } from "./column-widths.ts";
+
+const styled = "styled";
 
 /** As many columns as have room for words beside each other. */
 export const mostColumns = 3;
@@ -139,7 +144,64 @@ const Column = Node.create({
   parseMarkdown: (token, helpers) => blocksIn((token as TaggedToken).inside, helpers),
 });
 
-export const sectionBlocks = [Fold, FoldTitle, Columns, Column];
+/**
+ * Blocks in a box that is drawn by one of the looks their Page has, by its name. One that the
+ * Page has no look for is drawn as if it weren't there.
+ */
+const Styled = Node.create({
+  name: styled,
+  group: "block",
+  content: "block+",
+  defining: true,
+  addAttributes: () => ({
+    look: { validate: "string", rendered: false, parseHTML: (box) => box.dataset["look"] ?? "" },
+  }),
+  parseHTML: () => [{ tag: "div[data-look]" }],
+  renderHTML: ({ node }) => ["div", { "data-look": node.attrs["look"] as string }, 0],
+  renderMarkdown: ({ attrs, content = [] }, { renderChildren }) =>
+    [
+      `<styled look="${inTag(String(attrs?.["look"]))}">`,
+      ...within(content, renderChildren),
+      "</styled>",
+    ].join("\n"),
+  markdownTokenizer: tagged(styled, "styled"),
+  parseMarkdown: (token, helpers) => {
+    const { inside, raw = "" } = token as TaggedToken;
+    const [, , look] = /^\s*<styled\s[^<>]*?\blook\s*=\s*(["'])(.*?)\1/i.exec(raw) ?? [];
+    const blocks = blocksIn(inside, helpers);
+    // Without a name it is nothing around them.
+    return look?.trim()
+      ? helpers.createNode(styled, { look: outOfTag(look).trim() }, blocks)
+      : blocks;
+  },
+});
+
+const signs: readonly [string, string][] = [
+  ["&", "&amp;"],
+  ['"', "&quot;"],
+  ["<", "&lt;"],
+  [">", "&gt;"],
+];
+const inTag = (text: string) => signs.reduce((all, [sign, as]) => all.replaceAll(sign, as), text);
+const outOfTag = (text: string) =>
+  signs.toReversed().reduce((all, [sign, as]) => all.replaceAll(as, sign), text);
+
+/** The look a node of the text gives what is in it; null for any other node. */
+export const lookOf = (node: ProseNode | null | undefined): string | null =>
+  node?.type.name === styled ? (node.attrs["look"] as string) : null;
+
+/** The names of the looks a text asks for. */
+export function looksIn(doc: ProseNode): Set<string> {
+  const found = new Set<string>();
+  doc.descendants((node) => {
+    const look = lookOf(node);
+    if (look !== null) found.add(look);
+    return !node.isTextblock;
+  });
+  return found;
+}
+
+export const sectionBlocks = [Fold, FoldTitle, Columns, Column, Styled];
 
 // ---------------------------------------------------------------- as Markdown
 

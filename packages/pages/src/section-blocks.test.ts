@@ -5,6 +5,7 @@ import type { Node } from "@tiptap/pm/model";
 import { expect, test } from "vitest";
 import { pageSchema } from "./format.ts";
 import { docOf, pageMarkdown, readMarkdown } from "./markdown.ts";
+import { looksIn } from "./section-blocks.ts";
 
 const read = (text: string): Node => docOf(readMarkdown(text));
 const written = (doc: Node): string => pageMarkdown(doc, () => "Link");
@@ -151,4 +152,30 @@ test("columns say how wide they are, and what an agent writes becomes twelfths",
   for (const own of ['widths="6 6"', 'widths="0 12"', 'widths="8"', 'widths="6 3 3"', "widths"]) {
     expect(said(own, "a", "b")).toBeNull();
   }
+});
+
+test("blocks with a look of the Page's are written between tags with its name", () => {
+  const { nodes } = pageSchema;
+  const line = (words = "") =>
+    nodes["paragraph"]!.create(null, words ? pageSchema.text(words) : null);
+  const styled = (look: string, ...inside: Node[]) => nodes["styled"]!.create({ look }, inside);
+  const doc = docOf([
+    styled("Warning", line("Mind the gap"), styled('5 < 6 & "so"', line())),
+    nodes["columns"]!.create(null, [
+      nodes["column"]!.create(null, styled("Income", line("Rent"))),
+      nodes["column"]!.create(null, line("b")),
+    ]),
+  ]);
+  expect(written(doc)).toContain('<styled look="Warning">\n\nMind the gap\n\n<styled look="5');
+  expect(read(written(doc)).toJSON()).toEqual(doc.toJSON());
+  expect([...looksIn(doc)]).toEqual(["Warning", '5 < 6 & "so"', "Income"]);
+});
+
+test("a look without a name is nothing around its blocks", () => {
+  expect(outline(read("<styled>\n\na\n\n</styled>"))).toEqual(["doc", "paragraph: a"]);
+  expect(outline(read("<styled look=' Warning '>\na\n\n- b\n</styled>\nc"))).toEqual([
+    "doc",
+    ["styled", "paragraph: a", ["bulletList", ["listItem", "paragraph: b"]]],
+    "paragraph: c",
+  ]);
 });

@@ -3,10 +3,11 @@
 // One thing more to do is one more here. What only a phone needs, such as Indent, which
 // Tab does elsewhere, stands there.
 
-import { isPdf } from "@loom/contract";
+import { isPdf, type NamedLook } from "@loom/contract";
 import { t } from "@loom/language";
 import {
   attachmentOf,
+  lookOf,
   mostColumns,
   pictureWidths,
   widestBeside,
@@ -29,6 +30,7 @@ import {
   Minus,
   MoveDown,
   MoveUp,
+  PaintBucket,
   Plus,
   Rows2,
   Ruler,
@@ -50,14 +52,17 @@ import {
   around,
   canMove,
   duplicate,
+  giveLook,
   held,
   moveBy,
   remove,
   stackColumns,
+  styledAround,
   turnInto,
   type Held,
 } from "./blocks.ts";
 import { areBeside, columnOf } from "./drawn-blocks.ts";
+import { StyleAround } from "./page-look.tsx";
 import { SendingBlocksContext, type SendingBlocks } from "./sending-blocks.ts";
 import { cellIn, changeTable, type TableChange } from "./table-editing.ts";
 
@@ -104,6 +109,8 @@ export interface BlockActions {
   own: BlockAction[];
   /** Of the columns the blocks are in, or are. */
   columns: (DoingAction | PickingAction)[];
+  /** One of the looks the Page has for its blocks. Null where it has none. */
+  look: PickingAction | null;
   /** Null for what has no lines, such as a table. */
   turnInto: PickingAction | null;
   duplicate: DoingAction;
@@ -126,6 +133,7 @@ export function useBlockActions(
   const { state, view } = editor;
   const askAbout = useAskAbout(editor);
   const sending = use(SendingBlocksContext);
+  const { looks = [] } = use(StyleAround) ?? {};
   const blocks = held(state, grippedIn(state)?.at);
   const first = blocks && state.doc.nodeAt(blocks.from)!;
   const only = first?.nodeSize === (blocks && blocks.to - blocks.from) ? first : null;
@@ -135,6 +143,7 @@ export function useBlockActions(
   return {
     own: only?.type.name === "table" ? tableActions(state, view, blocks.from, press) : ofFile,
     columns: columnActions(state, view, blocks.from),
+    look: lookAction(state, view, blocks, looks),
     turnInto: kind && {
       name: t("pages.block.turnInto"),
       sign: Type,
@@ -156,6 +165,30 @@ export function useBlockActions(
     },
     // Undo brings it back, so it is no more than another action.
     remove: { name: t("shell.delete"), sign: Trash2, run: () => act(view, remove) },
+  };
+}
+
+/** The look they have, which their Page may have no more, is there to be taken away. */
+function lookAction(
+  { doc }: EditorState,
+  view: EditorView,
+  blocks: Held,
+  looks: readonly NamedLook[],
+): PickingAction | null {
+  const box = styledAround(doc, blocks);
+  const now = box === null ? null : lookOf(doc.nodeAt(box));
+  if (now === null && looks.length === 0) return null;
+  const names = new Set([...looks.map(({ name }) => name), ...(now === null ? [] : [now])]);
+  return {
+    name: t("pages.block.look"),
+    sign: PaintBucket,
+    choices: [null, ...names].map((look) => ({
+      name: look ?? t("pages.block.noLook"),
+      isNow: look === now,
+      run: () => {
+        if (look !== now) act(view, (tr, each) => giveLook(tr, each, look));
+      },
+    })),
   };
 }
 

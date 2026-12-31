@@ -4,7 +4,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Page, PageStyle, StylePart } from "@loom/contract";
+import { plainLook, type Page, type PageStyle, type StylePart } from "@loom/contract";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
@@ -134,6 +134,51 @@ test("Claude gives a Page a look, changes some of it, reads it and takes it away
   const same = await restyle({ color: "#3d7ea6" });
   expect(same.pages![0]!.change).not.toHaveProperty("style");
   expect(await restyle(null)).toMatchObject({ isError: false });
+  expect(await styleOf(pageId)).toBeUndefined();
+});
+
+test("Claude defines looks, gives them to blocks, and is told of one that isn't there", async () => {
+  const chat = await AgentChat.start(loom, projectId);
+  const text =
+    '<styled look="Warning">\n\nMind the frost.\n\n</styled>\n\n<styled look="Income">\n\nRent\n\n</styled>';
+  const made = await chat.calls("create", {
+    pages: [{ title: "Looks", text, style: { looks: { Warning: { color: "#b3541e" } } } }],
+  });
+  expect(made).toMatchObject({ isError: false });
+  expect(made.text).toContain('It has no look called "Income"');
+  const pageId = made.pages![0]!.id;
+  const warning = { name: "Warning", ...plainLook, colour: "#b3541e" };
+  expect(await styleOf(pageId)).toEqual({ looks: [warning] });
+
+  const restyle = (style: object | null) =>
+    chat.calls("edit", { edits: [{ page: pageId, style }] });
+  const more = await restyle({
+    looks: { Income: { fill: "none", words: "colored" }, Warning: { edge: "side" } },
+    callouts: { color: "quiet" },
+    dividers: { line: "dashed" },
+    tables: { fill: "strong" },
+    figures: { standsOut: "Free" },
+  });
+  expect(more).toMatchObject({ isError: false });
+  expect(more.text).not.toContain("no look called");
+  const income = { name: "Income", colour: "main", fill: "none", edge: "none", words: "coloured" };
+  expect(await styleOf(pageId)).toEqual({
+    looks: [{ ...warning, edge: "side" }, income],
+    callouts: { ...plainLook, colour: "quiet" },
+    dividers: { colour: "theme", line: "dashed" },
+    tables: { colour: "main", fill: "strong", line: "none" },
+    figures: { colour: "theme", standsOut: "Free" },
+  });
+  const { text: read } = await chat.calls("read", { page: pageId });
+  expect(read).toContain('<styled look="Warning">\n\nMind the frost.\n\n</styled>');
+  expect(read).toContain('"looks":{"Warning":{"color":"#b3541e","fill":"soft","edge":"side"');
+
+  await restyle({ looks: { Warning: null }, figures: null, dividers: { line: "thin" } });
+  expect(await styleOf(pageId)).toMatchObject({ looks: [income] });
+  expect(Object.keys((await styleOf(pageId))!).toSorted()).toEqual(["callouts", "looks", "tables"]);
+  const many = Object.fromEntries(Array.from({ length: 12 }, (_, at) => [`Look ${at}`, {}]));
+  expect((await restyle({ looks: many })).text).toContain("at most 12 looks");
+  await restyle(null);
   expect(await styleOf(pageId)).toBeUndefined();
 });
 

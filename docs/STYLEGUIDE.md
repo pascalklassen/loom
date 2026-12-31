@@ -753,6 +753,10 @@ no Save button and nothing that says "saved".
   an arrow moves it too. The table's menu moves the row and column of the marked cell. The
   first row's names stay names by their place: what comes there has them. A merged cell holds
   its rows and columns together.
+- "Turn into a Database" in a table's menu makes it one inside the Page, called what the
+  heading over it says, with a View of it in its place. Nobody is asked anything: the first
+  column is the rows' titles, a column of numbers, days or ticks alone gets that type, and
+  whatever can be read in two ways stays text. "Undo" brings the table back.
 - A picture is a third of the text wide, two thirds, or all of it, and never
   larger than it is. Its edges snap to these under a mouse; the menu has the
   same three. Its one caption stands under it in secondary text and is its `alt`.

@@ -1477,6 +1477,7 @@ export const en = {
       addedUp: "{{chart}}, added up",
     },
     csv: {
+      column: "Column {{nth}}",
       excelOrArchive: "This is an Excel file or an archive. Save it as CSV first.",
       excel: "This is an Excel file. Save it as CSV first.",
       noText: "This isn't a CSV file: it holds no text.",
@@ -3650,9 +3651,11 @@ export const en = {
       cover: "Couldn't change the cover",
       style: "Couldn't change the style",
       typedStays: "What you typed is still there.",
+      toDatabase: "Couldn't make a Database of this. The table is still here.",
       sendBlocks: "Couldn't move this. It is still here.",
     },
     sent: {
+      madeDatabase: "“{{title}}” is a Database now",
       madePage: "“{{title}}” is a Page now",
       moved: "Moved to “{{title}}”",
       othersWrite: "Something else is writing here. Try again in a moment.",
@@ -3876,6 +3879,7 @@ export const en = {
       addColumnAfter: "Add a column after",
       removeRow: "Remove this row",
       removeColumn: "Remove this column",
+      toDatabase: "Turn into a Database",
       moveRowUp: "Move row up",
       moveRowDown: "Move row down",
       moveColumnLeft: "Move column left",

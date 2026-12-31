@@ -63,6 +63,7 @@ export {
   guessedTargets,
   importableIn,
   newForColumn,
+  planForTable,
   typesFromCsv,
   type CsvMisfit,
   type CsvPlan,

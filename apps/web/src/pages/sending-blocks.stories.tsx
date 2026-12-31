@@ -1,6 +1,7 @@
 import { expect, screen, waitFor, within } from "storybook/test";
 import {
   caretIn,
+  openMenu,
   outline,
   serverOf,
   textOf,
@@ -20,9 +21,11 @@ import {
   line,
   pageIds,
   samplePage,
+  table,
 } from "./page-samples.ts";
 
-// Blocks that leave a Page: they become a Page inside it, or go to the end of another.
+// Blocks that leave a Page: they become a Page inside it, a table becomes a Database there,
+// or they go to the end of another.
 
 const meta = preview.meta({ parameters: { layout: "fullscreen" } });
 
@@ -263,6 +266,84 @@ export const WhereToInGerman = meta.story({
     await askWhere(userEvent, "Verschieben nach …");
     const where = await dialog("Verschieben nach …");
     await expect(where.getByRole("combobox")).toHaveAttribute("aria-label", "Seiten durchsuchen");
+  },
+});
+
+// ---------------------------------------------------------------- a table as a Database
+
+const sowing = docOf(
+  heading(1, "Sowing"),
+  table(
+    ["Bed", "Sown", "Seeds"],
+    ["Beans", "2027-05-12", "40"],
+    ["Peas", "2027-03-20", "120"],
+    ["Mint", "", "15"],
+  ),
+  line("Water them in the evening."),
+);
+const intoDatabase = /^Turn into a Database/;
+
+/**
+ * A table becomes a Database called as the heading over it, a row for each of its rows and
+ * Properties of the type their column holds. A View of it stands where the table was.
+ */
+export const ATableTurnedIntoADatabase = meta.story({
+  ...writingOn(page, sowing),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await openMenu(canvas, "Peas");
+    await userEvent.click(await item(intoDatabase));
+    await screen.findByText("“Sowing” is a Database now");
+    const { doc } = serverOf(loaded, page.id);
+    await expect(doc.children.map(({ type }) => type.name)).toEqual([
+      "heading",
+      "view",
+      "paragraph",
+    ]);
+    const text = within(await textOf(canvas));
+    const columns = await text.findAllByRole("columnheader");
+    await expect(columns.map((each) => each.textContent).slice(0, 3)).toEqual([
+      expect.stringContaining("Bed"),
+      expect.stringContaining("Sown"),
+      expect.stringContaining("Seeds"),
+    ]);
+    await expect(await text.findByText("Peas")).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Undo" })).toBeVisible());
+  },
+});
+
+/** In a closed Workspace nothing new can be made, and the menu says so. */
+export const NoDatabaseInAClosedWorkspace = meta.story({
+  ...writingOn(closed, sowing),
+  play: async ({ canvas }) => {
+    await openMenu(canvas, "Peas");
+    const entry = await item(intoDatabase);
+    await expect(entry).toHaveAttribute("aria-disabled", "true");
+    await expect(entry).toHaveTextContent("Its Workspace is closed.");
+  },
+});
+
+/** The table stays as it is while Loom can't be reached, and that is said. */
+export const NoDatabaseMade = meta.story({
+  ...writingOn(page, sowing),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await openMenu(canvas, "Peas");
+    serverOf(loaded, page.id).reachable = false;
+    await userEvent.click(await item(intoDatabase));
+    await screen.findByText("Couldn't make a Database of this. The table is still here.");
+    await expect(within(await textOf(canvas)).getByText("Peas")).toBeVisible();
+  },
+});
+
+/** On a phone it is among what can be done to the table. */
+export const ADatabaseOnAPhone = meta.story({
+  ...writingOn(page, sowing),
+  globals: { viewport: { value: "phone" } },
+  play: async ({ canvas, loaded, userEvent }) => {
+    caretIn(await within(await textOf(canvas)).findByText("Peas"), 1);
+    await userEvent.click(await canvas.findByRole("button", { name: "This block" }));
+    await userEvent.click(await canvas.findByRole("button", { name: intoDatabase }));
+    await screen.findByText("“Sowing” is a Database now");
+    await expect(serverOf(loaded, page.id).doc.child(1).type.name).toBe("view");
   },
 });
 

@@ -24,6 +24,7 @@ import {
   Captions,
   Columns2,
   Copy,
+  Database,
   Download,
   ExternalLink,
   FileOutput,
@@ -152,7 +153,22 @@ export function useBlockActions(
   if (!blocks) return null;
   const kind = kindOf(state, blocks);
   return {
-    own: only?.type.name === "table" ? tableActions(state, view, blocks.from, press) : ofFile,
+    own:
+      only?.type.name === "table"
+        ? [
+            ...tableActions(state, view, blocks.from, press),
+            ...(sending
+              ? [
+                  {
+                    name: t("pages.block.toDatabase"),
+                    sign: Database,
+                    withheld: sending.whyNoPage(),
+                    run: () => sending.toDatabase(view, blocks),
+                  },
+                ]
+              : []),
+          ]
+        : ofFile,
     columns: columnActions(state, view, blocks.from),
     look: lookAction(state, view, blocks, looks),
     turnInto: kind && {

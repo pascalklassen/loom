@@ -641,12 +641,23 @@ ${gap}
 > Quoted words
 >
 > in two lines
+>
+> - Listed words
+>   1. Fifth words
+> - Last words
 
 ---
 
 > 🌧️ Called words
 >
 > 🌧️ in two lines
+>
+> - [x] Finished words
+> - [ ] Waiting words
+
+> 🌻
+>
+> - Sunny words
 
 \`\`\`\`ts
 const code = "words \\ & <br> | *";
@@ -955,7 +966,7 @@ test("a picture or a file Claude writes is one only as a whole line that Read ga
     "picture: quay.jpg",
     "At noon.",
   ]);
-  // A quote holds lines alone.
+  // A quote holds lines and lists alone.
   expect(await blocksOf(`> ${quay}`)).toEqual(["Quayquay.jpg"]);
   for (const words of [
     `See ${quay}`,

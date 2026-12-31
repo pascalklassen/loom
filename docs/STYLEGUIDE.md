@@ -715,6 +715,8 @@ no Save button and nothing that says "saved".
   in the menu of the columns; there is no "+" between two of them. A drag lands in the
   column under the pointer, and `Alt` with an arrow goes through them one after the other.
   A column that loses its last block keeps an empty line; Backspace there takes it away.
+- A quote and a callout hold lines and lists, and nothing else. An item in one has its own
+  grip; what it becomes, when that isn't a line or a list, stands between two of them.
 - A callout is its icon, a button for another, beside its lines, on the soft
   fill. Code has the code editor's colours, with its language and Copy at the top
   right. Code and a table that are too wide scroll by themselves.

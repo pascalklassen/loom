@@ -116,6 +116,8 @@ export function setupInWords(
             : t("databases.did.ungrouped", { view });
         case "chart":
           return drawnNow(view, edit.to as ViewChart);
+        case "gallery":
+          return t("databases.did.gallery", { view });
         case "totals":
           return t("databases.did.totals", { view });
         case "colours":

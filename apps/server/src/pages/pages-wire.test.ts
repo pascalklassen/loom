@@ -627,3 +627,17 @@ test("a Page's icon is one emoji, or none, and is kept with who picked it", asyn
   await client.page.setIcon({ pageId: page.id, icon: null });
   await vi.waitFor(() => expect(iconInList()).toBeNull());
 });
+
+test("a glance at several Pages leaves out one in the Trash", async () => {
+  const desk = await connect();
+  const { client } = desk;
+  const [there, gone] = [await newPage(desk, "Fence"), await newPage(desk, "Shed")];
+  const window = await open(desk, there.id);
+  window.type("Two posts are rotten.");
+  await client.page.remove({ pageId: gone.id });
+  await vi.waitFor(async () =>
+    expect(await client.page.glances({ pageIds: [gone.id, there.id] })).toEqual([
+      { id: there.id, picture: null, words: "Two posts are rotten." },
+    ]),
+  );
+});

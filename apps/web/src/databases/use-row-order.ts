@@ -34,6 +34,7 @@ export function useRowOrder({
   next,
   sorted,
   placed,
+  across = false,
 }: {
   /** Those that show. */
   rows: readonly Page[];
@@ -43,6 +44,8 @@ export function useRowOrder({
   sorted: boolean;
   /** One of them was put in front of another, or with null last of all there are. */
   placed: (id: string, before: string | null) => void;
+  /** They stand side by side, as cards do. */
+  across?: boolean;
 }): RowOrder {
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
@@ -73,7 +76,7 @@ export function useRowOrder({
     );
     place(id, stepped(ids, id, by)!);
   };
-  const drag = useDragOrder({ ids, withheld: sorted, place });
+  const drag = useDragOrder({ ids, across, withheld: sorted, place });
   return {
     ...drag,
     source: (id) => notFromFields(drag.source(id)),

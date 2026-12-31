@@ -87,10 +87,15 @@ function drawnInWords(setup: DatabaseSetup, view: View): string {
   ].join(", ");
 }
 
+/** "a gallery of medium cards, each with the first picture or words of its Page" */
+const galleryInWords = (_setup: DatabaseSetup, { gallery }: View): string =>
+  `a gallery of ${gallery.size} cards${gallery.preview ? ", each with the first picture or words of its Page" : ""}`;
+
 const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => string> = {
   table: tableInWords,
   list: tableInWords,
   board: boardInWords,
+  gallery: galleryInWords,
   calendar: calendarInWords,
   figures: figuresInWords,
   chart: drawnInWords,

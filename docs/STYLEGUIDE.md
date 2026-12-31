@@ -823,6 +823,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - A list is a line of `h-list-row` for each row: its title, and at the end the values the View
   shows, in words, as many as have room. It has the Groups, the totals and the order by hand
   that a table has, and no names of columns. On a narrow screen it is what a table is there.
+- A gallery is a card for each row, side by side in as many columns as have room. Over the
+  title is a glance at its Page: the first picture, which fills its place, or else the first words in
+  secondary text on `sidebar`, or nothing. "Card size" and "Preview of the page" stand in
+  the View's "…". A dragged card goes in front of another, with a line at its side. On a narrow
+  screen two cards stand side by side, and of the large ones one.
 - "New Database" leads on to "Empty" and to Loom's own Templates by their icons
   (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command
   of its own, "New Database: Tasks". One from a Template has its name and icon already,

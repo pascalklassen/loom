@@ -366,6 +366,7 @@ export function createRouter({
       write: base.page.write.handler(({ input, context }) =>
         pages.write(input, personOf(context, input)),
       ),
+      glances: base.page.glances.handler(({ input }) => pages.glances(input.pageIds)),
       changesSince: base.page.changesSince.handler(({ input }) =>
         pages.changesSince(input.pageId, input.version, input.restoredAt),
       ),

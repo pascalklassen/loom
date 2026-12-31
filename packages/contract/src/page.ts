@@ -183,6 +183,16 @@ export const pageSnapshot = z.object({
 });
 export type PageSnapshot = z.infer<typeof pageSnapshot>;
 
+/** The most Pages that are asked for at once. */
+export const maxGlances = 100;
+/** What a card shows of a Page: the first picture in its text, and its first words. */
+export const pageGlance = z.object({
+  id: pageId,
+  picture: z.object({ id: z.string(), name: z.string() }).nullable(),
+  words: z.string(),
+});
+export type PageGlance = z.infer<typeof pageGlance>;
+
 export const pageWriteInput = z.object({
   pageId,
   client: pageClient,
@@ -342,6 +352,10 @@ export const pageContract = defineContract({
   subscribe: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageId }))
     .output(liveOutput(pageSnapshot, pageChange)),
+  /** A glance at each of these. One in the Trash, or that this Loom can't read, is left out. */
+  glances: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageIds: z.array(pageId).max(maxGlances) }))
+    .output(z.array(pageGlance)),
   /**
    * Adds steps to the text, all of them or none: not `accepted` when others
    * came first, or Loom went back to a backup since. The caller then takes those (`changesSince`), and sends its own

@@ -161,6 +161,47 @@ test("Claude changes, renames and deletes Views, and is told what can't be", asy
   await did(chat, ...call([{ view: "Mine", match: "all" }]));
 });
 
+test("Claude asks for words and by the rows' titles, and reads both back", async () => {
+  const { chat, databaseId, view, call } = await yard("Mast");
+  await did(chat, "change_database", {
+    database: databaseId,
+    add: [{ name: "Who", type: "text" }],
+  });
+  await did(
+    chat,
+    ...call([
+      {
+        name: "Found",
+        filters: [
+          { property: "Title", test: "contains", words: "raft" },
+          { property: "Who", test: "lacks", words: "Kim" },
+        ],
+        colours: [{ property: "title", test: "contains", words: "old", colour: "faint" }],
+        sorts: [{ property: "Title", down: true }],
+      },
+    ]),
+  );
+  await vi.waitFor(() => expect(view("Found")).toBeDefined());
+  expect(view("Found")).toMatchObject({
+    filters: [
+      { property: "title", test: "contains", value: "raft" },
+      { test: "lacks", value: "Kim" },
+    ],
+    colours: [{ property: "title", test: "contains", value: "old", colour: "faint" }],
+    sorts: [{ property: "title", down: true }],
+  });
+  expect((await did(chat, "read", { page: databaseId })).text).toContain(
+    "rows where all of these are true: Title contains “raft”, Who doesn't contain “Kim”; colours, the first that is true counts: faint where Title contains “old”; sorted by Title (Z to A)",
+  );
+  const no = (condition: NonNullable<NonNullable<Views>[number]["filters"]>[number]) =>
+    refused(chat, ...call([{ view: "Found", filters: [condition] }]));
+  expect(await no({ property: "Title", test: "contains" })).toContain("need `words`");
+  expect(await no({ property: "Title", test: "empty", words: "raft" })).toContain("`words` is for");
+  expect(await no({ property: "Wood", test: "contains", words: "Oak" })).toContain(
+    "A Choice is asked one of: is, not",
+  );
+});
+
 test("Claude makes boards, folds their columns and reads them back, and it is undone", async () => {
   const { chat, databaseId, idOf, optionOf, names, view, call, undo } = await yard("Rib");
   const table = view("Table")!;
@@ -830,4 +871,32 @@ test("Claude sees the rows in the one order by hand", async () => {
   const lines = [...text.matchAll(/^\| \[(\w+)\]/gm)].map(([, title]) => title);
   expect(lines).toEqual(inOrder);
   expect(lines[0]).toBe(last!.title);
+});
+
+test("Claude has a Custom block draw a View, and its Page knows which", async () => {
+  const { chat, databaseId, view, call } = await yard("Skiffs");
+  const no = async (views: Views) => refused(chat, ...call(views));
+  const text = "```html\n<script>loom.onRows(() => {})</script>\n```";
+  const { pages } = await did(chat, "create", { pages: [{ title: "Fleet", block: true, text }] });
+  const { id } = pages![0]!;
+  const block = `/pages/${id}`;
+  await did(chat, ...call([{ name: "Fleet", layout: "custom", block }]));
+  await vi.waitFor(() => expect(view("Fleet")).toMatchObject({ layout: "custom", block: id }));
+  const read = await did(chat, "read", { page: databaseId });
+  expect(read.text).toContain(`Fleet: a Custom block draws its rows: ${block}; all rows`);
+  expect(await loom.client.page.blockCode({ pageId: id })).toContain("loom.onRows");
+  const drawn = await loom.client.page.drawsViews({ pageId: id });
+  expect(drawn).toEqual([{ databaseId, viewId: view("Fleet")!.id }]);
+
+  expect(await no([{ name: "Bare", layout: "custom" }])).toContain("Make that first");
+  expect(await no([{ view: "Table", block }])).toContain("“custom”");
+  expect(await no([{ view: "Fleet", block: `/pages/${databaseId}` }])).toContain(
+    "that Page is none",
+  );
+
+  // In a Page's text it is a line of its own, and reads as it was written.
+  const inText = `\`\`\`view\ndatabase: /pages/${databaseId}\nlayout: "custom"\nblock: "${block}"\n\`\`\``;
+  const page = await did(chat, "create", { pages: [{ title: "Harbor", text: inText }] });
+  const harbor = await did(chat, "read", { page: page.pages![0]!.id });
+  expect(harbor.text).toContain(`block: "${block}"`);
 });

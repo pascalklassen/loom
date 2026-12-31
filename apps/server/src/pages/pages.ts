@@ -61,6 +61,7 @@ import {
   formatAfter,
   glanceAt,
   migratePage,
+  blockCode,
   openingOf,
   pageMigrations,
   pageSchema,
@@ -475,6 +476,12 @@ export class Pages {
       const { doc, goesOn } = openingOf(whole);
       return { id, doc: doc && (doc.toJSON() as PageDoc), goesOn };
     });
+  }
+
+  /** What a Custom block runs, null while it has no code and for any other Page. */
+  codeOf(pageId: string): string | null {
+    const [text] = this.find(pageId)?.block ? this.#textsOf([pageId]) : [];
+    return text ? blockCode(text.doc) : null;
   }
 
   #textsOf(pageIds: readonly string[]): { id: string; doc: Node; style: PageStyle | undefined }[] {

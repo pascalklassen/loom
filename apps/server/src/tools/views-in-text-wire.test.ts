@@ -397,7 +397,7 @@ describe("a View Claude sees the Database of", () => {
     expect(await make("filters: nothing")).toContain("`filters` needs a value as JSON");
     expect(await make("layout: ?")).toContain('expected one of "table"|"list"|"board"');
     expect(await make('filters: [{"property":"State","tset":"is"}]')).toContain(
-      "[0]: There is no parameter `tset` here. It takes: property, test, value, part, number.",
+      "[0]: There is no parameter `tset` here. It takes: property, test, value, part, number, words.",
     );
     expect(await make('filters: [{"property":"Phase","test":"this-page"}]')).toContain(
       "A Status is asked",

@@ -16,7 +16,7 @@ test("a parameter that isn't there is answered with those that are", () => {
     views: [{ view: "All", filters: [{ property: "Due", test: "today", days: 3 }] }],
   });
   expect(line).toBe(
-    "- views[0].filters[0]: There is no parameter `days` here, but there is one in import_csv. It takes: property, test, value, part, number.",
+    "- views[0].filters[0]: There is no parameter `days` here, but there is one in import_csv. It takes: property, test, value, part, number, words.",
   );
   expect(others).toEqual([]);
 });

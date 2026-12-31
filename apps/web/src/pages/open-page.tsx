@@ -4,14 +4,14 @@
 // about it. A Database has its rows in the text's place, and a row its Properties under
 // the title; then come the Workspaces started from it.
 
-import { directlyIn, pageTitle, type Page, type PageSnapshot } from "@loom/contract";
+import { directlyIn, type Page, type PageSnapshot } from "@loom/contract";
 import { t } from "@loom/language";
 import { blockCode, type PageSync, type StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { CustomBlock } from "../blocks/custom-block.tsx";
+import { BlockOnItsPage } from "../blocks/block-on-its-page.tsx";
 import { AskClaudeToggle } from "../chats/ask-claude-toggle.tsx";
 import { SideChat } from "../chats/side-chat.tsx";
 import { DatabaseRows } from "../databases/database-rows.tsx";
@@ -268,7 +268,7 @@ function Writing({
           <DatabaseRows page={page} viewId={view} mayAdd={!closed} startsAtNew={startsAtNew} />
         )}
         {page.block && !showsCode && code !== undefined && (
-          <CustomBlock code={code} title={pageTitle(page)} showCode={() => showCode(true)} />
+          <BlockOnItsPage page={page} code={code} showCode={() => showCode(true)} />
         )}
         {opened && copy && !page.database && (
           <PageText

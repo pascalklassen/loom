@@ -107,15 +107,29 @@ function MenuName({
   );
 }
 
-/** The titles' column: it is always there and always first, so only its name, total and width change. */
+/** The two ways to sort by a column alone; none for one that nothing is sorted by. */
+function sortChoices({ view, change }: ViewHandle, property: Property): TreeMenuItem[] {
+  if (!isSortable(property)) return [];
+  const { id } = property;
+  const sort = view.sorts.find((each) => each.property === id);
+  return sortWays(property).map((label, index) => ({
+    label,
+    separated: index === 0,
+    picked: sort !== undefined && sort.down === (index === 1),
+    run: () => change({ sorts: [{ property: id, down: index === 1 }] }),
+  }));
+}
+
+/** The titles' column: it is always there and always first, so nothing moves, hides or deletes it. */
 export function TitleName({
-  name,
+  title,
   isEdited,
   edit,
   resize,
   ...handle
 }: ViewHandle & {
-  name: string;
+  /** The titles as a Property (`askedTitle`). */
+  title: Property;
   /** Its panel is open. */
   isEdited: boolean;
   edit: (at: HTMLElement) => void;
@@ -126,6 +140,7 @@ export function TitleName({
       label: t("databases.view.edit"),
       run: () => edit(inView(`[data-property-name="${titleColumn}"]`)!),
     },
+    ...sortChoices(handle, title),
     totalChoices(handle, undefined)!,
     { label: t("databases.view.width"), choices: widthChoices(handle, titleColumn) },
   ];
@@ -138,7 +153,7 @@ export function TitleName({
         className={cn(nameClass, "px-1.5")}
         menu={<TreeDropdownItems align="start" items={items} />}
       >
-        <span className="truncate">{name}</span>
+        <span className="truncate">{title.name}</span>
       </MenuName>
       <ColumnEdge column={titleColumn} resize={resize} />
     </div>
@@ -193,7 +208,6 @@ export function ColumnName({
     const beside = ids[at + 1] ?? ids[at - 1];
     focusAfter(() => inView(beside ? `[data-property-name="${beside}"]` : "[data-add-property]"));
   };
-  const sort = view.sorts.find((each) => each.property === id);
   const total = totalChoices({ view, change }, property);
   const back = useWayBack(broken);
   const items: (TreeMenuItem | MenuOfChoices)[] = [
@@ -206,14 +220,7 @@ export function ColumnName({
         ]
       : []),
     { label: t("databases.view.edit"), separated: back !== undefined, run: () => edit(button()!) },
-    ...(isSortable(property)
-      ? sortWays(property).map((label, index) => ({
-          label,
-          separated: index === 0,
-          picked: sort !== undefined && sort.down === (index === 1),
-          run: () => change({ sorts: [{ property: id, down: index === 1 }] }),
-        }))
-      : []),
+    ...sortChoices({ view, change }, property),
     ...(total ? [total] : []),
     ...due,
     {

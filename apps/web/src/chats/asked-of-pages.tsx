@@ -15,7 +15,7 @@ import {
   statusParts,
 } from "@loom/contract";
 import { lookName, partName, testInWords, typeName, valueInWords } from "@loom/databases";
-import { listed, t } from "@loom/language";
+import { inFigures, listed, t } from "@loom/language";
 import { linesIn, pictureLinesIn } from "@loom/pages";
 import type { ComponentProps, ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
@@ -457,8 +457,16 @@ const conditionInWords = ({
   test,
   value,
   part,
+  number,
+  words,
 }: NonNullable<GivenView["filters"]>[number]): string =>
-  [property, testInWords(test), part ? t("databases.anyUnder", { part: partName(part) }) : value]
+  [
+    property,
+    testInWords(test),
+    part ? t("databases.anyUnder", { part: partName(part) }) : value,
+    number === undefined ? undefined : inFigures(number),
+    words === undefined ? undefined : t("common.quoted", { title: words }),
+  ]
     .filter(Boolean)
     .join(" ");
 

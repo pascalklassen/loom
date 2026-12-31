@@ -633,6 +633,9 @@ no Save button and nothing that says "saved".
   and "Show the code" in its "…" (`apps/web/src/blocks`). What Loom has to say of it is on a
   card over it, with Ask Claude: that something in it failed, in the code's own words, since
   Claude mends it by them, or that it drew nothing. It wears the Theme by its tokens.
+- A View that a Custom block draws has the block where a layout's rows stand, with Loom's own
+  line of Views, Filter, Sort and New over it. On the block's own Page the first such View's
+  rows show, with a link to it over them.
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).
@@ -896,7 +899,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   A line whose Property or value was deleted says so as a sentence and is skipped. While
   that Property is in the Trash, the line has its Restore.
 - A Number is asked for in a field of the panel (`NumberAsked`), read as its values are:
-  15 is 15% under percent. What can't be read stays, with the reason under it.
+  15 is 15% under percent. What can't be read stays, with the reason under it. Words to look
+  for in a Text, a Web address or the titles are typed in one too (`WordsAsked`), which has the
+  focus once such a line was added. A line without words yet counts for nothing.
+- The titles can be asked about and sorted by as any Text, by their column's name. They stand
+  first where a line is added.
 - Totals are a line under the table, each under its column: a caption for what it is, then
   the value in ink. The line is there once there is one, and stays at the bottom of the
   window while the table goes on under it. A press on a place in it picks a total, as a
@@ -996,7 +1003,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
   width, "Hide in this View", for a Date, or a Formula that gives one, "Due date" once rows
   are Tasks, and, last, "Delete". The marked one has a sign of its own (`DueSign`). The
-  View's "…" has the same, as a list has no columns. The titles' column has "Edit", "Total" and its width
+  View's "…" has the same, as a list has no columns. The titles' column has "Edit", sorting, "Total" and its width
   alone, and its `Panel` a name alone, as it is always there and first. A column's right
   edge drags it wider. Without a width a column fits what is in it, and the titles take
   the room that is left.

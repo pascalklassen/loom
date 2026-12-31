@@ -1,93 +1,101 @@
-// What a Page's icon is picked from, emoji and Loom's own icons, each with the words it is
-// found by. They are what a screen reader says of it. They are `emoji` and `icons` in
-// packages/language.
+// What a Page's icon is picked from, emoji and Loom's own icons, in sections, each one with
+// what it is called and the words it is found by. The emoji are here; Loom's own, which are
+// many, are in icon-list.ts, loaded once somebody picks one.
 
-import { drawnIcon, fold, holdsEvery, searchWords, type IconName } from "@loom/contract";
+import { fold, searchWords } from "@loom/contract";
 import { t } from "@loom/language";
 
-/** One to pick: an emoji, or the name of one of Loom's own icons. */
-interface Listed<Sign extends string> {
-  sign: Sign;
-  words: string;
+/** One to pick. */
+export interface Listed {
+  /** The emoji, or the name of one of Loom's own icons. */
+  sign: string;
+  /** What a screen reader says of it. */
+  called: string;
+  /** Both folded, to search in: what it is called, and what else finds it, a space before each word. */
+  name: string;
+  others: string;
 }
 
-/** In the order they are shown. */
-const emojiParts = [
-  "papers",
-  "folders",
-  "times",
-  "goals",
-  "colors",
-  "technology",
-  "tools",
-  "people",
-  "faces",
-  "places",
-  "nature",
-  "animals",
-  "food",
-  "travel",
-  "hobbies",
-  "things",
-] as const;
-const iconParts = [
-  "papers",
-  "lists",
-  "times",
-  "goals",
-  "people",
-  "work",
-  "money",
-  "technology",
-  "tools",
-  "home",
-  "health",
-  "nature",
-  "food",
-  "travel",
-  "hobbies",
-] as const;
-
-const read = <Sign extends string>(listed: string): readonly Listed<Sign>[] =>
-  listed.split("|").map((entry) => {
-    const space = entry.indexOf(" ");
-    return { sign: entry.slice(0, space) as Sign, words: entry.slice(space + 1) };
-  });
-
-/** The list these texts make, read again only once they differ: another language has other words. */
-function listOf<Sign extends string>(texts: () => string[]): () => readonly Listed<Sign>[] {
-  let last: { listed: string; signs: readonly Listed<Sign>[] } | null = null;
-  return () => {
-    const listed = texts().join("|");
-    if (last?.listed !== listed) last = { listed, signs: read(listed) };
-    return last.signs;
-  };
+export interface Section {
+  key: string;
+  name: string;
+  /** Which of Loom's own icons stands for it. */
+  sign: string;
+  listed: readonly Listed[];
 }
 
-const allEmoji = listOf<string>(() => emojiParts.map((part) => t(`emoji.${part}`)));
-const allIcons = listOf<IconName>(() => iconParts.map((part) => t(`icons.${part}`)));
+export const toList = (sign: string, called: string, others: readonly string[] = []): Listed => ({
+  sign,
+  called,
+  name: ` ${fold(called)}`,
+  others: ` ${fold(others.join(" "))}`,
+});
 
-/** Those whose words hold everything typed, the ones a word of which starts with it first. */
-function named<Sign extends string>(
-  all: readonly Listed<Sign>[],
-  typed: string,
-): readonly Listed<Sign>[] {
-  const search = fold(typed).trim();
-  if (search === "") return all;
+/** In the order they are shown, each with its sign. */
+const emojiParts = {
+  papers: "file-text",
+  folders: "folder",
+  times: "clock",
+  goals: "target",
+  colors: "heart",
+  technology: "laptop",
+  tools: "wrench",
+  people: "person",
+  faces: "face-slightly-smiling",
+  places: "building",
+  nature: "leaf",
+  animals: "paw-print",
+  food: "utensils",
+  travel: "plane",
+  hobbies: "volleyball",
+  things: "gift",
+} as const;
+
+let last: { listed: string; sections: readonly Section[] } | null = null;
+
+/** The same until another language is spoken, which has other words. */
+export function emojiSections(): readonly Section[] {
+  const listed = t("emoji.papers");
+  if (last?.listed !== listed) {
+    const parts = Object.keys(emojiParts) as (keyof typeof emojiParts)[];
+    last = { listed, sections: parts.map(emojiSection) };
+  }
+  return last.sections;
+}
+
+const emojiSection = (part: keyof typeof emojiParts): Section => ({
+  key: part,
+  name: t(`emojiParts.${part}`),
+  sign: emojiParts[part],
+  listed: t(`emoji.${part}`)
+    .split("|")
+    .map((entry) => {
+      const space = entry.indexOf(" ");
+      return toList(entry.slice(0, space), entry.slice(space + 1));
+    }),
+});
+
+/**
+ * Those that everything typed finds: a word anywhere in what they are called, or the start
+ * of another of their words. First those that are called so, then those with a word that
+ * starts so.
+ */
+export function named(sections: readonly Section[], typed: string): Listed[] {
+  const search = ` ${fold(typed).trim()}`;
   const searched = searchWords(typed);
-  const found = all.filter(({ words }) => holdsEvery(words, searched));
-  const starts = ({ words }: Listed<Sign>) => ` ${fold(words)}`.includes(` ${search}`);
-  return [...found.filter(starts), ...found.filter((each) => !starts(each))];
-}
-
-export const emojiNamed = (typed: string) => named(allEmoji(), typed);
-export const iconsNamed = (typed: string) => named(allIcons(), typed);
-
-/** An icon where only words can stand: the emoji, or the first of the words of one of Loom's own. */
-export function iconInWords(icon: string): string {
-  const drawn = drawnIcon(icon);
-  if (!drawn) return icon;
-  return allIcons()
-    .find(({ sign }) => sign === drawn.name)!
-    .words.split(" ")[0]!;
+  const rank = ({ name, others }: Listed) => {
+    if (name === search) return 0;
+    if (name.startsWith(search)) return 1;
+    if (name.includes(search)) return 2;
+    return others.includes(search) ? 3 : 4;
+  };
+  // One of Loom's own is in several sections.
+  const all = new Map(sections.flatMap(({ listed }) => listed.map((each) => [each.sign, each])));
+  return [...all.values()]
+    .filter(({ name, others }) =>
+      searched.every((word) => name.includes(word) || others.includes(` ${word}`)),
+    )
+    .map((each) => ({ each, rank: rank(each) }))
+    .toSorted((one, other) => one.rank - other.rank)
+    .map(({ each }) => each);
 }

@@ -16,7 +16,12 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { useQuery } from "@tanstack/react-query";
-import { useMatches, type AnyRouteMatch, type NavigateOptions } from "@tanstack/react-router";
+import {
+  useMatches,
+  useRouter,
+  type AnyRouteMatch,
+  type NavigateOptions,
+} from "@tanstack/react-router";
 import { useMemo } from "react";
 import { sessionsQuery } from "../chats/sessions-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
@@ -274,6 +279,24 @@ const placeWords: Record<string, () => string> = {
   "new-chat": () => t("things.newChat"),
   code: () => t("things.code"),
 };
+
+/** What an address leads to, by name and with a Page's icon, whether or not it shows. */
+export function usePlaceName(): (address: string) => Pick<Step, "title" | "icon"> {
+  const router = useRouter();
+  const known = withTrash(useKnown(), useQuery(trashQuery).data ?? []);
+  return (address) => {
+    const { pathname } = new URL(address, window.location.origin);
+    const [routes, params] = router.getMatchedRoutes(pathname);
+    const key = trailOf(routes.map(({ id, fullPath }) => ({ routeId: id, fullPath, params }))).at(
+      -1,
+    );
+    // One that only leads on, for as long as it takes.
+    if (key === undefined) return { title: "Loom" };
+    const kind = key.split(":")[0]!;
+    const found = stepOf(key, known);
+    return found ?? { title: placeWords[kind]?.() ?? t("shell.nothingHere") };
+  };
+}
 
 /**
  * The trail with each step's name and address. A step above the place that

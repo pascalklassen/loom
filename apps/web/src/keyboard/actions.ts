@@ -32,6 +32,15 @@ import { newChatLink, settingsLink } from "../shell/links.ts";
 import { useNew } from "../shell/new-store.ts";
 import { focusSidebar, toggleSidebar } from "../shell/sidebar-store.ts";
 import { focusedRowOrder } from "../shell/tree-store.ts";
+import {
+  closeTabs as closeWindowTabs,
+  openNewTab,
+  placeTab,
+  reopenTab,
+  showTabBy as showWindowTabBy,
+  useWindowTabs,
+} from "../shell/window-tabs.ts";
+import { stepped } from "../databases/use-drag-order.tsx";
 import { findHere } from "../find/find-here.ts";
 import { duplicateHere, whyNoDuplicate } from "../pages/copies.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
@@ -130,6 +139,17 @@ export const reservedChords: readonly Chord[] = ["Alt+N", "Alt+P"];
 const inCode = ({ router }: ActionContext) =>
   router.state.matches.at(-1)?.routeId.endsWith("/code") ?? false;
 const atCheckout = ({ router }: ActionContext) => checkoutHere(router) !== null;
+
+const windowTabs = () => useWindowTabs.getState().tabs.length;
+/** In front of which tab the one that shows goes, a step on or back; undefined at the end. */
+function windowTabBefore(by: 1 | -1): string | null | undefined {
+  const { tabs, shown } = useWindowTabs.getState();
+  return stepped(
+    tabs.map(({ id }) => id),
+    shown,
+    by,
+  );
+}
 
 /** The same chords on every platform; `Mod` already adapts. */
 function everywhere(...chords: Chord[]): Record<Platform, Chord[]> {
@@ -351,6 +371,58 @@ export const actions: readonly Action[] = [
     available: () => useForward.getState().ahead,
     run: ({ router }) => router.history.forward(),
   },
+  // The window's own tabs, which only the desktop app has: the chords a browser has for its.
+  {
+    id: "windowTab.new",
+    title: () => t("actions.titles.windowTabNew"),
+    group: "Go",
+    keywords: () => t("actions.keywords.windowTabNew"),
+    shortcuts: everywhere("Mod+T"),
+    available: () => windowTabs() > 0,
+    run: openNewTab,
+  },
+  {
+    id: "windowTab.close",
+    title: () => t("actions.titles.windowTabClose"),
+    group: "Go",
+    shortcuts: everywhere("Mod+W"),
+    // With the last one it is the window that the menu's own Ctrl+W closes.
+    available: () => windowTabs() > 1,
+    run: () => closeWindowTabs([useWindowTabs.getState().shown]),
+  },
+  {
+    id: "windowTab.reopen",
+    title: () => t("actions.titles.windowTabReopen"),
+    group: "Go",
+    keywords: () => t("actions.keywords.windowTabReopen"),
+    shortcuts: everywhere("Mod+Shift+T"),
+    available: () => useWindowTabs.getState().closed.length > 0,
+    run: reopenTab,
+  },
+  ...([1, -1] as const).map((by): Action => ({
+    id: by === 1 ? "windowTab.next" : "windowTab.previous",
+    title: () => t(by === 1 ? "actions.titles.windowTabNext" : "actions.titles.windowTabPrevious"),
+    group: "Go",
+    keywords: () => t("actions.keywords.windowTabNext"),
+    shortcuts:
+      by === 1
+        ? { mac: ["Ctrl+Tab"], windows: ["Mod+Tab"], linux: ["Mod+Tab"] }
+        : { mac: ["Ctrl+Shift+Tab"], windows: ["Mod+Shift+Tab"], linux: ["Mod+Shift+Tab"] },
+    available: () => windowTabs() > 1,
+    run: () => showWindowTabBy(by),
+  })),
+  ...([-1, 1] as const).map((by): Action => ({
+    id: by === 1 ? "windowTab.moveRight" : "windowTab.moveLeft",
+    title: () => t(by === 1 ? "actions.titles.windowTabRight" : "actions.titles.windowTabLeft"),
+    group: "Go",
+    keywords: () => t("actions.keywords.windowTabMove"),
+    shortcuts: everywhere(),
+    available: () => windowTabBefore(by) !== undefined,
+    run: () => {
+      const before = windowTabBefore(by);
+      if (before !== undefined) placeTab(useWindowTabs.getState().shown, before);
+    },
+  })),
   // The sidebar's row that has the focus: what dragging it does. Search takes the
   // focus from the row, so it never lists them; the row's menu does.
   {

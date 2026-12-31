@@ -26,7 +26,7 @@ import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { useDockApi } from "../workbench/dock-api.ts";
 import { copyLinkItem } from "./copy-link.ts";
-import { newWindowItems } from "./open-in-window.ts";
+import { elsewhereItems } from "./open-in-window.ts";
 import { useFavourite } from "./favourites.ts";
 import { sameCode } from "./links.ts";
 import { useSidebar } from "./sidebar-store.ts";
@@ -270,7 +270,7 @@ function Row({ node, ...tree }: RowProps) {
           },
         ]
       : []),
-    ...[...newWindowItems(router, node.link), copyLinkItem(router, node.link)].map(
+    ...[...elsewhereItems(router, node.link), copyLinkItem(router, node.link)].map(
       (item, index) => ({ ...item, separated: !favourite && index === 0 }),
     ),
     ...(node.menu ?? []),

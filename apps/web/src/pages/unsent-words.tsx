@@ -1,13 +1,14 @@
 // What was typed on this device and couldn't be sent, where the server won't take it any
 // more: the words to copy, and by name what has none, such as a picture.
 
+import { emojiIn } from "@loom/contract";
 import { listed, t } from "@loom/language";
 import { changesToName, wordsToCopy, type NamedChange } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { copyText } from "../shell/copy-text.ts";
 import { PageSection } from "../shell/page.tsx";
-import { iconInWords } from "./icon-words.ts";
+import { useIconList } from "./icons-loaded.ts";
 import { useLinkNames } from "./linked.ts";
 import { removeUndelivered } from "./unsent.ts";
 import { useUnsent } from "./unsent-store.ts";
@@ -16,12 +17,13 @@ import { useUnsent } from "./unsent-store.ts";
 export function UnsentWords({ pageId }: { pageId: string }) {
   const undelivered = useUnsent((state) => state.undelivered);
   const nameOf = useLinkNames();
+  const inWords = useIconList()?.iconInWords;
   const here = Object.entries(undelivered)
     .filter(([, kept]) => kept.pageId === pageId)
     .map(([entry, { unsent }]) => ({
       entry,
       words: wordsToCopy(unsent, nameOf),
-      others: changesToName(unsent).map(nameOfChange),
+      others: changesToName(unsent).map((change) => nameOfChange(change, inWords)),
     }));
   if (here.length === 0) return null;
   const typed = here.some(({ words }) => words !== "");
@@ -57,7 +59,8 @@ export function UnsentWords({ pageId }: { pageId: string }) {
 
 const asSentence = (words: string) => `${words[0]!.toUpperCase()}${words.slice(1)}.`;
 
-function nameOfChange(change: NamedChange): string {
+/** `inWords` is there once the icons' words are loaded. */
+function nameOfChange(change: NamedChange, inWords?: (icon: string) => string): string {
   switch (change.is) {
     case "picture":
       return t("pages.unsent.picture", { name: change.name });
@@ -66,7 +69,7 @@ function nameOfChange(change: NamedChange): string {
     case "icon":
       return change.icon === null
         ? t("pages.unsent.iconRemoved")
-        : t("pages.unsent.icon", { icon: iconInWords(change.icon) });
+        : t("pages.unsent.icon", { icon: emojiIn(change.icon) ?? inWords?.(change.icon) ?? "…" });
     case "deletion":
       return t("pages.unsent.deletion");
     case "other":

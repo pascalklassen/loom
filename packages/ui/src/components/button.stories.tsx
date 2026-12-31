@@ -129,9 +129,9 @@ export const Choice = meta.story({
   },
 });
 
-/** New Workspace's Create From tabs: icons, the selected one marked by a line underneath. */
+/** New Workspace's Create From tabs: icons, the selected one filled, as a View's tab is. */
 export const Tab = meta.story({
-  args: { variant: "tab", size: "icon-sm" },
+  args: { variant: "pill", size: "icon-sm" },
   render: (args) => (
     <div role="tablist" aria-label="Create from" className="flex gap-0.5">
       {[

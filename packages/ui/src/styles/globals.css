@@ -209,8 +209,6 @@ details[open]::details-content {
   --shadow-*: initial;
   --shadow-card: var(--shadow-of-card);
   --shadow-float: var(--shadow-of-float);
-  /* The line that marks what shows among its neighbours, inside its edge. */
-  --shadow-mark-below: inset 0 -2px 0 var(--strong);
   /* Where a dragged row goes: after this one, or before it. */
   --shadow-landing-below: inset 0 -3px 0 var(--landing);
   --shadow-landing-above: inset 0 3px 0 var(--landing);
@@ -478,8 +476,8 @@ details[open]::details-content {
 }
 
 /*
- * The top bar as the desktop window's title bar (apps/desktop/src/main/title-bar.ts),
- * and the sidebar's head beside it. They move the window, except where they
+ * The line of tabs, or the top bar where there is none, as the desktop window's title bar
+ * (apps/desktop/src/main/title-bar.ts), and the sidebar's head beside it. They move the window, except where they
  * hold a control. The window's own buttons sit over the bar's right end, where
  * env() names the room they take; this padding stands in for px-2's right
  * side, which it equals in a browser. The room has a name of its own, so a
@@ -501,6 +499,13 @@ details[open]::details-content {
  * by ":not([hidden] *)" in here: every "hidden" that changes on a page would style all of it anew.
  */
 [data-page-and-beside]:has(> [data-beside] [data-beside-head]) [data-title-bar] {
+  padding-right: 0.5rem;
+}
+/* Under a line of tabs neither is at the window's top. */
+[data-below-tabs] [data-window-drag] {
+  -webkit-app-region: no-drag;
+}
+[data-below-tabs] [data-beside-head] {
   padding-right: 0.5rem;
 }
 :is([data-title-bar], [data-window-drag]) :is(a, button, input, [role="button"]) {

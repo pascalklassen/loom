@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 import { optionColours, type OptionColour } from "./database-setup.ts";
-import { iconNames, type IconName } from "./icon-names.ts";
+import { iconNamed } from "./icon-names.ts";
 import { maxPageIcon } from "./page-limits.ts";
 
 const drawn = new RegExp(`^:([a-z\\d-]+)(?:/(${optionColours.join("|")}))?:$`);
@@ -18,18 +18,18 @@ export const pageIcon = z
   });
 
 export interface DrawnIcon {
-  name: IconName;
+  /** One of `iconNames`. */
+  name: string;
   /** Null is the colour of the words around it. */
   colour: OptionColour | null;
 }
 
-const known = new Set<string>(iconNames);
-
 /** Which of Loom's own icons this is; null for an emoji and for a name that there is none by. */
 export function drawnIcon(icon: string): DrawnIcon | null {
   const [, name, colour] = drawn.exec(icon) ?? [];
-  if (name === undefined || !known.has(name)) return null;
-  return { name: name as IconName, colour: (colour as OptionColour | undefined) ?? null };
+  const now = name === undefined ? null : iconNamed(name);
+  if (now === null) return null;
+  return { name: now, colour: (colour as OptionColour | undefined) ?? null };
 }
 
 /** The same as it is kept. */

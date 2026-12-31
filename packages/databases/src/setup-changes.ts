@@ -112,6 +112,7 @@ function propertyChanges(was: Property, now: Property): SetupEdit[] {
           ...change("bar", now.bar ?? null, was.bar ?? null),
           ...change("linksTo", now.linksTo ?? null, was.linksTo ?? null),
           ...change("single", now.single ?? false, was.single ?? false),
+          ...change("sprints", now.sprints ?? null, was.sprints ?? null),
           ...(now.type === "formula" ? change("formula", now.formula, was.formula) : []),
           ...change("sets", now.sets ?? [], was.sets ?? []),
           ...change("remind", now.remind ?? [], was.remind ?? []),

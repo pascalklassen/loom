@@ -784,9 +784,23 @@ function changeProperty(
     writeSetup(tx, { ...before, linksTo });
     return { ...change, before: before.linksTo ?? null };
   }
+  if (change.field === "sprints") {
+    if (change.to !== null) refuseSprints(tx, before, change.to);
+    writeSetup(tx, { ...before, sprints: change.to ?? undefined });
+    return { ...change, before: before.sprints ?? null };
+  }
   if (change.to) refuseLimit(tx, databaseId, before, { single: true });
   writeSetup(tx, { ...before, single: change.to || undefined });
   return { ...change, before: before.single ?? false };
+}
+
+/** Refuses a Date by which the rows that a Property links to can't be sprints. */
+function refuseSprints(db: Reader, { linksTo }: Pick<Property, "linksTo">, dateId: string): void {
+  const date = propertyOf(db, dateId);
+  const isThere = date && !date.property.deleted && date.databaseId === linksTo;
+  if (!isThere || date.property.type !== "date") {
+    throw new PageError("invalid", () => t("refused.databases.sprintsDate"));
+  }
 }
 
 const cantFill = () => new PageError("invalid", () => t("refused.databases.fillType"));

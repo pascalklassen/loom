@@ -225,6 +225,11 @@ export const property = z.object({
    * someone gives it is kept in those (`workedOut` of `@loom/databases`).
    */
   mirrors: propertyId.optional(),
+  /**
+   * Of Pages with a `linksTo`: the rows there are sprints, and this Date of theirs says from
+   * when to when (docs/adr/0025). It counts for nothing once it is gone there.
+   */
+  sprints: propertyId.optional(),
   /** Of a Number, or a Formula that gives one: what it stands for. */
   look: numberLook.optional(),
   /** The same: how many decimals it shows; without it all that there are. */
@@ -270,6 +275,7 @@ export const propertyKind = property.pick({
   options: true,
   linksTo: true,
   single: true,
+  sprints: true,
   look: true,
   decimals: true,
   prefix: true,
@@ -295,7 +301,8 @@ const propertyOrTitle = z.union([propertyId, z.literal(titleColumn)]);
 /**
  * What a View can ask of a row's value; which of them a type has says
  * `testsFor` (`@loom/databases`). Days are counted from the day it is. "this-page" is
- * the Page a View stands in, so only one in a Page's text can ask it.
+ * the Page a View stands in, so only one in a Page's text can ask it. The sprints are for a
+ * Pages Property that links to some.
  */
 export const conditionTests = [
   "is",
@@ -324,6 +331,9 @@ export const conditionTests = [
   "on",
   "before",
   "after",
+  "current-sprint",
+  "next-sprint",
+  "last-sprint",
 ] as const;
 export const conditionTest = z.enum(conditionTests);
 export type ConditionTest = z.infer<typeof conditionTest>;
@@ -762,6 +772,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "formula", formulaLine),
     setting("property", "linksTo", z.uuid().nullable()),
     setting("property", "single", z.boolean()),
+    setting("property", "sprints", propertyId.nullable()),
     setting("property", "sets", buttonSets),
     setting("property", "remind", reminders),
     setting("property", "todayWhen", todayWhen.nullable()),

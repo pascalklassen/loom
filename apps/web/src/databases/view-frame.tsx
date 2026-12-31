@@ -105,6 +105,8 @@ import { OnPaper, useShownRows } from "./shown-rows.ts";
 import { useBoardColumns } from "./use-board-columns.ts";
 import { ColoursPanel } from "./colours-panel.tsx";
 import { QuickEntryPanel } from "./quick-entry-panel.tsx";
+import { AddSprintsPanel } from "./add-sprints-panel.tsx";
+import { sprintItems } from "./sprints.ts";
 import { useCardMoves } from "./use-card-moves.ts";
 import { pageLink } from "../shell/links.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
@@ -324,6 +326,7 @@ export function ViewFrame({
   const [asTable, setAsTable] = useState(false);
   const [coloursAt, setColoursAt] = useState<HTMLElement | null>(null);
   const [quickAt, setQuickAt] = useState<HTMLElement | null>(null);
+  const [sprintsAt, setSprintsAt] = useState<HTMLElement | null>(null);
   /** The values of a Choice are a board's columns, so one without any goes on to them. */
   const setUpColumns = (property: Property) => {
     if (property.type === "choice") panels.open(property, more.current!);
@@ -752,6 +755,12 @@ export function ViewFrame({
       ? []
       : [{ label: t("databases.view.colors"), run: () => setColoursAt(more.current) }]),
     ...dueDateChoices(queryClient, { databaseId: page.id, setup }),
+    ...sprintItems(queryClient, {
+      page,
+      database,
+      pages: pages ?? [],
+      add: () => setSprintsAt(more.current),
+    }),
     // A quick note for a day goes into that day's note.
     ...(keepsDailyNotes
       ? []
@@ -874,6 +883,7 @@ export function ViewFrame({
         at={quickAt}
         close={() => setQuickAt(null)}
       />
+      <AddSprintsPanel page={page} today={today} at={sprintsAt} close={() => setSprintsAt(null)} />
       <div {...valuesTogether} role="tabpanel" aria-label={view.name} className="flex flex-col">
         {isLaidOut && !(isTable && !narrow) && (
           <BrokenLines

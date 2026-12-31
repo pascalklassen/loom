@@ -169,6 +169,10 @@ _Avoid_: to-do, ticket, task (for a Workspace)
 That a row waits for another one of its Database: it begins once that one is over. A Property for Pages that links to rows of the same Database says so, "Waits for" at first, which the person picks in the "…" of a timeline. When a row comes to end later, those that wait for it move on with it, in the same change, unless the person switches that off; none ever moves to an earlier day, and none that is done.
 _Avoid_: blocker, blocked by, predecessor, link (alone)
 
+**Sprint**:
+A stretch of days for some of a Database's Tasks: a row of another Database, with a Date from its first day to its last. A Task is in one by a Property for Pages of which the person says that "its rows are sprints"; "Add sprints" in the "…" of a View sets all of it up. The one that today is in is the current sprint, beside it are the last and the next one, and a View can ask for each of the three. Nobody starts or ends one.
+_Avoid_: iteration, cycle, active sprint
+
 **Due date**:
 The Date Property that says when a Database's Tasks are due, or a Formula that gives a Date. The person marks it, and a Database has at most one; without one its Tasks have no due date, however many Dates they hold.
 _Avoid_: deadline
@@ -321,6 +325,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Repeat        | die Wiederholung           |                                                       |
 | Task          | die Aufgabe                |                                                       |
 | Dependency    | die Abhängigkeit           | the Property that says it: "Wartet auf"               |
+| Sprint        | der Sprint                 | "der aktuelle", "der nächste", "der letzte Sprint"    |
 | Due date      | die Fälligkeit             | "fällig am 5. Januar"                                 |
 | Reminder      | die Erinnerung             |                                                       |
 | Daily note    | die Tagesnotiz             |                                                       |

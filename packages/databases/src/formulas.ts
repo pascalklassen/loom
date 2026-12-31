@@ -28,6 +28,7 @@ import {
 import { t } from "@loom/language";
 import { hasOptions, optionsOf } from "./options.ts";
 import { isMirror, isReckoned } from "./properties.ts";
+import { linksToSprints, sprintsNow, type KnowsSprints, type SprintsNow } from "./sprints.ts";
 import { isStamp, listIn } from "./values.ts";
 
 /** What a Formula gives is shown, asked for and sorted as a value of this type is. */
@@ -200,11 +201,36 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
       titleName: looked.setup.titleName,
     },
   ]);
-  const setup = withGives(looked.setup, formulas);
-  const own = setup.properties.filter((each) => isReckoned(each) && !each.deleted);
-  const stamps = setup.properties.filter((each) => isStamp(each) && !each.deleted);
+  const typed = withGives(looked.setup, formulas);
   const there = once(() => new Map([...looked.pages()].map((page) => [page.id, page])));
   const source = sourceOf(looked, there);
+  /** What a Property to sprints knows of them; undefined for any other, and while they aren't there. */
+  const sprintsOf = (property: Property): SprintsNow | undefined => {
+    const { linksTo: home, sprints } = property;
+    if (property.deleted || !linksToSprints(property) || !isThere(home!)) return undefined;
+    const all =
+      home === id ? typed.properties : others.find((each) => each.id === home)?.properties;
+    const days = all?.find((each) => each.id === sprints && !each.deleted);
+    if (days?.type !== "date") return {};
+    const rows = [...there().values()].filter(
+      (page) => page.parentId === home && !isTemplate(page) && sees(page.id),
+    );
+    return sprintsNow(
+      rows.map((row) => ({ id: row.id, days: looked.valuesOf(row.id, home!)[days.id] })),
+      looked.today,
+    );
+  };
+  const setup = typed.properties.some(linksToSprints)
+    ? {
+        ...typed,
+        properties: typed.properties.map((each): Property & KnowsSprints => {
+          const now = sprintsOf(each);
+          return now ? { ...each, sprintsNow: now } : each;
+        }),
+      }
+    : typed;
+  const own = setup.properties.filter((each) => isReckoned(each) && !each.deleted);
+  const stamps = setup.properties.filter((each) => isStamp(each) && !each.deleted);
   const work = workOut(source);
   const isWaiting = (formula: Formula) => !databasesRead(formula).every(isThere);
 
@@ -264,6 +290,8 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
     seenBy: (alone) => workedOut({ ...looked, sees: alone }),
     namesUnseen,
     waits: (propertyId) => {
+      const link = setup.properties.find((each) => each.id === propertyId);
+      if (link && !link.deleted && linksToSprints(link)) return !isThere(link.linksTo!);
       const property = own.find((each) => each.id === propertyId);
       if (!property) return false;
       if (isMirror(property))

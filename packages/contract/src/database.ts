@@ -267,6 +267,7 @@ export const databaseContract = defineContract({
   /**
    * Changes what is given. `linksTo` and `single` are for Pages, and are refused
    * while a row has a link that doesn't fit; null lets it link to any Page again.
+   * `sprints` is the Date there that has its rows count as sprints, null for none.
    * `look`, `decimals` and `bar` are a Number's or a Formula's; null for a plain one, all
    * decimals or no bar. `prefix` is what an ID has before its number, null for nothing. `formula` is a Formula's line as it is kept, with ids for names: one
    * that doesn't work is refused. `sets` is all that a Button sets, and `remind` are all the
@@ -282,6 +283,7 @@ export const databaseContract = defineContract({
         name: propertyName.optional(),
         linksTo: pageId.nullable().optional(),
         single: z.boolean().optional(),
+        sprints: propertyId.nullable().optional(),
         look: property.shape.look.unwrap().nullable().optional(),
         decimals: property.shape.decimals.unwrap().nullable().optional(),
         bar: property.shape.bar.unwrap().nullable().optional(),
@@ -303,6 +305,14 @@ export const databaseContract = defineContract({
   setDueDate: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, propertyId: propertyId.nullable() }))
     .output(did),
+  /**
+   * Gives a Database of Tasks sprints of so many weeks, the first one from this day: another
+   * Database beside it, whose Template makes each next one, a Property that says in which
+   * one a Task is, and a View of the current one, `view`.
+   */
+  addSprints: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, weeks: z.int().min(1).max(8), from: day }))
+    .output(did.extend({ sprints: page, view: viewId })),
   /** Has rows wait for others of the Database, and says whether they move on; null for no more. */
   setWaits: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, waits: waits.nullable() }))

@@ -17,6 +17,7 @@ import {
   type Day,
   type LeftAlone,
   type Option,
+  type Page,
   type Property,
   type PropertyType,
   type Repeat,
@@ -65,6 +66,11 @@ import {
   type WorkedOut,
   tidyReminders,
   tidyTodayWhen,
+  addDays,
+  sprintDays,
+  sprintProperty,
+  sprintRepeat,
+  statusOf,
 } from "@loom/databases";
 import type { z } from "zod";
 import { dailyDatabase, refuseNotesDay } from "../daily-notes/daily-table.ts";
@@ -388,6 +394,78 @@ export class Databases {
     });
   }
 
+  /** Gives a Database of Tasks sprints (docs/adr/0025). */
+  addSprints(
+    { databaseId, weeks, from }: Asked<"addSprints">,
+    by: ChangedBy,
+  ): Did & { sprints: Page; view: string } {
+    return this.#pages.together(by, (pages) => {
+      const tasks = this.#pages.find(databaseId);
+      const setup = pages.setup(databaseId);
+      if (!tasks || !statusOf(setup)) {
+        throw new PageError("invalid", () => t("refused.databases.sprintsTasks"));
+      }
+      const before = sprintProperty(setup);
+      if (before) {
+        throw new PageError("conflict", () =>
+          t("refused.databases.sprintsAlready", { property: before.name }),
+        );
+      }
+      const words = forThePerson(this.#db, () => ({
+        many: t("databases.sprints.many"),
+        one: t("databases.sprints.one"),
+        days: t("databases.sprints.days"),
+        titled: t("databases.sprints.titled", { days: `{${t("databases.sprints.days")}}` }),
+        current: t("databases.sprints.current"),
+      }));
+      const setupThere = newSetup([{ name: words.days, type: "date" }], randomUUID);
+      const days = setupThere.properties[0]!;
+      const newestFirst = setupThere.views.map((view) => ({
+        ...view,
+        sorts: [{ property: days.id, down: true }],
+      }));
+      // A row of a Database has its Pages in it, and none beside it but other rows.
+      const isRow = tasks.parentId !== null && setupOf(this.#db, tasks.parentId) !== null;
+      const sprints = pages.create({
+        projectId: tasks.projectId,
+        workspaceId: tasks.workspaceId,
+        parentId: isRow ? null : tasks.parentId,
+        title: words.many,
+        icon: "🏁",
+        setup: { ...setupThere, views: newestFirst },
+      });
+      if (!isRow) pages.move(sprints.id, { beside: databaseId, edge: "after" });
+      const inside = insideOf(sprints);
+      const daysFrom = (begins: Day) => {
+        const span = sprintDays(begins, weeks);
+        return { [days.id]: `${span.from}/${span.to}` };
+      };
+      // Its Date says how long the ones are that it makes.
+      const its = { ...inside, title: words.titled, values: daysFrom(from), template: true };
+      const template = pages.create(its);
+      // The next one is made here too, so that taking this back takes all of it back.
+      for (const begins of [from, addDays(from, weeks * 7)]) {
+        pages.create({ ...inside, from: template.id, values: daysFrom(begins) });
+      }
+      const repeat = sprintRepeat(from, weeks, days.id);
+      setRepeatOf(this.#db, pages, sprints.id, template.id, repeat);
+      const property = addTo(pages, databaseId, {
+        name: freeName(words.one, setup),
+        type: "pages",
+        linksTo: sprints.id,
+        single: true,
+        sprints: days.id,
+      });
+      for (const { id } of setup.views.slice(0, 1)) showIn(pages, databaseId, id, property);
+      const view = addViewTo(pages, databaseId, {
+        name: freeViewName(words.current, setup),
+        ...layoutSet(setup, "board"),
+        filters: [{ property: property.id, test: "current-sprint" }],
+      });
+      return { changes: pages.changes(), sprints, view: view.id };
+    });
+  }
+
   /** Has rows wait for others of the Database, or with null no more. */
   setWaits({ databaseId, waits }: Asked<"setWaits">, by: ChangedBy): Did {
     return this.#pages.together(by, (pages) => {
@@ -677,6 +755,7 @@ export function changeSettings(
   {
     linksTo,
     single,
+    sprints,
     look,
     decimals,
     bar,
@@ -692,6 +771,7 @@ export function changeSettings(
     Asked<"changeProperty">,
     | "linksTo"
     | "single"
+    | "sprints"
     | "look"
     | "decimals"
     | "bar"
@@ -708,10 +788,16 @@ export function changeSettings(
   const was = propertyIn(pages, databaseId, id);
   const setting = { type: "setup", of: "property", id } as const;
   if (linksTo !== undefined && linksTo !== (was.linksTo ?? null)) {
+    // Its sprints were rows of the other one.
+    if (was.sprints) pages.setUp(databaseId, { ...setting, field: "sprints", to: null });
     pages.setUp(databaseId, { ...setting, field: "linksTo", to: linksTo });
   }
   if (single !== undefined && single !== (was.single ?? false)) {
     pages.setUp(databaseId, { ...setting, field: "single", to: single });
+  }
+  const { sprints: marked = null } = propertyIn(pages, databaseId, id);
+  if (sprints !== undefined && sprints !== marked) {
+    pages.setUp(databaseId, { ...setting, field: "sprints", to: sprints });
   }
   if (look !== undefined && look !== (was.look ?? null)) {
     pages.setUp(databaseId, { ...setting, field: "look", to: look });

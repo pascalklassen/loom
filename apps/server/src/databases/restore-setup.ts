@@ -220,9 +220,9 @@ function kindSteps(
 ): Step[] {
   const { id, name } = then;
   if (then.type === "pages") {
-    const { linksTo = null, single = false } = then;
+    const { linksTo = null, single = false, sprints = null } = then;
     const limit: LeftAlone = { what: "limit", property: name };
-    return [{ linksTo }, { single }].map((to) => ({
+    return [{ linksTo }, { single }, { sprints }].map((to) => ({
       bring: () => changeSettings(pages, databaseId, id, to),
       left: limit,
     }));

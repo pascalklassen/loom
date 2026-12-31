@@ -183,7 +183,6 @@ export const SelectedText = meta.story({
       "Code",
       "Link",
       "Ask Claude about this",
-      "Put the keyboard away",
     ]);
     const { height, bottom } = shown.getBoundingClientRect();
     await expect([height, bottom]).toEqual([48, window.innerHeight]);

@@ -216,6 +216,19 @@ export const WithIcon = meta.story({
   },
 });
 
+/** One the person put there: a Button of a row, or for new rows in a Page. Paler than the main one. */
+export const Own = meta.story({
+  args: {
+    variant: "own",
+    children: (
+      <>
+        <Plus />
+        Add an expense
+      </>
+    ),
+  },
+});
+
 /** Over a Page Claude writes on. */
 export const Working = meta.story({
   args: { variant: "working", size: "sm", children: "Claude is editing" },

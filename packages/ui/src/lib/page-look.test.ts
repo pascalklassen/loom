@@ -119,6 +119,12 @@ test("a color stays as it was picked where it reads well, and keeps its hue wher
   expect(green).toBeGreaterThan(blue * 5);
 });
 
+test("a button the person put on a Page has the Page's color", () => {
+  const { tokens } = pageTokens({ colour: { main: "#b3541e", tint: "none" } }, loomTheme, "light");
+  const [red, , blue] = linearSrgbOf(tokens["primary-pale"]!);
+  expect(red).toBeGreaterThan(blue);
+});
+
 const pageIn = (tint: "none" | "soft" | "strong") =>
   pageTokens({ colour: { main: "#3d7ea6", tint } }, loomTheme, "light").tokens["background"];
 

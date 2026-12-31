@@ -3,7 +3,7 @@
 
 import { readTheme, type ThemeFile } from "@loom/contract";
 import { describe, expect, test } from "vitest";
-import { linearSrgbOf, linearToHex } from "./colour.ts";
+import { contrastRatio, linearSrgbOf, linearToHex } from "./colour.ts";
 import { hardToRead } from "./contrast.ts";
 import { newThemeFrom } from "./new-theme.ts";
 import { loomTheme, resolveTheme, shippedThemes, themeCss } from "./theme.ts";
@@ -132,6 +132,21 @@ describe("the main button", () => {
       });
     },
   );
+
+  test("a pale one has its hue, and words that read well on it", () => {
+    for (const button of ["#1f883d", "#ffe600", "#101010", "#808080"]) {
+      for (const tokens of [light({ light: { button } }), dark({ dark: { button } })]) {
+        const text = linearSrgbOf(tokens["primary-pale-foreground"]!);
+        for (const fill of ["primary-pale", "primary-pale-hover"]) {
+          expect(contrastRatio(text, linearSrgbOf(tokens[fill]!))).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+    const [red, green, blue] = linearSrgbOf(
+      light({ light: { button: "#1f883d" } })["primary-pale"]!,
+    );
+    expect(green).toBeGreaterThan(Math.max(red, blue));
+  });
 
   test("a new theme keeps the one of the theme it starts from", () => {
     expect(newThemeFrom(shippedThemes["github"]!)).toMatchObject({

@@ -94,6 +94,9 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
+  --color-primary-pale: var(--primary-pale);
+  --color-primary-pale-foreground: var(--primary-pale-foreground);
+  --color-primary-pale-hover: var(--primary-pale-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);

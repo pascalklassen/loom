@@ -23,6 +23,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Strong text | `strong` | titles, the item in use, the line that marks what shows |
 | Secondary text | `muted-foreground` | details, captions, counts, placeholders, inactive tabs, hunk headers |
 | Main action | `primary` | the one main action of a view, in the Theme's own button colour; a ticked box, a switch that is on, the picked day, how far something is |
+| Action of the person's own | `primary-pale` | a button the person put there (`Button`'s `own`): a Button of a row, a New row button in a Page. It is mixed from the Theme's button colour, or the Page's own, so there may be many without one of them passing for the main action |
 | Hover | `accent` | the row or button under the pointer |
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Selected | `selected` | what is selected to be moved or changed, over all of it: blocks of a Page and cells of a table |
@@ -1346,9 +1347,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - An ID stands as a name does, "JOB-12", on the left and without commas. It is only read: a
   press opens its `Panel`, where a short field takes the prefix and an example beside it shows
   what that makes. The dash is Loom's, so it isn't typed.
-- A Button is an outlined `Button` with its Property's name, where any value stands and,
+- A Button is an `own` `Button` with its Property's name, where any value stands and,
   on a card, a calendar's day and in a list, over the way to the row (`RowButtons`). Once its
-  row holds all it sets it has a check and no line around it, is as wide as before, keeps the
+  row holds all it sets it has a check and no fill, is as wide as before, keeps the
   focus, and a press does nothing. Without anything to set it is disabled and says why, in
   words on the row's page and on a touch screen, in its tooltip elsewhere. A toast says what a
   press set, with Undo.
@@ -1425,7 +1426,7 @@ one line with the buttons.
 - An old Version has its rows of today with nothing to change, and says in words what it
   asks for. One that a change took away, and one in a chat, is its name and those words.
 
-A New row button in a Page's text (`pages/new-row-block.tsx`) is an outline button with a
+A New row button in a Page's text (`pages/new-row-block.tsx`) is an `own` button with a
 plus and its own words, or "New in" and the Database's name, and "…" beside it.
 
 - A press opens a panel at it, a sheet on a phone, with `RowFields` as a Quick note has

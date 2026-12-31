@@ -86,7 +86,7 @@ const themeSide = z
     outline: colour,
 
     link: colour,
-    /** The main button, a ticked box, a switch that is on; the link's colour unless set. */
+    /** The main button, a ticked box, a switch that is on, and paler a button in a Page; the link's colour unless set. */
     button: colour,
     error: colour,
     needsYou: colour,

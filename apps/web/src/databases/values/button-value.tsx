@@ -42,7 +42,7 @@ export function PressedButton({
       // it where nothing points, and on the row's page, where there is room.
       <span title={why} className="flex max-w-full min-w-0 flex-wrap items-center gap-x-2">
         <Button
-          variant="outline"
+          variant="own"
           size="sm"
           disabled
           aria-label={t("databases.cell.says", { cell: label, value: why })}
@@ -62,7 +62,7 @@ export function PressedButton({
   const isDone = press?.is === "done";
   return (
     <Button
-      variant={isDone ? "done" : "outline"}
+      variant={isDone ? "done" : "own"}
       size="sm"
       aria-label={
         isDone ? t("databases.cell.says", { cell: label, value: t("databases.cell.done") }) : label

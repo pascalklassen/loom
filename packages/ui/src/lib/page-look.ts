@@ -21,7 +21,7 @@ import {
   surfaceText,
   textSurfaces,
 } from "./contrast.ts";
-import { onButton, pageFonts, type Side, type Theme } from "./theme.ts";
+import { onButton, pageFonts, paleButton, type Side, type Theme } from "./theme.ts";
 
 type Tokens = Record<string, string>;
 
@@ -161,6 +161,7 @@ function coloursAt(
           primary: tone,
           "primary-foreground": button.text,
           "primary-hover": button.hover,
+          ...paleButton(tone, page, side),
           "chart-1": tone,
         }
       : {}),
@@ -236,6 +237,9 @@ const boxNames: readonly string[] = [
   "primary",
   "primary-foreground",
   "primary-hover",
+  "primary-pale",
+  "primary-pale-foreground",
+  "primary-pale-hover",
   "chart-1",
   "sidebar",
   "muted",

@@ -597,6 +597,7 @@ test("only the person starts a Workspace, and its agent is told to leave the Tas
     "delete",
     "edit",
     "find",
+    "find_photos",
     "import_csv",
     "move",
     "read",

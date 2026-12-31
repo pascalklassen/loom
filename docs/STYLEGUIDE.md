@@ -641,6 +641,9 @@ no Save button and nothing that says "saved".
   row, the rows a View in its text shows, and what a button there adds; how those are set up
   stays (`useSetupStays`). Claude is refused too, and is told why. A copy isn't locked, and a
   Database can't be.
+- The last line of its "…" says how many words and characters its text has, counted as the menu
+  opens (`WordCount`), and over that how many words are selected or marked. A Database, a
+  Custom block and a Page without a word have no such line.
 - "Duplicate" stands after "Move to…" in the "…" of a Page and of a row, and in the
   sidebar's (`duplicatePage`). The copy stands right under it with all that is in it, and is
   called "Plan (2)". From the Page itself, or the card of a row, the copy opens in its

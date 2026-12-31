@@ -3643,6 +3643,15 @@ export const de = {
     openNamed: "„{{title}}“ öffnen",
     outline: "Gliederung",
     claudeIsEditing: "Claude bearbeitet gerade",
+    counted: {
+      words_one: "{{number}} Wort",
+      words_other: "{{number}} Wörter",
+      characters_one: "{{number}} Zeichen",
+      characters_other: "{{number}} Zeichen",
+      all: "{{words}}, {{characters}}",
+      selected_one: "{{selected}} von {{number}} Wort ausgewählt",
+      selected_other: "{{selected}} von {{number}} Wörtern ausgewählt",
+    },
     lock: {
       lock: "Sperren",
       unlock: "Entsperren",

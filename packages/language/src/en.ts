@@ -3623,6 +3623,15 @@ export const en = {
     openNamed: "Open “{{title}}”",
     outline: "Outline",
     claudeIsEditing: "Claude is editing",
+    counted: {
+      words_one: "{{number}} word",
+      words_other: "{{number}} words",
+      characters_one: "{{number}} character",
+      characters_other: "{{number}} characters",
+      all: "{{words}}, {{characters}}",
+      selected_one: "{{selected}} of {{number}} word selected",
+      selected_other: "{{selected}} of {{number}} words selected",
+    },
     lock: {
       lock: "Lock",
       unlock: "Unlock",

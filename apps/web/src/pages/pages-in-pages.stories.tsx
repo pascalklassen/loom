@@ -104,8 +104,8 @@ export const MadeInsideAPage = meta.story({
     rowOf(nav, "Beds").focus();
     await userEvent.click(nav.getByRole("button", { name: "New in Beds" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "New Page" }));
-    const title = await canvas.findByRole("textbox", { name: "Page title" });
-    await waitFor(() => expect(title).toHaveFocus());
+    // The one it was made from stays until it can be drawn.
+    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Page title" })).toHaveFocus());
     await expect(way(canvas)).toHaveTextContent("Garden/🌱 Beds/Untitled");
     await expect(inside(nav, "Beds")).toEqual(["Untitled", "Along the fence", "By the path"]);
   },

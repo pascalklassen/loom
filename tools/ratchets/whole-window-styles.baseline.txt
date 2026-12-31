@@ -1,0 +1,1 @@
+packages/ui/src/styles/print.css has body:has(> [data-print-sheet]) > :not([data-print-sheet])

@@ -44,6 +44,10 @@ const aroundPlace = ($pos: ResolvedPos): { at: number; inTitle: boolean }[] =>
     .filter((depth) => isFold($pos.node(depth)))
     .map((depth) => ({ at: $pos.before(depth), inTitle: $pos.index(depth) === 0 }));
 
+/** Whether what stands at `at` is out of sight, in a section that is shut or in one around that. */
+export const isShutAway = (state: EditorState, at: number): boolean =>
+  aroundPlace(state.doc.resolve(at)).some((each) => !each.inTitle && !isOpen(state, each.at));
+
 /** Opens the section at `at`, or shuts it. The caret in it goes to the end of its title then. */
 export function fold(view: EditorView, at: number, open: boolean): void {
   const { tr, doc, selection } = view.state;

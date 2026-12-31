@@ -322,6 +322,38 @@
   pointer-events: auto;
 }
 
+/*
+ * -- a card (card-view.tsx): a box around its blocks, by itself. Where the Page's style has
+ * cards it is one of those. With a colour, that is the ground of all that stands in it.
+ */
+.page-text .card-block {
+  margin-bottom: 1.25rem;
+}
+.page-text .card-block:not(:first-child) {
+  margin-top: 1.25rem;
+}
+.page-text .card-box {
+  height: 100%;
+  padding: var(--card-room, 1rem);
+  border: var(--card-edge, 1px) solid var(--border);
+  border-radius: var(--card-corners, var(--radius-lg));
+  background-color: var(--card-fill, var(--background));
+  color: var(--foreground);
+}
+.page-text .card-box[data-colour] {
+  border-color: transparent;
+  background-color: var(--background);
+}
+.page-text .card-box > [data-node-view-content] > * > * + * {
+  margin-top: 0.75rem;
+}
+.page-text .card-box > [data-node-view-content] > * > :first-child {
+  margin-top: 0;
+}
+.page-text .card-box > [data-node-view-content] > * > :last-child {
+  margin-bottom: 0;
+}
+
 /* Of these columns alone, and nothing in them is drawn anew as an edge is dragged. */
 @property --widths {
   syntax: "*";
@@ -1114,7 +1146,7 @@
   overflow: visible;
 }
 /* These have a fill or a line of their own up to their edge. */
-.page-text :is(.callout, .code-block, .database-block)[data-marked]::after {
+.page-text :is(.callout, .code-block, .card-block, .database-block)[data-marked]::after {
   border-radius: var(--radius-lg);
 }
 /* Its box scrolls, so the fill goes with the table in it. */
@@ -1271,10 +1303,11 @@ del.page-change + ins.page-change {
   color: var(--names-color);
 }
 
-/* A card in another would be a box in a box: only the outer one is drawn. */
-[data-cards~="columns"] .page-text [data-column]:where(:not(.database-block *)),
-[data-cards~="folds"] .page-text .fold:not(.fold .fold),
-[data-cards~="views"] .page-text .database-block:not(.new-row-block) {
+/* A card in another would be a box in a box: only the outer one is drawn. One that was put
+ * in the text by itself (.card-block) always is. */
+[data-cards~="columns"] .page-text [data-column]:where(:not(.database-block *, .card-block *)),
+[data-cards~="folds"] .page-text .fold:not(.fold .fold, .card-block .fold),
+[data-cards~="views"] .page-text .database-block:not(.new-row-block, .card-block *) {
   --background: var(--card-fill);
   padding: var(--card-room);
   border: var(--card-edge) solid var(--border);
@@ -1289,7 +1322,7 @@ del.page-change + ins.page-change {
 [data-cards~="columns"] .page-text [data-columns] > div {
   row-gap: var(--card-gap);
 }
-[data-cards~="folds"] .page-text .fold:not(.fold .fold) {
+[data-cards~="folds"] .page-text .fold:not(.fold .fold, .card-block .fold) {
   --fold-room: var(--card-room);
   padding-inline-start: calc(1.5rem + var(--fold-room));
 }
@@ -1346,6 +1379,22 @@ del.page-change + ins.page-change {
 }
 .page-text [data-column] > .styled:only-child {
   height: 100%;
+}
+/* The same for one that was put there by itself, and for several of them. */
+.page-text
+  [data-column]:has(> .card-block):not(:has(> :not(.card-block))):where(:not(.database-block *)) {
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+}
+.page-text [data-column] > .card-block:only-child {
+  height: 100%;
+}
+.page-text [data-column] > .card-block:first-child {
+  margin-top: 0;
+}
+.page-text [data-column] > .card-block:last-child {
+  margin-bottom: 0;
 }
 /* The figure that stands out, and the color of all of them (view-figures.tsx). */
 .figure-number {

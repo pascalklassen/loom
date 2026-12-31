@@ -1,10 +1,19 @@
 // How a Page is drawn by its own look, on the side of the Theme that shows. What stands
 // around it, and what floats over it, stays the Theme's.
 
-import type { PageStyle } from "@loom/contract";
+import type { CardColour, PageStyle } from "@loom/contract";
 import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
-import { lookInBox, pageLook, type PageLook } from "@loom/ui/lib/page-look";
-import { createContext, use, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { cardStyle, lookInBox, pageLook, type PageLook } from "@loom/ui/lib/page-look";
+import {
+  createContext,
+  use,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+} from "react";
+import { OnPaper } from "../databases/shown-rows.ts";
 
 /** That of the Page around it, for what can't inherit it: the frame of a Custom block. */
 export const LookAround = createContext<PageLook | undefined>(undefined);
@@ -46,14 +55,37 @@ export function InItsLook({
   );
 }
 
-/** What is drawn by itself in a box with this look, or in none. */
-export function InBox({ look, children }: { look: string | null; children: ReactNode }) {
+/** A box in the text that has colours of its own: blocks with a look, or a card. */
+export type ColouredBox = { look: string } | { card: CardColour };
+
+/** What is drawn by itself in these boxes, the outermost first, or in none. */
+export function InBoxes({
+  boxes,
+  children,
+}: {
+  boxes: readonly ColouredBox[];
+  children: ReactNode;
+}) {
   const around = use(LookAround);
+  const styleOf = useCardStyle();
   const own = useMemo(
-    () => (around && look !== null ? lookInBox(around, { look }) : around),
-    [around, look],
+    () =>
+      boxes.reduce<PageLook | undefined>((look, box) => {
+        if ("look" in box) return look && lookInBox(look, box);
+        return { "data-look": "", ...look, style: { ...look?.style, ...styleOf(box.card) } };
+      }, around),
+    [around, boxes, styleOf],
   );
   return <LookAround value={own}>{children}</LookAround>;
+}
+
+/** Works out what a card of a colour is drawn with here. */
+export function useCardStyle(): (colour: CardColour) => PageLook["style"] {
+  const page = use(StyleAround);
+  const theme = useShownTheme();
+  const shown = useShownSide();
+  const side = use(OnPaper) ? "light" : shown;
+  return useCallback((colour) => cardStyle(colour, page ?? {}, theme, side), [page, theme, side]);
 }
 
 function scrollerOf(inside: HTMLElement): HTMLElement | null {

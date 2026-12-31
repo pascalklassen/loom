@@ -36,6 +36,7 @@ import {
   Radical,
   Sigma,
   RefreshCw,
+  Square,
   SquarePlus,
   Table,
   Table2,
@@ -78,6 +79,7 @@ type KindId =
   | "columns-2"
   | "columns-3"
   | "synced"
+  | "card"
   | "table"
   | "divider"
   | "equation"
@@ -325,6 +327,7 @@ const ownKinds: readonly OwnKind[] = [
     sign: RefreshCw,
     put: ({ nodes }) => nodes["synced"]!.createAndFill({ id: globalThis.crypto.randomUUID() })!,
   },
+  { id: "card", sign: Square, put: ({ nodes }) => nodes["card"]!.createAndFill()! },
   { id: "table", sign: Table, put: newTable },
   {
     id: "divider",

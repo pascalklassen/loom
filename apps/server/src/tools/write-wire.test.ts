@@ -789,6 +789,18 @@ Shared words
 
 </synced>
 
+<card>
+
+Card words
+
+</card>
+
+<card color="green">
+
+- Green words
+
+</card>
+
 <columns>
 <column>
 

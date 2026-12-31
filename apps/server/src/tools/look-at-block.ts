@@ -97,6 +97,9 @@ function rowsFor(
         return page ? pageTitle(page) : deletedName.page;
       },
       today: today(),
+      // As the person has it, so that what they press shows too.
+      mayChange: true,
+      mayAdd: true,
     }),
     about: `It was given the rows of ${which}.`,
   };

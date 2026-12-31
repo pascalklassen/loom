@@ -144,6 +144,117 @@ test("a Custom block draws a View's rows, follows what changes, and leads to a r
   }
 });
 
+const paint = `<input aria-label="Boat"><button>All</button><button>Odd</button><ul></ul>
+<script>
+  const [all, odd] = document.querySelectorAll("button");
+  let shown = [];
+  loom.onRows(({ rows, mayChange }) => {
+    // Before any press: this changes nothing.
+    if (shown.length === 0) loom.set(rows[0].id, { Wood: "Ash" });
+    shown = rows;
+    document.querySelector("ul").replaceChildren(...rows.map((row) => {
+      const line = document.createElement("li");
+      const tick = document.createElement("button");
+      tick.textContent = row.title + ": " + row.values.Wood + (row.values.Painted ? ", painted" : "") + (mayChange ? "" : ", only shown");
+      tick.onclick = () => {
+        loom.set(row.id, { Painted: !row.values.Painted });
+        loom.set(row.id, { Wood: "Ash" });
+      };
+      line.append(tick);
+      return line;
+    }));
+  });
+  all.onclick = () => shown.forEach((row) => loom.set(row.id, { Painted: true }));
+  odd.onclick = () => loom.set(shown[0].id, { Wood: "Elm" });
+  document.querySelector("input").onkeydown = ({ key, target }) => {
+    if (key === "Enter") loom.add(target.value, { Painted: true });
+  };
+</script>`;
+
+test("a Custom block changes rows as the person presses in it, and Undo takes it back", async ({
+  userData,
+  window,
+}) => {
+  await expect(window.getByRole("navigation").first()).toBeVisible();
+  const loom = await clientOf(userData);
+  try {
+    const { id } = await loom.client.project.add({ name: "Harbor" });
+    const elsewhere = await loom.client.project.add({ name: "Yard" });
+    const chat = await AgentChat.start(loom, id, "full-access");
+    const properties = [
+      { name: "Wood", type: "choice", choices: ["Oak", "Ash"] },
+      { name: "Painted", type: "checkbox" },
+      { name: "Plan", type: "pages" },
+    ];
+    const text = `\`\`\`html\n${paint}\n\`\`\``;
+    const made = await chat.calls("create", {
+      pages: [
+        { title: "Boats", database: { properties } },
+        { title: "Paint", block: true, text },
+      ],
+    });
+    const [database, block] = made.pages!.map((page) => `/pages/${page.id}`);
+    const rows = await chat.calls("create", {
+      pages: ["Gull", "Tern"].map((title) => ({ title, in: database, values: { Wood: "Oak" } })),
+    });
+    await chat.calls("change_database", {
+      database,
+      views: [{ name: "Paint", layout: "custom", block, before: "Table" }],
+    });
+    await treeRow(await sidebar(window), "Boats").click();
+    const list = window.frameLocator('iframe[title="Paint"]').getByRole("listitem");
+    await expect(list).toHaveText(["Gull: Oak", "Tern: Oak"]);
+    await expect(window.getByText(/^Nothing changed: .* after you press in it/)).toBeVisible();
+
+    // What one press sets is taken back as one, from inside the block too.
+    await list.nth(1).getByRole("button").click();
+    await expect(list).toHaveText(["Gull: Oak", "Tern: Ash, painted"]);
+    await window.keyboard.press("ControlOrMeta+z");
+    await expect(list).toHaveText(["Gull: Oak", "Tern: Oak"]);
+    const frame = window.frameLocator('iframe[title="Paint"]');
+    await frame.getByRole("button", { name: "All" }).click();
+    await expect(list).toHaveText(["Gull: Oak, painted", "Tern: Oak, painted"]);
+    await window.keyboard.press("ControlOrMeta+z");
+    await expect(list).toHaveText(["Gull: Oak", "Tern: Oak"]);
+    await window.keyboard.press("ControlOrMeta+Shift+z");
+    await expect(list).toHaveText(["Gull: Oak, painted", "Tern: Oak, painted"]);
+
+    await frame.getByRole("textbox", { name: "Boat" }).fill("Skua");
+    await frame.getByRole("textbox", { name: "Boat" }).press("Enter");
+    await expect(list.filter({ hasText: "Skua: undefined, painted" })).toBeVisible();
+
+    await frame.getByRole("button", { name: "Odd" }).click();
+    await expect(window.getByText(/^“Wood” can't be "Elm"/)).toBeVisible();
+
+    // Told something out of another Project, it changes nothing any more.
+    const plan = await loom.client.page.create({
+      projectId: elsewhere.id,
+      workspaceId: null,
+      parentId: null,
+      title: "Hull plan",
+    });
+    const [gull] = rows.pages!;
+    const setup = await setupOf(loom, made.pages![0]!.id);
+    const property = setup.properties.find(({ name }) => name === "Plan")!;
+    await loom.client.database.setValues({
+      rows: [{ page: gull!.id, values: { [property.id]: [plan.id] } }],
+    });
+    await expect(list.filter({ hasText: "Tern: Oak, painted, only shown" })).toBeVisible();
+    await list.filter({ hasText: "Tern" }).getByRole("button").click();
+    await expect(window.getByText(/something out of another Project/)).toBeVisible();
+    await expect(list.filter({ hasText: "Tern: Oak, painted, only shown" })).toBeVisible();
+  } finally {
+    loom.close();
+  }
+});
+
+async function setupOf(loom: Awaited<ReturnType<typeof clientOf>>, databaseId: string) {
+  for await (const event of await loom.client.database.subscribe({ databaseId })) {
+    if (event.type === "snapshot") return event.data.setup;
+  }
+  throw new Error("The Database told nothing");
+}
+
 test("Claude looks at a Custom block it made: pictures of it, and what failed in its code", async ({
   app,
   userData,

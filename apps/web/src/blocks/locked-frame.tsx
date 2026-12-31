@@ -5,6 +5,7 @@
 import {
   blockFrameRoute,
   fromBlock,
+  type BlockChange,
   type BlockRows,
   type FromBlock,
   type ToBlock,
@@ -26,8 +27,9 @@ function pressIn(
   frame: HTMLIFrameElement | null,
   { type: _type, ...key }: Extract<FromBlock, { type: "key" }>,
 ): void {
-  // Of a frame the person isn't in, it is no press of theirs.
+  // Of a frame the person isn't in, it is no press of theirs. Undo changes something.
   if (!frame || document.activeElement !== frame) return;
+  if (key.key === "z" && !isPressedIn(frame)) return;
   // From here on the keys are Loom's again.
   if (key.key === "Escape") frame.blur();
   frame.dispatchEvent(new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true }));
@@ -36,6 +38,10 @@ function pressIn(
 /** Whether the person pressed something in the frame a moment ago. Its presses count as Loom's page's too. */
 const isPressedIn = (frame: HTMLIFrameElement | null): boolean =>
   frame !== null && document.activeElement === frame && navigator.userActivation.isActive;
+
+/** So many changes a block may make within so long: more is no hand's work. */
+const mostChanges = 30;
+const withinMs = 5_000;
 
 /** Runs `code`; other code needs another `LockedFrame`. */
 export function LockedFrame({
@@ -46,6 +52,7 @@ export function LockedFrame({
   onHeight,
   onWantsRows,
   onOpen,
+  onChange,
 }: {
   code: string;
   /** What the View it draws shows; undefined for none, and until that is known. */
@@ -60,6 +67,8 @@ export function LockedFrame({
   onWantsRows?: (() => void) | undefined;
   /** The person pressed what leads to the page of one of `rows`. */
   onOpen?: ((rowId: string) => void) | undefined;
+  /** It wants rows changed. Only what the person `pressed` for may be. */
+  onChange?: ((change: BlockChange, pressed: boolean) => void) | undefined;
 }) {
   const theme = useShownTheme();
   const shown = useShownSide();
@@ -75,6 +84,7 @@ export function LockedFrame({
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort | null>(null);
+  const changedAt = useRef<number[]>([]);
 
   const hear = useEffectEvent((data: unknown) => {
     const said = fromBlock.safeParse(data).data;
@@ -97,6 +107,18 @@ export function LockedFrame({
         if (isPressedIn(frame.current) && rows?.rows.some(({ id }) => id === said.id)) {
           onOpen?.(said.id);
         }
+        break;
+      case "set":
+      case "add": {
+        const now = performance.now();
+        const lately = changedAt.current.filter((at) => now - at < withinMs);
+        const pressed = isPressedIn(frame.current) && lately.length < mostChanges;
+        changedAt.current = pressed ? [...lately, now] : lately;
+        onChange?.(said, pressed);
+        break;
+      }
+      case undefined:
+        onTrouble({ type: "trouble", words: "loom was given something it can't read" });
     }
   });
   useEffect(() => {

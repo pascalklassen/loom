@@ -18,11 +18,15 @@ export function useBlockRows({
   colourOf,
   unsure,
   today,
+  mayChange = false,
+  mayAdd = false,
 }: Pick<OpenDatabase, "setup" | "valuesOf"> & {
   rows: readonly Page[];
   colourOf: (rowId: string) => RowColour | null;
   unsure: boolean;
   today: Day;
+  mayChange?: boolean;
+  mayAdd?: boolean;
 }): BlockRows | undefined {
   const pages = usePages();
   const { data: trash } = useQuery(trashQuery);
@@ -39,6 +43,6 @@ export function useBlockRows({
   return useMemo(() => {
     if (unsure) return undefined;
     const titleOf = (id: string) => titles.get(id) ?? t("pages.link.deletedPage");
-    return blockRows({ setup, rows, valuesOf, colourOf, titleOf, today });
-  }, [setup, rows, valuesOf, colourOf, titles, unsure, today]);
+    return blockRows({ setup, rows, valuesOf, colourOf, titleOf, today, mayChange, mayAdd });
+  }, [setup, rows, valuesOf, colourOf, titles, unsure, today, mayChange, mayAdd]);
 }

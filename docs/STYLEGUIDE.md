@@ -634,8 +634,10 @@ no Save button and nothing that says "saved".
   card over it, with Ask Claude: that something in it failed, in the code's own words, since
   Claude mends it by them, or that it drew nothing. It wears the Theme by its tokens.
 - A View that a Custom block draws has the block where a layout's rows stand, with Loom's own
-  line of Views, Filter, Sort and New over it. On the block's own Page the first such View's
-  rows show, with a link to it over them.
+  line of Views, Filter, Sort and New over it. What a press in it changes shows at once, as in
+  any layout, and `Mod+Z` takes it back. What Loom doesn't let it change it says in a toast,
+  “Nothing changed: …”, with the reason. On the block's own Page the first such View's rows
+  show, only to look at, with a link to it over them.
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).

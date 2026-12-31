@@ -9,6 +9,7 @@ import { useRouter } from "@tanstack/react-router";
 import { use } from "react";
 import { blockCodeQuery } from "../blocks/block-query.ts";
 import { AskButton, CustomBlock, Failed, Starting } from "../blocks/custom-block.tsx";
+import { useBlockChanges, type AddRow } from "../blocks/use-block-changes.ts";
 import { useBlockRows } from "../blocks/use-block-rows.ts";
 import { withReason } from "../failure.ts";
 import { AskClaude } from "../pages/page-chat.ts";
@@ -21,7 +22,14 @@ import { OnlyToRead } from "./only-to-read.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import type { ShownRows } from "./view-frame.tsx";
 
-type Shown = ShownRows & ViewHandle & Pick<OpenDatabase, "setup">;
+type Shown = ShownRows &
+  ViewHandle & {
+    /** The Database's Page. */
+    page: Page;
+    database: OpenDatabase;
+    /** Adds a row that fits the View; null where it takes none. */
+    addRow: AddRow | null;
+  };
 
 /** The Custom block that draws a View, while it is there. */
 export const blockOf = (
@@ -64,7 +72,9 @@ export function ViewCustom({
 function DrawnBy({
   block,
   label,
-  setup,
+  page,
+  database,
+  addRow,
   valuesOf,
   rows,
   colourOf,
@@ -74,7 +84,23 @@ function DrawnBy({
   const router = useRouter();
   const ask = use(AskClaude);
   const { data: code, error, refetch } = useQuery(blockCodeQuery(block));
-  const given = useBlockRows({ setup, valuesOf, rows, colourOf, unsure, today });
+  const { mayChange, mayAdd, changeWith } = useBlockChanges({
+    page,
+    database,
+    block,
+    addRow,
+    today,
+  });
+  const given = useBlockRows({
+    setup: database.setup,
+    valuesOf,
+    rows,
+    colourOf,
+    unsure,
+    today,
+    mayChange,
+    mayAdd,
+  });
   if (code === undefined) {
     if (!error) return <Starting waits />;
     return (
@@ -99,6 +125,7 @@ function DrawnBy({
         rows={given}
         hasRows
         openRow={(id) => void router.navigate(pageLink({ id }))}
+        change={given && changeWith?.(given)}
       />
     </AskClaude>
   );

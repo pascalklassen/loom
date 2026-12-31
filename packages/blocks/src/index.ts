@@ -3,4 +3,11 @@
 
 export { blockFrameHeaders, blockFramePage, blockFrameRoute } from "./frame.ts";
 export type { BlockProperty, BlockRow, BlockRows, BlockValue } from "./rows.ts";
-export { fromBlock, type BlockLook, type FromBlock, type ToBlock } from "./messages.ts";
+export {
+  fromBlock,
+  type BlockChange,
+  type BlockLook,
+  type BlockValues,
+  type FromBlock,
+  type ToBlock,
+} from "./messages.ts";

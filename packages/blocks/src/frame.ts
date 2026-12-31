@@ -66,12 +66,23 @@ addEventListener("message", function start(event) {
     if (data.type !== "rows") return;
     const { renamed, ...given } = data.rows;
     alsoBy(renamed, given.properties);
-    for (const { values, words } of given.rows) {
-      alsoBy(renamed, values);
-      alsoBy(renamed, words);
+    for (const { values, words, links } of given.rows) {
+      for (const named of [values, words, links]) alsoBy(renamed, named);
     }
     rows = given;
     draws.forEach(give);
+  };
+  // What one press sets, in any number of rows, is one act.
+  let toSet = new Map();
+  const set = (id, values) => {
+    if (toSet.size === 0) {
+      queueMicrotask(() => {
+        const rows = [...toSet].map(([id, values]) => ({ id, values }));
+        toSet = new Map();
+        say({ type: "set", rows });
+      });
+    }
+    toSet.set(id, { ...toSet.get(id), ...values });
   };
   // All that a block's code has of Loom.
   Object.defineProperty(globalThis, "loom", {
@@ -82,6 +93,8 @@ addEventListener("message", function start(event) {
         if (rows) give(draw);
       },
       open: (id) => say({ type: "open", id: String(id) }),
+      set: (id, values) => set(String(id), values),
+      add: (title, values = {}) => say({ type: "add", title: String(title), values }),
     }),
   });
 
@@ -107,13 +120,16 @@ addEventListener("message", function start(event) {
   // The keys that are Loom's wherever the person is, unless the block took one.
   addEventListener("keydown", (event) => {
     if (event.defaultPrevented) return;
-    const isLooms = event.key === "Escape" ||
-      ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
-        ["f", "k"].includes(event.key.toLowerCase()));
+    const { ctrlKey, metaKey, shiftKey, altKey, target } = event;
+    const key = event.key === "Escape" ? event.key : event.key.toLowerCase();
+    // What is typed has an undo of its own.
+    const isTyped = target.isContentEditable || target.matches("input, textarea");
+    const isLooms = key === "Escape" ||
+      ((ctrlKey || metaKey) && !altKey &&
+        (key === "z" ? !isTyped : !shiftKey && ["f", "k"].includes(key)));
     if (!isLooms) return;
     event.preventDefault();
-    const { key, ctrlKey, metaKey } = event;
-    say({ type: "key", key: key === "Escape" ? key : key.toLowerCase(), ctrlKey, metaKey });
+    say({ type: "key", key, ctrlKey, metaKey, shiftKey });
   });
   document.write(before);
   document.documentElement.lang = language;

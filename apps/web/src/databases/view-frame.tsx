@@ -311,6 +311,12 @@ export function ViewFrame({
     ...(tile && valuesOverTemplate(setup, tile.view, today, heldBy(template), tile.page)),
     ...valuesOverTemplate(setup, view, today, heldBy(template), thisPage),
   });
+  /** Has a Custom block add one, from the Template every new row starts from. */
+  const addRow = (title: string, values: GivenValues) =>
+    void makeRow(queryClient, page, title, {
+      template: every ?? null,
+      values: { ...newValues(every ?? null), ...values },
+    });
   /** What a new row holds so that it stands in this column or group. */
   const heldIn = (id: string): GivenValues => {
     if (by) return { [by.id]: valueInColumn(id) };
@@ -849,7 +855,9 @@ export function ViewFrame({
             {...shown}
             view={view}
             change={change}
-            setup={setup}
+            page={page}
+            database={database}
+            addRow={mayStart && addRow}
             block={drawingBlock}
             blocks={blocks}
             // All of them: what a block leaves out is its own to say.

@@ -3365,6 +3365,13 @@ export const en = {
     rowsOf: "{{view}} in {{database}}",
     trouble: "Something in this block failed:",
     atLine: "{{words}} (line {{line}})",
+    notPressed:
+      "Nothing changed: a Custom block changes rows only in the first seconds after you press in it.",
+    onlyShows: "Nothing changed: here this Custom block only shows rows.",
+    otherProject:
+      "Nothing changed: this Custom block shows something out of another Project, so it only shows rows.",
+    noNewRows: "Nothing changed: this Database takes no new rows here.",
+    notChanged: "{{block}} couldn't change its rows",
   },
   pages: {
     title: "Pages",

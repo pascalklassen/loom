@@ -88,6 +88,9 @@ const buttonVariants = cva(
           "relative h-control-sm w-6 rounded-l-none border-l-0 before:absolute before:inset-y-1.5 before:left-0 before:w-px before:bg-current before:opacity-30 before:content-[''] focus-visible:z-10 touch:min-w-11 [&_svg:not([class*='size-'])]:size-3.5 touch:[&_svg:not([class*='size-'])]:size-4",
         // An emoji to pick (apps/web/src/pages/emoji-panel.tsx): it fills its place in the grid.
         emoji: "h-9 w-full text-section",
+        // A gradient to pick for a Page's cover (apps/web/src/pages/cover-panel.tsx): the chosen
+        // fill is a frame around it.
+        swatch: "h-11 w-full p-1",
         // A row of what opens in place of a phone's keyboard (apps/web/src/pages/phone-bar.tsx).
         "panel-row":
           "min-h-12 w-full justify-start gap-2.5 px-3 text-left font-normal whitespace-normal touch:min-h-12",

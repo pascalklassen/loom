@@ -17,6 +17,7 @@ import type { Node } from "@tiptap/pm/model";
 import { randomUUID } from "node:crypto";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { linkToPage, neverToTest } from "./content.ts";
+import { coverFrom, coversBrought } from "./cover.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
@@ -61,7 +62,15 @@ export function createTool(tools: SessionTools): AgentTool {
         tools,
         wanted.map(({ text = "" }, index) => ({ about: `Page ${index + 1} of these`, text })),
       );
-      const asked = wanted.map((each, index) => ({ ...each, text: texts[index]! }));
+      const covers = await coversBrought(
+        tools,
+        wanted.map(({ cover }, index) => ({ about: `Page ${index + 1} of these`, cover })),
+      );
+      const asked = wanted.map((each, index) => ({
+        ...each,
+        text: texts[index]!,
+        cover: covers[index],
+      }));
       const { all, done } = inOneGo(tools, (pages) => {
         const views = viewWords(tools, () => []);
         const made = asked
@@ -70,7 +79,7 @@ export function createTool(tools: SessionTools): AgentTool {
           .toReversed()
           .map((each) =>
             part(each.about, () => {
-              const { title, text, icon, in: where, database, block, from, template } = each;
+              const { title, text, icon, cover, in: where, database, block, from, template } = each;
               const { values = {} } = each;
               const own = typeof from === "string" ? loomTemplateNamed(from) : undefined;
               if ((database || own) && text.trim() !== "") {
@@ -107,6 +116,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 ...place,
                 title: asTitle(title),
                 icon: iconIn(icon ?? null) ?? ready?.icon,
+                style: cover ? { cover: coverFrom(cover, null) } : undefined,
                 doc,
                 setup,
                 block,
@@ -148,6 +158,7 @@ export function createTool(tools: SessionTools): AgentTool {
               type: "created",
               in: now.of(page, seen),
               ...startOf(doc),
+              ...(page.style?.cover ? { cover: page.style.cover } : {}),
               ...(setup
                 ? { properties: setup.properties.map(({ name, type }) => ({ name, type })) }
                 : {}),

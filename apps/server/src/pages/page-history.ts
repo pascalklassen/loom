@@ -20,6 +20,7 @@ import {
   type PageChange,
   type PageContent,
   type PageEdit,
+  type PageStyle,
   type PageVersion,
   type RowValues,
   type StoredValue,
@@ -85,6 +86,8 @@ export interface PageAsKept {
   id: string;
   title: string;
   icon: string | null;
+  /** How it looks, as JSON. */
+  style: string | null;
   doc: string;
   format: number;
   /** What it holds as a row, and how it is set up as a Database, if it is one. */
@@ -92,9 +95,10 @@ export interface PageAsKept {
   setup?: DatabaseSetup;
 }
 
-const contentOf = ({ title, icon, doc, values, setup }: PageAsKept): PageContent => ({
+const contentOf = ({ title, icon, style, doc, values, setup }: PageAsKept): PageContent => ({
   title,
   icon,
+  ...(style === null ? {} : { style: JSON.parse(style) as PageStyle }),
   doc: JSON.parse(doc) as PageDoc,
   ...(values ? { values } : {}),
   ...(setup ? { setup } : {}),

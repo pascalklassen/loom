@@ -317,6 +317,7 @@ const answers = new Map<string, Answer>(
       // What these change shows before they are answered.
       [orpc.page.move.mutationKey(), () => undefined],
       [orpc.page.setWide.mutationKey(), () => undefined],
+      [orpc.page.setStyle.mutationKey(), () => undefined],
       [
         orpc.page.remove.mutationKey(),
         (_, input) => ({ id: (input as { pageId: string }).pageId }),

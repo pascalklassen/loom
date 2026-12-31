@@ -8,6 +8,7 @@
 import { setImmediate } from "node:timers/promises";
 import type { Node } from "@tiptap/pm/model";
 import {
+  attachmentsOfStyle,
   fold,
   linkedFileName,
   pageTitle,
@@ -15,6 +16,8 @@ import {
   textKeys,
   type FindableTexts,
   type LinkTarget,
+  type PageCover,
+  type PageStyle,
 } from "@loom/contract";
 import { attachmentOf, pageText, readPage } from "@loom/pages";
 import { valuesToFind } from "../databases/database-table.ts";
@@ -50,8 +53,8 @@ const nameInText = (to: LinkTarget): string => (to.kind === "file" ? linkedFileN
 
 /** Puts a Page's text into the index, in place of what it said before. */
 export function indexPage(tx: WriteTransaction, pageId: string, doc: Node | null): void {
-  const { version } = tx.get<{ version: number }>(
-    "SELECT version FROM pages WHERE id = ?",
+  const { version, style } = tx.get<{ version: number; style: string | null }>(
+    "SELECT version, style FROM pages WHERE id = ?",
     pageId,
   )!;
   const { number } = reached(tx, textKeys.page(pageId), version);
@@ -60,12 +63,19 @@ export function indexPage(tx: WriteTransaction, pageId: string, doc: Node | null
     number * rowsEach,
     doc ? fold(pageText(doc, nameInText)) : "",
   );
-  if (doc) noteAttachments(tx, pageId, doc);
+  if (!doc) return;
+  const looks = style === null ? undefined : (JSON.parse(style) as PageStyle);
+  noteAttachments(tx, pageId, doc, attachmentsOfStyle(looks));
 }
 
 /** Notes which Attachments a Page holds. Most changes are to the words between them. */
-function noteAttachments(tx: WriteTransaction, pageId: string, doc: Node): void {
-  const held = new Set<string>();
+function noteAttachments(
+  tx: WriteTransaction,
+  pageId: string,
+  doc: Node,
+  others: readonly string[],
+): void {
+  const held = new Set(others);
   doc.descendants((node) => {
     const file = attachmentOf(node);
     if (file) held.add(file.id);
@@ -82,6 +92,30 @@ function noteAttachments(tx: WriteTransaction, pageId: string, doc: Node): void 
   for (const id of held) {
     tx.run("INSERT INTO page_attachments (page_id, attachment_id) VALUES (?, ?)", pageId, id);
   }
+}
+
+/** The same for another cover, while the text stays, which may have the picture of the one before too. */
+export function noteCover(
+  tx: WriteTransaction,
+  pageId: string,
+  { to, before }: { to: PageCover | null; before: PageCover | null },
+): void {
+  const [was] = attachmentsOfStyle(before ? { cover: before } : {});
+  const [is] = attachmentsOfStyle(to ? { cover: to } : {});
+  if (was === is) return;
+  tx.run(
+    `DELETE FROM page_attachments WHERE page_id = ?1 AND attachment_id = ?2
+     AND (SELECT instr(doc, ?2) FROM pages WHERE id = ?1) = 0`,
+    pageId,
+    was ?? "",
+  );
+  if (is === undefined) return;
+  tx.run(
+    `INSERT INTO page_attachments (page_id, attachment_id) SELECT ?1, ?2
+     WHERE NOT EXISTS (SELECT 1 FROM page_attachments WHERE page_id = ?1 AND attachment_id = ?2)`,
+    pageId,
+    is,
+  );
 }
 
 /** The Pages that hold an Attachment now, those in the Trash included. */

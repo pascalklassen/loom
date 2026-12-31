@@ -21,5 +21,5 @@ What Claude reads stays English whatever the person chose: the tools, their desc
 - What the server keeps as a text, such as why a Workspace stopped or what Loom did to a Task, stays in the language it was written in.
 - What runs without the database reads the language from the file `language` in the data folder: the desktop app before its server is up, and a server that can't open its data.
 - `tools/ratchets/texts-by-name.ratchet.mjs` refuses a text that is written into the web app's code.
-- The words that Loom's icons are found by are apart, in `packages/language/src/icons`: they are thousands, only who picks an icon needs them, and the English ones are Lucide's (docs/adr/0026-an-icon-is-one-text.md).
+- The words that Loom's icons are found by are apart, in `packages/language/src/icons`: they are thousands, only who picks an icon needs them, and the English ones are Google's (docs/adr/0026-an-icon-is-one-text.md).
 - How numbers and dates are written is a choice of its own, not part of the language.

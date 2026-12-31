@@ -928,7 +928,9 @@ no Save button and nothing that says "saved".
   work, until its turn ends; a press opens that chat. On a narrow bar it hangs
   below it, as a lost connection does, and gives way to that, and to "Not sent yet".
 - Its icon stands over the title: a plain sign until the person picks an emoji or one of
-  Loom's own icons, which are all of Lucide's, in a color or not (`IconPanel`, in a `Popover`).
+  Loom's own icons, in a color or not (`IconPanel`, in a `Popover`). Those are Google's Material
+  Symbols, rounded and filled, so that they stand as strong as an emoji; the signs of Loom's own
+  screens stay Lucide's lines.
   The panel opens on the kind the icon is of, else on the last one used. Its signs stand close
   together, twelve in a row under a mouse, under the names of their categories (`IconGrid`), and
   a bar under them has a sign for each category, the one in sight filled, that leads there. What

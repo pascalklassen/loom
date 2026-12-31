@@ -1,6 +1,6 @@
 // A Page's icon as an agent gives it.
 
-import { drawnIcon, emojiIn, iconNames, pageIcon } from "@loom/contract";
+import { drawnIcon, drawnIconText, emojiIn, iconNames, pageIcon } from "@loom/contract";
 import { iconWords } from "@loom/language/icons";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 
@@ -11,10 +11,12 @@ const mostNamed = 30;
 export function iconIn(given: string | null): string | null {
   if (given === null || given.trim() === "") return null;
   const { success, data } = pageIcon.safeParse(given.trim());
-  if (!success || (emojiIn(data) === null && !drawnIcon(data))) {
+  const drawn = success ? drawnIcon(data) : null;
+  if (drawn && iconNames.includes(drawn.name)) return drawnIconText(drawn);
+  if (!success || emojiIn(data) === null) {
     const like = iconsLike(given);
     throw new ToolRefusal(
-      `An icon is one emoji, or an icon of Lucide by its name between colons, such as “:rocket:”, or in a color, “:rocket/blue:”.${like.length > 0 ? ` Close to what you gave: ${like.join(", ")}.` : ""}`,
+      `An icon is one emoji, or one of Google's Material Symbols by its name between colons, such as “:rocket:”, or in a color, “:rocket/blue:”.${like.length > 0 ? ` Close to what you gave: ${like.join(", ")}.` : ""}`,
     );
   }
   return data;
@@ -29,7 +31,7 @@ function iconsLike(given: string): string[] {
   const share = (its: readonly string[]) => asked.filter((word) => its.includes(word)).length;
   return iconNames
     .map((name) => {
-      const parts = name.split("-");
+      const parts = name.split("_");
       return { name, much: share(parts) / parts.length + share(iconWords(name).others) / 100 };
     })
     .filter(({ much }) => much > 0)

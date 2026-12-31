@@ -56,6 +56,16 @@ export {
   type Press,
   type SetNow,
 } from "./buttons.ts";
+export {
+  cellsAsText,
+  cellsFromText,
+  copiedCells,
+  emptiedCells,
+  givenCells,
+  type CellWords,
+  type CopiedCells,
+  type GivenCells,
+} from "./cells.ts";
 export { csvText, readCsv, titleForCsv, type CsvLine, type CsvTable } from "./csv.ts";
 export { dayIn, lookOf, plainNumber } from "./csv-cells.ts";
 export { inLook } from "./numbers.ts";

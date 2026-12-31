@@ -985,7 +985,14 @@ export function ViewFrame({
         ) : (
           <SelectsRows key={view.id} {...selects}>
             <RenamesRows>
-              <ViewTable {...shown} {...inGroups} databaseId={page.id} database={database} />
+              <ViewTable
+                {...shown}
+                {...inGroups}
+                databaseId={page.id}
+                database={database}
+                goesOn={standing.slice(most).map(({ id }) => id)}
+                newRow={mayStart && !unsure ? () => newValues(every ?? null) : null}
+              />
             </RenamesRows>
           </SelectsRows>
         )}

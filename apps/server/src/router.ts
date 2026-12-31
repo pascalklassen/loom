@@ -504,6 +504,9 @@ export function createRouter({
       setValues: base.database.setValues.handler(({ input, context }) =>
         databases.setValues(input.rows, personOf(context)),
       ),
+      giveCells: base.database.giveCells.handler(({ input, context }) =>
+        databases.giveCells(input, personOf(context)),
+      ),
       press: base.database.press.handler(({ input, context }) =>
         databases.press(input, personOf(context)),
       ),

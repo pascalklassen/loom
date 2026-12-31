@@ -168,6 +168,111 @@ test("several rows are changed, moved and deleted in one act each, which comes b
   await expect(link("Shed")).toBeVisible();
 });
 
+test("cells are picked, copied, pasted and filled, in a Database and in a Page's text", async ({
+  window,
+}) => {
+  const nav = await addPlainProject(window, "Garden");
+  await addDatabase(window, "Jobs");
+  const main = window.getByRole("main");
+  for (const [name, type] of [
+    ["Who", "Text"],
+    ["Hours", "Number"],
+  ] as const) {
+    await main.getByRole("button", { name: "Add a Property" }).click();
+    await window.keyboard.type(name);
+    await window.getByRole("dialog").getByRole("button", { name: type }).click();
+    if (type === "Number") {
+      const setup = window.getByRole("dialog", { name: "Property" });
+      await expect(setup.getByRole("button", { name: "Looks like: Plain number" })).toBeVisible();
+      await window.keyboard.press("Escape");
+    }
+    await expect(main.getByRole("button", { name, exact: true })).toBeFocused();
+  }
+  const link = (name: string) => main.getByRole("link", { name, exact: true });
+  const row = (name: string) =>
+    main.getByRole("row").filter({ has: window.getByRole("link", { name, exact: true }) });
+  const bar = main.getByRole("group", { name: "Selected cells" });
+  await main.getByRole("button", { name: "New row" }).click();
+  for (const title of ["Fence", "Gate", "Path"]) {
+    await window.keyboard.type(title);
+    await window.keyboard.press("Enter");
+    await expect(link(title)).toBeVisible();
+  }
+  await window.keyboard.press("Escape");
+
+  // By the arrow keys to a cell, and typed right into it.
+  await link("Fence").focus();
+  await window.keyboard.press("ArrowRight");
+  await window.keyboard.type("Kim");
+  await window.keyboard.press("Enter");
+  await expect(row("Fence")).toContainText("Kim");
+  await window.keyboard.press("ArrowRight");
+  await window.keyboard.type("6");
+  await window.keyboard.press("Enter");
+  await expect(row("Fence")).toContainText("6");
+
+  // Both go down to the last row in one act.
+  await window.keyboard.press("Shift+ArrowLeft");
+  await window.keyboard.press("Shift+ArrowDown");
+  await window.keyboard.press("Shift+ArrowDown");
+  await expect(bar.getByRole("status")).toHaveText("6 cells selected");
+  await window.keyboard.press("ControlOrMeta+d");
+  for (const name of ["Gate", "Path"]) await expect(row(name)).toContainText("Kim6");
+  await window.keyboard.press("ControlOrMeta+z");
+  for (const name of ["Gate", "Path"]) await expect(row(name)).not.toContainText("Kim");
+
+  // Drawn with the mouse, copied, and pasted under the last row, which makes one.
+  const cellOf = (name: string, at: number) => row(name).getByRole("cell").nth(at);
+  await window.keyboard.press("Escape");
+  await link("Fence").focus();
+  await window.keyboard.press("Shift+ArrowRight");
+  await window.keyboard.press("Shift+ArrowRight");
+  await window.keyboard.press("Shift+ArrowDown");
+  await expect(bar.getByRole("status")).toHaveText("6 cells selected");
+  await window.keyboard.press("ControlOrMeta+c");
+  await window.keyboard.press("Escape");
+  await link("Path").focus();
+  await window.keyboard.press("ControlOrMeta+v");
+  await expect(link("Path")).toHaveCount(0);
+  await expect(link("Fence")).toHaveCount(2);
+  await expect(link("Gate")).toHaveCount(2);
+  await window.keyboard.press("ControlOrMeta+z");
+  await expect(link("Path")).toBeVisible();
+  await expect(link("Gate")).toHaveCount(1);
+
+  // In a Page's text, where the text has the clipboard otherwise.
+  await nav.getByRole("button", { name: "New", exact: true }).click();
+  await window.getByRole("menuitem", { name: "Page" }).click();
+  await expect(window.getByRole("textbox", { name: "Page title" })).toBeFocused();
+  await window.keyboard.type("Spec\nWhat there is to do\n");
+  await window.keyboard.type("/view");
+  await expect(window.getByRole("listbox", { name: "Add a block" })).toBeVisible();
+  await window.keyboard.press("Enter");
+  await window.keyboard.type("Jobs");
+  await window.getByRole("option", { name: /^Jobs/ }).click();
+  await expect(link("Fence")).toBeVisible();
+  const from = (await cellOf("Fence", 0).boundingBox())!;
+  const to = (await cellOf("Fence", 1).boundingBox())!;
+  await window.mouse.move(from.x + 20, from.y + from.height / 2);
+  await window.mouse.down();
+  await window.mouse.move(to.x + to.width - 6, to.y + to.height / 2, { steps: 4 });
+  await window.mouse.up();
+  await expect(bar.getByRole("status")).toHaveText("2 cells selected");
+  await window.keyboard.press("ControlOrMeta+x");
+  await expect(row("Fence")).not.toContainText("Kim");
+  await cellOf("Path", 0).getByRole("button").focus();
+  await window.keyboard.press("ControlOrMeta+v");
+  await expect(row("Path")).toContainText("Kim6");
+  await expect(window.getByRole("textbox", { name: "Text" })).toContainText("What there is to do");
+  // At a cell the Undo is the Database's: the text keeps its View.
+  await window.keyboard.press("ControlOrMeta+z");
+  await expect(row("Path")).not.toContainText("Kim");
+  await window.keyboard.press("ControlOrMeta+z");
+  await expect(row("Fence")).toContainText("Kim6");
+  await window.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(row("Fence")).not.toContainText("Kim");
+});
+
 test("rows are Tasks once a Database has a Status, and their links count as links", async ({
   window,
 }) => {

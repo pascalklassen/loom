@@ -250,6 +250,7 @@ export const en = {
   },
   copied: {
     copying: "Copying…",
+    cells: { done: "Cells copied", failed: "Couldn't copy the cells" },
     code: { done: "Code copied", failed: "Couldn't copy the code" },
     details: { done: "Details copied", failed: "Couldn't copy the details" },
     markdown: { done: "Page copied as Markdown", failed: "Couldn't copy the Page" },
@@ -1055,6 +1056,37 @@ export const en = {
       emptyIn_other: "Empty it in {{count}} rows",
       changed_one: "Changed {{property}} of {{count}} row",
       changed_other: "Changed {{property}} of {{count}} rows",
+    },
+    /** Cells of a table that are picked together. */
+    cells: {
+      bar: "Selected cells",
+      count_one: "{{count}} cell selected",
+      count_other: "{{count}} cells selected",
+      copy: "Copy",
+      fillDown: "Fill down",
+      fillRight: "Fill right",
+      empty: "Empty",
+      changed_one: "Changed {{count}} cell",
+      changed_other: "Changed {{count}} cells",
+      emptied_one: "Emptied {{count}} cell",
+      emptied_other: "Emptied {{count}} cells",
+      addedRows_one: "Added {{count}} row",
+      addedRows_other: "Added {{count}} rows",
+      nothing: "No cell was changed",
+      failed_one: "Couldn't change {{count}} cell",
+      failed_other: "Couldn't change {{count}} cells",
+      /** Sentences under one of these lines. */
+      andRows_one: "{{count}} new row stands under the others.",
+      andRows_other: "{{count}} new rows stand under the others.",
+      newValues_one: "New value: {{names}}.",
+      newValues_other: "New values: {{names}}.",
+      newValuesMany_one: "{{count}} new value.",
+      newValuesMany_other: "{{count}} new values.",
+      misfits_one: "{{count}} cell stayed as it was: “{{words}}” doesn't fit in {{property}}.",
+      misfits_other:
+        "{{count}} cells stayed as they were. “{{words}}”, for one, doesn't fit in {{property}}.",
+      outside_one: "{{count}} cell had no place in the table.",
+      outside_other: "{{count}} cells had no place in the table.",
     },
     /** A row beside its list. */
     beside: {

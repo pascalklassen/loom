@@ -116,6 +116,8 @@ interface Ahead {
   apply: (known: DatabaseSnapshot) => DatabaseSnapshot;
   /** The values it gives rows, for the list of open Tasks. */
   gives?: readonly Given[];
+  /** It makes rows besides, which go into the Trash as it is taken back. */
+  makesRows?: boolean;
 }
 export const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: [] }));
 
@@ -334,7 +336,7 @@ export async function aheadOf<Answer>(
   const over = () =>
     useAhead.setState(({ changes }) => ({ changes: changes.filter((each) => each !== ahead) }));
   const calling = call();
-  rememberChanges(queryClient, ahead.databaseId, calling);
+  rememberChanges(queryClient, ahead.databaseId, calling, { withPages: ahead.makesRows ?? false });
   let answer: Answer;
   try {
     answer = await calling;
@@ -423,7 +425,18 @@ export async function setRows(
     queryClient,
     orpc.database.setValues.mutationOptions(atOnce),
   );
-  const apply = (known: DatabaseSnapshot) => {
+  return aheadOf(
+    queryClient,
+    { databaseId, apply: withRows(rows), gives: rows },
+    () => setting.mutate({ rows: [...rows] }),
+    failed,
+  );
+}
+
+/** Has several rows hold these values besides those they have. */
+export const withRows =
+  (rows: readonly Given[]) =>
+  (known: DatabaseSnapshot): DatabaseSnapshot => {
     const held = new Map(known.rows.map(({ page, values }) => [page, values]));
     const now = rows.map(({ page, values }) => ({
       page,
@@ -431,13 +444,7 @@ export async function setRows(
     }));
     return withDelta(known, { rows: now });
   };
-  return aheadOf(
-    queryClient,
-    { databaseId, apply, gives: rows },
-    () => setting.mutate({ rows: [...rows] }),
-    failed,
-  );
-}
+
 const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date", "web"]);
 
 /**

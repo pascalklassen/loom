@@ -230,6 +230,16 @@ export const conditionTests = [
   "exactly",
   "contains",
   "lacks",
+  "tomorrow",
+  "this-week",
+  "next-week",
+  "last-month",
+  "this-month",
+  "next-month",
+  "this-year",
+  "on",
+  "before",
+  "after",
 ] as const;
 export const conditionTest = z.enum(conditionTests);
 export type ConditionTest = z.infer<typeof conditionTest>;
@@ -245,7 +255,8 @@ export const viewCondition = z.object({
   /**
    * For "is" and "not": one of the Property's options, or a whole part of a Status. For
    * "less-than", "more-than" and "exactly": a number, as a row holds it. For "contains" and
-   * "lacks": words, and while there are none the condition counts for nothing.
+   * "lacks": words, and while there are none the condition counts for nothing. For "on",
+   * "before" and "after": a day.
    */
   value: z
     .union([option.shape.id, statusPart, z.number(), z.string().max(maxWordsAsked)])

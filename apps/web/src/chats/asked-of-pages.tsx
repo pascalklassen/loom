@@ -14,7 +14,14 @@ import {
   type PropertyType,
   statusParts,
 } from "@loom/contract";
-import { lookName, partName, testInWords, typeName, valueInWords } from "@loom/databases";
+import {
+  dayInWords,
+  lookName,
+  partName,
+  testInWords,
+  typeName,
+  valueInWords,
+} from "@loom/databases";
 import { inFigures, listed, t } from "@loom/language";
 import { linesIn, pictureLinesIn } from "@loom/pages";
 import { use, type ComponentProps, type ReactNode } from "react";
@@ -492,6 +499,7 @@ const conditionInWords = ({
   part,
   number,
   words,
+  day,
 }: NonNullable<GivenView["filters"]>[number]): string =>
   [
     property,
@@ -499,6 +507,7 @@ const conditionInWords = ({
     part ? t("databases.anyUnder", { part: partName(part) }) : value,
     number === undefined ? undefined : inFigures(number),
     words === undefined ? undefined : t("common.quoted", { title: words }),
+    day === undefined ? undefined : dayInWords(day),
   ]
     .filter(Boolean)
     .join(" ");

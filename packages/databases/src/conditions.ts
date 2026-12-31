@@ -18,18 +18,21 @@ export interface Condition {
   to?: StoredValue | undefined;
   /** A Date is over before this day. */
   endsBefore?: Day | undefined;
+  /** A Date begins after this day. */
+  beginsAfter?: Day | undefined;
 }
 
 /** Whether a value fits. Texts are the same when Search finds no difference between them. */
 export function fits(
   value: StoredValue | null,
-  { is, not, from, to, endsBefore }: Condition,
+  { is, not, from, to, endsBefore, beginsAfter }: Condition,
 ): boolean {
   return (
     (is === undefined || same(value, is)) &&
     (not === undefined || !same(value, not)) &&
     ((from === undefined && to === undefined) || isBetween(value, from, to)) &&
-    (endsBefore === undefined || isBefore(value, endsBefore))
+    (endsBefore === undefined || isBefore(value, endsBefore)) &&
+    (beginsAfter === undefined || isAfter(value, beginsAfter))
   );
 }
 
@@ -44,6 +47,11 @@ function isBetween(value: StoredValue | null, from?: StoredValue, to?: StoredVal
 function isBefore(value: StoredValue | null, day: Day): boolean {
   const span = spanOf(value);
   return span !== null && span.to < day;
+}
+
+function isAfter(value: StoredValue | null, day: Day): boolean {
+  const span = spanOf(value);
+  return span !== null && span.from > day;
 }
 
 function same(a: StoredValue | null, b: StoredValue | null): boolean {

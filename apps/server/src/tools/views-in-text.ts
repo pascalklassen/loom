@@ -29,6 +29,7 @@ import {
   titleNameOf,
   askedTitle,
   asksForValue,
+  asksForDay,
   asksForWords,
   conditionCounts,
   columnsFrom,
@@ -393,6 +394,7 @@ function conditionSaid(setup: DatabaseSetup, condition: ViewCondition) {
   if (!property || !conditionCounts(setup, condition)) return null;
   if (typeof value === "number") return { property: property.name, test, number: value };
   if (asksForWords(test)) return { property: property.name, test, words: String(value) };
+  if (asksForDay(test)) return { property: property.name, test, day: String(value) };
   const option = asksForValue(test) ? optionOf(property, value ?? null) : undefined;
   return {
     property: property.name,

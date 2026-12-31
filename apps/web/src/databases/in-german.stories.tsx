@@ -101,6 +101,25 @@ export const Filter = meta.story({
   },
 });
 
+/** A day a Date is compared with. */
+export const FilterByADay = meta.story({
+  ...inViews({
+    name: "Später",
+    filters: [
+      { property: due.id, test: "next-week" },
+      { property: due.id, test: "before", value: "2027-01-05" },
+    ],
+  }),
+  globals: { ...german, ...phone },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await button(canvas, /^Filter/));
+    const panel = await panelCalled("Filter");
+    await expect(
+      panel.getByRole("button", { name: "Der Tag, mit dem Due verglichen wird: 5. Jan. 2027" }),
+    ).toBeVisible();
+  },
+});
+
 /** Rows found by their words, on a phone. */
 export const FindingRowsOnAPhone = meta.story({
   ...inViews({ name: "Klein und offen", filters: [isOpen] }),

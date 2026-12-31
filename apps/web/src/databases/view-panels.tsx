@@ -8,10 +8,13 @@ import {
   maxTotalLabel,
   titleColumn,
   type TotalKind,
+  type ConditionGroup,
   type ViewCondition,
+  type ViewFilter,
   type ViewSort,
 } from "@loom/contract";
 import {
+  conditionsIn,
   isAskable,
   isSortable,
   newCondition,
@@ -31,7 +34,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { ConditionAsked, lastWords } from "./condition-asked.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { NameField } from "./name-field.tsx";
-import { inTrash, Line, signed, Skipped } from "./panel-lines.tsx";
+import { Drop, inTrash, Line, signed, Skipped } from "./panel-lines.tsx";
 import { AddFrom, Picker } from "./picker.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 
@@ -47,7 +50,7 @@ export function FilterButton({ narrow, ...of }: Asked & InBar) {
   return (
     <PanelButton
       label={t("databases.lines.filter")}
-      count={of.view.filters.length}
+      count={conditionsIn(of.view.filters).length}
       icon={<ListFilter />}
       narrow={narrow}
     >
@@ -245,21 +248,17 @@ export function AddTotal({ setup, view, change }: Of) {
 function Filters({ setup, view, change, inPage }: Asked) {
   const { filters, match } = view;
   const list = useRef<HTMLUListElement>(null);
-  const properties = titleAndProperties(setup);
-  const askable = properties.filter(isAskable);
-  const set = (next: ViewCondition[]) => change({ filters: next });
+  const set = (next: ViewFilter[]) => change({ filters: next });
+  const first = firstCondition(setup, inPage);
+  const thenTo = () => lastWords(list.current);
   return (
     <>
       {filters.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5 px-1">
           <Filled text={t("databases.lines.rowsWhere", { all: slot })}>
-            <Picker
+            <MatchPicker
               label={t("databases.lines.howMany")}
-              now={match}
-              choices={[
-                { id: "all", name: t("databases.lines.all") },
-                { id: "any", name: t("databases.lines.any") },
-              ]}
+              match={match}
               onPick={(next) => change({ match: next })}
             />
           </Filled>
@@ -267,49 +266,153 @@ function Filters({ setup, view, change, inPage }: Asked) {
       )}
       {filters.length > 0 && (
         <ul ref={list} aria-label={t("databases.lines.conditions")} className="flex flex-col gap-2">
-          {filters.map((condition, index) => {
+          {filters.map((filter, index) => {
             const drop = () => set(filters.toSpliced(index, 1));
-            const property = properties.find(({ id }) => id === condition.property);
-            const skipped = skippedBecause(setup, condition);
+            const keep = (next: ViewFilter) => set(filters.with(index, next));
+            const of = { setup, inPage, drop };
             // Two on one Property are two lines all the same.
-            const key = `${condition.property} ${index}`;
-            if (skipped || !property) {
-              const gone = inTrash(setup, condition);
-              return <Skipped key={key} skipped={skipped!} drop={drop} inTrash={gone} />;
-            }
-            return (
-              <Line
-                key={key}
-                name={property.name}
-                drop={drop}
-                dropLabel={t("databases.lines.removeCondition", { property: property.name })}
-              >
-                <ConditionAsked
-                  property={property}
-                  asked={condition}
-                  inPage={inPage}
-                  keep={(next) => set(filters.with(index, next))}
-                />
-              </Line>
+            return "filters" in filter ? (
+              <GroupLine key={`group ${index}`} {...of} group={filter} keep={keep} />
+            ) : (
+              <ConditionLine
+                key={`${filter.property} ${index}`}
+                {...of}
+                condition={filter}
+                keep={keep}
+              />
             );
           })}
         </ul>
       )}
-      <AddFrom
-        label={t("databases.lines.addCondition")}
-        choices={askable.map(signed)}
-        thenTo={() => lastWords(list.current)}
-        onAdd={(id) =>
-          set([
-            ...filters,
-            newCondition(
-              properties.find((each) => each.id === id)!,
-              inPage,
-            ),
-          ])
-        }
-      />
+      <div className="flex flex-col">
+        <AddFrom
+          label={t("databases.lines.addCondition")}
+          choices={first.choices}
+          thenTo={thenTo}
+          onAdd={(id) => set([...filters, first.on(id)])}
+        />
+        {/* What the View itself does with its lines a group would only do again. */}
+        <AddFrom
+          label={t("databases.lines.addGroup")}
+          choices={first.choices}
+          thenTo={thenTo}
+          onAdd={(id) =>
+            set([...filters, { match: match === "all" ? "any" : "all", filters: [first.on(id)] }])
+          }
+        />
+      </div>
     </>
+  );
+}
+
+/** What a condition can be added on, and the one it is at first. */
+function firstCondition(setup: Of["setup"], inPage: boolean) {
+  const properties = titleAndProperties(setup);
+  return {
+    choices: properties.filter(isAskable).map(signed),
+    on: (id: string) =>
+      newCondition(
+        properties.find((each) => each.id === id)!,
+        inPage,
+      ),
+  };
+}
+
+const MatchPicker = ({
+  label,
+  match,
+  onPick,
+}: {
+  label: string;
+  match: ConditionGroup["match"];
+  onPick: (next: ConditionGroup["match"]) => void;
+}) => (
+  <Picker
+    label={label}
+    now={match}
+    choices={[
+      { id: "all", name: t("databases.lines.all") },
+      { id: "any", name: t("databases.lines.any") },
+    ]}
+    onPick={onPick}
+  />
+);
+
+type LineOf = Pick<Asked, "setup" | "inPage"> & { drop: () => void };
+
+/** Some conditions that count as one line, a step further in. With its last one it goes. */
+function GroupLine({
+  setup,
+  inPage,
+  group,
+  keep,
+  drop,
+}: LineOf & { group: ConditionGroup; keep: (next: ConditionGroup) => void }) {
+  const { filters, match } = group;
+  const list = useRef<HTMLUListElement>(null);
+  const set = (next: ViewCondition[]) =>
+    next.length > 0 ? keep({ ...group, filters: next }) : drop();
+  const first = firstCondition(setup, inPage);
+  return (
+    <li className="flex items-start gap-1.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 border-l-2 pl-2">
+        <div className="flex flex-wrap items-center gap-1.5 px-1">
+          <Filled text={t("databases.lines.ofThese", { all: slot })}>
+            <MatchPicker
+              label={t("databases.lines.howManyOfGroup")}
+              match={match}
+              onPick={(next) => keep({ ...group, match: next })}
+            />
+          </Filled>
+        </div>
+        <ul
+          ref={list}
+          aria-label={t("databases.lines.conditionGroup")}
+          className="flex flex-col gap-2"
+        >
+          {filters.map((condition, index) => (
+            <ConditionLine
+              key={`${condition.property} ${index}`}
+              setup={setup}
+              inPage={inPage}
+              condition={condition}
+              keep={(next) => set(filters.with(index, next))}
+              drop={() => set(filters.toSpliced(index, 1))}
+            />
+          ))}
+        </ul>
+        <AddFrom
+          label={t("databases.lines.addToGroup")}
+          choices={first.choices}
+          thenTo={() => lastWords(list.current)}
+          onAdd={(id) => set([...filters, first.on(id)])}
+        />
+      </div>
+      <Drop label={t("databases.lines.removeGroup")} drop={drop} />
+    </li>
+  );
+}
+
+function ConditionLine({
+  setup,
+  inPage,
+  condition,
+  keep,
+  drop,
+}: LineOf & { condition: ViewCondition; keep: (next: ViewCondition) => void }) {
+  const property = titleAndProperties(setup).find(({ id }) => id === condition.property);
+  const skipped = skippedBecause(setup, condition);
+  if (skipped || !property) {
+    return <Skipped skipped={skipped!} drop={drop} inTrash={inTrash(setup, condition)} />;
+  }
+  return (
+    <Line
+      name={property.name}
+      drop={drop}
+      dropLabel={t("databases.lines.removeCondition", { property: property.name })}
+    >
+      <ConditionAsked property={property} asked={condition} inPage={inPage} keep={keep} />
+    </Line>
   );
 }
 

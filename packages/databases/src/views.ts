@@ -22,6 +22,7 @@ import {
   type View,
   type ViewColumn,
   type ViewCondition,
+  type ViewFilter,
   type ViewSettings,
   type ViewSort,
 } from "@loom/contract";
@@ -31,6 +32,7 @@ import { makesColumns } from "./boards.ts";
 import { asLine, fits, type Condition } from "./conditions.ts";
 import { withoutReminder } from "./dates.ts";
 import { addDays, dayInWords } from "./days.ts";
+import { conditionsIn, filtersWhere, surelyAsked } from "./filters.ts";
 import { takenBy } from "./names.ts";
 import { hasOptions, heldValue, optionOf, optionsOf, partName, settled } from "./options.ts";
 import { placedAmong } from "./order.ts";
@@ -298,11 +300,13 @@ const noFitOf = (property: Property): string => {
 export const conditionCounts = (setup: Properties, asked: ViewCondition): boolean =>
   !isBlank(asked) && skippedBecause(setup, asked) === null;
 
-/** The conditions that count. */
-export const conditionsOf = (
-  setup: Properties,
-  { filters }: Pick<View, "filters">,
-): ViewCondition[] => filters.filter((each) => conditionCounts(setup, each));
+/** A View's filter with only the conditions that count. */
+export const filtersOf = (setup: Properties, { filters }: Pick<View, "filters">): ViewFilter[] =>
+  filtersWhere(filters, (each) => conditionCounts(setup, each));
+
+/** The conditions that count, those in groups too. */
+export const conditionsOf = (setup: Properties, view: Pick<View, "filters">): ViewCondition[] =>
+  conditionsIn(filtersOf(setup, view));
 
 /** The days a Date is asked for, by the one it is and, for "on", "before" and "after", the one that was picked; null for another test. */
 function daysAsked(test: ConditionTest, today: Day, picked: Asked): Condition | null {
@@ -402,14 +406,23 @@ export function holdsIn(
   return (values) => holds(property, condition, values[property.id] ?? null, at);
 }
 
+type Fits = (values: RowValues) => boolean;
+const joined = (match: View["match"], asked: readonly Fits[]): Fits =>
+  match === "all"
+    ? (values) => asked.every((isTrue) => isTrue(values))
+    : (values) => asked.some((isTrue) => isTrue(values));
+
 /** Whether a row fits a View's filter. */
 function fitsIn({ setup, view, ...at }: Omit<Viewed, "valuesOf">): (values: RowValues) => boolean {
-  const asked = conditionsOf(setup, view).map((condition) => holdsIn(setup, condition, at));
-  if (asked.length === 0) return () => true;
-  return (values) =>
-    view.match === "all"
-      ? asked.every((isTrue) => isTrue(values))
-      : asked.some((isTrue) => isTrue(values));
+  const filters = filtersOf(setup, view);
+  if (filters.length === 0) return () => true;
+  const one = (condition: ViewCondition) => holdsIn(setup, condition, at);
+  return joined(
+    view.match,
+    filters.map((each) =>
+      "filters" in each ? joined(each.match, each.filters.map(one)) : one(each),
+    ),
+  );
 }
 
 // -- sorting
@@ -572,7 +585,7 @@ export function withStaying<Row extends { id: string }>(
 
 /**
  * What a new row holds so that it fits where it is made: what a condition names as
- * one exact value. "Before today", "is not" and a filter where any will do name none.
+ * one exact value. "Before today", "is not" and conditions of which any will do name none.
  * Nor does "this Page" for a Property that links only to rows of a Database this Page isn't in.
  */
 export function valuesOfNew(
@@ -581,10 +594,8 @@ export function valuesOfNew(
   today: Day,
   page?: ThisPage,
 ): RowValues {
-  const conditions = conditionsOf(setup, view);
-  if (view.match === "any" && conditions.length > 1) return {};
   const values: RowValues = {};
-  for (const { property: id, test, value } of conditions) {
+  for (const { property: id, test, value } of surelyAsked(view.match, filtersOf(setup, view))) {
     if (propertyIn(setup, id)!.type === "formula") continue;
     if (test === "exactly" && typeof value === "number") values[id] = value;
     if (test === "ticked") values[id] = true;
@@ -619,8 +630,7 @@ export function valuesOverTemplate(
     const both = several && Array.isArray(before) && Array.isArray(value);
     given[id] = both ? [...new Set([...before, ...value])] : value;
   }
-  const conditions = conditionsOf(setup, view);
-  if (view.match === "any" && conditions.length > 1) return given;
+  const conditions = surelyAsked(view.match, filtersOf(setup, view));
   for (const [id, value] of Object.entries(held)) {
     const property = propertyIn(setup, id);
     if (!property || property.type === "formula" || id in given) continue;
@@ -775,10 +785,11 @@ export function viewFault(
     if (!property) return { is: "gone" };
     if (!givesDays(property)) return { is: "days", property };
   }
-  for (const condition of to.filters ?? []) {
+  const had = conditionsIn(was.filters);
+  for (const condition of conditionsIn(to.filters ?? [])) {
     const fault = conditionFault(propertyIn(setup, condition.property), condition, inPage);
     // A View without a Page never had that.
-    if (fault && (fault.is === "this-page" || !isKept(was.filters, condition))) return fault;
+    if (fault && (fault.is === "this-page" || !isKept(had, condition))) return fault;
   }
   for (const rule of to.colours ?? []) {
     const fault = conditionFault(propertyIn(setup, rule.property), rule, inPage);

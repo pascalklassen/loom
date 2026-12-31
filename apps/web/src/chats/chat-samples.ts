@@ -1668,6 +1668,13 @@ const viewsAsked = {
       filters: [
         { property: "Due", test: "next-7-days" },
         { property: "State", test: "not", part: "done" },
+        {
+          match: "any",
+          filters: [
+            { property: "Hours", test: "less-than", number: 3 },
+            { property: "Hours", test: "empty" },
+          ],
+        },
       ],
       sorts: [{ property: "Due" }, { property: "Hours", down: true }],
       shown: ["Due", "Who"],

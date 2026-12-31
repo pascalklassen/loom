@@ -19,6 +19,7 @@ import {
 import {
   broughtBack,
   dueDateOf,
+  filtersWhere,
   freeName,
   freeViewName,
   kindAgain,
@@ -355,7 +356,10 @@ function bringSettings(
   changeViewOf(pages, databaseId, id, {
     name,
     ...then,
-    filters: then.filters.filter((each) => viewTrouble(setup, now, { filters: [each] }) === null),
+    filters: filtersWhere(
+      then.filters,
+      (each) => viewTrouble(setup, now, { filters: [each] }) === null,
+    ),
     sorts: then.sorts.filter((each) => viewTrouble(setup, now, { sorts: [each] }) === null),
     groups: viewTrouble(setup, now, { groups: then.groups }) === null ? then.groups : null,
     under: viewTrouble(setup, now, { under: then.under }) === null ? then.under : null,

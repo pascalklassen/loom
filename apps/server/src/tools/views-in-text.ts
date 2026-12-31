@@ -32,6 +32,7 @@ import {
   asksForDay,
   asksForWords,
   conditionCounts,
+  conditionsIn,
   columnsFrom,
   daysFrom,
   foldedOf,
@@ -329,6 +330,7 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
     return column === undefined ? [] : [[column, width]];
   });
   const wrapped = view.layout === "table" ? wrappedIn(setup, view) : [];
+  const oneSaid = (each: ViewCondition) => conditionSaid(setup, each) ?? { skipped: each };
   const said: ViewInText = {
     layout: view.layout,
     ...(by ? { columnsFrom: by.name } : {}),
@@ -365,7 +367,13 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
     ...(on ? { on: on.name } : {}),
     ...(view.match === "any" ? { match: view.match } : {}),
     ...(view.filters.length > 0
-      ? { filters: view.filters.map((each) => conditionSaid(setup, each) ?? { skipped: each }) }
+      ? {
+          filters: view.filters.map((each) =>
+            "filters" in each
+              ? { match: each.match, filters: each.filters.map(oneSaid) }
+              : oneSaid(each),
+          ),
+        }
       : {}),
     ...(view.colours.length > 0
       ? {
@@ -453,7 +461,7 @@ function settingsIn(
 ): ViewSettings {
   const { refuseUnseen } = seen;
   const plain = { ...plainView, shown: shownAtFirst(setup) };
-  const { filters: had = [], sorts = [], colours: coloured = [] } = like?.view ?? {};
+  const { filters: hadLines = [], sorts = [], colours: coloured = [] } = like?.view ?? {};
   const isAsThere = (name: Line) => like !== undefined && like.lines.get(name) === lines.get(name);
   const of = <Name extends Line>(name: Name): ViewInText[Name] => {
     const written = lines.get(name);
@@ -465,11 +473,17 @@ function settingsIn(
       ? like.view[name]
       : (settingsGiven({ [name]: of(name) }, setup, { ...plain, sorts }, seen)[name] ??
         plain[name]);
+  const had = conditionsIn(hadLines);
+  type WrittenCondition = Exclude<NonNullable<ViewInText["filters"]>[number], { filters: unknown }>;
+  const condition = (each: WrittenCondition) =>
+    "skipped" in each
+      ? asWas(had, each.skipped)
+      : conditionGiven(setup, each, { inPage: true, had, refuseUnseen });
   const filters = () =>
     of("filters")?.map((each) =>
-      "skipped" in each
-        ? asWas(had, each.skipped)
-        : conditionGiven(setup, each, { inPage: true, had, refuseUnseen }),
+      "filters" in each
+        ? { match: each.match, filters: each.filters.map(condition) }
+        : condition(each),
     ) ?? [];
   const colours = () =>
     of("colours")?.map((each) => {

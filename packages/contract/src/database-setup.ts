@@ -314,6 +314,23 @@ export const viewCondition = z.object({
 });
 export type ViewCondition = z.infer<typeof viewCondition>;
 
+/** Whether all of some conditions have to be true, or any of them. */
+export const filterMatch = z.enum(["all", "any"]);
+
+/** Conditions of a View's filter that count as one of its lines: "due today or without a day". */
+export const conditionGroup = z.object({
+  match: filterMatch,
+  filters: z.array(viewCondition).min(1).max(100),
+});
+export type ConditionGroup = z.infer<typeof conditionGroup>;
+
+/**
+ * A line of a View's filter. No group is in another one: with the View's own `match` around
+ * them, one step in says whatever "and" and "or" can.
+ */
+export const viewFilter = z.union([viewCondition, conditionGroup]);
+export type ViewFilter = z.infer<typeof viewFilter>;
+
 /** What a rule can give a row: a fill, or for "faint" a text that steps back. */
 export const rowColours = ["red", "amber", "green", "faint"] as const;
 export const rowColour = z.enum(rowColours);
@@ -464,9 +481,9 @@ export const viewSettings = z.object({
     .array(groupKey)
     .max(maxOptions + 1)
     .default([]),
-  /** Whether a row has to fit all of the conditions, or any of them. */
-  match: z.enum(["all", "any"]).default("all"),
-  filters: z.array(viewCondition).max(100).default([]),
+  /** Whether a row has to fit all of the filter's lines, or any of them. */
+  match: filterMatch.default("all"),
+  filters: z.array(viewFilter).max(100).default([]),
   /** The first one counts, the next where rows tie. None: the order by hand. */
   sorts: z.array(viewSort).max(100).default([]),
   /** The Properties it shows beside the title, in order. */

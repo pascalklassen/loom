@@ -8,6 +8,7 @@ import {
   type SetupEdit,
   type StatusPart,
   type ViewChart,
+  type ViewCondition,
   type ViewLayout,
   type ViewSettings,
 } from "@loom/contract";
@@ -18,6 +19,7 @@ import { setInWords, setsInWords } from "./buttons.ts";
 import { daysFrom } from "./calendars.ts";
 import { tilesOf } from "./dashboards.ts";
 import { colourName, coloursOf } from "./colours.ts";
+import { filterInWords } from "./filters.ts";
 import { lineOf } from "./formulas.ts";
 import { groupsFrom } from "./groups.ts";
 import { addsUp, hasDays, hasGroups, hasTotals } from "./layout-kinds.ts";
@@ -33,7 +35,7 @@ import { totalKindName, totalsIn, type CountingTotal } from "./totals.ts";
 import { lookName, valueInWords } from "./values.ts";
 import {
   conditionInWords,
-  conditionsOf,
+  filtersOf,
   sortsOf,
   sortWays,
   titleAndProperties,
@@ -519,10 +521,12 @@ function foldedIn(setup: DatabaseSetup, view: ViewSettings): string[] {
   return by ? foldedOf(by, view).map((column) => columnName(by, column)) : [];
 }
 
-/** "Size is Small and Due is empty", null where it asks nothing. */
+/** "Size is Small and (Due is today or Due is empty)", null where it asks nothing. */
 function askedIn(setup: DatabaseSetup, view: ViewSettings): string | null {
-  const asked = conditionsOf(setup, view).map((each) => conditionInWords(setup, each));
-  return asked.length === 0
+  const filters = filtersOf(setup, view);
+  return filters.length === 0
     ? null
-    : asked.join(t(view.match === "all" ? "databases.holds.and" : "databases.holds.or"));
+    : filterInWords<ViewCondition>({ match: view.match, filters }, (each) =>
+        conditionInWords(setup, each),
+      );
 }

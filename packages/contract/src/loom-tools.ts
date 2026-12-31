@@ -35,6 +35,7 @@ import {
   totalLabel,
   rowColour,
   viewColour,
+  filterMatch,
   viewCondition,
   viewLayout,
 } from "./database-setup.ts";
@@ -368,6 +369,10 @@ const askedCondition = z.strictObject({
     .optional()
     .describe("What a Date is compared with, such as 2027-01-05, for “on”, “before” and “after”."),
 });
+/** One of those that count as one line of a filter. */
+const groupedCondition = askedCondition.extend({
+  test: askedCondition.shape.test.describe("As in a condition by itself."),
+});
 const changedView = z.strictObject({
   view: viewName
     .optional()
@@ -502,15 +507,24 @@ const changedView = z.strictObject({
     .literal(true)
     .optional()
     .describe("Deletes the View and no row. A Database keeps at least one."),
-  match: z
-    .enum(["all", "any"])
+  match: filterMatch
     .optional()
     .describe("Whether a row has to fit all of `filters`, or any of them."),
   filters: z
-    .array(askedCondition)
+    .array(
+      z.union([
+        askedCondition,
+        z.strictObject({
+          match: filterMatch,
+          filters: z.array(groupedCondition).min(1).max(100),
+        }),
+      ]),
+    )
     .max(100)
     .optional()
-    .describe("Which rows it shows, in place of all the conditions it has; [] for every row."),
+    .describe(
+      'Which rows it shows, in place of all the conditions it has; [] for every row. Each is a condition, or a group of conditions with a `match` of its own that counts as one: with `match` “all”, {match: "any", filters: [two on a Date]} and one on a Status show what is due today or has no day, and is open. A group has no groups in it.',
+    ),
   sorts: z
     .array(
       z.strictObject({
@@ -554,6 +568,8 @@ const changedView = z.strictObject({
 });
 
 const pageCondition = askedCondition.extend({ test: conditionTest });
+/** One that counts for nothing now, by the ids it was kept with. */
+const skippedCondition = z.strictObject({ skipped: viewCondition });
 /**
  * A View in a Page's text as an agent reads and writes it: a line for each of these,
  * its value as JSON, under the Database's address.
@@ -583,8 +599,14 @@ export const viewInText = changedView
       .array(
         z.union([
           pageCondition,
-          /** One that counts for nothing now, by the ids it was kept with. */
-          z.strictObject({ skipped: viewCondition }),
+          skippedCondition,
+          z.strictObject({
+            match: filterMatch,
+            filters: z
+              .array(z.union([pageCondition, skippedCondition]))
+              .min(1)
+              .max(100),
+          }),
         ]),
       )
       .max(100)

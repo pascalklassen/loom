@@ -4,6 +4,7 @@
 
 import type { ViewCondition, ViewSettings } from "@loom/contract";
 import { titleColumn } from "@loom/contract";
+import { conditionsIn, filtersWhere } from "./filters.ts";
 import { hasDays, hasGroups, hasTotals, isInLines } from "./layout-kinds.ts";
 
 /** The View without what names a Property that isn't `there`. */
@@ -16,7 +17,7 @@ export function withoutGone<Of extends ViewSettings>(
   return {
     ...view,
     shown: view.shown.filter((id) => there.has(id)),
-    filters: view.filters.filter(isThere),
+    filters: filtersWhere(view.filters, isThere),
     sorts: view.sorts.filter(isThere),
     by: view.by !== null && there.has(view.by) ? view.by : null,
     on: view.on !== null && there.has(view.on) ? view.on : null,
@@ -40,7 +41,7 @@ export function withoutGone<Of extends ViewSettings>(
 export function neededBy(view: ViewSettings): Pick<ViewCondition, "property" | "value">[] {
   const { layout, by, on, groups, under, timeline } = view;
   return [
-    ...view.filters,
+    ...conditionsIn(view.filters),
     ...view.sorts,
     ...view.colours,
     ...(layout === "board" && by !== null ? [{ property: by }] : []),

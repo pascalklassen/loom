@@ -981,6 +981,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped. While
   that Property is in the Trash, the line has its Restore.
+- A condition group in a filter is a line that has lines: a step further in along a rule at
+  its left, with its own "any of these" on top and "Add to the group" under them. It starts
+  with one condition, and goes with its last. In a sentence it stands in brackets: "Size is
+  Small and (Due is today or Due is empty)".
 - "Find rows" is a magnifier before Filter, which makes room for a field in its place; on a
   narrow screen it is in the View's "…", and the field has a line of its own under the bar. It
   leaves the rows that have all the words in their title or in a value that shows, counts

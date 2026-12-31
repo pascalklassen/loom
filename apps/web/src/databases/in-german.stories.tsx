@@ -162,9 +162,7 @@ export const SetupOfADate = meta.story({
   play: async ({ canvas, userEvent }) => {
     const panel = await setupOf(canvas, userEvent, "Due");
     await expect(panel.getByText("Erinnere mich")).toBeVisible();
-    await expect(
-      panel.getByRole("button", { name: /^Erinnerung 1: an welchem Tag/ }),
-    ).toBeVisible();
+    await expect(panel.getByRole("button", { name: /^Erinnerung 1: wann/ })).toBeVisible();
   },
 });
 

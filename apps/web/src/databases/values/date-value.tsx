@@ -2,13 +2,15 @@
 // and an end are typed too, "5 Jan 14:30 to 15:30", or given in the lines under the calendar,
 // and stay when another day is picked.
 
-import { firstDay, lastDay, type Day } from "@loom/contract";
+import { firstDay, lastDay, spanOf, type Day } from "@loom/contract";
 import {
   addDays,
+  keepingReminder,
   movedTo,
   reachingTo,
   readDate,
   readValue,
+  remindersInWords,
   valueInWords,
   valueToEdit,
 } from "@loom/databases";
@@ -18,6 +20,7 @@ import { Calendar, type CalendarHandle } from "@loom/ui/components/calendar";
 import { Input } from "@loom/ui/components/input";
 import { Panel } from "@loom/ui/components/panel";
 import { touchSized } from "@loom/ui/lib/touch";
+import { Bell } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { DateParts } from "./date-parts.tsx";
@@ -36,6 +39,7 @@ export function DateValue({
   inSetup,
 }: ValueProps) {
   const [at, setAt] = useState<HTMLElement | null>(null);
+  const own = spanOf(value)?.remind;
   return (
     <>
       <ValueButton
@@ -44,6 +48,12 @@ export function DateValue({
         words={valueInWords(property, value, inSetup ? {} : { today })}
         spot={spot}
         empty={empty}
+        mark={
+          own && {
+            sign: <Bell aria-hidden className="size-3" />,
+            says: t("databases.cell.reminds", { when: remindersInWords([own]) }),
+          }
+        }
         aria-haspopup="dialog"
         aria-expanded={at !== null}
         onClick={(event) => setAt(event.currentTarget)}
@@ -111,7 +121,8 @@ export function DayPanel({
       setTrouble(t("databases.trouble.notADay"));
       return undefined;
     }
-    return given;
+    // Its reminder isn't among the words, so they don't say that it goes.
+    return given && keepingReminder(given, value);
   };
   /** Keeps what is typed, as a field that is left does; what can't be read holds the panel open. */
   const keepWords = (): boolean => {

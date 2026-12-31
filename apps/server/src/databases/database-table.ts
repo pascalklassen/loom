@@ -21,6 +21,7 @@ import {
   type ValuesOfRow,
   type View,
   type ViewSettings,
+  type Day,
 } from "@loom/contract";
 import {
   formulasAmong,
@@ -276,6 +277,34 @@ export function valuesOfRows(db: Reader, databaseId: string): ValuesOfRow[] {
     )
     .map((row) => ({ page: row.page, values: JSON.parse(row.held) as RowValues }));
 }
+
+/** As the index `dates_with_times` has it: a Date that says more than a day. */
+const saysMore = `value GLOB '"[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][T /]*'`;
+const datesWithTimes = `properties JOIN property_values ON property_values.property_id = properties.id
+  AND ${saysMore} AND value >= ?
+  WHERE properties.type = 'date' AND properties.taken_back = 0`;
+/** The first text of a value that begins on this day. */
+const fromDay = (day: Day) => `"${day}`;
+
+/** The Databases whose Dates have a time, an end or a reminder of their own, from this day on. */
+export const databasesWithTimes = (db: Reader, day: Day): string[] =>
+  db
+    .all<{ id: string }>(
+      `SELECT DISTINCT properties.database_id AS id FROM ${datesWithTimes}`,
+      fromDay(day),
+    )
+    .map(({ id }) => id);
+
+/** The rows of one that have such a Date, with all that they hold. */
+export const rowsWithTimes = (db: Reader, databaseId: string, day: Day): ValuesOfRow[] =>
+  db
+    .all<{ page: string }>(
+      `SELECT DISTINCT property_values.page_id AS page FROM ${datesWithTimes}
+       AND properties.database_id = ?`,
+      fromDay(day),
+      databaseId,
+    )
+    .map(({ page }) => ({ page, values: valuesOf(db, page) }));
 
 /** All that a Page has values for, also where they aren't shown, by the Property's id. */
 export function valuesKept(db: Reader, pageId: string): Map<string, StoredValue> {
@@ -660,6 +689,9 @@ function changeProperty(
   if (change.field === "remind") {
     if (change.to.length > 0 && !givesDayIn(tx, databaseId, setup, before.id)) {
       throw new PageError("invalid", () => t("refused.databases.remindType"));
+    }
+    if (before.type === "formula" && change.to.some((each) => "minutes" in each)) {
+      throw new PageError("invalid", () => t("refused.databases.remindMinutes"));
     }
     writeSetup(tx, { ...before, remind: change.to.length > 0 ? change.to : undefined });
     return { ...change, before: before.remind ?? [] };

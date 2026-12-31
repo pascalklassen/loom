@@ -1,15 +1,14 @@
 import type { DatabaseSetup, Property, Reminder, RowValues, ValuesOfRow } from "@loom/contract";
 import { describe, expect, it } from "vitest";
 import {
-  beforeInWords,
   comingReminders,
   dueReminders,
   mayBeDue,
   remindedInWords,
-  remindersInWords,
   tidyReminders,
   type Moment,
 } from "./reminders.ts";
+import { beforeInWords, minutesInWords, remindersInWords } from "./reminder-words.ts";
 
 const due = (...remind: Reminder[]): Property => ({
   id: "due",
@@ -46,7 +45,7 @@ const said = (
     { setup, rows: [{ page: "books", values: { due: "2027-01-10", ...values } }] },
     from,
     to,
-  ).map(({ reminder }) => reminder.before);
+  ).map(({ moment }) => 10 - Number(moment.slice(8, 10)));
 
 describe("what is due", () => {
   it.each<[string, Moment, Moment, number[]]>([
@@ -75,6 +74,53 @@ describe("what is due", () => {
   it("is nothing for a Date in the Trash", () => {
     const gone = setupOf({ ...due(onTheDay), deleted: true });
     expect(said(...day, {}, gone)).toEqual([]);
+  });
+});
+
+/** The moments between two others that are said of rows due then, by one Property. */
+const saidOf = (when: string, from: Moment, to: Moment, ...remind: Reminder[]) =>
+  dueReminders(
+    { setup: setupOf(due(...remind)), rows: [{ page: "a", values: { due: when } }] },
+    from,
+    to,
+  ).map(({ day, at, moment }) => [moment, day, at]);
+
+describe("a Date with a time", () => {
+  const halfAnHour: Reminder = { minutes: 30 };
+  const [morning, evening] = ["2027-01-10T08:00", "2027-01-10T22:00"] as const;
+  const call = "2027-01-10T14:30";
+
+  it("is said so many minutes before it", () => {
+    expect(saidOf(call, "2027-01-10T13:59", "2027-01-10T14:00", halfAnHour)).toEqual([
+      ["2027-01-10T14:00", "2027-01-10", "14:30"],
+    ]);
+    expect(saidOf(call, "2027-01-10T14:00", "2027-01-10T14:29", halfAnHour)).toEqual([]);
+    expect(saidOf(call, morning, evening, { minutes: 0 })).toEqual([
+      ["2027-01-10T14:30", "2027-01-10", "14:30"],
+    ]);
+  });
+  it("is said the day before where the minutes reach back into it", () => {
+    expect(saidOf("2027-01-11T00:15", "2027-01-10T23:00", "2027-01-10T23:50", halfAnHour)).toEqual([
+      ["2027-01-10T23:45", "2027-01-11", "00:15"],
+    ]);
+  });
+  it("is nothing by minutes for a whole day", () => {
+    expect(saidOf("2027-01-10", morning, evening, halfAnHour)).toEqual([]);
+    expect(saidOf("2027-01-10", morning, evening, halfAnHour, onTheDay)).toHaveLength(1);
+  });
+  it("is said by a reminder of its own, beside the Property's", () => {
+    expect(saidOf(`${call} -10m`, morning, evening)).toEqual([
+      ["2027-01-10T14:20", "2027-01-10", "14:30"],
+    ]);
+    expect(saidOf("2027-01-10 -0dT11:00", morning, evening)).toEqual([
+      ["2027-01-10T11:00", "2027-01-10", undefined],
+    ]);
+    const all = comingReminders(
+      { setup: setupOf(due(onTheDay)), rows: [{ page: "a", values: { due: `${call} -10m` } }] },
+      morning,
+      "2027-01-10",
+    );
+    expect(all.map(({ moment }) => moment)).toEqual(["2027-01-10T09:00", "2027-01-10T14:20"]);
   });
 });
 
@@ -123,6 +169,20 @@ it("has each reminder once, where it stood first", () => {
     theEvening,
     aWeek,
   ]);
+});
+
+it("says how long before its time", () => {
+  expect([0, 1, 30, 60, 90, 120].map(minutesInWords)).toEqual([
+    "At its time",
+    "1 minute before",
+    "30 minutes before",
+    "An hour before",
+    "90 minutes before",
+    "2 hours before",
+  ]);
+  expect(remindersInWords([{ minutes: 10 }, onTheDay, { minutes: 60 }])).toBe(
+    "on the day at 09:00, an hour before and 10 minutes before",
+  );
 });
 
 it("says when", () => {

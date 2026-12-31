@@ -1,13 +1,14 @@
-// The lines under a Date's calendar: its time, and when it ends. Each comes by a press and
+// The lines under a Date's calendar: its time, when it ends, and the reminder of its own. Each comes by a press and
 // goes with its X, and what is changed in one counts at once.
 
-import { spanOf, type Day } from "@loom/contract";
+import { spanOf, type Day, type OwnReminder } from "@loom/contract";
 import {
   anHourLong,
   clockInWords,
   dayInWords,
   endingAt,
   readClock,
+  remindedOf,
   startingAt,
 } from "@loom/databases";
 import { t } from "@loom/language";
@@ -16,6 +17,9 @@ import { touchSized } from "@loom/ui/lib/touch";
 import { Plus } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Drop } from "../panel-lines.tsx";
+import { Picker } from "../picker.tsx";
+import { daysChoice, idOfWhen, minutesChoice, whenFrom } from "../reminder-choices.ts";
+import { WhereItSays } from "../reminder-setup.tsx";
 import { TypedField } from "../typed-field.tsx";
 
 export function DateParts({
@@ -35,7 +39,7 @@ export function DateParts({
 }) {
   const [asksTime, setAsksTime] = useState(false);
   const span = spanOf(value);
-  const { at, to, until } = span ?? {};
+  const { at, to, until, remind } = span ?? {};
   const hasTime = at !== undefined || asksTime;
   const hasEnd = until !== undefined || (span !== null && to !== span.from);
   const lastDay = hasEnd ? dayInWords(to!, today) : t("databases.cell.pickLastDay");
@@ -93,12 +97,25 @@ export function DateParts({
           )}
         </Part>
       )}
-      {(!hasTime || (!hasEnd && !picksEnd)) && (
+      {remind && (
+        <OwnReminderLine
+          remind={remind}
+          hasTime={at !== undefined}
+          keep={(next) => change((now) => remindedOf(now, next))}
+        />
+      )}
+      {(!hasTime || (!hasEnd && !picksEnd) || !remind) && (
         <div className="-ml-1.5 flex flex-wrap touch:-ml-2.5">
           {!hasTime && (
-            <Button variant="ghost" size="sm" data-add="" onClick={() => setAsksTime(true)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              data-add=""
+              aria-label={t("databases.cell.addTime")}
+              onClick={() => setAsksTime(true)}
+            >
               <Plus />
-              {t("databases.cell.addTime")}
+              {t("databases.cell.time")}
             </Button>
           )}
           {!hasEnd && !picksEnd && (
@@ -106,15 +123,69 @@ export function DateParts({
               variant="ghost"
               size="sm"
               data-add=""
+              aria-label={t("databases.cell.addEnd")}
               onClick={() => (at === undefined ? pickEnd(true) : change(anHourLong))}
             >
               <Plus />
-              {t("databases.cell.addEnd")}
+              {t("databases.cell.end")}
+            </Button>
+          )}
+          {!remind && (
+            <Button
+              variant="ghost"
+              size="sm"
+              data-add=""
+              onClick={() =>
+                change((now) => remindedOf(now, spanOf(now)?.at === undefined ? onTheDay : soon))
+              }
+            >
+              <Plus />
+              {t("databases.setup.remind.me")}
             </Button>
           )}
         </div>
       )}
+      {remind && <WhereItSays />}
     </div>
+  );
+}
+
+/** What a reminder begins as, on a whole day and before a time. */
+const onTheDay: OwnReminder = { before: 0, at: "09:00" };
+const soon: OwnReminder = { minutes: 30 };
+
+function OwnReminderLine({
+  remind,
+  hasTime,
+  keep,
+}: {
+  remind: OwnReminder;
+  hasTime: boolean;
+  keep: (next: OwnReminder | null) => void;
+}) {
+  return (
+    <Part
+      name={t("databases.cell.reminder")}
+      dropLabel={t("databases.cell.removeReminder")}
+      drop={() => keep(null)}
+    >
+      <Picker
+        label={t("databases.cell.reminder")}
+        now={idOfWhen(remind)}
+        choices={[...(hasTime ? minutesChoice(remind) : []), ...daysChoice(remind)]}
+        onPick={(id) => keep(whenFrom(id, remind))}
+      />
+      {"at" in remind && (
+        <ClockField
+          key={remind.at}
+          label={t("databases.cell.reminderTime")}
+          value={remind.at}
+          keep={(time) => {
+            if (time && time !== remind.at) keep({ ...remind, at: time });
+          }}
+        />
+      )}
+    </Part>
   );
 }
 

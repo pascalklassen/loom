@@ -163,7 +163,7 @@ const givenValue = z.union([
 const saysWhenDue =
   "says when each row is due. The person sees every row with a Status that isn't done under All tasks, by that day.";
 const howValues =
-  "A Date is a day such as 2026-12-28, with a time where there is one, 2026-12-28T14:30, and with its end after a slash, 2026-12-28/2026-12-30 or 2026-12-28T14:30/2026-12-28T15:30, a Checkbox true or false, a Number a number, a Web address the address; a Choice or a Status is the name of one of its values, Tags a list of such names, Pages a list of addresses such as /pages/<id>; null for empty.";
+  "A Date is a day such as 2026-12-28, with a time where there is one, 2026-12-28T14:30, and with its end after a slash, 2026-12-28/2026-12-30 or 2026-12-28T14:30/2026-12-28T15:30; a reminder of this one Date's own follows it after a space, 2026-12-28T14:30 -30m for 30 minutes before its time or 2026-12-28 -1dT18:00 for 18:00 the day before, only if the person asked for one, and a new value without it takes it away; a Checkbox true or false, a Number a number, a Web address the address; a Choice or a Status is the name of one of its values, Tags a list of such names, Pages a list of addresses such as /pages/<id>; null for empty.";
 const values = z.record(propertyName, givenValue.nullable());
 
 const optionName = z.string().max(maxOptionName);
@@ -208,7 +208,7 @@ const csvNewType = propertyType.extract([
   "web",
 ]);
 const remind = reminders.describe(
-  "For a Date, or a Formula that gives one: when Loom reminds the person of a row's day, as all its reminders: so many days `before` it, 0 for on it, and `at` which time, such as 18:00. In a Database with a Status a row that is done isn't reminded of. Only set one the person asked for.",
+  "For a Date, or a Formula that gives one: when Loom reminds the person of a row's day, as all its reminders: so many days `before` it, 0 for on it, and `at` which time, such as 18:00; or, for a Date, so many `minutes` before its own time, 0 for at it, which says nothing for a row whose Date has no time. In a Database with a Status a row that is done isn't reminded of. Only set one the person asked for.",
 );
 const setToToday = z
   .strictObject({

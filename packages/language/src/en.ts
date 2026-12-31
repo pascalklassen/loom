@@ -1265,6 +1265,14 @@ export const en = {
       weeksBefore: "{{many}} weeks before",
       daysBefore: "{{many}} days before",
       at: "{{when}} at {{time}}",
+      /** Counted back from a Date's own time. */
+      atItsTime: "at its time",
+      minutesBefore_one: "{{count}} minute before",
+      minutesBefore_other: "{{count}} minutes before",
+      hourBefore: "an hour before",
+      hoursBefore: "{{many}} hours before",
+      /** A Date with a reminder of its own: "28 Dec 2026, 14:30 (reminds 30 minutes before)". */
+      with: "{{date}} (reminds {{when}})",
       /** Of a notification: one row, and several. */
       one: "{{day}}: {{title}}",
       forToday: "{{many}} for today",
@@ -1586,10 +1594,11 @@ export const en = {
         most: "There can be {{most}} reminders at most.",
         name: "Reminder {{number}}",
         howMany: "{{reminder}}: how many days before",
-        whichDay: "{{reminder}}: which day",
+        whichDay: "{{reminder}}: when",
         whichTime: "{{reminder}}: at which time",
         daysBefore: "days before",
         otherDays: "Another number of days…",
+        needsTime: "One that comes minutes or hours before is only for Dates with a time.",
         daysTrouble: "A number of days, from 0 to {{most}}.",
         timeTrouble: "It needs a time, such as 09:00.",
         remove: "Remove the reminder {{when}}",
@@ -1853,6 +1862,11 @@ export const en = {
       end: "End",
       addEnd: "Add an end",
       removeEnd: "Remove the end",
+      /** The reminder that one Date has of its own, beside those of its Property. */
+      reminder: "Reminder",
+      reminderTime: "Reminder: at which time",
+      removeReminder: "Remove the reminder",
+      reminds: "Reminds {{when}}",
       lastDay: "Last day",
       pickLastDay: "Pick a day",
       endTime: "Time it ends",
@@ -4007,6 +4021,8 @@ export const en = {
       already: "This Page is a Database already.",
       isNone: "This Page is no Database.",
       remindType: "Only a Date, or a Formula that gives one, reminds.",
+      remindMinutes:
+        "A Formula gives whole days, so no reminder can come so many minutes before. Give it a day and a time instead.",
       limitType: "Only a Property for Pages can be limited.",
       lookType: "Only a Number has a look, decimals and a bar.",
       setsType: "Only a Button sets values.",

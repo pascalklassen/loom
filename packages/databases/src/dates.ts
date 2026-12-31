@@ -1,7 +1,14 @@
 // What a Date holds, as people write and read it: a day, one with a time, or from one to
 // another. The value itself is read and written by `spanOf` and `dateOf` of `@loom/contract`.
 
-import { dateOf, firstDay, spanOf, type DateSpan, type Day } from "@loom/contract";
+import {
+  dateOf,
+  firstDay,
+  spanOf,
+  type DateSpan,
+  type Day,
+  type OwnReminder,
+} from "@loom/contract";
 import { dayAsText, dayFrom } from "@loom/formula";
 import { dateFormat, t } from "@loom/language";
 import { addDays, dayInWords, readDay } from "./days.ts";
@@ -83,6 +90,12 @@ const momentOf = (minutes: number): { day: Day; time: string } => {
   };
 };
 
+/** So many minutes after a time on a day, or before it: "2026-12-28T14:00". */
+export function minutesLater(day: Day, time: string, minutes: number): string {
+  const then = momentOf(minutesAt(day, time) + minutes);
+  return `${then.day}T${then.time}`;
+}
+
 /**
  * The same from this time on, or as whole days with null. What takes less than a day stays as
  * long as it is; what ends on a later day still ends then.
@@ -138,14 +151,20 @@ export const withoutReminder = (value: string): string => {
   const { remind, ...span } = spanOf(value) ?? {};
   return remind === undefined ? value : dateOf(span as DateSpan);
 };
-/** With the reminder that a row has there, unless it has one itself or it can't go with it. */
-export function keepingReminder(value: string, held: unknown): string {
+/** The same with this reminder of its own, or with null without one. */
+export function remindedOf(value: string, remind: OwnReminder | null): string {
   const span = spanOf(value);
-  const remind = spanOf(held)?.remind;
-  if (!span || span.remind || !remind) return value;
-  const reminding = dateOf({ ...span, remind });
-  // Minutes before a time need one.
-  return spanOf(reminding) ? reminding : value;
+  if (!span) return value;
+  const { remind: _, ...rest } = span;
+  // Nothing can be counted back from no time.
+  const fits = remind && (span.at !== undefined || !("minutes" in remind));
+  return dateOf({ ...rest, ...(fits ? { remind } : {}) });
+}
+
+/** What is given in place of a value, with that one's reminder where it says none itself. */
+export function keepingReminder(given: string, before: unknown): string {
+  const own = spanOf(before)?.remind;
+  return own && !spanOf(given)?.remind ? remindedOf(given, own) : given;
 }
 
 /** Whether any of its days is one of these, the first and the last one included. */

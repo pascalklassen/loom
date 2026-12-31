@@ -670,7 +670,7 @@ no Save button and nothing that says "saved".
 - A Synced block (`synced-view.tsx`) looks like any other blocks. A thin line stands around it
   only while the pointer or the caret is in there, with a button on the line's end that says in
   how many Pages it stands: it lists the others, copies the block and stops syncing here.
-  "Sync with another Page" in a block's menu makes one and puts it on the clipboard; pasted, it
+  "Copy and sync" in a block's menu makes one of it and puts that on the clipboard; pasted, it
   is the same block. `Enter` in its empty last line goes on below it.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
   block, bold, italic, strikethrough, code and link, each with its shortcut in
@@ -737,6 +737,9 @@ no Save button and nothing that says "saved".
   the Page: they start shut, but for one just made. The caret, a match of Find in Page and a
   block that lands in one open it. An old Version, a changed passage and an export show all
   of it. Without words its title says "Untitled section".
+- Its title can be as large as one of the three headings and then looks and counts as one, also
+  in the outline: "Folding heading" in "/" and "Turn into", or "# " at the title's start. A
+  heading turned into a section takes in what is under it, up to the next one that isn't smaller.
 - Columns are two or three beside each other, equally wide at first, 2rem apart and without a
   line between them. Under a mouse the gap shows an edge (`columns-view.ts`), which is dragged
   in twelfths of the room, none below two of them; a double-click makes them equal again, and

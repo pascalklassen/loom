@@ -2,7 +2,7 @@
 // in the story, and the ways to its title, its text and what was kept.
 
 import type { Page } from "@loom/contract";
-import type { PageDoc } from "@loom/pages";
+import { headingLevelOf, type PageDoc } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
@@ -86,7 +86,8 @@ export function outline(doc: Node): string {
   const lines: string[] = [];
   const add = (node: Node, sign: string, indent: string) => {
     if (node.isTextblock) {
-      const own = node.type.name === "heading" ? `${"#".repeat(node.attrs["level"])} ` : "";
+      const level = headingLevelOf(node);
+      const own = level === null ? "" : `${"#".repeat(level)} `;
       lines.push(`${indent}${sign}${own}${node.textContent}`.trimEnd());
       return;
     }

@@ -22,7 +22,7 @@ import {
   useEditorState,
   type ReactNodeViewProps,
 } from "@tiptap/react";
-import { ClipboardCopy, RefreshCw, RefreshCwOff } from "lucide-react";
+import { RefreshCw, RefreshCwOff } from "lucide-react";
 import { notText } from "../find/drawn-text.ts";
 import { orpc } from "../rpc/client.ts";
 import { pageLink } from "../shell/links.ts";
@@ -114,7 +114,7 @@ function Where({
             </>
           )}
           <DropdownMenuItem onSelect={onCopy}>
-            <ClipboardCopy />
+            <RefreshCw />
             {t("pages.synced.copy")}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={onStop}>

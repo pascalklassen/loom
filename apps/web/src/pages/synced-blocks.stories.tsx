@@ -96,7 +96,7 @@ export const WhereItStands = meta.story({
     await expect(items).toEqual([
       "Garden",
       "What the shed holds",
-      "Copy synced block",
+      "Copy and sync",
       "Stop syncing here",
     ]);
     await expect(menu.getByRole("menuitem", { name: "Garden" })).toHaveAttribute(
@@ -118,7 +118,7 @@ export const MadeOfABlock = meta.story({
     });
     try {
       await openMenu(canvas, "Water early.");
-      await userEvent.click(screen.getByRole("menuitem", { name: "Sync with another Page" }));
+      await userEvent.click(screen.getByRole("menuitem", { name: "Copy and sync" }));
       await screen.findByText("Copied. Paste it in another Page, and both always say the same.");
     } finally {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
@@ -224,7 +224,7 @@ export const OnAPhone = meta.story({
     await waitFor(() => expect(whereButton(block, "In 3 Pages")).toBeVisible());
     await userEvent.click(await canvas.findByRole("button", { name: "This block" }));
     const panel = within(await canvas.findByRole("group", { name: "This block" }));
-    await expect(panel.getByRole("button", { name: "Copy synced block" })).toBeInTheDocument();
+    await expect(panel.getByRole("button", { name: "Copy and sync" })).toBeInTheDocument();
     await expect(panel.getByRole("button", { name: "Stop syncing here" })).toBeInTheDocument();
   },
 });

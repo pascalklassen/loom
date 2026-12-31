@@ -1,4 +1,4 @@
-import { pageSchema } from "@loom/pages";
+import { headingLevelOf, pageSchema } from "@loom/pages";
 import { docOf, readMarkdown, pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
@@ -24,6 +24,7 @@ import {
 } from "./blocks.ts";
 
 // Blocks in a section and in columns: each text is written in short, "Title{a b}" a section
+// "#Title{a b}" one as large as a heading, "##a" a heading,
 // "[a|b c]" columns and "<a b>" blocks with a look, "-a" an item, "_" an empty line; "^" is where the caret stands.
 
 const { nodes } = pageSchema;
@@ -47,11 +48,20 @@ function parsed(short: string): Node {
         at += 1;
       } else if (tokens[at] === "{") {
         at += 1;
-        const title = token === "_" ? null : pageSchema.text(token);
+        const [, signs, words] = /^(#*)(.*)$/.exec(token)!;
+        const level = signs!.length || null;
+        const title = words === "_" ? null : pageSchema.text(words!);
         found.push(
-          nodes["fold"]!.create(null, [nodes["foldTitle"]!.create(null, title), ...blocks("}")]),
+          nodes["fold"]!.create(null, [
+            nodes["foldTitle"]!.create({ level }, title),
+            ...blocks("}"),
+          ]),
         );
         at += 1;
+      } else if (token.startsWith("#")) {
+        const words = token.replace(/^#+/, "");
+        const level = token.length - words.length;
+        found.push(nodes["heading"]!.create({ level }, pageSchema.text(words)));
       } else if (token.startsWith("-")) {
         const item = nodes["listItem"]!.create(null, line(token.slice(1)));
         const last = found.at(-1);
@@ -68,9 +78,12 @@ function parsed(short: string): Node {
 function inShort(node: Node): string {
   const inside = (all: readonly Node[]) => all.map(inShort).join(" ");
   const [first, ...others] = node.children;
+  const signs = "#".repeat(headingLevelOf(node.type.name === "fold" ? first! : node) ?? 0);
   switch (node.type.name) {
     case "fold":
-      return `${inShort(first!)}{${inside(others)}}`;
+      return `${signs}${inShort(first!)}{${inside(others)}}`;
+    case "heading":
+      return signs + node.textContent;
     case "columns":
       return `[${node.children.map((column) => inside(column.children)).join("|")}]`;
     case "styled":
@@ -198,6 +211,21 @@ test("blocks turn into a section as they are, and a section into other kinds", (
   // In a column it stays there.
   expect(after("[a b|c]", "a", over("b", into("fold")))).toBe("[a{b}|c]");
   expect(after("T{a -x -b}", "x", into("text"))).toBe("T{a x -b}");
+});
+
+test("a heading that folds takes in what is under it, up to the next one that isn't smaller", () => {
+  expect(after("a ##T b ###c d ##e", "T", into("fold-2"))).toBe("a ##T{b ###c d} ##e");
+  expect(after("##T b #U{c}", "T", into("fold-1"))).toBe("#T{b} #U{c}");
+  expect(after("[##T b|c]", "T", into("fold-2"))).toBe("[##T{b}|c]");
+  expect(after("##T", "T", into("fold-2"))).toBe("##T{_}");
+  // Of several blocks it takes those.
+  expect(after("##T b c", "T", over("b", into("fold-2")))).toBe("##T{b} c");
+  // Words get the size alone, and it is a heading again with all of that under it.
+  expect(after("a b", "a", into("fold-3"))).toBe("###a{_} b");
+  expect(after("##T{b ###c} d", "T", into("heading-2"))).toBe("##T b ###c d");
+  // A section only gets another title.
+  expect(after("T{b} c", "T", into("fold-1"))).toBe("#T{b} c");
+  expect(after("#T{b} c", "T", into("fold"))).toBe("T{b} c");
 });
 
 const columnsAt = (tr: Transaction) => around(tr.doc, tr.selection.from, "columns")!;

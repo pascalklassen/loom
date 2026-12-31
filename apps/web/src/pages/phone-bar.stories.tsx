@@ -201,7 +201,7 @@ export const LooksAndKind = meta.story({
     await expect(document.getSelection()!.toString()).toBe("something");
     await userEvent.click(await tool(canvas, "Turn into, now Text"));
     const kinds = await panel(canvas, "Turn into");
-    await expect(kinds.getAllByRole("button")).toHaveLength(12);
+    await expect(kinds.getAllByRole("button")).toHaveLength(15);
     await userEvent.click(kinds.getByRole("button", { name: "Checklist" }));
     await becomes(loaded, "[ ] Beans need something to climb.", "Peas too.");
     // The keyboard is back, with the words still selected.
@@ -309,7 +309,7 @@ export const AddingABlock = meta.story({
     await caretAfter(canvas, "The row nearest the path");
     await userEvent.click(await tool(canvas, "Add a block"));
     const kinds = await panel(canvas, "Add a block");
-    await expect(kinds.getAllByRole("button")).toHaveLength(23);
+    await expect(kinds.getAllByRole("button")).toHaveLength(27);
     await expect(heights(kinds.getAllByRole("button"))).toEqual([48]);
     await expect(await tool(canvas, "Add a block")).toHaveAttribute("aria-expanded", "true");
     // The keyboard is away, and the place of the caret still shows.
@@ -374,6 +374,7 @@ export const ThisBlock = meta.story({
       "OutdentIt's all the way out.",
       "Turn into",
       "Duplicate",
+      "Copy and sync",
       "Move to…",
       "Ask Claude",
       "Delete",
@@ -724,6 +725,7 @@ export const ADivider = meta.story({
       "Move up",
       "Move down",
       "Duplicate",
+      "Copy and sync",
       "Move to…",
       "Ask Claude",
       "Delete",
@@ -788,6 +790,7 @@ export const ThisBlockInGerman = meta.story({
       "AusrückenWeiter ausrücken geht nicht.",
       "Umwandeln in",
       "Duplizieren",
+      "Synchron kopieren",
       "Verschieben nach …",
       "Claude fragen",
       "Löschen",

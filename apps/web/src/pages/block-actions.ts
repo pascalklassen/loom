@@ -22,7 +22,6 @@ import type { EditorView } from "@tiptap/pm/view";
 import type { Editor } from "@tiptap/react";
 import {
   Captions,
-  ClipboardCopy,
   Columns2,
   Copy,
   Database,
@@ -205,11 +204,10 @@ export function useBlockActions(
 /** Where the text is only shown there are none, as with `moveTo`. */
 function syncedActions({ doc }: EditorState, view: EditorView, blocks: Held): DoingAction[] {
   const at = syncedAround(doc, blocks);
-  if (at === null) {
-    return [{ name: t("pages.synced.make"), sign: RefreshCw, run: () => sync(view) }];
-  }
+  const copy = { name: t("pages.synced.copy"), sign: RefreshCw };
+  if (at === null) return [{ ...copy, run: () => sync(view) }];
   return [
-    { name: t("pages.synced.copy"), sign: ClipboardCopy, run: () => copySynced(view, at) },
+    { ...copy, run: () => copySynced(view, at) },
     { name: t("pages.synced.stop"), sign: RefreshCwOff, run: () => stopSyncing(view, at) },
   ];
 }

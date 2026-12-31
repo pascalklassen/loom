@@ -104,7 +104,7 @@ test("a line in a synced block says itself once, for the first of its Pages", as
     content: [lineOf(styled("Call the plumber "), date("2027-01-10T14:30 -30m"))],
   };
   const plan = await writtenPage(loom, { projectId }, "Plan", [synced]);
-  const calls = await writtenPage(loom, { projectId }, "Calls", [synced]);
+  await writtenPage(loom, { projectId }, "Calls", [synced]);
   await server.setClock(at("2027-01-10T14:00"));
   await vi.waitFor(async () => expect(await titles()).toEqual(["Call the plumber"]));
   expect((await open()).map((each) => each.in.id)).toEqual([plan.id]);
@@ -113,5 +113,4 @@ test("a line in a synced block says itself once, for the first of its Pages", as
   await writtenPage(loom, { projectId }, "Bills", [own]);
   await server.setClock(at("2027-01-10T15:30"));
   await vi.waitFor(async () => expect(await titles()).toEqual(["Call the plumber", "Pay"]));
-  expect(calls.id).not.toBe(plan.id);
 });

@@ -11,6 +11,7 @@ import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
+import { withTabs } from "../../.storybook/window-tabs.ts";
 import { glanceQuery } from "../pages/glance-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { useSideWidth } from "../shell/side-width-store.ts";
@@ -105,7 +106,7 @@ export const InTheDesktopWindow = meta.story({
   ...inCenter,
   decorators: withWindowsButtons,
   beforeEach: (context: { loaded: Loaded }) => {
-    const undo = [inCenter.beforeEach(context), asTheDesktopWindow()];
+    const undo = [inCenter.beforeEach(context), withTabs()(context), asTheDesktopWindow()];
     return () => undo.forEach((each) => each?.());
   },
   play: async ({ canvas, userEvent }) => {

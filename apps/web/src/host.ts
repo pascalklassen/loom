@@ -33,6 +33,7 @@ interface LoomHost {
   quickNotePainted?(background: string): Promise<void>;
   closeQuickNote?(): Promise<void>;
   onOpen?(listener: (path: string) => void): void;
+  onOpenTab?(listener: (path: string, behind: boolean) => void): void;
   print?(): Promise<void>;
   savePdf?(name: string): Promise<string | null>;
   openPdf?(): Promise<void>;
@@ -106,13 +107,21 @@ export const host = {
   /** Calls `open` with a place that a notification of the desktop app leads to. */
   onOpen: (open: (path: string) => void) => loomHost?.onOpen?.(open),
   /**
-   * More windows of Loom (the desktop app), which makes one for a place in Loom that a
-   * page opens beside itself. Undefined in a browser.
+   * Tabs of Loom's own (the desktop app), whose window hands a link back that is opened beside
+   * the page, as by Ctrl+click: `open` gets its place, and whether it stays behind. Undefined in
+   * a browser.
    */
+  tabs: loomHost?.onOpenTab
+    ? {
+        onOpen: (open: (path: string, behind: boolean) => void) => loomHost.onOpenTab!(open),
+      }
+    : undefined,
+  /** More windows of Loom (the desktop app). Undefined in a browser. */
   windows: loomHost
     ? {
         open(address: string): void {
-          window.open(address, "_blank", "noopener");
+          // As Shift+click asks for one. Without "popup" it would be a tab.
+          window.open(address, "_blank", "noopener,popup");
         },
       }
     : undefined,

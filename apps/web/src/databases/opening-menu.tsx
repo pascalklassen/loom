@@ -6,7 +6,6 @@ import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { useRouter } from "@tanstack/react-router";
 import { SquareArrowOutUpRight } from "lucide-react";
-import { host } from "../host.ts";
 import { windowAddress } from "../shell/copy-link.ts";
 import { pageLink } from "../shell/links.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
@@ -37,7 +36,7 @@ export function OpeningMenu({ page, row, now }: { page: Page; row: Page; now: Be
             },
           })),
           {
-            label: t(host.windows ? "databases.opening.window" : "databases.opening.tab"),
+            label: t("databases.opening.tab"),
             icon: <SquareArrowOutUpRight aria-hidden />,
             run: () => {
               window.open(windowAddress(router, pageLink(row)), "_blank", "noopener");

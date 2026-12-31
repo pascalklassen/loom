@@ -26,7 +26,7 @@ import type { PageSearch } from "../search.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { printItems } from "../print/print-store.ts";
 import { copyLinkItem } from "../shell/copy-link.ts";
-import { newWindowItems } from "../shell/open-in-window.ts";
+import { elsewhereItems } from "../shell/open-in-window.ts";
 import { pageLink } from "../shell/links.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
 import { useWideScreen } from "../shell/use-wide-screen.ts";
@@ -132,7 +132,7 @@ export function PageMenu({
                     ? [{ label: t("pages.menu.repeat"), run: () => askRepeat(page.id) }]
                     : []),
                 ]),
-            ...newWindowItems(router, pageLink(page)),
+            ...elsewhereItems(router, pageLink(page)),
             copyLinkItem(router, pageLink(page)),
             copyMarkdownItem(router.options.context.queryClient, page),
             ...(code

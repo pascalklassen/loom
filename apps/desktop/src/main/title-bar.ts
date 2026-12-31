@@ -1,4 +1,4 @@
-// The window's title bar. On Windows the page's top bar is the title bar: it
+// The window's title bar. On Windows the page's line of tabs is the title bar: it
 // moves the window, Windows draws its own minimize, maximize and close over
 // the bar's right end (so Snap layouts still open from maximize), and the
 // application menu opens from a button at the bar's start instead of a menu bar.
@@ -10,22 +10,27 @@ import type { BrowserWindowConstructorOptions, TitleBarOverlayOptions } from "el
 export const pageDrawsTitleBar = process.platform === "win32";
 
 /**
- * The top bar's height in CSS pixels. The page reports it again, with its
- * colours, once it has painted.
+ * The line's height in CSS pixels, without the hairline under it. The page reports it again,
+ * with its colours, once it has painted.
  */
-const topBarHeight = 46;
+const lineHeight = 39;
 
-/** The top bar's colours until the page reports its own: tokens.css's, in hex. */
+/** A page's colours until it has painted: tokens.css's, in hex. */
 export const chromeColours = {
   light: { color: "#ffffff", symbolColor: "#383734" },
   dark: { color: "#191919", symbolColor: "#d9d8d5" },
+};
+/** The line's, which has the sidebar's tone. */
+export const lineColours = {
+  light: { ...chromeColours.light, color: "#f9f8f7" },
+  dark: { ...chromeColours.dark, color: "#202020" },
 };
 
 export function titleBarOptions(dark: boolean): BrowserWindowConstructorOptions {
   if (!pageDrawsTitleBar) return {};
   return {
     titleBarStyle: "hidden",
-    titleBarOverlay: { ...chromeColours[dark ? "dark" : "light"], height: topBarHeight },
+    titleBarOverlay: { ...lineColours[dark ? "dark" : "light"], height: lineHeight },
   };
 }
 

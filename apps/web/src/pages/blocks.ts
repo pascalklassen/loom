@@ -4,6 +4,7 @@
 // or one item of a list with all that is in it. Every change is made on a transaction, and leaves the selection
 // on the words it was on.
 
+import { columnParts, ownWidths, widthsLike } from "@loom/pages";
 import { Fragment, Slice, type Node, type ResolvedPos, type Schema } from "@tiptap/pm/model";
 import {
   NodeSelection,
@@ -695,7 +696,14 @@ export function kindsIn(doc: Node, { from, to }: Held): { block: Node; list: Nod
 /** Another column at the end, with the caret in it. */
 export function addColumn(tr: Transaction, columns: number): void {
   const { nodes } = tr.doc.type.schema;
-  const end = columns + tr.doc.nodeAt(columns)!.nodeSize - 1;
+  const node = tr.doc.nodeAt(columns)!;
+  const end = columns + node.nodeSize - 1;
+  // It is as wide as they are on average, and they stay as they are to each other.
+  const widths = ownWidths(node);
+  if (widths) {
+    const own = widthsLike([...widths, columnParts / widths.length]);
+    tr.setNodeAttribute(columns, "widths", own);
+  }
   tr.insert(end, nodes["column"]!.create(null, nodes["paragraph"]!.create()));
   tr.setSelection(Selection.near(tr.doc.resolve(end + 1)));
 }
@@ -731,6 +739,8 @@ export function removeColumn(tr: Transaction, at: number): void {
   const node = $at.parent;
   const end = at + node.child(index).nodeSize;
   if (node.childCount > 2) {
+    const widths = ownWidths(node);
+    if (widths) tr.setNodeAttribute(columns, "widths", widthsLike(widths.toSpliced(index, 1)));
     tr.delete(at, end);
     tr.setSelection(Selection.near(tr.doc.resolve(at), index > 0 ? -1 : 1));
     return;

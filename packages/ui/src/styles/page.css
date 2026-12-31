@@ -244,9 +244,14 @@
 
 /*
  * -- columns: side by side where each has room for words, and one under the other where
- * not, on a phone say. That goes by the room they have, not by the window.
+ * not, on a phone say. That goes by the room they have, not by the window. How wide each is,
+ * and where the edges between them are, columns-view.ts says.
  */
 .page-text [data-columns] {
+  --column-gap: 2rem;
+  /* Not those of the columns that these stand in. */
+  --widths: initial;
+  position: relative;
   container-type: inline-size;
   margin-bottom: 1.25rem;
 }
@@ -255,16 +260,60 @@
 }
 .page-text [data-columns] > div {
   display: grid;
-  gap: 0.75rem 2rem;
+  gap: 0.75rem var(--column-gap);
 }
 @container (min-width: 28rem) {
   .page-text [data-columns] > div:not(:has(> :nth-child(3))) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: var(--widths, repeat(2, minmax(0, 1fr)));
+  }
+  .page-text [data-columns] > div:not(:has(> :nth-child(3))) ~ .column-edge {
+    display: block;
   }
 }
 @container (min-width: 40rem) {
   .page-text [data-columns] > div:has(> :nth-child(3)) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: var(--widths, repeat(3, minmax(0, 1fr)));
+  }
+  .page-text [data-columns] > div:has(> :nth-child(3)) ~ .column-edge {
+    display: block;
+  }
+}
+/*
+ * The edge between two, dragged to size. It takes the gap but for a little beside the text on
+ * its right, and a little more above and below, where the grip of a single line leaves it free.
+ */
+.page-text .column-edge {
+  display: none;
+  position: absolute;
+  inset-block: -0.5rem;
+  left: calc(
+    (100% - var(--gaps) * var(--column-gap)) * var(--before) + var(--index) * var(--column-gap)
+  );
+  width: calc(var(--column-gap) - 0.25rem);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.page-text .column-edge::after {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--column-gap) / 2 - 0.125rem);
+  width: 0.25rem;
+  border-radius: 999px;
+  content: "";
+}
+.page-text .column-edge:hover::after {
+  background-color: var(--border);
+}
+.page-text .column-edge[data-held]::after {
+  background-color: var(--strong);
+}
+.page-text:not([contenteditable="true"]) .column-edge {
+  visibility: hidden;
+}
+@variant touch {
+  .page-text .column-edge {
+    visibility: hidden;
   }
 }
 .page-text [data-column] {

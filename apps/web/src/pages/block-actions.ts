@@ -5,7 +5,16 @@
 
 import { isPdf } from "@loom/contract";
 import { t } from "@loom/language";
-import { attachmentOf, mostColumns, pictureWidths, type FileAttrs } from "@loom/pages";
+import {
+  attachmentOf,
+  mostColumns,
+  pictureWidths,
+  widestBeside,
+  widthsLike,
+  widthsOf,
+  withWidth,
+  type FileAttrs,
+} from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -47,6 +56,7 @@ import {
   turnInto,
   type Held,
 } from "./blocks.ts";
+import { areBeside, columnOf } from "./drawn-blocks.ts";
 import { cellIn, changeTable, type TableChange } from "./table-editing.ts";
 
 interface Named {
@@ -89,7 +99,7 @@ export interface BlockActions {
   /** What only a table, a picture or a file has. */
   own: BlockAction[];
   /** Of the columns the blocks are in, or are. */
-  columns: DoingAction[];
+  columns: (DoingAction | PickingAction)[];
   /** Null for what has no lines, such as a table. */
   turnInto: PickingAction | null;
   duplicate: DoingAction;
@@ -182,8 +192,46 @@ function tableActions(
   }));
 }
 
+/** The widths a column can be given by name, in the parts of `widthsOf`. */
+const namedWidths = [
+  ["quarter", 3],
+  ["third", 4],
+  ["half", 6],
+  ["twoThirds", 8],
+  ["threeQuarters", 9],
+] as const;
+
+/** How wide the column around `at` is, which its edge is dragged to as well. */
+function widthAction(
+  { doc }: EditorState,
+  view: EditorView,
+  columns: number,
+  at: number,
+): PickingAction {
+  const index = doc.resolve(columnOf(doc, at)!).index();
+  const widths = widthsOf(doc.nodeAt(columns)!);
+  return {
+    name: t("pages.block.columnWidth"),
+    sign: Ruler,
+    choices: namedWidths
+      .filter(([, width]) => width <= widestBeside(widths.length - 1))
+      .map(([name, width]) => {
+        const isNow = widths[index] === width;
+        return {
+          name: t(`pages.block.columnWidths.${name}`),
+          isNow,
+          run: () => {
+            if (isNow) return;
+            const own = widthsLike(withWidth(widths, index, width));
+            act(view, (tr) => tr.setNodeAttribute(columns, "widths", own));
+          },
+        };
+      }),
+  };
+}
+
 /** About all the columns around `at`, or those that start there. */
-function columnActions(state: EditorState, view: EditorView, at: number): DoingAction[] {
+function columnActions(state: EditorState, view: EditorView, at: number): BlockActions["columns"] {
   const { doc } = state;
   const isThem = doc.nodeAt(at)?.type.name === "columns";
   const columns = isThem ? at : around(doc, at, "columns");
@@ -198,6 +246,8 @@ function columnActions(state: EditorState, view: EditorView, at: number): DoingA
           : t("pages.block.columnRoom", { most: mostColumns }),
       run: () => act(view, (tr) => addColumn(tr, columns)),
     },
+    // Where they stand one under the other each is as wide as the text.
+    ...(!isThem && areBeside(view, columns) ? [widthAction(state, view, columns, at)] : []),
     {
       name: t("pages.block.stack"),
       sign: Rows2,

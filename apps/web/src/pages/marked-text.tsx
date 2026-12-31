@@ -3,7 +3,7 @@
 // which Page it is.
 
 import { t } from "@loom/language";
-import { changedWords, type MarkedDoc } from "@loom/pages";
+import { changedWords, headingLevelOf, type MarkedDoc } from "@loom/pages";
 import { cn } from "@loom/ui/lib/class-names";
 import { Extension, type AnyExtension, type Mark } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
@@ -97,7 +97,7 @@ function marking({ doc: marked, marks }: MarkedDoc, isCompact: boolean): Extensi
     return block ? [words, Decoration.node(from, to, { "data-change": kind })] : [words];
   });
   marked.descendants((node, at) => {
-    if (!isCompact || node.type.name !== "heading") return;
+    if (!isCompact || headingLevelOf(node) === null) return;
     decorations.push(Decoration.node(at, at + node.nodeSize, { "aria-level": "2" }));
   });
   return Extension.create({

@@ -69,6 +69,30 @@ ${fold}
   ]);
 });
 
+test("a section's title can be a heading", () => {
+  const text = `<details>
+<summary><h2>What is **left**</h2></summary>
+
+One line.
+
+</details>`;
+  const doc = read(text);
+  expect(doc.firstChild!.firstChild!.attrs).toEqual({ level: 2 });
+  expect(outline(doc)).toEqual([
+    "doc",
+    ["fold", "foldTitle: What is left", "paragraph: One line."],
+  ]);
+  expect(written(doc)).toBe(text);
+  const titleOf = (summary: string) =>
+    read(`<details><summary>${summary}</summary>\n\nIn it.\n\n</details>`).firstChild!.firstChild!;
+  // As GitHub has it, over several lines; and one that is smaller than a Page has.
+  expect(titleOf('\n  <h3 id="a">Later</h3>\n').toJSON()).toMatchObject({ attrs: { level: 3 } });
+  expect(titleOf("<h5>Later</h5>").attrs["level"]).toBe(3);
+  expect(titleOf("<h2></h2>").childCount).toBe(0);
+  // Beside other words it is no heading of its own.
+  expect(titleOf("One <h2>two</h2>").attrs["level"]).toBeNull();
+});
+
 test("empty lines and empty titles in them stay", () => {
   const { nodes } = pageSchema;
   const line = (words = "") =>

@@ -1,5 +1,6 @@
 // The headings of a Page's text, as its outline lists them (outline.ts).
 
+import { headingLevelOf } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 
 export interface Heading {
@@ -10,14 +11,15 @@ export interface Heading {
   words: string;
 }
 
-/** Those that say something, in their order, also in columns and in sections that are shut. */
+/** Those that say something, in their order, also in columns, in sections that are shut, and those that fold one. */
 export function headingsIn(doc: Node): Heading[] {
   const found: { at: number; level: number; words: string }[] = [];
   doc.descendants((node, at) => {
-    if (node.type.name === "heading") {
+    const level = headingLevelOf(node);
+    if (level !== null) {
       // One line, with the names of what its links lead to.
       const words = node.textContent.replaceAll(/\s+/g, " ").trim();
-      if (words) found.push({ at, level: node.attrs["level"] as number, words });
+      if (words) found.push({ at, level, words });
     }
     return !node.isTextblock;
   });

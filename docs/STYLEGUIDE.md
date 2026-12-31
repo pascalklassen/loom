@@ -732,6 +732,9 @@ no Save button and nothing that says "saved".
   the Page: they start shut, but for one just made. The caret, a match of Find in Page and a
   block that lands in one open it. An old Version, a changed passage and an export show all
   of it. Without words its title says "Untitled section".
+- Its title can be as large as one of the three headings and then looks and counts as one, also
+  in the outline: "Folding heading" in "/" and "Turn into", or "# " at the title's start. A
+  heading turned into a section takes in what is under it, up to the next one that isn't smaller.
 - Columns are two or three beside each other, equally wide at first, 2rem apart and without a
   line between them. Under a mouse the gap shows an edge (`columns-view.ts`), which is dragged
   in twelfths of the room, none below two of them; a double-click makes them equal again, and

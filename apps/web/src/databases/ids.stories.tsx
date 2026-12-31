@@ -138,3 +138,13 @@ export const AskedFor = meta.story({
     await expect(canvas.getByText("JOB-10")).toBeVisible();
   },
 });
+
+export const InGerman = meta.story({
+  ...withIds({ at: tenRows[0]!.page }),
+  globals: { language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: /JOB-10$/ }));
+    const panel = within(await body().findByRole("dialog", { name: "Eigenschaft" }));
+    await expect(panel.getByRole("textbox", { name: "Präfix" })).toHaveValue("JOB");
+  },
+});

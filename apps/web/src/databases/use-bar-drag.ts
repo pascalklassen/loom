@@ -6,6 +6,7 @@ import { daysIn, movedBy, type Span } from "@loom/databases";
 import { touchSized } from "@loom/ui/lib/touch";
 import { use, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { OnlyToRead } from "./only-to-read.ts";
+import { useEscape } from "../use-escape.ts";
 
 type Part = Parameters<typeof movedBy>[2];
 
@@ -19,6 +20,10 @@ export function useBarDrag(stretch: Span, give: (id: string, span: Span) => void
   const [drag, setDrag] = useState<{ id: string; part: Part; days: number } | null>(null);
   const from = useRef<{ x: number; aDay: number } | null>(null);
   const hasMoved = useRef(false);
+  useEscape(drag !== null, () => {
+    from.current = null;
+    setDrag(null);
+  });
   return {
     isDragged: (id: string) => drag?.id === id,
     /** Where it would be if it were let go now. */

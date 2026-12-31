@@ -172,7 +172,7 @@ export function HoursOfDays(props: MonthProps & { days: readonly Day[] }) {
                       key={each.from}
                       aria-hidden
                       data-aimed=""
-                      className="pointer-events-none absolute inset-x-0 z-10 rounded-md ring-2 ring-strong ring-inset"
+                      className="pointer-events-none absolute inset-x-0 z-10 rounded-md ring-2 ring-landing ring-inset"
                       style={place(each)}
                     />
                   ))}
@@ -218,6 +218,8 @@ function HourRow({
   const { row, from, to, isFromBefore, goesOn } = block;
   const isOnlyRead = use(OnlyToRead);
   const isOneLine = to - from < 45;
+  /** Beside others it has room for its title, and the hours at its side say when it is. */
+  const isNarrow = block.columns > 1;
   return (
     <li
       {...rowMark(row.id)}
@@ -245,15 +247,20 @@ function HourRow({
             isOneLine ? "items-center" : "flex-col py-1",
             // The words make room for "…" while it shows; a thumb's always does.
             !isOnlyRead &&
+              !isNarrow &&
               "group-focus-within/row:pr-7 group-hover/row:pr-7 group-has-data-[state=open]/row:pr-7 touch:pr-11!",
           )}
         >
           <span className="flex max-w-full min-w-0 shrink-0 items-baseline gap-1 font-medium text-strong">
             {row.icon && <Emoji>{row.icon}</Emoji>}
-            <span className="truncate">{pageTitle(row)}</span>
+            <span className={isNarrow && !isOneLine ? "line-clamp-2 wrap-anywhere" : "truncate"}>
+              {pageTitle(row)}
+            </span>
           </span>
           {facts.length > 0 && (
-            <span className="min-w-0 truncate text-2xs text-muted-foreground">
+            <span
+              className={isNarrow ? "sr-only" : "min-w-0 truncate text-2xs text-muted-foreground"}
+            >
               {facts.join(", ")}
             </span>
           )}
@@ -267,7 +274,13 @@ function HourRow({
             className="px-1.5 pb-1.5"
           />
         )}
-        <span className="absolute top-0 right-0 z-10">
+        <span
+          className={cn(
+            "absolute top-0 right-0 z-10",
+            // It lies over the words there.
+            isNarrow && "rounded-md group-hover/row:bg-popover touch:bg-popover",
+          )}
+        >
           <RowMenu row={row} days={moves.items(row)} size="icon-xs" />
         </span>
       </div>

@@ -29,9 +29,13 @@ import { cn } from "@loom/ui/lib/class-names";
 import { weekdays } from "@loom/ui/lib/month";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { use, useRef, type PointerEvent } from "react";
+import { use, useRef, useState, type PointerEvent } from "react";
+import { flushSync } from "react-dom";
 import { Emoji } from "../pages/page-icon.tsx";
 import { usePageNames } from "../pages/linked.ts";
+import type { TreeMenuItem } from "../shell/tree-menu.tsx";
+import { inView } from "./at-view.ts";
+import { PagesPanel } from "./values/pages-value.tsx";
 import { setValue } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import { useWaitDrag, type WaitDrag } from "./use-wait-drag.ts";
@@ -183,6 +187,7 @@ export function ViewTimeline({
                   bar={barOf(row, span)}
                   span={span}
                   dot={waiting.dotOf(row.id)}
+                  waits={waiting.items(row)}
                   isAimed={waiting.drag?.over === row.id}
                   says={[daysOf(row.id, span), ...waiting.saysOf(row.id)].join(", ")}
                   facts={factsOf(row.id)}
@@ -248,6 +253,7 @@ export function ViewTimeline({
         byDay={{ days: new Map(), none: placed.none }}
       />
       {moves.panel}
+      {waiting.panel}
     </div>
   );
 }
@@ -349,6 +355,7 @@ function useWaiting(
   const onlyToRead = use(OnlyToRead);
   const nameOf = usePageNames();
   const by = dependencies?.by;
+  const [picking, setPicking] = useState<{ row: Page; at: HTMLElement } | null>(null);
   const its = (id: string) => (by ? waitedFor(by, valuesOf(id)).filter((each) => each !== id) : []);
   const { drag, source } = useWaitDrag({
     mayWait: (id, from) => id !== from && !its(id).includes(from) && !waitsThrough(from, id, its),
@@ -358,12 +365,38 @@ function useWaiting(
       void setValue(queryClient, row, by, by.single ? [from] : [...its(id), from]);
     },
   });
+  /** What is done, or waits for something that is, is late for nothing. */
+  const isOpen = (id: string, other: string) =>
+    !dependencies!.isDone(id) && !dependencies!.isDone(other);
   const isEarly = (id: string, other: string) =>
-    !dependencies!.isDone(id) &&
-    !dependencies!.isDone(other) &&
-    daysTooEarly(valuesOf(id), valuesOf(other), dates) > 0;
+    isOpen(id, other) && daysTooEarly(valuesOf(id), valuesOf(other), dates) > 0;
   return {
     drag,
+    items: (row: Page): TreeMenuItem[] =>
+      by
+        ? [
+            {
+              label: t("databases.waits.pick", { property: by.name }),
+              run: () =>
+                setPicking({
+                  row,
+                  at: inView(`[data-row="${row.id}"]`)!.querySelector("[data-row-more]")!,
+                }),
+            },
+          ]
+        : [],
+    /** Where a row's links are picked, while it is open. */
+    panel: by && picking && (
+      <PagesPanel
+        row={picking.row}
+        property={by}
+        value={its(picking.row.id)}
+        label={t("databases.cell.of", { property: by.name, row: pageTitle(picking.row) })}
+        at={picking.at}
+        keep={(value) => void setValue(queryClient, picking.row, by, value)}
+        close={() => flushSync(() => setPicking(null))}
+      />
+    ),
     dotOf: (id: string) => (by && !onlyToRead ? source(id) : null),
     saysOf: (id: string): string[] => {
       const others = its(id);
@@ -377,8 +410,13 @@ function useWaiting(
     arrowsOf: (lines: readonly (BarNow & { row: Page })[]) => {
       const lineOf = new Map(lines.map(({ row }, line) => [row.id, line]));
       const place = (line: number): BarPlace => {
-        const { at, long, isAtEnd } = lines[line]!;
-        return { start: at, end: at + long, wordsBefore: isAtEnd };
+        const { at, long, isAtEnd, isRoomy } = lines[line]!;
+        return {
+          start: at,
+          end: at + long,
+          wordsBefore: isAtEnd,
+          wordsAfter: !isRoomy && !isAtEnd,
+        };
       };
       return lines.flatMap(({ row, span }, toLine) =>
         its(row.id).flatMap((other) => {
@@ -392,7 +430,9 @@ function useWaiting(
             fromLine,
             toLine,
             // By the days while one of them is dragged, and by the times too once it is let go.
-            isEarly: span.from < ends || (span.from === ends && isEarly(row.id, other)),
+            isEarly:
+              isOpen(row.id, other) &&
+              (span.from < ends || (span.from === ends && isEarly(row.id, other))),
           };
         }),
       );
@@ -414,6 +454,7 @@ function Line({
   span: held,
   bar: { at, long, isFromBefore, goesOn, isRoomy, isAtEnd },
   dot,
+  waits,
   isAimed,
   says,
   facts,
@@ -429,6 +470,8 @@ function Line({
   bar: BarNow;
   /** For the dot that is dragged onto a row that is to wait for this one. */
   dot: ReturnType<ReturnType<typeof useWaitDrag>["source"]> | null;
+  /** For its "…": what it waits for. */
+  waits: TreeMenuItem[];
   /** Whether such a dot is over this line, and would link it. */
   isAimed: boolean;
   says: string;
@@ -446,6 +489,8 @@ function Line({
         "pointer-events-none flex min-w-0 items-baseline gap-1.5 px-2 text-xs",
         // Over the hairlines behind it.
         !isRoomy && "rounded-md bg-background group-aria-[current=true]/title:bg-transparent",
+        // The dot stands before them.
+        dot && !isRoomy && !isAtEnd && !goesOn && "pl-4",
       )}
     >
       {row.icon && <Emoji>{row.icon}</Emoji>}
@@ -479,7 +524,10 @@ function Line({
           className={cn(
             "relative flex h-7 min-w-1.5 shrink-0 items-center rounded-md shadow-card",
             // The line of the row beside the list is filled as the bars are.
-            colour ? "bg-popover" : "bg-chosen group-aria-[current=true]/title:bg-popover",
+            // What is behind it, as an arrow, doesn't show through.
+            colour
+              ? "bg-popover"
+              : "bg-background bg-linear-to-r from-chosen to-chosen group-aria-[current=true]/title:bg-popover group-aria-[current=true]/title:bg-none",
             isFromBefore && "rounded-l-none",
             goesOn && "rounded-r-none",
             mayMove && "cursor-grab active:cursor-grabbing touch:cursor-pointer",
@@ -523,7 +571,7 @@ function Line({
           onPressed={moves.onPressed(row.id)}
           className="flex-nowrap opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
         />
-        <RowMenu row={row} days={moves.items(row)} size="icon-xs" />
+        <RowMenu row={row} days={[...moves.items(row), ...waits]} size="icon-xs" />
       </span>
     </li>
   );

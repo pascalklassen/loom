@@ -1004,7 +1004,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   under a calendar. Once rows wait for others ("Dependencies" in the View's "…"), an arrow in
   `muted-foreground` leads from the end of a bar to each that waits for it, behind the bars and
   their words (`WaitArrows`). It is `destructive` where that one begins too early, and its line says so in words. The
-  dot that shows after a bar under the pointer is dragged onto the row that is to wait for it.
+  dot that shows after a bar under the pointer is dragged onto the row that is to wait for it, and
+  the "…" of that row has "Waits for…" for the same.
   A line says how many rows moved along with one, with Undo.
 - "Add sprints" stands in the "…" of a View of Tasks until there are any. Its panel
   (`AddSprintsPanel`) asks for the length and the weekday, and says the days of the first one before anything is

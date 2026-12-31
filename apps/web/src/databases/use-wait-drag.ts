@@ -1,9 +1,10 @@
 // Linking two rows of a timeline: the dot after a bar is dragged onto the row that is to wait
-// for it. On a touch screen nothing is dragged; there, and with the keys, the Property of the
-// row that waits does the same.
+// for it. Esc lets go of it. On a touch screen nothing is dragged; there, and with the keys,
+// the "…" of the row that waits does the same.
 
 import { touchSized } from "@loom/ui/lib/touch";
 import { useState, type PointerEvent } from "react";
+import { useEscape } from "../use-escape.ts";
 import { rowUnder } from "./use-staying-row.ts";
 
 export interface WaitDrag {
@@ -24,6 +25,7 @@ export function useWaitDrag({
   link: (rowId: string, from: string) => void;
 }) {
   const [drag, setDrag] = useState<WaitDrag | null>(null);
+  useEscape(drag !== null, () => setDrag(null));
   return {
     drag,
     source: (id: string) => ({

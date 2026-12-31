@@ -175,7 +175,9 @@ function copyOf(element: HTMLElement): HTMLElement {
   if (list instanceof HTMLOListElement) {
     (copy as HTMLLIElement).value = list.start + [...list.children].indexOf(element);
   }
-  copy.style.margin = "0";
+  // Nor does it go by the box it stood in: the calendar's are as wide as so many of its days.
+  Object.assign(copy.style, { margin: "0", position: "relative", inset: "auto", width: "100%" });
+  if (copy.style.height) copy.style.height = `${element.getBoundingClientRect().height}px`;
   around.append(copy);
   return around;
 }

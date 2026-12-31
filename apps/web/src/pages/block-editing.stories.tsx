@@ -365,6 +365,7 @@ export const TheGripsMenu = meta.story({
     ).toEqual([
       "Turn into",
       "Duplicate",
+      "Copy link",
       "Copy and sync",
       "Move to…",
       "Move up",

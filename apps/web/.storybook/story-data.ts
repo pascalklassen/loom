@@ -78,6 +78,8 @@ import {
 import {
   createPage,
   duplicate,
+  namePart,
+  partAt,
   fromTable,
   repeatRow,
   saveAsTemplate,
@@ -216,6 +218,8 @@ const answers = new Map<string, Answer>(
       [orpc.page.duplicate.mutationKey(), duplicate],
       [orpc.page.startFrom.mutationKey(), startFrom],
       [orpc.page.sendBlocks.mutationKey(), sendBlocks],
+      [orpc.page.namePart.mutationKey(), namePart],
+      [orpc.page.part.mutationKey(), partAt],
       [orpc.database.setEveryTemplate.mutationKey(), () => ({ changes: [12] })],
       [orpc.database.setQuickEntry.mutationKey(), () => ({ changes: [13] })],
       [

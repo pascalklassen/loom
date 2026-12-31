@@ -506,7 +506,8 @@ function ThisBlock({
   const syncedId = syncedAt === null ? null : syncedIdOf(state.doc.nodeAt(syncedAt));
   const actions = useBlockActions(editor, "tap");
   if (!actions) return null;
-  const { own, columns, look, turnInto, duplicate, synced, moveTo, moves, ask, remove } = actions;
+  const { own, columns, look, turnInto, duplicate, copyLink, synced, moveTo, moves, ask, remove } =
+    actions;
   const pick = (from: string | null) => {
     // The row that was pressed goes, and would take the focus along.
     document.getElementById(panelId)!.focus({ preventScroll: true });
@@ -592,7 +593,7 @@ function ThisBlock({
         </>
       )}
       {syncedId !== null && <SyncedRow id={syncedId} onOpen={() => pick(syncedPages)} />}
-      {[turnInto, look, ...columns, duplicate, ...synced, moveTo, ask, remove].map(
+      {[turnInto, look, ...columns, duplicate, copyLink, ...synced, moveTo, ask, remove].map(
         (action) => action && rowOf(action),
       )}
     </>

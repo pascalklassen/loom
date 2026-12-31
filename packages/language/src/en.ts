@@ -3899,6 +3899,7 @@ export const en = {
       deleted: "deleted",
       changed: "changed",
       notInCode: "not in this Project's code",
+      blockGone: "The block this link led to isn't there anymore.",
       deletedPage: "Deleted Page",
       deletedWorkspace: "Deleted Workspace",
       deletedChat: "Deleted chat",
@@ -4375,6 +4376,7 @@ export const en = {
     pages: {
       gone: "One of these Pages isn't there anymore.",
       noPage: "There's no Page {{id}}",
+      noBlock: "That block isn't in the text anymore.",
       noDatabase: "There's no Database {{id}}",
       noProject: "There's no Project {{id}}",
       noWorkspace: "There's no Workspace {{id}} in that Project",

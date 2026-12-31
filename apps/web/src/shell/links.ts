@@ -77,9 +77,10 @@ export function newChatLink({ projectId, workspaceId }: Checkout) {
     : ({ to: "/projects/$projectId/chats/new", params: { projectId } } as const);
 }
 
-/** A Page, wherever it is: moving it leaves its address alone. */
-export function pageLink({ id }: Pick<Page, "id">) {
-  return { to: "/pages/$pageId", params: { pageId: id } } as const;
+/** A Page, wherever it is, or a block in its text: moving it leaves its address alone. */
+export function pageLink({ id, part }: Pick<Page, "id"> & { part?: string | undefined }) {
+  const page = { to: "/pages/$pageId", params: { pageId: id } } as const;
+  return part === undefined ? page : { ...page, hash: part };
 }
 
 /** The same Page with its history or a chat beside it, an old Version in its place, or another View. */

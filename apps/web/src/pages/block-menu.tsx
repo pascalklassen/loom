@@ -19,12 +19,13 @@ import { useBlockActions, type BlockAction } from "./block-actions.ts";
 export function BlockMenuItems({ editor }: { editor: Editor }) {
   const actions = useBlockActions(editor, "click");
   if (!actions) return null;
-  const { own, columns, look, turnInto, duplicate, synced, moveTo, moves, ask, remove } = actions;
+  const { own, columns, look, turnInto, duplicate, copyLink, synced, moveTo, moves, ask, remove } =
+    actions;
   const groups = [
     own,
     columns,
     [turnInto, look],
-    [duplicate, ...synced, moveTo, ...moves, ask],
+    [duplicate, copyLink, ...synced, moveTo, ...moves, ask],
     [remove],
   ]
     .map((group) => group.filter((action) => action !== null))

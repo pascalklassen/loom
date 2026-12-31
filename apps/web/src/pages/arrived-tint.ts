@@ -1,5 +1,6 @@
 // Tints the blocks a change from elsewhere touched for about two seconds, so the
-// person sees what moved under their eyes. How it looks is page.css's.
+// person sees what moved under their eyes, and the block that a link led to in a tint of
+// its own. How they look is page.css's.
 
 import { arrivedRanges, type TextRange } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
@@ -16,13 +17,17 @@ interface Tint {
   /** What arrives next the person asked for here, so it isn't tinted. */
   asked: boolean;
 }
-/** What a transaction says to it: which tint is over, or whether the next arrival was asked for. */
-type Said = { over: number } | { asked: boolean };
+/** What a transaction says to it: which tint is over, which block to show, or whether the next arrival was asked for. */
+type Said = { over: number } | { show: TextRange } | { asked: boolean };
 const key = new PluginKey<Tint>("arrived-tint");
 
 /** Says that the person has the server write in this text, or that it won't after all. */
 export function askedFor(view: EditorView, asked: boolean): void {
   tell(view, { asked });
+}
+/** Shows the person the block they were led to. */
+export function showBlock(view: EditorView, block: TextRange): void {
+  tell(view, { show: block });
 }
 const tell = (view: EditorView, said: Said) =>
   view.dispatch(view.state.tr.setMeta(key, said).setMeta("addToHistory", false));
@@ -38,6 +43,12 @@ export function arrivedTint(): Plugin<Tint> {
         if (said && "over" in said) {
           const isOver = (spec: Record<string, unknown>) => spec["arrived"] === said.over;
           next = next.remove(next.find(undefined, undefined, isOver));
+        }
+        if (said && "show" in said) {
+          const { from, to } = said.show;
+          const now = arrived + 1;
+          const shown = Decoration.node(from, to, { "data-led-to": "" }, { arrived: now });
+          return { arrived: now, asked: was, blocks: next.add(tr.doc, [shown]) };
         }
         const asked = said && "asked" in said ? said.asked : was;
         const ranges = arrivedRanges(tr);

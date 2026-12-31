@@ -1,5 +1,5 @@
-// A link to another Page, in the words of a line. It holds the Page's id and nothing
-// else, so it leads there and shows its current name whatever is renamed or moved.
+// A link to another Page, or to a block in one, in the words of a line. It holds the ids and
+// nothing else, so it leads there and shows the current name whatever is renamed or moved.
 // Whoever draws or reads the text brings the names: here none is known.
 
 import { pageId } from "@loom/contract";
@@ -23,6 +23,17 @@ export const PageLink = Block.create({
       },
       parseHTML: (link) => link.getAttribute("data-page"),
     },
+    /** Of a block in that Page, one of its `parts`; null for the Page as a whole. */
+    part: {
+      default: null,
+      validate: (id: unknown) => {
+        if (id !== null && !isPageId(id)) throw new RangeError("No block has such an id");
+      },
+      parseHTML: (link) => {
+        const part = link.getAttribute("data-part");
+        return isPageId(part) ? part : null;
+      },
+    },
   }),
   parseHTML: () => [
     {
@@ -32,7 +43,13 @@ export const PageLink = Block.create({
       getAttrs: (link) => (isPageId(link.getAttribute("data-page")) ? null : false),
     },
   ],
-  renderHTML: ({ node }) => ["a", { "data-page": node.attrs["id"] as string }],
+  renderHTML: ({ node }) => [
+    "a",
+    {
+      "data-page": node.attrs["id"] as string,
+      ...(node.attrs["part"] === null ? {} : { "data-part": node.attrs["part"] as string }),
+    },
+  ],
   // One sign for the rules on what is typed, which count by it where the words are.
   renderText: () => "\ufffc",
 });

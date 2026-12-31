@@ -593,10 +593,8 @@ export const RowsAndColumnsDropped = meta.story({
 /** With a whole row selected the menu shows the keys at what they do then: move the row. */
 export const TheKeysOfASelectedRow = meta.story({
   ...writingOn(page, docOf(beds, line("Below"))),
-  play: async ({ canvas }) => {
-    const row = await tableGrip(canvas, "Peas", rowGrip);
-    await fireEvent.pointerDown(row, { ...tableMouse, ...centerOf(row) });
-    await fireEvent.pointerUp(row, { ...tableMouse, ...centerOf(row) });
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await tableGrip(canvas, "Peas", rowGrip));
     const menu = within(await openMenu(canvas, "Peas"));
     const keysOf = (name: RegExp) =>
       menu.getByRole("menuitem", { name }).querySelector("[data-slot=kbd]");

@@ -32,6 +32,7 @@ import {
   ExternalLink,
   EyeOff,
   FileOutput,
+  Link,
   Minus,
   MoveDown,
   MoveLeft,
@@ -74,6 +75,7 @@ import {
 } from "./blocks.ts";
 import { areBeside, columnOf } from "./drawn-blocks.ts";
 import { StyleAround } from "./page-look.tsx";
+import { CopyPartLinkContext } from "./part-links.ts";
 import { useIsShown, useShownWebsites } from "./shown-websites.ts";
 import { SendingBlocksContext, type SendingBlocks } from "./sending-blocks.ts";
 import { copySynced, stopSyncing, sync, syncedAround } from "./synced-editing.ts";
@@ -138,6 +140,8 @@ export interface BlockActions {
   /** Null for what has no lines, such as a table. */
   turnInto: PickingAction | null;
   duplicate: DoingAction;
+  /** To this block, or to the first of several. Null where the text is only shown. */
+  copyLink: DoingAction | null;
   /** Has them stand in other Pages too, or ends that. */
   synced: DoingAction[];
   /** To another Page. Null where the text is only shown. */
@@ -159,6 +163,7 @@ export function useBlockActions(
   const { state, view } = editor;
   const askAbout = useAskAbout(editor);
   const sending = use(SendingBlocksContext);
+  const copyLink = use(CopyPartLinkContext);
   const { looks = [] } = use(StyleAround) ?? {};
   const blocks = held(state, grippedIn(state)?.at);
   const first = blocks && state.doc.nodeAt(blocks.from)!;
@@ -194,6 +199,11 @@ export function useBlockActions(
       choices: kindChoices(view, kind, sending),
     },
     duplicate: { name: t("pages.block.duplicate"), sign: Copy, run: () => act(view, duplicate) },
+    copyLink: copyLink && {
+      name: t("shell.copyLink"),
+      sign: Link,
+      run: () => copyLink(view, blocks.from),
+    },
     synced: sending ? syncedActions(state, view, blocks) : [],
     moveTo: sending && {
       name: t("shell.moveTo"),

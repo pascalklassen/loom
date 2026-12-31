@@ -1,8 +1,17 @@
 // A Date: a day, typed as "5 Jan" or picked in a calendar, in a panel at its place. A time
-// and an end are typed, "5 Jan 14:30 to 15:30", and stay when another day is picked.
+// and an end are typed too, "5 Jan 14:30 to 15:30", or given in the lines under the calendar,
+// and stay when another day is picked.
 
-import { firstDay, type Day } from "@loom/contract";
-import { addDays, movedTo, readDate, readValue, valueInWords, valueToEdit } from "@loom/databases";
+import { firstDay, lastDay, type Day } from "@loom/contract";
+import {
+  addDays,
+  movedTo,
+  reachingTo,
+  readDate,
+  readValue,
+  valueInWords,
+  valueToEdit,
+} from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Calendar, type CalendarHandle } from "@loom/ui/components/calendar";
@@ -11,6 +20,7 @@ import { Panel } from "@loom/ui/components/panel";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { DateParts } from "./date-parts.tsx";
 import { goToValue } from "./from-value-to-value.ts";
 import type { ValueProps } from "./row-value.tsx";
 import { ValueButton } from "./value-button.tsx";
@@ -75,30 +85,54 @@ export function DayPanel({
   onlyDays?: boolean;
 }) {
   // As it was then: the value may change while the panel is open.
-  const [typedAtFirst] = useState(() => valueToEdit(property, value));
+  const [typedAtFirst, setTypedAtFirst] = useState(() => valueToEdit(property, value));
   const [words, setWords] = useState(typedAtFirst);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [shown, setShown] = useState(firstDay(value) ?? today);
+  const [picksEnd, setPicksEnd] = useState(false);
+  /** What is typed was kept with a change of one of the lines, which may come as it closes. */
+  const isKept = useRef(false);
   const calendar = useRef<CalendarHandle>(null);
   const why = useId();
-  const pick = (day: Day | null) => {
-    keep(day && value ? movedTo(value, day) : day);
-    close();
-  };
-  /** Keeps what is typed, as a field that is left does; what can't be read holds the panel open. */
-  const keepWords = (): boolean => {
-    if (words === typedAtFirst) return true;
+  /** What it says by now, typed or not; undefined for what can't be read, which it says then. */
+  const said = (): string | null | undefined => {
+    if (words === typedAtFirst) return value;
     const read = readValue(property, words, today);
     if ("trouble" in read) {
       setTrouble(read.trouble);
-      return false;
+      return undefined;
     }
-    if (onlyDays && read.value !== null && firstDay(read.value) !== read.value) {
+    const given = read.value === null ? null : String(read.value);
+    if (onlyDays && firstDay(given) !== given) {
       setTrouble(t("databases.trouble.notADay"));
-      return false;
+      return undefined;
     }
-    keep(read.value);
+    return given;
+  };
+  /** Keeps what is typed, as a field that is left does; what can't be read holds the panel open. */
+  const keepWords = (): boolean => {
+    if (isKept.current) return true;
+    const given = said();
+    if (given === undefined) return false;
+    if (words !== typedAtFirst) keep(given);
     return true;
+  };
+  /** Keeps one part of it that was changed, and stays open for the others. */
+  const change = (how: (value: string) => string) => {
+    const given = said();
+    if (given === undefined) return;
+    const next = how(given ?? today);
+    keep(next);
+    isKept.current = true;
+    const written = valueToEdit(property, next);
+    setTypedAtFirst(written);
+    setWords(written);
+    setShown(firstDay(next)!);
+  };
+  const pick = (day: Day | null) => {
+    if (day !== null && picksEnd) change((now) => reachingTo(now, day));
+    else keep(day && value ? movedTo(value, day) : day);
+    close();
   };
   return (
     <Panel
@@ -124,12 +158,13 @@ export function DayPanel({
         aria-label={label}
         aria-invalid={trouble !== null || undefined}
         aria-describedby={trouble === null ? undefined : why}
-        placeholder={t("databases.cell.dayExample")}
+        placeholder={t(onlyDays ? "databases.cell.dayExample" : "databases.cell.dateExample")}
         enterKeyHint="done"
         value={words}
         onFocus={(event) => event.target.select()}
         onChange={(event) => {
           setWords(event.target.value);
+          isKept.current = false;
           setTrouble(null);
           const typed = firstDay(readDate(event.target.value, today));
           if (typed) setShown(typed);
@@ -171,14 +206,29 @@ export function DayPanel({
           </Button>
         ))}
       </div>
-      <Calendar
-        ref={calendar}
-        value={firstDay(value)}
-        today={today}
-        at={shown}
-        onAt={setShown}
-        onPick={pick}
-      />
+      <div data-tabs-within className="contents">
+        <Calendar
+          ref={calendar}
+          value={firstDay(value)}
+          until={lastDay(value)}
+          today={today}
+          at={shown}
+          onAt={setShown}
+          onPick={pick}
+        />
+        {!onlyDays && (
+          <DateParts
+            value={value}
+            today={today}
+            change={change}
+            picksEnd={picksEnd}
+            pickEnd={(picks) => {
+              setPicksEnd(picks);
+              setShown((picks ? lastDay(value) : firstDay(value)) ?? today);
+            }}
+          />
+        )}
+      </div>
     </Panel>
   );
 }

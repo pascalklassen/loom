@@ -17,6 +17,8 @@ export const en = {
     /** "Tomorrow, 14:30", and "14:30–15:30" for the time. */
     at: "{{day}}, {{time}}",
     times: "{{from}}–{{to}}",
+    /** Without the day it begins on, which stands above or beside it. */
+    to: "to {{day}}",
     justNow: "just now",
   },
   common: {
@@ -1815,7 +1817,18 @@ export const en = {
       holdsAll: "The row holds all that it sets",
       change: "Change",
       changeOf: "Change {{cell}}",
+      dateExample: "5 Jan 14:30",
       dayExample: "5 Jan",
+      time: "Time",
+      addTime: "Add a time",
+      removeTime: "Remove the time",
+      end: "End",
+      addEnd: "Add an end",
+      removeEnd: "Remove the end",
+      lastDay: "Last day",
+      pickLastDay: "Pick a day",
+      endTime: "Time it ends",
+      notATime: "This isn't a time. Write it like {{example}}.",
       tomorrow: "Tomorrow",
       inAWeek: "In a week",
       noDate: "No date",

@@ -6,6 +6,7 @@
 import { pageTitle, type Day, type Page, type Property, type RowColour } from "@loom/contract";
 import {
   addDays,
+  dateInWords,
   daysIn,
   isDaySettable,
   nextStep,
@@ -86,6 +87,13 @@ export function ViewTimeline({
   });
   const drag = useBarDrag(stretch, moves.give);
   const factsOf = useRowFacts(props);
+  /** What it says of its days: with its time, where its Date alone says when it ends. */
+  const daysOf = (id: string, span: Span) => {
+    const values = valuesOf(id);
+    return until && values[until.id] !== undefined
+      ? spanInWords(span, today)
+      : dateInWords(String(values[on.id]), today);
+  };
   const most = useMost(viewId, linesAtOnce);
   const lines = useRef<HTMLDivElement>(null);
   const dayUnder = ({ clientX }: DragEvent): Day => {
@@ -146,7 +154,8 @@ export function ViewTimeline({
             {placed.shown.slice(0, most).map(({ row, span }) => (
               <Line
                 key={row.id}
-                {...{ row, span, stretch, today, narrow, drag, moves }}
+                {...{ row, span, stretch, narrow, drag, moves }}
+                says={daysOf(row.id, span)}
                 facts={factsOf(row.id)}
                 colour={props.colourOf(row.id)}
                 properties={props.properties}
@@ -292,8 +301,8 @@ function Line({
   row,
   span: held,
   stretch,
-  today,
   narrow,
+  says,
   facts,
   colour,
   properties,
@@ -305,8 +314,8 @@ function Line({
   row: Page;
   span: Span;
   stretch: Span;
-  today: Day;
   narrow: boolean;
+  says: string;
   facts: string[];
   colour: RowColour | null;
   properties: readonly Property[];
@@ -336,7 +345,7 @@ function Line({
       {facts.length > 0 && (
         <span className="truncate text-2xs text-muted-foreground">{facts.join(", ")}</span>
       )}
-      <span className="sr-only">{spanInWords(held, today)}</span>
+      <span className="sr-only">{says}</span>
     </span>
   );
   const end = "absolute inset-y-0 w-2 cursor-ew-resize touch:hidden";
@@ -350,7 +359,7 @@ function Line({
       <RowLink
         row={row}
         as="line"
-        title={[pageTitle(row), spanInWords(held, today), ...facts].join(", ")}
+        title={[pageTitle(row), says, ...facts].join(", ")}
         className="flex h-full w-full items-center rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
         <span className="flex shrink-0 justify-end" style={{ width: share(at) }}>

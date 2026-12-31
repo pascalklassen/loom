@@ -5,7 +5,6 @@ import { Filled, slot } from "../filled.tsx";
 import { longestBefore, maxReminders, type Property, type Reminder } from "@loom/contract";
 import { beforeInWords, remindersInWords, tidyReminders, usualReminders } from "@loom/databases";
 import { t } from "@loom/language";
-import { Input } from "@loom/ui/components/input";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
@@ -16,6 +15,7 @@ import { databaseNow } from "./database-query.ts";
 import { Drop } from "./panel-lines.tsx";
 import { AddFrom, Picker } from "./picker.tsx";
 import { changeProperty } from "./property-changes.ts";
+import { TypedField } from "./typed-field.tsx";
 
 const usualDays = [0, 1, 2, 3, 7, 14, 30];
 /** Any number of days, typed. */
@@ -191,36 +191,5 @@ function WhereItSays() {
         </Link>
       </Filled>
     </p>
-  );
-}
-
-/** A field that counts once it is left, or by Enter. */
-function TypedField({
-  label,
-  value,
-  keep,
-  ...props
-}: Pick<
-  React.ComponentProps<typeof Input>,
-  "type" | "variant" | "inputMode" | "className" | "autoFocus" | "aria-invalid" | "aria-describedby"
-> & {
-  label: string;
-  value: string;
-  keep: (words: string) => void;
-}) {
-  const [words, setWords] = useState(value);
-  return (
-    <Input
-      aria-label={label}
-      value={words}
-      onChange={(event) => setWords(event.target.value)}
-      onBlur={() => keep(words)}
-      onKeyDown={(event) => {
-        if (event.key !== "Enter") return;
-        event.preventDefault();
-        event.currentTarget.blur();
-      }}
-      {...props}
-    />
   );
 }

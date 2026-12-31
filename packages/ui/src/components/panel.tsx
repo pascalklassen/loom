@@ -63,7 +63,10 @@ interface PanelProps {
    * It stays open until `open` says otherwise.
    */
   onClose: (by: "esc" | "leaving") => void;
-  /** Tab goes on to something outside, instead of round in the panel. */
+  /**
+   * Tab goes on to something outside, instead of round in the panel. In what has
+   * `data-tabs-within` it goes round all the same.
+   */
   onTab?: (by: 1 | -1) => void;
   children: React.ReactNode;
 }
@@ -129,6 +132,7 @@ function OpenPanel({
     },
     onKeyDown: (event: React.KeyboardEvent) => {
       if (!onTab || event.key !== "Tab" || event.defaultPrevented) return;
+      if (event.target instanceof Element && event.target.closest("[data-tabs-within]")) return;
       event.preventDefault();
       onTab(event.shiftKey ? -1 : 1);
     },

@@ -27,7 +27,14 @@ export {
   valuesOfNewIn,
   type BoardColumn,
 } from "./boards.ts";
-export { dayProperties, daysFrom, isDaySettable, rowsByDay, type RowsByDay } from "./calendars.ts";
+export {
+  dayProperties,
+  daysFrom,
+  isDaySettable,
+  rowsByDay,
+  throughTheDay,
+  type RowsByDay,
+} from "./calendars.ts";
 export {
   emptyButton,
   holdsValues,
@@ -64,7 +71,20 @@ export {
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { misfitsCounted, rowsCounted, whatComes, withCommas } from "./import-words.ts";
 export { oneCalled, sameName, typeName } from "@loom/formula";
-export { clockInWords, dateInWords, endingOn, isWithin, movedTo, readDate } from "./dates.ts";
+export {
+  anHourLong,
+  clockInWords,
+  dateInWords,
+  endingAt,
+  endingOn,
+  isWithin,
+  movedTo,
+  reachingTo,
+  readClock,
+  readDate,
+  restInWords,
+  startingAt,
+} from "./dates.ts";
 export { addDays, dayInWords, longDay, readDay, weekdayNames } from "./days.ts";
 export {
   groupNamed,

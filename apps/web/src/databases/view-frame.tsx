@@ -826,7 +826,7 @@ export function ViewFrame({
           <ViewCalendar
             key={view.id}
             {...shown}
-            {...{ on, stay, letGo, staying, narrow }}
+            {...{ on, stay, letGo, staying, narrow, isSorted }}
             viewId={view.id}
             // Which day a row is on isn't known while the Formula that gives it waits.
             rows={daysWait ? [] : listed}

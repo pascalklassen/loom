@@ -22,6 +22,8 @@ type DropTarget = Pick<React.ComponentProps<"td">, "onDragOver" | "onDragLeave" 
 interface CalendarProps {
   /** The day that is picked. */
   value: string | null;
+  /** The last day of what begins on that one. */
+  until?: string | null;
   today: string;
   /** The day it is at: its month shows, and the arrows go on from it. */
   at: string;
@@ -40,6 +42,7 @@ interface CalendarProps {
 
 function Calendar({
   value,
+  until = null,
   today,
   at,
   onAt,
@@ -115,6 +118,8 @@ function Calendar({
             <tr key={week[0]}>
               {week.map((day) => {
                 const mark = marks?.(day);
+                const isPicked = day === value || day === until;
+                const isBetween = value && until && day > value && day < until;
                 return (
                   <td key={day} {...target?.(day)} className="group/day p-0">
                     <button
@@ -122,14 +127,14 @@ function Calendar({
                       tabIndex={day === at ? 0 : -1}
                       aria-label={mark ? `${inFull(day)}, ${mark}` : inFull(day)}
                       aria-current={day === today ? "date" : undefined}
-                      aria-pressed={day === value}
+                      aria-pressed={isPicked}
                       onClick={() => onPick(day)}
                       className={cn(
                         "relative h-8 w-full rounded-lg tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring group-data-over/day:ring-2 group-data-over/day:ring-strong touch:min-h-11",
                         !day.startsWith(at.slice(0, 7)) && "text-muted-foreground",
                         day === today && "font-semibold text-strong ring-1 ring-input ring-inset",
-                        day === value &&
-                          "bg-primary text-primary-foreground hover:bg-primary-hover",
+                        isBetween && "rounded-none bg-chosen text-chosen-foreground",
+                        isPicked && "bg-primary text-primary-foreground hover:bg-primary-hover",
                       )}
                     >
                       {Number(day.slice(8))}

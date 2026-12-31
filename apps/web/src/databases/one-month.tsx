@@ -6,7 +6,7 @@ import { inFigures, t } from "@loom/language";
 import { Calendar } from "@loom/ui/components/calendar";
 import { TodayButton, WithoutDay, type MonthProps } from "./month-parts.tsx";
 import { RowButtons } from "./row-buttons.tsx";
-import { useRowFacts } from "./row-facts.ts";
+import { useFactsOfADay } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ListRow, NewListRow } from "./view-list.tsx";
 
@@ -15,7 +15,7 @@ const factsShown = 3;
 
 export function OneMonth(props: MonthProps) {
   const { label, at, goTo, byDay, moves, today, naming, unsure, properties, colourOf } = props;
-  const factsOf = useRowFacts(props);
+  const factsOf = useFactsOfADay(props);
   const rows = byDay.days.get(at) ?? [];
   const newRow = naming?.day === at ? naming : null;
   return (

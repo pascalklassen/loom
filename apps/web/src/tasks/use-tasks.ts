@@ -71,7 +71,7 @@ function useOpenTasks(): (Omit<ShownTask, "done"> & { part: StatusPart })[] | un
   return useMemo(() => {
     if (!data || !pages || !projects) return undefined;
     const { statuses, tasks } = changes.reduce(
-      (list, { gives }) => (gives ? withStatus(list, gives) : list),
+      (list, { gives = [] }) => gives.reduce(withStatus, list),
       data,
     );
     const statusOf = new Map(statuses.map(({ databaseId, status }) => [databaseId, status]));

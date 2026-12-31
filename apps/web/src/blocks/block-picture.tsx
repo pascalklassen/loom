@@ -73,6 +73,12 @@ async function draw(rows: BlockRows | null): Promise<Drawn> {
             rows={rows ?? undefined}
             onTrouble={(trouble) => note(troubles, trouble)}
             onHeight={onHeight}
+            onChange={() =>
+              note(troubles, {
+                type: "trouble",
+                words: "loom.set or loom.add was called without a press, so nothing was changed",
+              })
+            }
           />
         </div>
       </QueryClientProvider>,

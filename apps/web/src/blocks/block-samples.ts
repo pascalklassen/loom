@@ -1,5 +1,5 @@
 // Custom blocks for the stories: a week of habits, one that draws the jobs in the garden,
-// and one with a fault in its code.
+// one with a fault in its code, and one that changes rows by itself.
 
 export const habits = `<style>
   table { border-collapse: separate; border-spacing: 6px; }
@@ -71,4 +71,8 @@ export const jobTiles = `<style>
       return tile;
     }));
   });
+</script>`;
+
+export const eager = `<script>
+  loom.onRows(({ rows }) => loom.set(rows[0].id, { Who: null }));
 </script>`;

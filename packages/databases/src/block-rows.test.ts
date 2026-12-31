@@ -53,6 +53,8 @@ const given = blockRows({
   colourOf: (id) => (id === "one" ? "red" : null),
   titleOf: (id) => `Page ${id}`,
   today: "2026-12-20",
+  mayChange: true,
+  mayAdd: true,
 });
 
 test("a row has its values by names, to count with and in words", () => {
@@ -67,6 +69,7 @@ test("a row has its values by names, to count with and in words", () => {
     Plans: ["Page beds"],
   });
   expect(one!.words).toMatchObject({ State: "Open", Tags: "Ash, Oak", Paid: "Yes" });
+  expect(one!.links).toEqual({ Plans: ["beds"] });
   expect(one!.words["Cost"]).toContain("1,200");
   expect(two).toEqual({
     id: "two",
@@ -75,6 +78,7 @@ test("a row has its values by names, to count with and in words", () => {
     color: null,
     values: {},
     words: {},
+    links: {},
   });
 });
 

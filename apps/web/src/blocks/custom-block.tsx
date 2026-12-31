@@ -1,8 +1,9 @@
 // A custom block where a Page shows it: at work in its frame, or why it isn't.
 
-import type { BlockRows, FromBlock } from "@loom/blocks";
+import type { BlockChange, BlockRows, FromBlock } from "@loom/blocks";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { toast } from "@loom/ui/components/sonner";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { use, useState, type ReactNode } from "react";
 import { AskClaude } from "../pages/page-chat.ts";
@@ -18,6 +19,8 @@ interface WithRows {
   openRow?: ((rowId: string) => void) | undefined;
   /** Whether a View has it draw its rows. Elsewhere one that asks for some is told that there are none. */
   hasRows?: boolean;
+  /** Changes them, and says what of it can't be read; undefined where they are only shown. */
+  change?: ((change: BlockChange) => string | null) | undefined;
 }
 
 export function CustomBlock({
@@ -60,6 +63,7 @@ function Running({
   rows,
   openRow,
   hasRows = false,
+  change,
 }: { code: string; title: string } & WithRows) {
   const ask = use(AskClaude);
   // The first says most: what comes after it often follows from it.
@@ -103,6 +107,12 @@ function Running({
         onHeight={measured}
         onWantsRows={() => setWantsRows(true)}
         onOpen={openRow}
+        onChange={(asked, pressed) => {
+          if (!pressed) return void toast(t("blocks.notPressed"), { id: "block" });
+          if (!change) return void toast(t("blocks.onlyShows"), { id: "block" });
+          const unread = change(asked);
+          if (unread !== null) heard({ type: "trouble", words: unread });
+        }}
       />
     </div>
   );

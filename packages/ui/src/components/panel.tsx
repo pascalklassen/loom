@@ -68,6 +68,11 @@ interface PanelProps {
    * `data-tabs-within` it goes round all the same.
    */
   onTab?: (by: 1 | -1) => void;
+  /**
+   * Its field that takes the focus by itself, for one that opens over another panel: that
+   * one keeps the focus until it knows of this one, so `autoFocus` alone is lost.
+   */
+  field?: React.RefObject<HTMLElement | null> | undefined;
   children: React.ReactNode;
 }
 
@@ -84,6 +89,7 @@ function OpenPanel({
   back,
   onClose,
   onTab,
+  field,
   children,
 }: Omit<PanelProps, "open">) {
   // Decided once: a window that grows or shrinks doesn't take what was typed.
@@ -97,8 +103,8 @@ function OpenPanel({
   });
 
   const leave = (go: (by: "leaving") => void) => {
-    const field = document.activeElement;
-    if (field instanceof HTMLElement && frame.current?.contains(field)) field.blur();
+    const writing = document.activeElement;
+    if (writing instanceof HTMLElement && frame.current?.contains(writing)) writing.blur();
     go("leaving");
   };
   const shared = {
@@ -109,7 +115,7 @@ function OpenPanel({
     onOpenAutoFocus: (event: Event) => {
       event.preventDefault();
       if (!frame.current?.contains(document.activeElement)) {
-        frame.current?.focus({ preventScroll: true });
+        (field?.current ?? frame.current)?.focus({ preventScroll: true });
       }
     },
     onCloseAutoFocus: (event: Event) => {

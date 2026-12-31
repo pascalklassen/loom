@@ -21,6 +21,7 @@ import {
   type ViewSort,
 } from "@loom/contract";
 import {
+  asksForDay,
   asksForNumber,
   asksForValue,
   asksForWords,
@@ -550,6 +551,8 @@ function faulty(fault: ViewFault): ToolRefusal {
       return new ToolRefusal("“less-than”, “more-than” and “exactly” need a `number`.");
     case "words":
       return new ToolRefusal("“contains” and “lacks” need `words`.");
+    case "day":
+      return new ToolRefusal("“on”, “before” and “after” need a `day`.");
     case "groups":
       return about(
         "Rows can't be grouped by this: `groups` takes a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick.",
@@ -574,7 +577,7 @@ function faulty(fault: ViewFault): ToolRefusal {
 /** `had` is what the View asks already. */
 export function conditionGiven(
   setup: DatabaseSetup,
-  { property: name, test, value, part, number, words }: AskedCondition,
+  { property: name, test, value, part, number, words, day: picked }: AskedCondition,
   {
     inPage = false,
     had,
@@ -589,9 +592,11 @@ export function conditionGiven(
     ? number
     : asksForWords(test)
       ? words
-      : value === undefined
-        ? part
-        : optionNamed(property, value)?.id;
+      : asksForDay(test)
+        ? picked
+        : value === undefined
+          ? part
+          : optionNamed(property, value)?.id;
   const condition: ViewCondition = {
     property: property.id,
     test,
@@ -608,6 +613,9 @@ export function conditionGiven(
   }
   if (!asksForWords(test) && words !== undefined) {
     throw new ToolRefusal("`words` is for the tests “contains” and “lacks”.");
+  }
+  if (!asksForDay(test) && picked !== undefined) {
+    throw new ToolRefusal("`day` is for the tests “on”, “before” and “after”.");
   }
   if (asksForValue(test) && (value === undefined) === (part === undefined)) {
     throw new ToolRefusal(

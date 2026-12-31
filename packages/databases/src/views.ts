@@ -4,6 +4,7 @@
 // is gone is skipped, and says so.
 
 import {
+  day,
   fold,
   maxViewName,
   statusParts,
@@ -11,6 +12,7 @@ import {
   type ConditionTest,
   type DatabaseSetup,
   type Day,
+  type GroupStep,
   type Page,
   type Property,
   type PropertyType,
@@ -28,13 +30,13 @@ import { t } from "@loom/language";
 import { makesColumns } from "./boards.ts";
 import { asLine, fits, type Condition } from "./conditions.ts";
 import { withoutReminder } from "./dates.ts";
-import { addDays } from "./days.ts";
+import { addDays, dayInWords } from "./days.ts";
 import { takenBy } from "./names.ts";
 import { hasOptions, heldValue, optionOf, optionsOf, partName, settled } from "./options.ts";
 import { placedAmong } from "./order.ts";
 import { askedTitle, propertiesOf } from "./properties.ts";
 import type { Gives } from "./formulas.ts";
-import { makesGroups } from "./groups.ts";
+import { makesGroups, nextStep, stepStart } from "./groups.ts";
 import { totalsOfColumn, withTotal } from "./totals.ts";
 import { givesDays, shownType, siteOf, valueInWords } from "./values.ts";
 
@@ -50,7 +52,24 @@ export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
   text: ["contains", "lacks", "empty", "filled"],
   number: ["less-than", "more-than", "exactly", "empty", "filled"],
   checkbox: ["ticked", "unticked"],
-  date: ["today", "before-today", "next-7-days", "last-30-days", "empty", "filled"],
+  date: [
+    "today",
+    "tomorrow",
+    "before-today",
+    "next-7-days",
+    "last-30-days",
+    "this-week",
+    "next-week",
+    "last-month",
+    "this-month",
+    "next-month",
+    "this-year",
+    "on",
+    "before",
+    "after",
+    "empty",
+    "filled",
+  ],
   web: ["contains", "lacks", "empty", "filled"],
   choice: ["is", "not", "empty", "filled"],
   tags: ["is", "not", "empty", "filled"],
@@ -83,6 +102,10 @@ export const asksForNumber = (test: ConditionTest): boolean =>
 export const asksForWords = (test: ConditionTest): boolean =>
   test === "contains" || test === "lacks";
 
+/** Whether it asks for a day of the calendar, not one counted from today. */
+export const asksForDay = (test: ConditionTest): boolean =>
+  test === "on" || test === "before" || test === "after";
+
 /** Whether it looks for words and has none yet: then it counts for nothing. */
 const isBlank = ({ test, value }: Pick<ViewCondition, "test" | "value">): boolean =>
   asksForWords(test) && asLine(String(value ?? "")) === "";
@@ -93,6 +116,7 @@ const isPart = (value: Asked): value is StatusPart => statusParts.some((part) =>
 /** "Done" for one of its values, "any under Done" for a whole part, "15%" for a number; null for one it never had. */
 export function conditionValueInWords(property: Property, value: Asked): string | null {
   if (typeof value === "number") return valueInWords(property, value, { whole: true });
+  if (shownType(property) === "date" && value !== undefined) return dayInWords(value);
   const { options = [] } = property;
   if (isPart(value)) return t("databases.anyUnder", { part: partName(value) });
   return options.find(({ id }) => id === value)?.name ?? null;
@@ -151,8 +175,8 @@ export type ViewFault =
    * columns from it, or its calendar no days.
    */
   | { is: "value" | "pages" | "button" | "columns" | "days"; property: Property }
-  /** It compares with no number, looks for no words, its rows can't be grouped by it, or it has no such total. */
-  | { is: "number" | "words" | "groups" | "total"; property: Property }
+  /** It compares with no number or day, looks for no words, its rows can't be grouped by it, or it has no such total. */
+  | { is: "number" | "words" | "day" | "groups" | "total"; property: Property }
   /** Only a Date has days that go together, titles are only counted, and a Property has one total. */
   | { is: "step" | "total-of-titles" | "total-twice"; property?: undefined }
   /** A dashboard would show a View that isn't there, or one of them twice. */
@@ -171,6 +195,7 @@ function conditionFault(
   if (!tests.includes(test)) return { is: "test", property, tests };
   if (asksForNumber(test)) return typeof value === "number" ? null : { is: "number", property };
   if (asksForWords(test)) return typeof value === "string" ? null : { is: "words", property };
+  if (asksForDay(test)) return day.safeParse(value).success ? null : { is: "day", property };
   if (!asksForValue(test)) return null;
   const known = isPart(value)
     ? property.type === "status"
@@ -207,6 +232,8 @@ function faultInWords(fault: ViewFault): string {
       return t("databases.faults.number", { property });
     case "words":
       return t("databases.faults.words", { property });
+    case "day":
+      return t("databases.faults.day", { property });
     case "groups":
       return t("databases.faults.groups", { property });
     case "step":
@@ -271,8 +298,12 @@ export const conditionsOf = (
   { filters }: Pick<View, "filters">,
 ): ViewCondition[] => filters.filter((each) => conditionCounts(setup, each));
 
-/** What a day has to be, or a value that isn't picked. */
-const plainly = (test: ConditionTest, today: Day): Condition => {
+/** The days a Date is asked for, by the one it is and, for "on", "before" and "after", the one that was picked; null for another test. */
+function daysAsked(test: ConditionTest, today: Day, picked: Asked): Condition | null {
+  const all = (step: GroupStep, within = today): Condition => {
+    const from = stepStart(within, step);
+    return { from, to: addDays(nextStep(from, step), -1) };
+  };
   switch (test) {
     case "today":
       return { is: today };
@@ -282,6 +313,34 @@ const plainly = (test: ConditionTest, today: Day): Condition => {
       return { from: today, to: addDays(today, 7) };
     case "last-30-days":
       return { from: addDays(today, -30), to: today };
+    case "tomorrow":
+      return { is: addDays(today, 1) };
+    case "this-week":
+      return all("week");
+    case "next-week":
+      return all("week", addDays(today, 7));
+    case "last-month":
+      return all("month", addDays(stepStart(today, "month"), -1));
+    case "this-month":
+      return all("month");
+    case "next-month":
+      return all("month", nextStep(stepStart(today, "month"), "month"));
+    case "this-year":
+      return all("year");
+    case "on":
+      return { is: picked };
+    case "before":
+      return { endsBefore: String(picked) };
+    case "after":
+      return { beginsAfter: String(picked) };
+    default:
+      return null;
+  }
+}
+
+/** What a value has to be that isn't picked. */
+const plainly = (test: ConditionTest): Condition => {
+  switch (test) {
     case "ticked":
       return { is: true };
     case "filled":
@@ -308,7 +367,7 @@ function holds(
   if (asksForWords(test)) {
     return (test === "contains") === hasWords(property, held, String(value));
   }
-  if (!asksForValue(test)) return fits(held, plainly(test, today));
+  if (!asksForValue(test)) return fits(held, daysAsked(test, today, value) ?? plainly(test));
   const has = isPart(value)
     ? optionOf(property, held)?.part === value
     : held === value || (Array.isArray(held) && held.includes(String(value)));
@@ -506,6 +565,8 @@ export function valuesOfNew(
     if (test === "exactly" && typeof value === "number") values[id] = value;
     if (test === "ticked") values[id] = true;
     if (test === "today") values[id] = today;
+    if (test === "tomorrow") values[id] = addDays(today, 1);
+    if (test === "on" && typeof value === "string") values[id] = value;
     if (test === "this-page" && page) {
       const { linksTo } = propertyIn(setup, id)!;
       if (linksTo === undefined || linksTo === page.parentId) values[id] = [page.id];
@@ -732,7 +793,7 @@ export function viewTrouble(
 /** "Status is not any under Done", for a condition that counts or not. */
 export function conditionInWords(setup: Properties, { property: id, test, value }: ViewCondition) {
   const property = propertyIn(setup, id);
-  const asks = asksForValue(test) || asksForNumber(test);
+  const asks = asksForValue(test) || asksForNumber(test) || asksForDay(test);
   const which = asksForWords(test)
     ? t("common.quoted", { title: String(value ?? "") })
     : property && asks

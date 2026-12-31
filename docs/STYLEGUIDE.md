@@ -953,7 +953,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - A Number is asked for in a field of the panel (`NumberAsked`), read as its values are:
   15 is 15% under percent. What can't be read stays, with the reason under it. Words to look
   for in a Text, a Web address or the titles are typed in one too (`WordsAsked`), which has the
-  focus once such a line was added. A line without words yet counts for nothing.
+  focus once such a line was added. A line without words yet counts for nothing. The day a
+  Date is compared with is a button that says all of it, never "Tomorrow", and opens the panel
+  of a row's day (`DayAsked`).
 - The titles can be asked about and sorted by as any Text, by their column's name. They stand
   first where a line is added.
 - Totals are a line under the table, each under its column: a caption for what it is, then

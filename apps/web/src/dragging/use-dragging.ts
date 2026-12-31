@@ -50,7 +50,10 @@ interface Before {
 }
 
 /** A change that hasn't come by then won't. */
-const soon = 1000;
+const soon = 500;
+
+/** Of `nth index id`. */
+const idIn = (key: string) => key.split(" ").slice(2).join(" ");
 
 const isInSight = ({ top, bottom, left, right }: DOMRect) =>
   bottom > 0 && right > 0 && top < innerHeight && left < innerWidth;
@@ -130,6 +133,9 @@ export function useDragging<Aim>({
     });
     const isGone = [...boxes.keys()].some((key) => !elements.has(key));
     if (moves.length === 0 && !isGone) return;
+    // Something else may change first, such as a row that unfolds to take it.
+    const itself = [...elements.keys()].filter((key) => dragged && idIn(key) === idIn(dragged));
+    if (itself.length > 0 && !moves.some(({ key }) => itself.includes(key))) return;
     before.current = null;
     clearTimeout(over);
     const from = copy?.corner();

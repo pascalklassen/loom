@@ -133,7 +133,7 @@ export default definePreview({
     // dialog, nor with what another had open.
     () => {
       useSidebar.setState({ hidden: false, unfolded: {}, drawer: false });
-      useTreeStore.setState({ current: {}, dragging: null, dropAt: null });
+      useTreeStore.setState({ current: {} });
       usePaletteStore.setState({ open: false });
       useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
       useMovePage.setState({ open: false, pageIds: [], opener: null });

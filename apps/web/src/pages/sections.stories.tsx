@@ -42,11 +42,12 @@ import { pagesQuery } from "./pages-query.ts";
 const meta = preview.meta({ parameters: { layout: "fullscreen" } });
 
 const page = samplePage(pageIds.plan, "Beds for next year", 50);
+const widePage = { ...page, wide: true };
 const phone = { globals: { viewport: { value: "phone" } } };
 
 /** The Page with these blocks; `open` are the titles of the sections this device left open. */
-function writing(blocks: Parameters<typeof docOf>, open: string[] = []) {
-  const story = writingOn(page, docOf(...blocks));
+function writing(blocks: Parameters<typeof docOf>, open: string[] = [], on = page) {
+  const story = writingOn(on, docOf(...blocks));
   return {
     ...story,
     beforeEach: (context: { loaded: Loaded }) => {
@@ -150,21 +151,23 @@ const overview = writing(
   ],
   ["What it costs"],
 );
-const overviewed = {
-  ...overview,
+/** With a Database there, for the Views in the text. */
+const withJobs = (story: ReturnType<typeof writing>, on = page) => ({
+  ...story,
   beforeEach: (context: { loaded: Loaded }) => {
-    const undo = overview.beforeEach(context);
+    const undo = story.beforeEach(context);
     const queryClient = context.loaded.queryClient as QueryClient;
     queryClient.setQueryData(pagesQuery.queryKey, [
-      page,
+      on,
       databasePage,
       ...tenRows.map((row) => row.page),
     ]);
-    const setup = setupOf([picked.state, jobs.who, jobs.due], [{ name: "All jobs" }]);
+    const setup = setupOf([picked.state, jobs.who, jobs.due, jobs.hours], [{ name: "All jobs" }]);
     seedDatabase(queryClient, databasePage.id, setup, tenRows.slice(0, 5));
     return undo;
   },
-};
+});
+const overviewed = withJobs(overview);
 
 /** One section shut, one open with another in it, and columns with Views of a Database. */
 export const SectionsAndColumns = meta.story({
@@ -192,6 +195,46 @@ export const SectionsAndColumnsOnAPhone = meta.story({
     await expect([width, height]).toEqual([44, 44]);
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+const totalled = () =>
+  viewOf({
+    shown: [jobs.hours.id],
+    totals: [{ property: jobs.hours.id, total: "sum", label: "Left" }],
+  });
+
+/** Tables with totals, on the Page, in a section and in columns: each first row is right under the names. */
+export const TablesWithTotals = meta.story({
+  ...withJobs(
+    writing(
+      [
+        line("What is left to do."),
+        totalled(),
+        fold("By hours", totalled()),
+        columns([totalled()], [line("The fence takes the longest.")]),
+      ],
+      ["By hours"],
+      widePage,
+    ),
+    widePage,
+  ),
+  // Each column has room for a table, not only for a list.
+  globals: { viewport: { value: "wide" } },
+  play: async ({ canvas }) => {
+    const tables = await waitFor(async () => {
+      const found = [...(await textOf(canvas)).querySelectorAll("table")];
+      await expect(found).toHaveLength(3);
+      return found;
+    });
+    for (const table of tables) {
+      const names = table.closest('[role="region"]')!.previousElementSibling!;
+      const [first] = table.tBodies[0]!.rows;
+      await expect(first!.getBoundingClientRect().top).toBeCloseTo(
+        names.getBoundingClientRect().bottom,
+        0,
+      );
+    }
   },
 });
 

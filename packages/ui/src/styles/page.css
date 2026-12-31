@@ -316,13 +316,14 @@
     visibility: hidden;
   }
 }
-.page-text [data-column] {
+/* A column of a Database's table is marked with the same name, and is left alone. */
+.page-text [data-column]:where(:not(.database-block *)) {
   min-width: 0;
 }
-.page-text :where([data-column]) > * + * {
+.page-text :where([data-column]:not(.database-block *)) > * + * {
   margin-top: 0.75rem;
 }
-.page-text [data-column] > :first-child {
+.page-text [data-column]:where(:not(.database-block *)) > :first-child {
   margin-top: 0;
 }
 

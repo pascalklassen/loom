@@ -30,7 +30,7 @@ export function titlesFrom(
   /** The rows that aren't kept yet, each worked out once. */
   const rows = new Map<string, RowValues>();
   const all = everyDatabase(db);
-  let there: Map<string, Pick<Page, "id" | "title" | "parentId" | "template">> | undefined;
+  let there: Map<string, Page> | undefined;
   const known = () => (there ??= new Map(pages().map((page) => [page.id, page])));
   const worked = workedOutIn(db, {
     databaseId,

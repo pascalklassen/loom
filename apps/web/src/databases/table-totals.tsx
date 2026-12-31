@@ -6,9 +6,9 @@ import { shownType } from "@loom/databases";
 import { t } from "@loom/language";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
-import { use, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
-import { OnlyToRead } from "./only-to-read.ts";
+import { useSetupStays } from "./only-to-read.ts";
 import { totalChoices, type ShownTotal } from "./use-totals.ts";
 import type { ViewHandle } from "./view-changes.ts";
 
@@ -26,7 +26,7 @@ export function TotalCell({
   /** What the column is called. */
   name: string;
 }) {
-  const onlyToRead = use(OnlyToRead);
+  const stays = useSetupStays();
   const choices = totalChoices({ view, change }, property);
   if (!choices) return null;
   const atEnd = property !== undefined && shownType(property) === "number";
@@ -37,7 +37,7 @@ export function TotalCell({
     atEnd && "justify-end",
   );
   const says = total && <Says total={total} label={total.caption} />;
-  if (onlyToRead) return <div className={look}>{says}</div>;
+  if (stays) return <div className={look}>{says}</div>;
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>

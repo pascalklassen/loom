@@ -17,7 +17,7 @@ import { movedTo } from "./dates.ts";
 import { addDays } from "./days.ts";
 import { heldValue, hasOptions, optionOf, optionsOf } from "./options.ts";
 import { followingFrom } from "./rules.ts";
-import { fittingValue, valueInWords, type Around } from "./values.ts";
+import { fittingValue, isStamp, valueInWords, type Around } from "./values.ts";
 import type { GivenValues } from "./views.ts";
 
 type Properties = Pick<DatabaseSetup, "properties">;
@@ -26,9 +26,9 @@ type Button = Pick<Property, "sets">;
 /** What a Page is directly in; undefined for one that isn't there. */
 export type HomeOf = (pageId: string) => string | null | undefined;
 
-/** Whether a Button can set values of this type: not what Loom works out, nor another Button. */
-export const isSettable = ({ type }: Pick<Property, "type">): boolean =>
-  type !== "formula" && type !== "button";
+/** Whether a row can be given values of this type: not what Loom works out or notes, nor a Button. */
+export const isSettable = (property: Pick<Property, "type">): boolean =>
+  property.type !== "formula" && property.type !== "button" && !isStamp(property);
 
 /** Whether a row has something to say for it: a Button only does something. */
 export const holdsValues = ({ type }: Pick<Property, "type">): boolean => type !== "button";

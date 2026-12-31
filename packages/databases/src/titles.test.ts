@@ -15,6 +15,7 @@ import {
   workedOut,
   type NamedDatabase,
 } from "./index.ts";
+import { momentAt, untouched } from "./testing/untouched.ts";
 
 const property = (id: string, type: Property["type"], more: Partial<Property> = {}): Property => ({
   id,
@@ -62,9 +63,10 @@ const filled = (title: string, row: Record<string, unknown> = held) => {
     others: [boats],
     valuesOf: (id) => (id === "new" ? (row as typeof held) : { length: 9 }),
     pages: () => [
-      { id: "new", title: "", parentId: "trips" },
-      { id: "b1", title: "Anna", parentId: "boats" },
+      { id: "new", title: "", parentId: "trips", ...untouched },
+      { id: "b1", title: "Anna", parentId: "boats", ...untouched },
     ],
+    momentAt,
     today: "2026-12-30",
   });
   return filledTitle(titleParts(title, home), {

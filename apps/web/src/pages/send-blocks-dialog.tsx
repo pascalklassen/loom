@@ -58,12 +58,12 @@ function Places({ editor, pageId }: { editor: Editor; pageId: string }) {
   );
 }
 
-/** Not the Page they are in, nor what has no text or is closed. */
+/** Not the Page they are in, nor what has no text, is locked or is closed. */
 function placesFor(known: Known, pageId: string, search: string): (ListedPlace & { page: Page })[] {
   const { pages } = known;
   const here = pages.find(({ id }) => id === pageId);
   const takesText = (search.trim() === "" ? withoutRows(pages) : pages).filter(
-    ({ database }) => !database,
+    ({ database, locked }) => !database && !locked,
   );
   return pagesToLink(takesText, search, {
     projectId: here?.projectId,

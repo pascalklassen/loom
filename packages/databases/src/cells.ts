@@ -138,6 +138,8 @@ interface Around {
   valueOf: (rowId: string, property: Property) => StoredValue | null;
   /** Whether a row can link to these Pages, as far as they are new to it. */
   mayLink: (property: Property, pageIds: readonly string[]) => boolean;
+  /** Whether a row can have another title: a locked one keeps its own. */
+  mayRename: (rowId: string) => boolean;
   /** Whether rows are made for what goes on under the last one. */
   addsRows: boolean;
   /** How many rows one act changes. */
@@ -148,7 +150,7 @@ interface Around {
 export function givenCells(
   source: CopiedCells | CellWords,
   { columns, rowIds, picked }: CellsTarget,
-  { today, valueOf, mayLink, addsRows, mostRows }: Around,
+  { today, valueOf, mayLink, mayRename, addsRows, mostRows }: Around,
 ): GivenCells {
   const given = Array.isArray(source) ? source : source.rows;
   const from = Array.isArray(source) ? undefined : source.columns;
@@ -235,8 +237,12 @@ export function givenCells(
       // A status is never empty.
       if (value === null && property.type === "status") continue;
       if (value === null ? held === null : held !== null && sameValue(value, held)) continue;
-      if (property.id === titleColumn) title = String(value ?? "");
-      else values[property.id] = value;
+      if (property.id !== titleColumn) values[property.id] = value;
+      else if (page === undefined || mayRename(page)) title = String(value ?? "");
+      else {
+        found.misfits.push({ property, words: asLine(words) });
+        continue;
+      }
       if (page !== undefined) found.cells += 1;
     }
     const isGiven = title !== undefined || Object.keys(values).length > 0;

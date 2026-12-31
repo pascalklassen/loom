@@ -18,7 +18,7 @@ import { clockInWords, minutesLater } from "./dates.ts";
 import { addDays, dayInWords } from "./days.ts";
 import { optionsOf, statusOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
-import { givesDays } from "./values.ts";
+import { plansDays } from "./values.ts";
 
 /** A day and a time by the clock where Loom runs, such as "2027-01-05T09:00": the later, the greater. */
 export type Moment = string;
@@ -127,7 +127,7 @@ export function dueReminders(
   to: Moment,
 ): DueReminder[] {
   return propertiesOf(setup).flatMap((property) => {
-    if (!givesDays(property)) return [];
+    if (!plansDays(property)) return [];
     return rows.flatMap(({ page, values }): DueReminder[] => {
       const moment = dueAt(property, values[property.id], from, to);
       if (moment === null || isDone(setup, values)) return [];
@@ -149,7 +149,7 @@ export function comingReminders(
   after: Moment,
   until: Day,
 ): ComingReminders[] {
-  const dates = propertiesOf(table.setup).filter(givesDays);
+  const dates = propertiesOf(table.setup).filter(plansDays);
   // Most rows have nothing to say at any one minute, and there are many of both.
   const rowsBy = new Map<Moment, Set<ValuesOfRow>>();
   for (const row of table.rows) {

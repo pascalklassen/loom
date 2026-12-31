@@ -336,6 +336,7 @@ const answers = new Map<string, Answer>(
       [orpc.page.moveSeveral.mutationKey(), () => ({ left: [], changes: [17] })],
       [orpc.page.removeSeveral.mutationKey(), () => ({ entries: ["several"] })],
       [orpc.page.setWide.mutationKey(), () => undefined],
+      [orpc.page.setLocked.mutationKey(), () => undefined],
       [orpc.page.setStyle.mutationKey(), () => undefined],
       [
         orpc.page.remove.mutationKey(),

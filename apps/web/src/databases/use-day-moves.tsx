@@ -24,7 +24,7 @@ import {
   type Span,
 } from "@loom/databases";
 import { useQueryClient } from "@tanstack/react-query";
-import { use, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { use, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { t } from "@loom/language";
 import { formatChord } from "../keyboard/chords.ts";
@@ -56,9 +56,16 @@ const steps = [
 
 export interface DayMoves {
   isDragged: (id: string) => boolean;
-  source: DragOrder["source"];
+  /** `grabbedAt` says at which of its days a row over several was taken. */
+  source: (id: string, grabbedAt?: (event: DragEvent) => Day) => ReturnType<DragOrder["source"]>;
+  /** For the end of a row, which goes to another day by itself. */
+  endSource: (id: string) => ReturnType<DragOrder["source"]>;
   /** For all that takes a row for a day, or with null for none. */
-  target: (day: Day | null) => ReturnType<DragOrder["target"]> & { "data-over"?: true | undefined };
+  target: (
+    day: Day | null,
+    /** The day right under the pointer, where something lies over this one. */
+    dayUnder?: (event: DragEvent) => Day,
+  ) => ReturnType<DragOrder["target"]> & { "data-over"?: true | undefined };
   onKeyDown: (id: string) => (event: KeyboardEvent) => void;
   /** What a Button gave this row: another day may be among it. */
   onPressed: (id: string) => (values: Record<string, StoredValue | null>) => void;
@@ -73,6 +80,21 @@ export interface DayMoves {
   /** The panel where a day is picked, while it is open. */
   panel: ReactNode;
 }
+
+/** Where a drop now would have a row begin, and end. */
+interface Aim {
+  day: Day | null;
+  to: Day | null;
+  /** It is the end alone that goes there. */
+  end?: true;
+}
+
+/** What of a row is dragged. */
+interface Taken {
+  end: boolean;
+  after: number;
+}
+const asAWhole: Taken = { end: false, after: 0 };
 
 /** The same so many days later, or earlier. */
 const laterBy = (value: string, days: number) => movedTo(value, addDays(firstDay(value)!, days));
@@ -164,27 +186,65 @@ export function useDayMoves({
     goes(id, day, had);
     move(id, day);
   };
-  const drag = useRowDrag<{ day: Day | null }>((id, { day }) =>
-    day === null ? put(id, null) : move(id, day),
-  );
+  const drag = useRowDrag<Aim>((id, { day, to, end }) => {
+    if (day === null) return put(id, null);
+    if (end && to) return putEnd(id, to);
+    move(id, day);
+  });
+  /** What of a row was taken: its end, or a day so many after its first one. */
+  const taken = useRef(asAWhole);
+  const taking = (source: ReturnType<DragOrder["source"]>, how: (event: DragEvent) => Taken) => ({
+    ...source,
+    onDragStart: (event: DragEvent<HTMLElement>) => {
+      if (event.target === event.currentTarget) taken.current = how(event);
+      source.onDragStart(event);
+    },
+  });
+  const aimAt = (id: string, day: Day | null): Aim | undefined => {
+    const was = places.get(id)?.day ?? null;
+    if (day === null) return was === null ? undefined : { day, to: null };
+    const last = endOf(id);
+    if (taken.current.end && was) {
+      const to = day < was ? was : day;
+      return to === last ? undefined : { day: was, to, end: true };
+    }
+    const next = addDays(day, -taken.current.after);
+    if (was === next) return undefined;
+    return {
+      day: next,
+      to: was && last ? addDays(next, daysIn({ from: was, to: last }) - 1) : next,
+    };
+  };
+  const isOver = (day: Day | null) => {
+    if (!drag.aim) return false;
+    const { day: from, to } = drag.aim;
+    return day === null || from === null || to === null ? day === from : day >= from && day <= to;
+  };
 
   const picked = (picking?.end && until) || on;
 
   return {
     isDragged: drag.isDragged,
-    source: (id) => {
+    source: (id, grabbedAt) => {
       const source = drag.source(id);
-      return { ...source, draggable: source.draggable && isSettable };
+      const of = taking(source, (event) => {
+        const was = places.get(id)?.day;
+        const after = was && grabbedAt ? daysIn({ from: was, to: grabbedAt(event) }) - 1 : 0;
+        return { end: false, after };
+      });
+      return { ...of, draggable: source.draggable && isSettable };
     },
-    target: (day) => ({
-      ...drag.target((id) => (places.get(id)?.day === day ? undefined : { day })),
-      "data-over": (drag.aim && drag.aim.day === day) || undefined,
+    endSource: (id) => {
+      const source = drag.source(id);
+      const of = taking(source, () => ({ end: true, after: 0 }));
+      return { ...of, draggable: source.draggable && endsSettable };
+    },
+    target: (day, dayUnder) => ({
+      ...drag.target((id, event) => aimAt(id, dayUnder ? dayUnder(event) : day)),
+      "data-over": isOver(day) || undefined,
     }),
     targetAt: (dayAt) =>
-      drag.target((id, event) => {
-        const day = dayAt(event);
-        return !isSettable || places.get(id)?.day === day ? undefined : { day };
-      }),
+      drag.target((id, event) => (isSettable ? aimAt(id, dayAt(event)) : undefined)),
     aimed: drag.aim?.day,
     give: (id, { from, to }) => {
       if (places.get(id)?.day === from) return putEnd(id, to);

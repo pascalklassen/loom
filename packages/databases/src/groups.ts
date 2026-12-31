@@ -17,6 +17,7 @@ import {
 } from "@loom/contract";
 import { dayAsText, dayFrom, dayOf } from "@loom/formula";
 import { t, weekStart } from "@loom/language";
+import { isSettable } from "./buttons.ts";
 import { movedTo } from "./dates.ts";
 import { addDays, dayInWords, dayWithoutYear, monthInWords } from "./days.ts";
 import type { Gives } from "./formulas.ts";
@@ -191,7 +192,7 @@ export function groupNamed(from: GroupedBy, id: string, { today, titleOf }: Arou
   const { by, step = "month" } = from;
   const type = shownType(by);
   const given = <Value extends StoredValue | null>(value: Value) =>
-    by.type === "formula" ? {} : { value };
+    isSettable(by) ? { value } : {};
   if (type === "checkbox" && id !== noValueColumn) {
     return id === "true"
       ? { id, name: by.name, ...given(true) }

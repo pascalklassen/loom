@@ -14,7 +14,9 @@ export type PropertyType =
   | "status"
   | "pages"
   | "formula"
-  | "button";
+  | "button"
+  | "created"
+  | "edited";
 
 /** What each type is called, and a Property of it that got no name. */
 export const typeName = (type: PropertyType): string => t(`databases.types.${type}`);

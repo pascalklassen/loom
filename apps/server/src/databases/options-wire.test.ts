@@ -103,6 +103,29 @@ test("a Choice's values are added, renamed, put in order, and no two share a nam
   expect(window.deltas.flatMap(({ rows = [] }) => rows)).toEqual([]);
 });
 
+test("a value of a Choice gets a colour, which Undo takes off again, and a status has none", async () => {
+  const { client } = loom;
+  const { of, add, idOf, now } = await databaseWith("Wood", "choice");
+  await add("Oak");
+  await vi.waitFor(() => expect(optionsOf(now())).toHaveLength(1));
+  const colour = () => optionsOf(now())[0]!.colour;
+  const give = (to: "green" | "red" | null) =>
+    client.database.changeOption({ ...of, optionId: idOf("Oak"), colour: to });
+  await give("green");
+  const { changes } = await give("red");
+  await vi.waitFor(() => expect(colour()).toBe("red"));
+  expect((await give("red")).changes).toEqual([]);
+  await client.database.takeBack({ changes });
+  await vi.waitFor(() => expect(colour()).toBe("green"));
+  await give(null);
+  await vi.waitFor(() => expect(colour()).toBeUndefined());
+
+  const status = await databaseWith("State", "status");
+  await expect(
+    client.database.changeOption({ ...status.of, optionId: status.idOf("Done"), colour: "red" }),
+  ).rejects.toThrow("A status has the color of its part.");
+});
+
 test("a row gets a value that is new in one step, which is taken back as one", async () => {
   const { client } = loom;
   const { rows, names, add, held, window } = await databaseWith("Labels", "tags", ["Hull"]);

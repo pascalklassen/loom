@@ -97,6 +97,15 @@ export const picked = {
 };
 export const eachPicked = Object.values(picked);
 
+/** A Choice or Tags whose values have these colours, in their order. */
+export const withColours = (
+  of: Property,
+  colours: readonly NonNullable<Option["colour"]>[],
+): Property => ({
+  ...of,
+  options: of.options!.map((option, index) => ({ ...option, colour: colours[index] })),
+});
+
 /** One of a Property's values, by its name. */
 export const optionIn = ({ options: all = [] }: Property, name: string): Option =>
   all.find((each) => each.name === name)!;

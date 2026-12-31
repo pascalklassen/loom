@@ -1,9 +1,10 @@
 // A calendar where there is no room for rows on the days: the date picker's month, with a
 // mark on each day that has any, and under it the rows of the day that is picked.
 
-import { longDay } from "@loom/databases";
+import { longDay, rowsOnDays } from "@loom/databases";
 import { inFigures, t } from "@loom/language";
 import { Calendar } from "@loom/ui/components/calendar";
+import { weeksOf } from "@loom/ui/lib/month";
 import { TodayButton, WithoutDay, type MonthProps } from "./month-parts.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { useFactsOfADay } from "./row-facts.ts";
@@ -16,7 +17,10 @@ const factsShown = 3;
 export function OneMonth(props: MonthProps) {
   const { label, at, goTo, byDay, moves, today, naming, unsure, properties, colourOf } = props;
   const factsOf = useFactsOfADay(props);
-  const rows = byDay.days.get(at) ?? [];
+  const weeks = weeksOf(at);
+  const stretch = { from: weeks[0]![0]!, to: weeks.at(-1)![6]! };
+  const onDays = rowsOnDays(byDay, { ...props, stretch });
+  const rows = onDays.get(at) ?? [];
   const newRow = naming?.day === at ? naming : null;
   return (
     <div role="region" aria-label={label} className="relative flex flex-col">
@@ -27,7 +31,7 @@ export function OneMonth(props: MonthProps) {
         onAt={goTo}
         onPick={goTo}
         marks={(day) => {
-          const there = byDay.days.get(day);
+          const there = onDays.get(day);
           return there
             ? t("databases.rows", { count: there.length, number: inFigures(there.length) })
             : null;

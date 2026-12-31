@@ -31,8 +31,12 @@ export {
   dayProperties,
   daysFrom,
   isDaySettable,
+  barsIn,
+  isOverDays,
   rowsByDay,
+  rowsOnDays,
   throughTheDay,
+  type CalendarBar,
   type RowsByDay,
 } from "./calendars.ts";
 export {
@@ -152,6 +156,7 @@ export {
   type KindBefore,
   type LinePutRight,
   type NamedDatabase,
+  type PageLooked,
   type ToWorkOut,
   type WorkedOut,
 } from "./formulas.ts";
@@ -197,6 +202,8 @@ export {
   settledSince,
   startOf,
   statusOf,
+  optionColourName,
+  takesColours,
 } from "./options.ts";
 export {
   followedBy,
@@ -281,6 +288,8 @@ export {
 export {
   fittingValue,
   givesDays,
+  isStamp,
+  plansDays,
   listIn,
   lookName,
   readTyped,

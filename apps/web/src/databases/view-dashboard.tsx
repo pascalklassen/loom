@@ -11,14 +11,14 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { use, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { pagePlaceLink } from "../shell/links.ts";
 import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { LayoutSign } from "./layout-signs.tsx";
-import { OnlyToRead } from "./only-to-read.ts";
+import { useSetupStays } from "./only-to-read.ts";
 import { DropLine, inFrontOf, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 import { addView, changeView, patchOf, type ViewHandle } from "./view-changes.ts";
 
@@ -54,7 +54,7 @@ export function ViewDashboard({
   }) {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const onlyToRead = use(OnlyToRead);
+  const stays = useSetupStays();
   const list = useRef<HTMLUListElement>(null);
   const shown = tilesOf(setup, view);
   const tiles = shown.map(({ tile }) => tile);
@@ -64,7 +64,7 @@ export function ViewDashboard({
 
   const place = (id: string, before: string | null) =>
     change({ tiles: inFrontOf(ids, id, before).map((each) => tiles[ids.indexOf(each)]!) });
-  const order = useDragOrder({ ids, across: !narrow, place });
+  const order = useDragOrder({ ids, across: !narrow, withheld: stays, place });
   const focusAfter = useFocusAfter(ids);
   const step = (id: string, by: 1 | -1) => {
     const before = stepped(ids, id, by);
@@ -74,7 +74,7 @@ export function ViewDashboard({
   };
   const onKeyDown = (id: string) => (event: KeyboardEvent) => {
     const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (!by || !event.altKey || onlyToRead) return;
+    if (!by || !event.altKey || stays) return;
     event.preventDefault();
     step(id, by);
   };
@@ -83,6 +83,9 @@ export function ViewDashboard({
       label: t("databases.view.tiles.open"),
       run: () => void router.navigate(pagePlaceLink(page, { view: id })),
     },
+    ...(stays ? [] : changesOf(id, wide)),
+  ];
+  const changesOf = (id: string, wide: boolean): TreeMenuItem[] => [
     ...(narrow
       ? []
       : [
@@ -118,7 +121,7 @@ export function ViewDashboard({
     <div className="flex flex-col items-start gap-3 pb-2">
       {shown.length === 0 && (
         <p className="pt-3 text-row text-muted-foreground">
-          {t(onlyToRead ? "databases.view.tiles.noneToRead" : "databases.view.tiles.none")}
+          {t(stays ? "databases.view.tiles.noneToRead" : "databases.view.tiles.none")}
         </p>
       )}
       {shown.length > 0 && (
@@ -144,7 +147,7 @@ export function ViewDashboard({
                   ...asRead[own.id],
                   id: inPage ? `${view.id} ${own.id}` : own.id,
                 },
-                change: onlyToRead
+                change: stays
                   ? (to) =>
                       setAsRead((now) => ({
                         ...now,
@@ -176,7 +179,7 @@ export function ViewDashboard({
           ))}
         </ul>
       )}
-      {!onlyToRead && (
+      {!stays && (
         <AddTile
           views={others}
           first={shown.length === 0}

@@ -139,6 +139,7 @@ function worked(
           if (!page || page.template !== undefined) return false;
           return linksTo === undefined || page.parentId === linksTo;
         }),
+      mayRename: (id) => !pages.get(id)?.locked,
       addsRows: goesOn.newRow !== null,
       mostRows: mostInOneAct,
     },

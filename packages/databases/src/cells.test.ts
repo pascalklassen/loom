@@ -60,6 +60,7 @@ function pasted(
     picked = { columns: 1, rows: 1 },
     addsRows = false,
     mayLink = () => true,
+    mayRename = () => true,
     mostRows = 1000,
   }: {
     held?: Held;
@@ -67,10 +68,12 @@ function pasted(
     picked?: { columns: number; rows: number };
     addsRows?: boolean;
     mayLink?: () => boolean;
+    mayRename?: (rowId: string) => boolean;
     mostRows?: number;
   } = {},
 ) {
-  const around = { today: "2026-12-28", valueOf: valueIn(held), mayLink, addsRows, mostRows };
+  const today = "2026-12-28";
+  const around = { today, valueOf: valueIn(held), mayLink, mayRename, addsRows, mostRows };
   return givenCells(source, { columns, rowIds, picked }, around);
 }
 
@@ -234,4 +237,35 @@ test("emptying leaves titles, statuses and what is worked out", () => {
   expect(emptiedCells(columns, ["a", "b"], valueIn(held))).toEqual([
     { page: "a", values: { who: null, paid: null } },
   ]);
+});
+
+test("a locked row keeps its title and takes the values", () => {
+  const { rows, misfits } = pasted(
+    [
+      ["Fence", "Kim"],
+      ["Gate", "Robin"],
+    ],
+    [title, who],
+    {
+      mayRename: (rowId) => rowId !== "a",
+    },
+  );
+  expect(rows).toEqual([
+    { page: "a", values: { who: "Kim" } },
+    { page: "b", title: "Gate", values: { who: "Robin" } },
+  ]);
+  expect(misfits.map(({ words }) => words)).toEqual(["Fence"]);
+});
+
+test("when a row was made is copied into a Date, and nothing is pasted over it", () => {
+  const made = property("made", "created");
+  const from = { valueOf: valueIn({ a: { made: "2027-01-05T09:00" } }), titleOf };
+  const cells = copiedCells([made], ["a"], from);
+  expect(pasted(cells, [due], { rowIds: ["b"] }).rows).toEqual([
+    { page: "b", values: { due: "2027-01-05T09:00" } },
+  ]);
+  const over = pasted(cells, [made], { rowIds: ["b"] });
+  expect(over.rows).toEqual([]);
+  expect(over.misfits).toHaveLength(1);
+  expect(emptiedCells([made], ["a"], from.valueOf)).toEqual([]);
 });

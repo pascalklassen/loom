@@ -517,6 +517,8 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
         })),
         { edits: [{ page: page.id, passages: [{ old: "Dear diary", new: texts.at(-1) }] }] },
         { edits: [{ page: page.id, icon: out }] },
+        { edits: [{ page: page.id, cover: { picture: out } }] },
+        { edits: [{ page: page.id, cover: { photo: 2014422 } }] },
         { edits: [{ page: peas, values: { From: out } }] },
       ],
     },
@@ -547,6 +549,12 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       newRowsFrom: [{ database: list, newRowsFrom: out }],
       quickNote: [{ database: list, quickNote: [out] }],
       repeats: [{ database: list, repeats: [{ template: out }] }],
+    },
+    // It isn't there at all: its words would go to another website.
+    find_photos: {
+      words: [{ words: "beans" }],
+      color: [{ words: "beans", color: "green" }],
+      page: [{ words: "beans", page: 2 }],
     },
     import_csv: {
       file: [{ file: out }, { ...made, file: out }, { file: sheet }],

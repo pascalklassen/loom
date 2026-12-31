@@ -24,6 +24,8 @@ import addonThemes, { withThemeByClassName } from "@storybook/addon-themes";
 import { configure } from "storybook/test";
 import { MINIMAL_VIEWPORTS } from "storybook/viewport";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { PhotoServerContext } from "../src/photos/photo-server.ts";
+import { SamplePhotoServer } from "../src/photos/photo-samples.ts";
 import { AttachmentServerContext } from "../src/attachments/attachment-server.ts";
 import { SampleAttachmentServer } from "../src/attachments/attachment-samples.ts";
 import { useChatWidth } from "../src/chats/chat-width.ts";
@@ -83,6 +85,7 @@ export default definePreview({
         queryClient,
         transcripts: sampleTranscripts(),
         attachments: new SampleAttachmentServer(),
+        photos: new SamplePhotoServer(),
         pageServers: new SamplePageServers(queryClient),
         search: new SampleSearchServer(queryClient),
         notes: new SampleNotesServer(queryClient),
@@ -150,11 +153,13 @@ export default definePreview({
           <ImageSourceContext value={storyImageSource}>
             <PageServerContext value={loaded.pageServers.of}>
               <AttachmentServerContext value={loaded.attachments}>
-                <SearchServerContext value={loaded.search}>
-                  <NotesServerContext value={loaded.notes}>
-                    <Story />
-                  </NotesServerContext>
-                </SearchServerContext>
+                <PhotoServerContext value={loaded.photos}>
+                  <SearchServerContext value={loaded.search}>
+                    <NotesServerContext value={loaded.notes}>
+                      <Story />
+                    </NotesServerContext>
+                  </SearchServerContext>
+                </PhotoServerContext>
               </AttachmentServerContext>
             </PageServerContext>
           </ImageSourceContext>

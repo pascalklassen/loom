@@ -8,6 +8,7 @@ import {
   sampleId,
   type SampleAttachmentServer,
 } from "../attachments/attachment-samples.ts";
+import { samplePhotos, type SamplePhotoServer } from "../photos/photo-samples.ts";
 import { checklist, docOf, heading, line, pageIds, samplePage } from "./page-samples.ts";
 
 // The cover across a Page's top: how it stands in every state, and how the person picks,
@@ -37,14 +38,17 @@ const plain = samplePage(pageIds.plan, "Beds for next year", 50, { icon: "🌱" 
 function pageWith(
   cover?: PageCover,
   more: Partial<Page> = {},
-  before: (server: SampleAttachmentServer) => void = () => {},
+  before: (server: SampleAttachmentServer, photos: SamplePhotoServer) => void = () => {},
 ) {
   const page = { ...plain, ...(cover ? { style: { cover } } : {}), ...more };
   const story = writingOn(page, text);
   return {
     ...story,
     beforeEach: (context: { loaded: Loaded }) => {
-      before(context.loaded.attachments as SampleAttachmentServer);
+      before(
+        context.loaded.attachments as SampleAttachmentServer,
+        context.loaded.photos as SamplePhotoServer,
+      );
       return story.beforeEach(context);
     },
   };
@@ -244,5 +248,148 @@ export const Missing = meta.story({
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/garden\.jpg/)).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Change cover" })).toBeInTheDocument();
+  },
+});
+
+const pexels: PageCover = {
+  of: { ...photo.of, by: samplePhotos[0]!.by } as PageCover["of"],
+  height: "medium",
+  at: 60,
+};
+async function lookFor(
+  canvas: Canvas,
+  userEvent: {
+    click: (element: Element) => Promise<void>;
+    type: (element: Element, text: string) => Promise<void>;
+  },
+  by: "Add cover" | "Change cover" = "Add cover",
+) {
+  const panel = await openPanel(canvas, userEvent, by);
+  await userEvent.type(
+    await panel.findByRole("textbox", { name: "Search photos" }),
+    "beans{Enter}",
+  );
+  return panel;
+}
+
+/** A photo from Pexels says who took it, with the way to it there. */
+export const PhotoOfPexels = meta.story({
+  ...pageWith(pexels),
+  play: async ({ canvas }) => {
+    await coverIn(canvas);
+    const credit = await canvas.findByRole("link", { name: "Photo by Mara Lind on Pexels" });
+    await expect(credit).toBeVisible();
+    await expect(credit).toHaveAttribute("href", samplePhotos[0]!.by.page);
+  },
+});
+
+/** On a phone, with what changes it beside the credit. */
+export const PhotoOfPexelsOnAPhone = meta.story({
+  ...pageWith({
+    ...pexels,
+    of: { ...pexels.of, by: samplePhotos[3]!.by } as PageCover["of"],
+  }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await coverIn(canvas);
+    await expect(await canvas.findByRole("link", { name: /on Pexels$/ })).toBeVisible();
+    await expect(await canvas.findByRole("button", { name: "Change cover" })).toBeVisible();
+  },
+});
+
+/** Photos looked for with Enter stand in the place of the gradients, and one is the cover at a press. */
+export const FindingAPhoto = meta.story({
+  ...pageWith(),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const panel = await lookFor(canvas, userEvent);
+    const { asked } = loaded.photos as SamplePhotoServer;
+    await panel.findByRole("list", { name: "Photos found" });
+    await expect(panel.getAllByRole("listitem")).toHaveLength(6);
+    await expect(panel.queryByRole("button", { name: "Dawn" })).toBeNull();
+    await userEvent.click(panel.getByRole("button", { name: "More photos" }));
+    await waitFor(() => expect(panel.getAllByRole("listitem")).toHaveLength(10));
+    await expect(asked).toEqual([
+      { words: "beans", page: 1 },
+      { words: "beans", page: 2 },
+    ]);
+    await expect(panel.queryByRole("button", { name: "More photos" })).toBeNull();
+    await userEvent.click(
+      panel.getByRole("button", { name: "Beans on a fence, 2, by Tomás Ferreira" }),
+    );
+    await coverIn(canvas);
+    await canvas.findByRole("link", { name: "Photo by Tomás Ferreira on Pexels", hidden: true });
+    // Clear brings the gradients back.
+    await userEvent.click(panel.getByRole("button", { name: "Clear the search" }));
+    await expect(await panel.findByRole("button", { name: "Dawn" })).toBeVisible();
+  },
+});
+
+/** While Loom gets its own copy, the others can't be taken. */
+export const TakingAPhoto = meta.story({
+  ...pageWith(),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const panel = await lookFor(canvas, userEvent);
+    const [first, second] = await panel.findAllByRole("button", { name: /^Beans on a fence/ });
+    (loaded.photos as SamplePhotoServer).busy = new Promise(() => {});
+    await userEvent.click(first!);
+    await expect(first).toHaveAttribute("aria-busy", "true");
+    await expect(second).toBeDisabled();
+  },
+});
+
+/** Pexels doesn't give it: nothing changes, and it says so. */
+export const PhotoNotTaken = meta.story({
+  ...pageWith({ ...fog }, {}, (_, photos) => (photos.givesNone = true)),
+  play: async ({ canvas, userEvent }) => {
+    const panel = await lookFor(canvas, userEvent, "Change cover");
+    await userEvent.click(await panel.findByRole("button", { name: /^Beans on a fence, 1/ }));
+    await screen.findByText(/^Pexels didn't give Loom this photo/);
+    await expect(canvas.queryByRole("link", { name: /on Pexels$/, hidden: true })).toBeNull();
+  },
+});
+
+export const NoPhotoFound = meta.story({
+  ...pageWith(undefined, {}, (_, photos) => (photos.found = [])),
+  play: async ({ canvas, userEvent }) => {
+    const panel = await lookFor(canvas, userEvent);
+    await expect(await panel.findByText("No photo fits these words.")).toBeVisible();
+  },
+});
+
+/** Too many searches for an hour: why, and the way to try again. */
+export const PhotosNotFetched = meta.story({
+  ...pageWith(undefined, {}, (_, photos) => (photos.trouble = "too-often")),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const panel = await lookFor(canvas, userEvent);
+    await expect(await panel.findByText(/^Pexels takes no more searches/)).toBeVisible();
+    (loaded.photos as SamplePhotoServer).trouble = null;
+    await userEvent.click(panel.getByRole("button", { name: "Try again" }));
+    await expect(await panel.findByRole("list", { name: "Photos found" })).toBeVisible();
+  },
+});
+
+/** Without a key the panel says where one goes. */
+export const NoKeyForPhotos = meta.story({
+  ...pageWith(undefined, {}, (_, photos) => (photos.key = null)),
+  play: async ({ canvas, userEvent }) => {
+    const panel = await openPanel(canvas, userEvent, "Add cover");
+    const link = await panel.findByRole("link", { name: "Add the key in Settings" });
+    await expect(link).toHaveAttribute("href", "/settings#photos");
+    await expect(panel.getByRole("button", { name: "Dawn" })).toBeVisible();
+  },
+});
+
+/** On a phone, in German. */
+export const FindingAPhotoOnAPhone = meta.story({
+  ...pageWith(photo),
+  globals: { ...phone, language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Titelbild ändern" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Titelbild" }));
+    await userEvent.type(
+      await panel.findByRole("textbox", { name: "Fotos suchen" }),
+      "Bohnen{Enter}",
+    );
+    await expect(await panel.findByRole("list", { name: "Gefundene Fotos" })).toBeVisible();
   },
 });

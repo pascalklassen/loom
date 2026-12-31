@@ -810,6 +810,17 @@ export const de = {
       startsInTray:
         "Auf diesem Computer startet Loom dann im Infobereich, ohne Fenster. Hat dein System keinen, öffnet sich das Fenster.",
     },
+    photos: {
+      title: "Fotos",
+      note: "Finde auf Pexels Fotos für das Titelbild einer Seite, selbst oder über Claude. Wonach du suchst, geht an Pexels.",
+      key: "Pexels-Schlüssel",
+      about: "Der Schlüssel ist kostenlos: Registriere dich auf {{site}} und kopiere ihn von dort.",
+      site: "pexels.com/api",
+      kept: "Dein Pexels-Schlüssel ist gespeichert.",
+      where: "Er bleibt auf diesem Computer, in einer Datei, die Claude nicht öffnen kann.",
+      checking: "Wird geprüft…",
+      remove: "Schlüssel entfernen",
+    },
     remote: {
       title: "Fernzugriff",
       example: "https://dein-computer.dein-tailnet.ts.net",
@@ -1017,6 +1028,7 @@ export const de = {
     /** A row beside its list. */
     beside: {
       at: "{{at}} von {{all}}",
+      fitsNoMore: "Nicht in dieser Ansicht",
       next: "Nächste Zeile",
       previous: "Vorherige Zeile",
       ask: "Claude zu dieser Zeile fragen",
@@ -2790,6 +2802,13 @@ export const de = {
         failed: "Hat einen Plan gemacht, der nicht angenommen wurde {{what}}",
         cutOff: "Beim Zeigen des Plans abgebrochen {{what}}",
       },
+      findingPhotos: {
+        asking: "Möchte Fotos suchen zu {{what}}",
+        running: "Sucht Fotos zu {{what}}",
+        done: "Fotos gesucht: {{what}}",
+        failed: "Konnte keine Fotos suchen zu {{what}}",
+        cutOff: "Bei der Fotosuche abgebrochen: {{what}}",
+      },
       searchingPages: {
         asking: "Möchte in Seiten suchen nach {{what}}",
         running: "Sucht in Seiten nach {{what}}",
@@ -3011,6 +3030,7 @@ export const de = {
       hidden: "ob {{property}} ausgeblendet ist",
     },
     asks: {
+      findPhotos: "Auf Pexels nach Fotos suchen?",
       find: "Deine Seiten durchsehen?",
       readPage: "Diese Seite lesen?",
       lookAt: "Dieses Bild ansehen?",
@@ -3424,6 +3444,29 @@ export const de = {
       "Nichts geändert: Dieser eigene Block zeigt etwas aus einem anderen Projekt, deshalb zeigt er die Zeilen nur.",
     noNewRows: "Nichts geändert: Diese Datenbank nimmt hier keine neuen Zeilen auf.",
     notChanged: "{{block}} konnte seine Zeilen nicht ändern",
+  },
+  photos: {
+    search: "Fotos suchen",
+    clear: "Suche leeren",
+    searching: "Suche läuft…",
+    found: "Gefundene Fotos",
+    none: "Kein Foto passt zu diesen Wörtern.",
+    more: "Mehr Fotos",
+    from: "Fotos von Pexels",
+    of: "{{shows}}, von {{name}}",
+    by: "Foto von {{name}}",
+    credit: "Foto von {{name}} auf Pexels",
+    numbered: "Foto {{number}} von Pexels",
+    needsKey: "Mit einem kostenlosen Schlüssel von Pexels kann Loom Fotos für dich suchen.",
+    toSettings: "Schlüssel in den Einstellungen eintragen",
+    notTaken: "Pexels hat Loom dieses Foto nicht gegeben. Versuch es erneut oder nimm ein anderes.",
+    notSaved: "Loom war nicht erreichbar. Versuch es erneut.",
+    trouble: {
+      "no-key": "Loom hat keinen Schlüssel für Pexels mehr. Trag einen in den Einstellungen ein.",
+      "wrong-key": "Pexels nimmt diesen Schlüssel nicht an.",
+      "too-often": "Pexels nimmt gerade keine Suchen mehr an. Versuch es in einer Stunde wieder.",
+      "not-reached": "Pexels ist nicht erreichbar.",
+    },
   },
   pages: {
     title: "Seiten",

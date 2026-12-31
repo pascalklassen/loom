@@ -4,6 +4,7 @@
 
 import type { CoverHeight, PageCover } from "@loom/contract";
 import { t } from "@loom/language";
+import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { CloudOff, ImageOff } from "lucide-react";
 import type { ReactEventHandler, Ref } from "react";
@@ -98,6 +99,18 @@ function Picture({
         </div>
       )}
     </>
+  );
+}
+
+/** Who took a photo from Pexels, with the way to it there. It has a ground of its own, as the photo's colours are any. */
+export function CoverCredit({ of }: { of: PageCover["of"] }) {
+  if (of.type !== "picture" || !of.by) return null;
+  return (
+    <Button asChild variant="on-picture" size="xs" className="max-w-full min-w-0 shrink">
+      <a {...notText} href={of.by.page} target="_blank" rel="noreferrer">
+        <span className="truncate">{t("photos.credit", { name: of.by.name })}</span>
+      </a>
+    </Button>
   );
 }
 

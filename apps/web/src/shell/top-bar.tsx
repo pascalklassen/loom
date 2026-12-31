@@ -1,10 +1,11 @@
 // The top bar over the page: the sidebar's toggle, Back and Forward, the way
 // down to where the person is, and at its end what the page itself puts there
 // (`TopBarEnd`), with the star that makes the page a favourite. It also says
-// when the connection to the server is lost. In the desktop window on Windows
-// it is also the title bar: it moves the window, opens its menu, and the
-// window's own buttons sit over its right end (data-title-bar in globals.css,
-// and title-bar.ts).
+// when the connection to the server is lost. The sidebar's toggle, Back and Forward stand in
+// the line of tabs over it where the window has one (tab-line.tsx). That is the title bar then,
+// in the desktop window on Windows, and else this is: it moves the window, opens its menu, and
+// the window's own buttons sit over its right end (data-title-bar in globals.css, and
+// title-bar.ts).
 
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
@@ -27,6 +28,7 @@ import { staysAsWide } from "./held-page.ts";
 import { useThings } from "./things.tsx";
 import { useSteps, useTrail, type Step } from "./trail.ts";
 import { useTitleBarLook } from "./title-bar.ts";
+import { useHasTabs } from "./window-tabs.ts";
 
 /** Where `TopBarEnd` draws, once it is on the page: before the star, and in the corner after it. */
 interface Ends {
@@ -59,17 +61,16 @@ export function TopBar({
   setCorner: (corner: HTMLElement | null) => void;
 }) {
   const bar = useRef<HTMLElement>(null);
-  useTitleBarLook(bar);
+  const hasTabs = useHasTabs();
+  useTitleBarLook(bar, !hasTabs);
   return (
     <header
       ref={bar}
-      data-title-bar
+      data-title-bar={hasTabs ? undefined : ""}
       {...staysAsWide}
-      className="@container/bar relative flex min-h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground print:hidden"
+      className="@container/bar relative flex min-h-11.5 max-w-[calc(100%-var(--held))] shrink-0 items-center gap-1 bg-background px-2 text-foreground print:hidden"
     >
-      {host.titleBar && <AppMenuButton showAppMenu={host.titleBar.showAppMenu} />}
-      <SidebarToggle shown={sidebarShown} toggle={toggleSidebar} />
-      <BackForward />
+      {!hasTabs && <WindowButtons {...{ sidebarShown, toggleSidebar }} />}
       <Breadcrumb />
       <div className="ml-auto flex shrink-0 items-center gap-1">
         <LostConnection />
@@ -78,6 +79,23 @@ export function TopBar({
         <div ref={setCorner} className="flex shrink-0 items-center gap-1 empty:hidden" />
       </div>
     </header>
+  );
+}
+
+/** What is about the window and not about the page: its menu, the sidebar, Back and Forward. */
+export function WindowButtons({
+  sidebarShown,
+  toggleSidebar,
+}: {
+  sidebarShown: boolean;
+  toggleSidebar: () => void;
+}) {
+  return (
+    <>
+      {host.titleBar && <AppMenuButton showAppMenu={host.titleBar.showAppMenu} />}
+      <SidebarToggle shown={sidebarShown} toggle={toggleSidebar} />
+      <BackForward />
+    </>
   );
 }
 

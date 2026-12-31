@@ -1,6 +1,6 @@
-import { iconNames, optionColours, type Page } from "@loom/contract";
+import { optionColours, type Page } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { gardenFirst, seedSidebar } from "../../.storybook/sidebar-data.ts";
@@ -62,8 +62,13 @@ type User = { click: (at: Element) => Promise<void> };
 const at = (page: Page) => appAt(`/pages/${page.id}`);
 const phone = { viewport: { value: "phone" } };
 const iconOf = (canvas: Canvas) => canvas.findByRole("button", { name: "Change the icon" });
+const topOf = (each: Element) => each.getBoundingClientRect().top;
 const drawn = (place: Element, name: string) => place.querySelector(`svg.lucide-${name}`);
-const colourOf = (place: Element, name: string) => getComputedStyle(drawn(place, name)!).color;
+/** Once it is loaded. */
+const colourOf = async (place: Element, name: string) => {
+  await waitFor(() => expect(drawn(place, name)).not.toBeNull());
+  return getComputedStyle(drawn(place, name)!).color;
+};
 
 async function openPanel(canvas: Canvas, userEvent: User): Promise<Canvas> {
   await userEvent.click(await iconOf(canvas));
@@ -75,7 +80,19 @@ async function openIcons(canvas: Canvas, userEvent: User): Promise<Canvas> {
   return panel;
 }
 
-/** All of them, without a color at first. */
+const signsIn = (panel: Canvas, kind = "Icons") =>
+  within(panel.getByRole("group", { name: kind })).findAllByRole("button");
+const category = (panel: Canvas, name: string) =>
+  within(panel.getByRole("toolbar", { name: "Categories" })).findByRole("button", { name });
+/** Picked from the few that the button beside the search opens. */
+async function pickColour(panel: Canvas, userEvent: User, name: string): Promise<void> {
+  await userEvent.click(panel.getByRole("button", { name: "Color" }));
+  const colours = within(await screen.findByRole("dialog", { name: "Color" }));
+  await userEvent.click(colours.getByRole("button", { name }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Color" })).toBeNull());
+}
+
+/** All of Lucide's, twelve in a row under the names of its categories, without a color at first. */
 export const TheIcons = meta.story({
   ...at(plain),
   play: async ({ canvas, userEvent }) => {
@@ -84,14 +101,68 @@ export const TheIcons = meta.story({
       "aria-selected",
       "true",
     );
-    const icons = within(panel.getByRole("group", { name: "Icons" })).getAllByRole("button");
-    await expect(icons).toHaveLength(iconNames.length);
-    const colours = within(panel.getByRole("group", { name: "Color" })).getAllByRole("button");
-    await expect(colours).toHaveLength(optionColours.length + 1);
-    await expect(panel.getByRole("button", { name: "No color" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
+    const signs = await signsIn(panel);
+    await expect(signs.filter((sign) => topOf(sign) === topOf(signs[0]!))).toHaveLength(12);
+    await expect(panel.getByText("People")).toBeVisible();
+    await expect(await category(panel, "People")).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(signs[0]!.querySelector("svg.lucide")).toBeVisible());
+    await expect(panel.getByRole("textbox", { name: "Search icons" })).toHaveFocus();
+  },
+});
+
+/** A category's sign leads to it, and scrolling on moves the one that is filled. */
+export const ACategory = meta.story({
+  ...at(plain),
+  play: async ({ canvas, userEvent }) => {
+    const panel = await openIcons(canvas, userEvent);
+    await userEvent.click(await category(panel, "Animals"));
+    const heading = () => panel.getByText("Animals");
+    const grid = panel.getByRole("group", { name: "Icons" });
+    await waitFor(() => expect(heading()).toBeVisible());
+    await expect(await category(panel, "Animals")).toHaveAttribute("aria-pressed", "true");
+    await expect(await category(panel, "People")).toHaveAttribute("aria-pressed", "false");
+    await expect(
+      Math.abs(heading().getBoundingClientRect().top - grid.getBoundingClientRect().top),
+    ).toBeLessThan(8);
+    fireEvent.wheel(grid);
+    grid.scrollTop = 0;
+    await waitFor(async () =>
+      expect(await category(panel, "People")).toHaveAttribute("aria-pressed", "true"),
     );
+  },
+});
+
+/** The last category is as short as it is; pressed, it is the one that is filled. */
+export const TheLastCategory = meta.story({
+  ...at(plain),
+  play: async ({ canvas, userEvent }) => {
+    const panel = await openIcons(canvas, userEvent);
+    const last = await category(panel, "Layout");
+    last.scrollIntoView({ inline: "nearest", block: "nearest" });
+    await userEvent.click(last);
+    await waitFor(() => expect(last).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(panel.getByText("Layout")).toBeVisible());
+  },
+});
+
+/** The arrows go from the search into the icons, across the categories, and back. */
+export const WithTheArrows = meta.story({
+  ...at(plain),
+  play: async ({ canvas, userEvent }) => {
+    const panel = await openIcons(canvas, userEvent);
+    const signs = await signsIn(panel);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(signs[0]).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    await expect(signs[13]).toHaveFocus();
+    // Far down: the rows are drawn as the focus comes to them.
+    await userEvent.keyboard("{ArrowDown>30/}");
+    const focused = document.activeElement!;
+    await expect(panel.getByRole("group", { name: "Icons" })).toContainElement(
+      focused as HTMLElement,
+    );
+    await expect(focused).toBeVisible();
+    await userEvent.keyboard("{ArrowUp>40/}");
     await expect(panel.getByRole("textbox", { name: "Search icons" })).toHaveFocus();
   },
 });
@@ -101,8 +172,9 @@ export const AnIconPicked = meta.story({
   ...at(plain),
   play: async ({ canvas, userEvent }) => {
     const panel = await openIcons(canvas, userEvent);
-    await userEvent.click(panel.getByRole("button", { name: "Purple" }));
+    await pickColour(panel, userEvent, "Purple");
     await userEvent.click(panel.getByRole("textbox", { name: "Search icons" }));
+    await signsIn(panel);
     await userEvent.keyboard("rocket{Enter}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     const places = [
@@ -112,7 +184,7 @@ export const AnIconPicked = meta.story({
         name: plain.title,
       }),
     ];
-    const colours = places.map((place) => colourOf(place, "rocket"));
+    const colours = await Promise.all(places.map((place) => colourOf(place, "rocket")));
     await expect(new Set(colours).size).toBe(1);
   },
 });
@@ -122,19 +194,47 @@ export const AnotherColor = meta.story({
   ...at(beds),
   play: async ({ canvas, userEvent }) => {
     const button = await iconOf(canvas);
-    const green = colourOf(button, "sprout");
+    const green = await colourOf(button, "sprout");
     const panel = await openPanel(canvas, userEvent);
     await expect(panel.getByRole("tab", { name: "Icons" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    await expect(panel.getByRole("button", { name: "Green" })).toHaveAttribute(
+    await pickColour(panel, userEvent, "Pink");
+    await waitFor(async () => expect(await colourOf(button, "sprout")).not.toBe(green));
+    await expect(panel.getByRole("button", { name: "Remove" })).toBeVisible();
+  },
+});
+
+/** The colors, the one the icon has filled. */
+export const TheColors = meta.story({
+  ...at(beds),
+  play: async ({ canvas, userEvent }) => {
+    const panel = await openPanel(canvas, userEvent);
+    await userEvent.click(panel.getByRole("button", { name: "Color" }));
+    const colours = within(await screen.findByRole("dialog", { name: "Color" }));
+    await expect(colours.getAllByRole("button")).toHaveLength(optionColours.length + 1);
+    await expect(colours.getByRole("button", { name: "Green" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await userEvent.click(panel.getByRole("button", { name: "Pink" }));
-    await waitFor(() => expect(colourOf(button, "sprout")).not.toBe(green));
-    await expect(panel.getByRole("button", { name: "Remove" })).toBeVisible();
+  },
+});
+
+/** One at random, and another: the panel stays for the next try. */
+export const AtRandom = meta.story({
+  ...at(beds),
+  play: async ({ canvas, userEvent }) => {
+    const panel = await openPanel(canvas, userEvent);
+    await signsIn(panel);
+    const random = panel.getByRole("button", { name: "Random icon" });
+    const shows = () => canvas.getByRole("button", { name: "Change the icon", hidden: true });
+    await waitFor(async () => {
+      await userEvent.click(random);
+      await expect(drawn(shows(), "sprout")).toBeNull();
+    });
+    await expect(shows().querySelector("svg")).toBeVisible();
+    await expect(random).toBeVisible();
   },
 });
 
@@ -146,10 +246,25 @@ export const SearchedInGerman = meta.story({
     await userEvent.click(await canvas.findByRole("button", { name: "Symbol ändern" }));
     const panel = within(await screen.findByRole("dialog", { name: "Symbol auswählen" }));
     await userEvent.click(panel.getByRole("tab", { name: "Symbole" }));
-    await userEvent.keyboard("baum");
-    const found = within(panel.getByRole("group", { name: "Symbole" })).getAllByRole("button");
-    await expect(found.length).toBeGreaterThan(2);
-    await expect(found.every((each) => /b[aä]um/i.test(each.ariaLabel!))).toBe(true);
+    await signsIn(panel, "Symbole");
+    await userEvent.keyboard("wolke");
+    await waitFor(async () => {
+      const found = await signsIn(panel, "Symbole");
+      await expect(found[0]).toHaveAccessibleName("Wolke");
+      await expect(found.some((each) => each.ariaLabel === "Regenwolke")).toBe(true);
+    });
+  },
+});
+
+/** The names of its categories in German. */
+export const TheIconsInGerman = meta.story({
+  ...at(plain),
+  globals: { language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Symbol ändern" }));
+    const panel = within(await screen.findByRole("dialog", { name: "Symbol auswählen" }));
+    await userEvent.click(panel.getByRole("tab", { name: "Symbole" }));
+    await expect(await panel.findByText("Personen")).toBeVisible();
   },
 });
 
@@ -159,7 +274,9 @@ export const OnAPhone = meta.story({
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     const panel = await openPanel(canvas, userEvent);
-    await expect(panel.getByRole("button", { name: "Green" })).toBeVisible();
+    const signs = await signsIn(panel);
+    const { width, height } = signs[0]!.getBoundingClientRect();
+    await expect(Math.min(width, height)).toBeGreaterThanOrEqual(43);
   },
 });
 
@@ -184,8 +301,9 @@ export const InACallout = meta.story({
     await waitFor(async () => expect(drawn(await icon(), "info")).toBeVisible());
     await userEvent.click(await icon());
     const panel = within(await screen.findByRole("dialog", { name: "Pick an icon" }));
-    await userEvent.click(panel.getByRole("button", { name: "Red" }));
+    await pickColour(panel, userEvent, "Red");
     await userEvent.click(panel.getByRole("textbox", { name: "Search icons" }));
+    await signsIn(panel);
     await userEvent.keyboard("bell{Enter}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(async () => expect(drawn(await icon(), "bell")).toBeVisible());

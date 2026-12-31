@@ -20,6 +20,12 @@ test("one of Loom's own is read as it was written", () => {
   expect(drawnIcon("🚀")).toBeNull();
 });
 
+test("a name an icon had before is the icon it is now", () => {
+  expect(drawnIcon(":trash-2/red:")).toEqual({ name: "trash", colour: "red" });
+  // Loom called this one so.
+  expect(drawnIcon(":palm-tree:")).toEqual({ name: "tree-palm", colour: null });
+});
+
 test("only an emoji can stand among words", () => {
   expect(emojiIn("🚀")).toBe("🚀");
   expect(emojiIn(":rocket:")).toBeNull();

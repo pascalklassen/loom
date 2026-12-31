@@ -1,8 +1,10 @@
 // Back and Forward return to a page where it was scrolled; any other way opens it at
-// its top. Each step in the history has its place, for as long as the window is open.
+// its top. Each step in the history has its place, for as long as the window is open, and so
+// a tab does that shows again.
 
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, type RefObject } from "react";
+import { useWindowTabs } from "./window-tabs.ts";
 
 /** How long a page that comes back may take to be as long as it was. */
 const waitsMs = 2000;
@@ -13,6 +15,7 @@ export function useSamePlace(main: RefObject<HTMLElement | null>): void {
     /** By the key the router gives each step. */
     const tops = new Map<string, number>();
     let stop: (() => void) | undefined;
+    let tab = useWindowTabs.getState().shown;
     const leaving = router.subscribe("onBeforeNavigate", ({ fromLocation }) => {
       stop?.();
       const key = keyOf(fromLocation);
@@ -20,8 +23,12 @@ export function useSamePlace(main: RefObject<HTMLElement | null>): void {
     });
     const came = router.subscribe("onRendered", ({ toLocation, pathChanged }) => {
       const scroller = main.current;
+      const { shown } = useWindowTabs.getState();
+      // Two tabs may show the same place.
+      const isElsewhere = pathChanged || shown !== tab;
+      tab = shown;
       // An address with an anchor says itself where to go.
-      if (!scroller || !pathChanged || toLocation.hash) return;
+      if (!scroller || !isElsewhere || toLocation.hash) return;
       const top = tops.get(keyOf(toLocation) ?? "") ?? 0;
       stop = stayAt(scroller, () => top);
     });

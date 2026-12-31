@@ -1,23 +1,24 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { chromeColours, menuPointFromPage, overlayFromPage } from "./title-bar.ts";
+import { chromeColours, lineColours, menuPointFromPage, overlayFromPage } from "./title-bar.ts";
 
 /** A token's value as one side of tokens.css writes it. */
 const tokenOf = (side: string, name: string) =>
   new RegExp(`--${name}: (#[0-9a-f]{6});`).exec(side)?.[1];
 
-const look = (side: string) => ({
-  color: tokenOf(side, "background"),
+const look = (side: string, on = "background") => ({
+  color: tokenOf(side, on),
   symbolColor: tokenOf(side, "foreground"),
 });
 
-test("until the page reports its colours, the buttons take the top bar's", () => {
+test("until the page reports its colours, the window has those of the tokens", () => {
   const css = readFileSync(
     new URL("../../../../packages/ui/src/styles/tokens.css", import.meta.url),
     "utf8",
   );
   const [light, dark] = css.split("\n.dark {") as [string, string];
   expect(chromeColours).toEqual({ light: look(light), dark: look(dark) });
+  expect(lineColours).toEqual({ light: look(light, "sidebar"), dark: look(dark, "sidebar") });
 });
 
 test("the page's overlay is taken in hex, its height scaled by the zoom", () => {

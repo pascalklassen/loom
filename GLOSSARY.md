@@ -51,8 +51,12 @@ Putting a Workspace's change onto its base branch as one squash commit, locally 
 _Avoid_: merging, shipping
 
 **Workbench**:
-What "Code" opens for a Workspace or a Main checkout: its files, and a Workspace's changes, in tabs and groups the person can dock, split and drag. Everything else in Loom shows one at a time, with nothing to dock.
+What "Code" opens for a Workspace or a Main checkout: its files, and a Workspace's changes, in tabs and groups the person can dock, split and drag. Everything else in Loom shows one at a time in a Window tab, with nothing to dock.
 _Avoid_: IDE, workbench (for all of Loom)
+
+**Window tab**:
+One of the places open in a window of the desktop app, with its own Back and Forward; one of them shows at a time. A browser has its own tabs instead. The person reads "tab".
+_Avoid_: page tab (it can be at a chat or Settings too), tab (where Code's or a View's could be meant)
 
 **Layout**:
 How a workbench is arranged: its groups, splits and tabs. The server keeps one for each Workspace and one for each Main checkout.
@@ -341,6 +345,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Inbox | der Posteingang | |
 | Favorites | die Favoriten | |
 | Sidebar | die Seitenleiste | |
+| Window tab | der Tab | "Fenster-Tab" where Code's could be meant |
 | Shortcut | das Tastenkürzel | never Shortcut or Kurzbefehl |
 | Device | das Gerät | |
 | Needs you | braucht dich | the status; "arbeitet" and "bereit zum Übernehmen" beside it |

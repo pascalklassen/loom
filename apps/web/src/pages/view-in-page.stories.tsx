@@ -873,14 +873,15 @@ const besideRow = (row: HTMLElement) => {
   const beside = row.matches("tr")
     ? document.querySelector<HTMLElement>(`[data-beside-row="${row.dataset["row"]}"]`)!
     : row;
-  const boxOf = (what: string) => beside.querySelector(what)!.getBoundingClientRect();
+  const boxOf = (what: string) => beside.querySelector(what)?.getBoundingClientRect();
   return {
     left: left!,
     right: right!,
     lineEnd,
     edge: edge.getBoundingClientRect(),
-    dots: boxOf("[data-row-handle]"),
-    tick: boxOf("[role=checkbox]"),
+    dots: boxOf("[data-row-handle]")!,
+    // A feed has none.
+    tick: boxOf("[role=checkbox]")!,
   };
 };
 
@@ -938,7 +939,26 @@ export const AListInAColumn = meta.story({
   },
 });
 
-/** The grip stands beside the names of its columns then. */
+/** In a feed the dots are beside the fill that an entry has under the pointer, which goes past its words. */
+export const AFeedInAColumn = meta.story({
+  ...planning(
+    docOf(
+      line(before),
+      columns(
+        [heading(1, "Before the frost"), line("The gate first, then what is left of the beds.")],
+        [heading(1, "Jobs"), viewOf({ layout: "feed", shown: [state.id] }), line(after)],
+      ),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    const title = await canvas.findByRole("link", { name: new RegExp(`^${mended}`) });
+    const at = besideRow(title.closest<HTMLElement>("li")!);
+    await expect(at.dots.left).toBeGreaterThan(at.lineEnd);
+    await expect(at.dots.right).toBeLessThanOrEqual(title.getBoundingClientRect().left);
+  },
+});
+
+/** The grip stands at its upper edge then, clear of the tick beside the names of its columns. */
 export const HeldByItsGripWithoutControls = meta.story({
   ...planning(around(viewOf({ shown: threeColumns, ...bare }))),
   play: async ({ canvas }) => {
@@ -953,8 +973,10 @@ export const HeldByItsGripWithoutControls = meta.story({
     });
     const grip = await canvas.findByRole("button", { name: "Move or change this block" });
     const at = grip.getBoundingClientRect();
-    await expect(at.top + at.height / 2 - top).toBeGreaterThan(8);
-    await expect(at.top + at.height / 2 - top).toBeLessThan(28);
+    await expect(Math.abs(at.top + at.height / 2 - top)).toBeLessThan(8);
+    // It only shows under the pointer, but has its place.
+    const all = block!.querySelector("[data-on-screen] [role=checkbox]")!;
+    await expect(at.bottom).toBeLessThanOrEqual(all.getBoundingClientRect().top);
   },
 });
 

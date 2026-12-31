@@ -2,11 +2,13 @@
 
 import {
   dateOf,
+  fileHeld,
   maxInValue,
   maxTextValue,
   spanOf,
   typedAddress,
   type Day,
+  type HeldFile,
   type NumberLook,
   type Property,
   type PropertyType,
@@ -94,6 +96,8 @@ const readers: Record<
   },
   // No two Pages need to have different titles: whoever asks finds out which is meant.
   pages: () => undefined,
+  // Nor does a name say which file: they are added themselves.
+  files: () => undefined,
   formula: () => undefined,
   button: () => undefined,
   created: () => undefined,
@@ -120,6 +124,8 @@ function troubleOf(type: PropertyType): string {
       return t("databases.trouble.noSuchStatus");
     case "pages":
       return t("databases.trouble.notAPage");
+    case "files":
+      return t("databases.trouble.notAFile");
     case "formula":
       return t("databases.trouble.workedOut");
     case "button":
@@ -176,6 +182,13 @@ export function fittingValue(
       const isLess = ids?.every((id) => listIn(held).includes(id));
       return !ids || (property.single && ids.length > 1 && !isLess) ? undefined : listOrNull(ids);
     }
+    case "files": {
+      const files = eachOnce(value);
+      if (!files?.every((each) => fileHeld(each))) return undefined;
+      // The same content twice is one file, whatever it is called.
+      const byId = Map.groupBy(files, (each) => fileHeld(each)!.id);
+      return listOrNull([...byId.values()].map(([first]) => first!));
+    }
     case "formula":
     case "button":
     case "created":
@@ -227,6 +240,10 @@ export function valueInWords(
       return listIn(value)
         .flatMap((id) => titleOf?.(id) || [])
         .join(", ");
+    case "files":
+      return filesHeld(value)
+        .map(({ name }) => name)
+        .join(", ");
     default:
       return String(value);
   }
@@ -247,6 +264,10 @@ export const lookName = (look: NumberLook): string => t(`databases.looks.${look}
 export const listIn = (value: StoredValue | null | undefined): readonly string[] =>
   Array.isArray(value) ? value : [];
 
+/** The files in a value of files, in order; none in any other. */
+export const filesHeld = (value: StoredValue | null | undefined): HeldFile[] =>
+  listIn(value).flatMap((each) => fileHeld(each) ?? []);
+
 /** An address without what every one starts with: "example.com/beans". */
 export const siteOf = (address: string) =>
   address.replace(/^(?:https?:\/\/(?:www\.)?|mailto:|tel:)/, "").replace(/\/$/, "");
@@ -258,7 +279,7 @@ export const siteOf = (address: string) =>
 export function valueToEdit(property: OfType, value: StoredValue | null): string {
   if (value === null || value === false) return "";
   if (value === true) return t("databases.yes");
-  if (property.type === "date" || hasOptions(property.type) || property.type === "pages") {
+  if (property.type === "date" || hasOptions(property.type) || Array.isArray(value)) {
     return valueInWords(property, value);
   }
   return typeof value === "number" ? numberToEdit(value, property.look) : String(value);

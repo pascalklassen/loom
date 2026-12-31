@@ -30,6 +30,8 @@ export interface AttachmentServer {
    * Only for what the person pastes from elsewhere, never for what comes from Loom.
    */
   fetchPicture: (address: string) => Promise<FetchedPicture | null>;
+  /** What the page at an address calls itself, or null. For the same addresses alone. */
+  titleOf: (address: string) => Promise<string | null>;
   /** Where one is shown from, or saved from. */
   url: (id: string, name: string, options?: { save?: boolean }) => string;
 }
@@ -48,6 +50,7 @@ export const loomAttachments: AttachmentServer = {
     return attachmentArrival.parse(await response.json());
   },
   fetchPicture: async (address) => (await client.attachment.fetchPicture({ address })).picture,
+  titleOf: async (address) => (await client.website.title({ address })).title,
   url: attachmentUrl,
 };
 

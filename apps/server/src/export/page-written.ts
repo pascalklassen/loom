@@ -8,6 +8,7 @@ import {
   rowsIn,
   type DatabaseSetup,
   type Day,
+  type HeldFile,
   type LinesSaid,
   type LinkTarget,
   type Page,
@@ -38,7 +39,7 @@ import {
   workedOut,
   type WorkedOut,
 } from "@loom/databases";
-import { viewsOfBlock, type FileAttrs, type ViewAttrs } from "@loom/pages";
+import { viewsOfBlock, type ViewAttrs } from "@loom/pages";
 import {
   lineOf,
   listOf,
@@ -77,7 +78,7 @@ export interface Around {
   /** Where something of Loom's is for the reader, null when only its name can stand there. */
   addressOf: (to: LinkTarget) => string | null;
   /** Where an Attachment is, null for one that is missing. */
-  attachment: (file: FileAttrs) => string | null;
+  attachment: (file: HeldFile) => string | null;
 }
 
 /** A link's words and address, for the reader of one Page. */
@@ -106,7 +107,9 @@ export function pageWritten(
   const blocks: Block[] = [title(icon + said(() => titleInWords(page)))];
   const holder = page.parentId === null ? null : databaseOf(page.parentId);
   if (holder) {
-    blocks.push(...forThePerson(db, () => propertiesWritten(holder, page.id, pageOf)));
+    blocks.push(
+      ...forThePerson(db, () => propertiesWritten(holder, page.id, pageOf, around.attachment)),
+    );
   }
   if (sheet)
     blocks.push(
@@ -199,9 +202,14 @@ export function databasesIn({ db, pages, today }: WritingSource): (id: string) =
 }
 
 /** The Properties of a row that aren't empty, under its title. */
-function propertiesWritten(database: Worked, rowId: string, pageOf: PageOf): Block[] {
+function propertiesWritten(
+  database: Worked,
+  rowId: string,
+  pageOf: PageOf,
+  fileAt: Around["attachment"],
+): Block[] {
   const facts = propertiesOf(database.setup).flatMap((property) => {
-    const value = valueToRead(property, database, rowId, pageOf);
+    const value = valueToRead(property, database, rowId, pageOf, fileAt);
     return value.length > 0 ? [{ name: property.name, value }] : [];
   });
   return facts.length > 0 ? [listOf(facts)] : [];

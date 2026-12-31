@@ -37,7 +37,7 @@ function linked(line: string): Node[] {
 }
 
 /** An address without what ends the sentence or closes the bracket it stands in. */
-function withoutEnd(address: string): string {
+export function withoutEnd(address: string): string {
   const shorter = address.replace(/[.,;:!?'"“”‘’«»…*>\]]+$/, "");
   const [open, close] = ["(", ")"].map((sign) => shorter.split(sign).length);
   const cut = shorter.endsWith(")") && close! > open! ? shorter.slice(0, -1) : shorter;

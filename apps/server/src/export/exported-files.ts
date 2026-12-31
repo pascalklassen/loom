@@ -12,6 +12,7 @@ import { attachmentOf, fileLinksIn, type FileAttrs, type FileLinkIn } from "@loo
 import { coverWritten, lineOf, markdownFile, type Leading } from "@loom/pages/written-out";
 import type { Node } from "@tiptap/pm/model";
 import type { Attachments } from "../attachments/attachments.ts";
+import { filesOfRow } from "../databases/database-table.ts";
 import type { Database } from "../db/database.ts";
 import { filesNow, type FilesNow } from "../files/files-now.ts";
 import { titleInWords } from "../pages/title-in-words.ts";
@@ -77,7 +78,8 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     if (!doc) told.unread(said(() => titleInWords(page)));
     const cover = page.style?.cover?.of;
     const strip = cover?.type === "picture" ? [cover] : [];
-    for (const attached of [...strip, ...(doc ? attachmentsOf(doc) : [])]) {
+    const ofRow = filesOfRow(db, page.id);
+    for (const attached of [...strip, ...ofRow, ...(doc ? attachmentsOf(doc) : [])]) {
       const which = `${attached.id} ${attached.name}`;
       if (placed.has(which)) continue;
       const found = await attachments.open(attached.id);

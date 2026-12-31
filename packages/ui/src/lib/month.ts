@@ -52,6 +52,12 @@ export function weeksOf(day: string): string[][] {
     .filter((week) => week.some((each) => each.startsWith(month)));
 }
 
+/** The week a day is in. */
+export const weekOf = (day: string): string[] => {
+  const first = daysOn(day, -intoWeek(day));
+  return [0, 1, 2, 3, 4, 5, 6].map((index) => daysOn(first, index));
+};
+
 /** Where a key leads from a day; undefined for any other key. */
 export function ledBy(key: string, at: string): string | undefined {
   switch (key) {

@@ -1,10 +1,13 @@
 // A calendar where there is no room for rows on the days: the date picker's month, with a
-// mark on each day that has any, and under it the rows of the day that is picked.
+// mark on each day that has any, and under it the rows of the day that is picked. A week is
+// one line of it, and that day has its hours too.
 
-import { longDay, rowsOnDays } from "@loom/databases";
+import { firstDay } from "@loom/contract";
+import { hasHours, longDay, rowsOnDays } from "@loom/databases";
 import { inFigures, t } from "@loom/language";
 import { Calendar } from "@loom/ui/components/calendar";
-import { weeksOf } from "@loom/ui/lib/month";
+import { weekOf, weeksOf } from "@loom/ui/lib/month";
+import { HoursOfDays } from "./hours-of-days.tsx";
 import { TodayButton, WithoutDay, type MonthProps } from "./month-parts.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { useFactsOfADay } from "./row-facts.ts";
@@ -15,17 +18,35 @@ import { ListRow, NewListRow } from "./view-list.tsx";
 const factsShown = 3;
 
 export function OneMonth(props: MonthProps) {
-  const { label, at, goTo, byDay, moves, today, naming, unsure, properties, colourOf } = props;
+  const {
+    label,
+    at,
+    goTo,
+    byDay,
+    moves,
+    today,
+    naming,
+    unsure,
+    properties,
+    colourOf,
+    on,
+    valuesOf,
+    step,
+  } = props;
   const factsOf = useFactsOfADay(props);
-  const weeks = weeksOf(at);
+  const isWeek = step === "week";
+  const weeks = isWeek ? [weekOf(at)] : weeksOf(at);
   const stretch = { from: weeks[0]![0]!, to: weeks.at(-1)![6]! };
   const onDays = rowsOnDays(byDay, { ...props, stretch });
-  const rows = onDays.get(at) ?? [];
-  const newRow = naming?.day === at ? naming : null;
+  const isAtHours = (value: unknown) => isWeek && hasHours(value);
+  const rows = (onDays.get(at) ?? []).filter(({ id }) => !isAtHours(valuesOf(id)[on.id]));
+  const isNew = naming && firstDay(naming.day) === at && !isAtHours(naming.day);
+  const newRow = isNew ? naming : null;
   return (
     <div role="region" aria-label={label} className="relative flex flex-col">
       <Calendar
         value={at}
+        shows={step}
         today={today}
         at={at}
         onAt={goTo}
@@ -65,10 +86,12 @@ export function OneMonth(props: MonthProps) {
           ))}
         </ul>
       ) : (
-        !unsure && (
+        !unsure &&
+        !isWeek && (
           <p className="text-row text-muted-foreground">{t("databases.view.nothingThatDay")}</p>
         )
       )}
+      {isWeek && <HoursOfDays {...props} days={[at]} />}
       <WithoutDay {...props} />
     </div>
   );

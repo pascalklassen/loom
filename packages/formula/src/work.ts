@@ -134,6 +134,8 @@ export const kindOfType: Record<Exclude<PropertySetup["type"], "formula" | "butt
   date: "date",
   created: "date",
   edited: "date",
+  // By their names.
+  files: "text",
   pages: "pages",
 };
 
@@ -172,6 +174,14 @@ export function reading(property: PropertySetup): Run {
         return stored.flatMap((each: string) => names.get(each) ?? []);
       };
     }
+    case "files":
+      return (work, page) => {
+        const stored = work.source.value(page, id);
+        if (!Array.isArray(stored)) return [];
+        work.spend(stored.length + 1);
+        // The id of its content comes before the name (`heldFile` in @loom/contract).
+        return stored.map((each: string) => each.slice(each.indexOf("/") + 1));
+      };
     case "pages":
       return (work, page) => {
         const stored = work.source.value(page, id);

@@ -222,7 +222,7 @@
 .page-text :where(.fold-inside) > * + * {
   margin-top: 0.75rem;
 }
-.page-text .fold-inside > .fold-title + * {
+.page-text .fold:not([data-level]) > .fold-inside > .fold-title + * {
   margin-top: 0.5rem;
 }
 .page-text .fold:not([data-open]) > .fold-inside > :not(.fold-title) {

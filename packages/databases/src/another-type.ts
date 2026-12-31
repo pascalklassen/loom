@@ -49,11 +49,11 @@ export function kindTrouble(
 
 /**
  * What no Property becomes, nor stops being. What a link leads to is no word, and no word
- * says which Page it means; what a Formula gives was never kept, nor when a row was made or
- * changed; a Button has no values.
+ * says which Page it means, or which file; what a Formula gives was never kept, nor when a
+ * row was made or changed; a Button has no values.
  */
 export const staysAsItIs = (type: PropertyType): boolean =>
-  type === "pages" || !isSettable({ type });
+  type === "pages" || type === "files" || !isSettable({ type });
 
 /** A value in words, whole, so that nothing is lost on the way to another type but a reminder. */
 function wordsOf(kind: PropertyKind, value: StoredValue): string {
@@ -156,6 +156,7 @@ export function converted(
     case "date":
       return from.type === "number" ? undefined : read(to, words, today);
     case "pages":
+    case "files":
     case "formula":
     case "button":
     case "created":
@@ -282,7 +283,9 @@ export function refitted(
   value: StoredValue | null,
   today: Day,
 ): StoredValue | null {
-  if (value === null || property.type === "pages") return settled(property, value);
+  if (value === null || property.type === "pages" || property.type === "files") {
+    return settled(property, value);
+  }
   const known = property.options?.filter(({ id }) => [value].flat().includes(id)) ?? [];
   if (known.length > 0) {
     if (hasOptions(property.type)) {

@@ -180,7 +180,7 @@ function ChangeInAll({
   const now = useRef(value);
   const go = useRef<HTMLButtonElement>(null);
   const spot = valueSpot("all", property.id);
-  const takesOne = property.type !== "tags" && property.type !== "pages";
+  const takesOne = !["tags", "pages", "files"].includes(property.type);
   if (!database || !today) return null;
   const Way = ways[property.type];
   const count = rows.length;

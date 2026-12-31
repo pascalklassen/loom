@@ -13,6 +13,8 @@ import {
   pageTitle,
   rowsIn,
   templatesOf,
+  calendarSteps,
+  firstDay,
   timelineSteps,
   viewLayouts,
   type Day,
@@ -661,6 +663,14 @@ export function ViewFrame({
       })),
     },
   ];
+  const weekOrMonth: MenuOfChoices = {
+    label: t("databases.view.timeShown"),
+    choices: calendarSteps.map((step) => ({
+      label: stepName(step),
+      picked: step === view.calendar.step,
+      run: () => step !== view.calendar.step && change({ calendar: { step } }),
+    })),
+  };
   /** Starts one where the View has its place for it; `template` as `NewRowButton` gives it. */
   const startNew = (at: HTMLElement, template?: Page | null) => {
     // A day has at most one note.
@@ -677,8 +687,8 @@ export function ViewFrame({
       const shows = { at: dayAt(view.id, today), today };
       const day = isTimeline
         ? dayOfNewIn(given, { ...shows, step: timeline.step })
-        : dayOfNew(given, { ...shows, narrow });
-      useShownRows.getState().goTo(view.id, day);
+        : dayOfNew(given, { ...shows, narrow, step: view.calendar.step });
+      useShownRows.getState().goTo(view.id, firstDay(day)!);
       return start(at, { day, template });
     }
     if (!by) return start(at, { template });
@@ -702,6 +712,7 @@ export function ViewFrame({
     layouts,
     ...(isBoard && others.length > 0 ? [comeFrom] : []),
     ...(hasDays(view.layout) && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
+    ...(on && isCalendar ? [weekOrMonth] : []),
     ...(on && isTimeline ? time : []),
     ...(isGallery ? cards : []),
     ...(blocks.length > 0 ? drawnBy : []),
@@ -928,6 +939,7 @@ export function ViewFrame({
             key={view.id}
             {...shown}
             {...{ on, stay, letGo, staying, narrow, isSorted }}
+            step={view.calendar.step}
             viewId={view.id}
             // Which day a row is on isn't known while the Formula that gives it waits.
             rows={daysWait ? [] : listed}

@@ -10,7 +10,7 @@ import type {
   StoredValue,
   TrashEntry,
 } from "@loom/contract";
-import { optionsOf, propertiesOf } from "@loom/databases";
+import { conditionsIn, optionsOf, propertiesOf } from "@loom/databases";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { turnOf } from "../testing/claude-calls.ts";
 import { DatabaseWindow } from "../testing/database-window.ts";
@@ -279,7 +279,7 @@ const inShort = async (now: () => Promise<OpenedVersion["content"]["setup"] & ob
       shown: shown
         .filter((id) => !setup.properties.find((each) => each.id === id)?.deleted)
         .map(nameOf),
-      filters: filters.map((each) => `${nameOf(each.property)} ${each.test}`),
+      filters: conditionsIn(filters).map((each) => `${nameOf(each.property)} ${each.test}`),
       sorts: sorts.map(({ property }) => nameOf(property)),
     })),
   };

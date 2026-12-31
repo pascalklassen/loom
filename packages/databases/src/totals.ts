@@ -30,6 +30,7 @@ export const totalsFor: Record<PropertyType, readonly TotalKind[]> = {
   choice: ["filled", "empty"],
   tags: ["filled", "empty"],
   pages: ["filled", "empty"],
+  files: ["filled", "empty"],
   // A Task always has one.
   status: [],
   // One that works has those of what it gives (`shownType`).

@@ -7,6 +7,7 @@ import { t } from "@loom/language";
 import { columnsFrom } from "./boards.ts";
 import { daysFrom } from "./calendars.ts";
 import { tilesOf } from "./dashboards.ts";
+import { conditionsIn } from "./filters.ts";
 import { groupsFrom } from "./groups.ts";
 import { hasDays, hasGroups } from "./layout-kinds.ts";
 import { totalInFull, totalsShown } from "./setup-words.ts";
@@ -25,7 +26,7 @@ export function lostFrom(
   const isLost = (asked: Parameters<typeof skippedBecause>[1]) =>
     skippedBecause(before, asked) === null && skippedBecause(after, asked) !== null;
   const nameOf = (id: string) => before.properties.find((each) => each.id === id)?.name ?? "";
-  const lost: string[] = view.filters
+  const lost: string[] = conditionsIn(view.filters)
     .filter(isLost)
     .map((each) => t("databases.lost.filter", { asked: conditionInWords(before, each) }));
   for (const each of view.sorts.filter(isLost)) {

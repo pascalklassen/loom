@@ -19,7 +19,12 @@ import { inFigures, t } from "@loom/language";
 import type { OffLimits } from "./agents/agent.ts";
 import { createAgentAdapter, type AgentChoice } from "./agents/agent-choice.ts";
 import { attachmentsDir } from "./attachments/attachment-files.ts";
-import { chatHolder, firstMessageHolder, pageHolder } from "./attachments/attachment-holders.ts";
+import {
+  chatHolder,
+  databaseHolder,
+  firstMessageHolder,
+  pageHolder,
+} from "./attachments/attachment-holders.ts";
 import { photoRoutes } from "./photos/photo-route.ts";
 import { photoKeyFile, Photos } from "./photos/photos.ts";
 import { attachmentRoutes } from "./attachments/attachment-route.ts";
@@ -92,6 +97,7 @@ import { defaultWorktreeRoot, Worktrees } from "./worktrees/worktrees.ts";
 import { forThePerson } from "./settings/for-the-person.ts";
 import { inKeptLanguage, keepLanguage, keptLanguage } from "./settings/kept-language.ts";
 import { originProblem } from "./public-origin.ts";
+import { WebsiteTitles } from "./websites/website-titles.ts";
 
 export interface LoomServerOptions {
   /** 0 picks a free port. */
@@ -119,7 +125,7 @@ export interface LoomServerOptions {
   pathSource?: PathSource;
   /** The time everything stored goes by. Default: the system's. */
   clock?: Clock;
-  /** Where pictures on websites are fetched from. Default: the internet. */
+  /** Where pictures on websites, and the titles of their pages, are fetched from. Default: the internet. */
   web?: Web;
   /** Takes pictures of a Page. Default: nobody can. */
   pictures?: Pictures;
@@ -368,7 +374,12 @@ async function startLoom(
     db: stores.db,
     dir: join(options.dataDir, attachmentsDir),
     now,
-    holders: [pageHolder(stores.db), chatHolder(stores.db), firstMessageHolder(stores.db)],
+    holders: [
+      pageHolder(stores.db),
+      databaseHolder(stores.db),
+      chatHolder(stores.db),
+      firstMessageHolder(stores.db),
+    ],
     backups: () => backups.attachmentCopies,
     onAdded: (id) => texts.added(id),
   });
@@ -429,6 +440,7 @@ async function startLoom(
   });
   const web = options.web ?? theWeb();
   const pictures = new PictureFetcher(web, attachments);
+  const websiteTitles = new WebsiteTitles(web);
   const photos = new Photos(options.dataDir, web, pictures);
   const sessions = new Sessions({
     db: stores.db,
@@ -637,6 +649,7 @@ async function startLoom(
     crashes: new CrashReports(options.build),
     attachments,
     pictures,
+    websiteTitles,
     photos,
     backups,
     exports,

@@ -1,4 +1,4 @@
-import type { View, ViewCondition } from "@loom/contract";
+import type { ConditionGroup, View, ViewCondition } from "@loom/contract";
 import { viewsOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
@@ -318,6 +318,102 @@ export const FilterWithTwoConditions = meta.story({
     await expect(panel.getByRole("button", { name: "Which State: any under Done" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Which Size: Small" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Close Filter" })).toBeVisible();
+  },
+});
+
+const soonOrNoDay: ConditionGroup = {
+  match: "any",
+  filters: [
+    { property: jobs.due.id, test: "next-7-days" },
+    { property: jobs.due.id, test: "empty" },
+  ],
+};
+
+/** Conditions that count as one line stand a step further in, with an "all" or "any" of their own. */
+export const FilterWithAGroup = meta.story({
+  ...inViews([{ name: "Soon or whenever", filters: [isOpen, soonOrNoDay] }]),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await expect(rowTitles(canvas)).toEqual([
+      "Mend the fence",
+      "Order seed potatoes",
+      "Clean out the greenhouse, and wash the panes inside and out",
+      "Sow broad beans",
+    ]);
+    const panel = await panelOf(canvas, userEvent, "Filter");
+    await expect(panel.getByRole("button", { name: "How many must be true: all" })).toBeVisible();
+    await expect(
+      panel.getByRole("button", { name: "How many of the group must be true: any" }),
+    ).toBeVisible();
+    const group = within(panel.getByRole("list", { name: "Condition group" }));
+    await expect(group.getAllByRole("listitem")).toHaveLength(2);
+  },
+});
+
+/** A group starts with one condition, takes more, and goes with its last one or at once. */
+export const AGroupIsMade = meta.story({
+  ...inViews([{ name: "Open", filters: [isOpen] }]),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    const panel = await panelOf(canvas, userEvent, "Filter");
+    const press = async (name: string) =>
+      userEvent.click(await panel.findByRole("button", { name }));
+    const asked = () => viewNow(loaded, "Open").filters;
+    const noDay = { property: jobs.due.id, test: "empty" };
+    await press("Add a condition group");
+    await userEvent.click(await item("Size"));
+    await waitFor(() => expect(asked()).toEqual([isOpen, { match: "any", filters: [isSmall] }]));
+    await press("Add to the group");
+    await userEvent.click(await item("Due"));
+    await press("What Due must be: is today");
+    await userEvent.click(await item("is empty"));
+    await waitFor(() =>
+      expect(asked()).toEqual([isOpen, { match: "any", filters: [isSmall, noDay] }]),
+    );
+    const titles = () =>
+      canvas
+        .getAllByRole("rowheader", { hidden: true })
+        .map((each: HTMLElement) => each.textContent);
+    await expect(titles()).toEqual([
+      "Order seed potatoes",
+      "Clean out the greenhouse, and wash the panes inside and out",
+      "Sow broad beans",
+    ]);
+
+    await press("How many of the group must be true: any");
+    await userEvent.click(await item("all"));
+    await waitFor(() => expect(asked()[1]).toMatchObject({ match: "all" }));
+    await press("Remove the condition on Size");
+    await press("Remove the condition on Due");
+    await waitFor(() => expect(asked()).toEqual([isOpen]));
+
+    await press("Add a condition group");
+    await userEvent.click(await item("Size"));
+    await press("Remove the condition group");
+    await waitFor(() => expect(asked()).toEqual([isOpen]));
+  },
+});
+
+/** One in a group whose Property was deleted is skipped as any is, and the rest of it counts. */
+export const FilterWithAGroupOnAPhone = meta.story({
+  ...inViews([
+    {
+      name: "Soon or whenever",
+      filters: [
+        isOpen,
+        {
+          ...soonOrNoDay,
+          filters: [...soonOrNoDay.filters, { property: jobs.hours.id, test: "today" }],
+        },
+      ],
+    },
+  ]),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    const panel = await panelOf(canvas, userEvent, "Filter");
+    await expect(panel.getByRole("button", { name: "Remove the condition group" })).toBeVisible();
+    await expect(panel.getByText("is of another type now, so this is skipped")).toBeVisible();
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   },
 });
 

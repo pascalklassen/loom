@@ -7,6 +7,7 @@ import {
   type DatabaseSetup,
   type View,
   type ViewChart,
+  type ViewCondition,
   type ViewLayout,
 } from "@loom/contract";
 import {
@@ -69,10 +70,13 @@ function tableInWords(setup: DatabaseSetup, view: View): string {
   ].join(", ");
 }
 
-/** "a calendar with its rows on the days of Due" */
+/** "a calendar with its rows on the days of Due", "a calendar that shows a week with its hours, its rows …" */
 function calendarInWords(setup: DatabaseSetup, view: View): string {
   const from = daysFrom(setup, view);
-  if (from.on) return `a calendar with its rows on the days of ${from.on.name}`;
+  if (from.on) {
+    const shows = view.calendar.step === "week" ? "that shows a week with its hours, " : "with ";
+    return `a calendar ${shows}its rows on the days of ${from.on.name}`;
+  }
   return from.lost
     ? `a calendar without days [skipped: ${from.lost.name} was deleted, or gives no day now]`
     : "a calendar without days [it takes them from no Property]";
@@ -151,12 +155,17 @@ export function viewForAgent(setup: DatabaseSetup, view: View): string {
     skippedBecause(setup, asked)
       ? " [skipped: that Property or value was deleted, or is of another type now]"
       : "";
+  const condition = (each: ViewCondition) => `${conditionInWords(setup, each)}${skipped(each)}`;
   const about = [
     layoutInWords[layout](setup, view),
     ...(filters.length > 0
       ? [
           `rows where ${match} of these ${match === "all" ? "are" : "is"} true: ${filters
-            .map((each) => `${conditionInWords(setup, each)}${skipped(each)}`)
+            .map((each) =>
+              "filters" in each
+                ? `${each.match} of (${each.filters.map(condition).join(", ")})`
+                : condition(each),
+            )
             .join(", ")}`,
         ]
       : ["all rows"]),

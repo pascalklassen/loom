@@ -56,7 +56,9 @@ export class SampleAttachmentServer implements AttachmentServer {
   isFull = false;
   /** The pictures it can fetch from websites, by their address. One can take its time. */
   readonly websites = new Map<string, FetchedPicture | Promise<FetchedPicture | null>>();
-  /** The addresses it was asked to fetch. */
+  /** What the pages at these addresses call themselves. One can take its time. */
+  readonly titles = new Map<string, string | Promise<string | null>>();
+  /** The addresses it was asked to fetch, for a picture or for a title. */
   readonly fetched: string[] = [];
 
   states = async (ids: string[]) =>
@@ -85,6 +87,11 @@ export class SampleAttachmentServer implements AttachmentServer {
   fetchPicture = async (address: string): Promise<FetchedPicture | null> => {
     this.fetched.push(address);
     return (await this.websites.get(address)) ?? null;
+  };
+
+  titleOf = async (address: string): Promise<string | null> => {
+    this.fetched.push(address);
+    return (await this.titles.get(address)) ?? null;
   };
 
   url = (id: string, name: string, options?: { save?: boolean }): string => {

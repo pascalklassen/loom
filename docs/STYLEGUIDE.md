@@ -638,8 +638,9 @@ no Save button and nothing that says "saved".
   what the Page says, so no Version has it, and an old Version shows in it too. A phone
   has no such line.
 - "Lock" in its "…" has a Page stay as it is, on every device: title, icon, cover, style and
-  text. While it is locked the top bar says "Locked", with the sign alone where the bar is
-  short (`LockedSign`), and a press there unlocks it, with "Lock again" in the line that says so.
+  text. While it is locked the top bar says "Locked" (`LockedSign`), and a press there unlocks
+  it, with "Lock again" in the line that says so. On a phone, and in the card of a row, the sign
+  stands beside the icon, so that the bar keeps its room for the name.
   Nothing that would change it is offered, but for "Style" and a row's "Rename", which are
   withheld with the reason. What isn't the Page's own can still change: the values of a
   row, the rows a View in its text shows, and what a button there adds; how those are set up
@@ -792,6 +793,11 @@ no Save button and nothing that says "saved".
   pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,
   and a link to it if there is none. What is copied out of Loom, a picture in a
   cell, a quote or a callout, and one in Markdown stay links.
+- An address that is pasted alone, or a few with one in each line, is a link at once and
+  says the website's title as soon as Loom has it (`naming-links.ts`), without a sign that
+  it is on its way. Ctrl+Z brings the address back. One that is copied out of Loom, and one
+  that is typed, stay the address; typed, it is a link from the space or `Enter` after it
+  (`linking-addresses.ts`), and Ctrl+Z takes the link alone away.
 - A Page without a text offers "Ask Claude to write it" and "Make it a Database" beside
   each other under its first line, until something is written.
 - A menu gives the caret back where it was.
@@ -998,6 +1004,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped. While
   that Property is in the Trash, the line has its Restore.
+- A condition group in a filter is a line that has lines: a step further in along a rule at
+  its left, with its own "any of these" on top and "Add to the group" under them. It starts
+  with one condition, and goes with its last. In a sentence it stands in brackets: "Size is
+  Small and (Due is today or Due is empty)".
 - "Find rows" is a magnifier before Filter, which makes room for a field in its place; on a
   narrow screen it is in the View's "…", and the field has a line of its own under the bar. It
   leaves the rows that have all the words in their title or in a value that shows, counts
@@ -1110,10 +1120,21 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   week, and so do its "…" and the day picked there. Its end alone goes to another day by the
   row's right edge, with `Shift` as well, or by "+ End" where its day is picked. A calendar by a Formula, or by when a
   row was made, moves nothing and has no "+".
+- A View's "…" has a calendar show a week instead, under "Time shown": the same line of days
+  with what is for whole days, and under it their hours (`HoursOfDays`). A row that has a time
+  and takes less than a day stands there in `chosen`, as long as it takes; one of half an hour or less has one
+  line, and those at the same time share the width. The hours from 8 to 20 show, or as far as
+  the week's rows go, and "Earlier hours" and "Later hours" show the others: the Page scrolls,
+  never the hours by themselves. A line in `primary` goes over today at the time it is.
+- A press on a free hour starts a row of an hour there. A dragged row goes a quarter of an hour
+  at a time, with a line around where it would stand, and its lower edge ends it at another
+  time. On the days over the hours it loses its time, and a whole day dropped on the hours gets
+  one. `Alt` with up and down moves a row there a quarter of an hour, and its end with `Shift`.
 - Rows without a day are counted under the month, "2 rows without a day", and a press
   lists them there; one dragged off the month loses its day.
 - Under `narrowUnder` a calendar is the kit's `Calendar` with a dot under each day that has
-  rows, and the picked day's rows as a list under it.
+  rows, and the picked day's rows as a list under it. A week is one line of it, with the picked
+  day's hours under the list.
 - A calendar without a Date says why, and offers each Property it could go by, or "Add a
   Date". One whose Date is in the Trash has Restore first. Like a board, it never picks
   another one by itself.
@@ -1171,6 +1192,12 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   A name that isn't there can be made in the list, but a status only in its Property's
   `Panel`, to which the last line leads. In Pages, "New Page" is last and the linked
   ones stand on top, in ink, where Shift+Tab reaches them from the field.
+- Files stand side by side in a value (`HeldFiles`): a picture small, without its name, any
+  other as a sign and its name. The value opens a `Panel` that lists each with its whole name,
+  a press on which opens it, and an X; "Add files" is below. Files are also dropped on the
+  value, which has a ring meanwhile, or pasted while its `Panel` is open. One on its way says
+  how far it is, and one that failed has "Try again" there. In a gallery the first picture
+  is a row's, if it has no cover and none in its text.
 - A row's title is changed where it stands in a table or a list: by the pencil that comes at
   its end under the pointer in a table, with F2 on the title, or by "Rename" in the row's
   "…" (`RowTitleField`). Enter and leaving keep it, Tab keeps it and goes on, Esc doesn't.

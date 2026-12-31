@@ -19,6 +19,7 @@ import {
   skippedBecause,
   sortsOf,
   sortWays,
+  titleAndProperties,
   totalKindName,
   totalsOfColumn,
 } from "@loom/databases";
@@ -26,8 +27,8 @@ import { spoken, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { ArrowUpDown, ListFilter } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { ConditionAsked } from "./condition-asked.tsx";
+import { useRef, useState, type ReactNode } from "react";
+import { ConditionAsked, lastWords } from "./condition-asked.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { NameField } from "./name-field.tsx";
 import { inTrash, Line, signed, Skipped } from "./panel-lines.tsx";
@@ -243,7 +244,8 @@ export function AddTotal({ setup, view, change }: Of) {
 
 function Filters({ setup, view, change, inPage }: Asked) {
   const { filters, match } = view;
-  const properties = propertiesOf(setup);
+  const list = useRef<HTMLUListElement>(null);
+  const properties = titleAndProperties(setup);
   const askable = properties.filter(isAskable);
   const set = (next: ViewCondition[]) => change({ filters: next });
   return (
@@ -264,7 +266,7 @@ function Filters({ setup, view, change, inPage }: Asked) {
         </div>
       )}
       {filters.length > 0 && (
-        <ul aria-label={t("databases.lines.conditions")} className="flex flex-col gap-2">
+        <ul ref={list} aria-label={t("databases.lines.conditions")} className="flex flex-col gap-2">
           {filters.map((condition, index) => {
             const drop = () => set(filters.toSpliced(index, 1));
             const property = properties.find(({ id }) => id === condition.property);
@@ -293,30 +295,27 @@ function Filters({ setup, view, change, inPage }: Asked) {
           })}
         </ul>
       )}
-      {askable.length === 0 ? (
-        <p className="px-1 text-muted-foreground">{t("databases.lines.noProperty")}</p>
-      ) : (
-        <AddFrom
-          label={t("databases.lines.addCondition")}
-          choices={askable.map(signed)}
-          onAdd={(id) =>
-            set([
-              ...filters,
-              newCondition(
-                properties.find((each) => each.id === id)!,
-                inPage,
-              ),
-            ])
-          }
-        />
-      )}
+      <AddFrom
+        label={t("databases.lines.addCondition")}
+        choices={askable.map(signed)}
+        thenTo={() => lastWords(list.current)}
+        onAdd={(id) =>
+          set([
+            ...filters,
+            newCondition(
+              properties.find((each) => each.id === id)!,
+              inPage,
+            ),
+          ])
+        }
+      />
     </>
   );
 }
 
 function Sorts({ setup, view, change }: Of) {
   const { sorts } = view;
-  const properties = propertiesOf(setup);
+  const properties = titleAndProperties(setup);
   const left = properties.filter(
     (property) => isSortable(property) && !sorts.some((sort) => sort.property === property.id),
   );

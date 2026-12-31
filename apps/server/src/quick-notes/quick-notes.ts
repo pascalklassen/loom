@@ -144,6 +144,7 @@ export class QuickNotes {
     switch (edit.type) {
       case "steps":
       case "icon":
+      case "style":
       case "value":
         return false;
       case "made":

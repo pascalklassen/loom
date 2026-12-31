@@ -43,6 +43,54 @@ const recordMessages = (app: ElectronApplication) =>
 const messages = (app: ElectronApplication) =>
   app.evaluate(() => (globalThis as { shown?: string[] }).shown ?? []);
 
+interface Answer {
+  id: string;
+  property: { id: string };
+}
+
+/** Makes a row that is reminded of in the next minute, or the one after; answers where it is. */
+async function dueSoon(now: number): Promise<string> {
+  // It runs in the page, which has nothing of this file.
+  /* oxlint-disable unicorn/consistent-function-scoping */
+  const call = async (name: string, input: unknown): Promise<Answer> => {
+    const response = await fetch(`/rpc/${name}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ json: input }),
+    });
+    return ((await response.json()) as { json: Answer }).json;
+  };
+  const two = (part: number) => String(part).padStart(2, "0");
+  /* oxlint-enable unicorn/consistent-function-scoping */
+  const project = await call("project/add", { name: "House" });
+  const place = { projectId: project.id, workspaceId: null };
+  const { id: databaseId } = await call("page/create", {
+    ...place,
+    parentId: null,
+    title: "Loans",
+    database: true,
+  });
+  const { property } = await call("database/addProperty", {
+    databaseId,
+    name: "Due",
+    type: "date",
+  });
+  const due = new Date(now + 60_000);
+  const day = `${due.getFullYear()}-${two(due.getMonth() + 1)}-${two(due.getDate())}`;
+  const row = await call("page/create", {
+    ...place,
+    parentId: databaseId,
+    title: "Return the books",
+    values: { [property.id]: day },
+  });
+  await call("database/changeProperty", {
+    databaseId,
+    propertyId: property.id,
+    remind: [{ before: 0, at: `${two(due.getHours())}:${two(due.getMinutes())}` }],
+  });
+  return `/pages/${row.id}`;
+}
+
 /** Whether the process `pid` is still there. */
 function alive(pid: number): boolean {
   try {
@@ -52,6 +100,46 @@ function alive(pid: number): boolean {
     return false;
   }
 }
+
+test("a reminder is the system's notification while the window is closed, and leads to its row", async ({
+  userData,
+}) => {
+  // Reminders go by the minute, and the app by the computer's clock.
+  test.setTimeout(120_000);
+  const app = await launchApp(userData, { env: withTray });
+  try {
+    const window = await desktopWindow(app);
+    await sidebar(window);
+    await recordMessages(app);
+    // What the system would show is recorded, and clicked by the test.
+    await app.evaluate(({ Notification }) => {
+      const kept = globalThis as { notified?: Electron.Notification[] };
+      kept.notified = [];
+      Notification.isSupported = () => true;
+      Notification.prototype.show = function show(this: Electron.Notification) {
+        kept.notified!.push(this);
+      };
+    });
+    const notified = () =>
+      app.evaluate(() =>
+        (globalThis as { notified?: Electron.Notification[] }).notified!.map(({ title }) => title),
+      );
+    await closeWindow(app);
+    await expect.poll(() => windows(app)).toEqual({ open: 1, shown: 0 });
+
+    // Due in the next minute, by the computer's clock.
+    const path = await window.evaluate(dueSoon, Date.now());
+    await expect.poll(notified, { timeout: 90_000 }).toEqual(["Today: Return the books"]);
+    await app.evaluate(() =>
+      (globalThis as { notified?: Electron.Notification[] }).notified![0]!.emit("click"),
+    );
+    await expect.poll(() => windows(app)).toEqual({ open: 1, shown: 1 });
+    await expect.poll(() => new URL(window.url()).pathname).toBe(path);
+    await expect(window.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
+  } finally {
+    await app.close();
+  }
+});
 
 test("closing the window keeps Loom running, and starting it again brings the window back", async ({
   userData,

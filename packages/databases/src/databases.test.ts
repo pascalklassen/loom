@@ -392,6 +392,7 @@ test("a new Database has one table that shows its Properties", () => {
         gallery: { size: "medium", preview: true },
         timeline: { until: null, step: "month" },
         tiles: [],
+        block: null,
         colours: [],
       },
     ],

@@ -226,6 +226,7 @@ export class Reminders {
     const { title, body } = forThePerson(this.#options.db, () => remindedInWords(reminded, today));
     const over = new Date(`${day}T23:59:59`).getTime() - this.#options.clock.now();
     this.#options.notifier.remind(
+      id,
       {
         title,
         body,

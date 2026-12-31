@@ -95,6 +95,7 @@ import {
   staysAsItWas,
   valueOf,
   valuesOf,
+  viewsDrawnBy,
   valuesOfRows,
   type Reader,
   type SetupChange,
@@ -543,6 +544,11 @@ export class Databases {
       sees,
       held,
     });
+  }
+
+  /** The Views that a Custom block draws, but for those in a Page's text. */
+  viewsDrawnBy(blockId: string): { databaseId: string; viewId: string }[] {
+    return viewsDrawnBy(this.#db, blockId);
   }
 
   /** The Pages whose text may have a View that names one of these Properties or values. */

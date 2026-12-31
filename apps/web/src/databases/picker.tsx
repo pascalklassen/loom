@@ -11,7 +11,7 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { cn } from "@loom/ui/lib/class-names";
 import { Check, ChevronDown, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 interface Choice<Id> {
   id: Id;
@@ -94,11 +94,15 @@ export function AddFrom({
   label,
   choices,
   onAdd,
+  thenTo,
 }: {
   label: string;
   choices: readonly Choice<string>[];
   onAdd: (id: string) => void;
+  /** What has the focus once one was added, if there is something to go on with. */
+  thenTo?: () => HTMLElement | null | undefined;
 }) {
+  const added = useRef(false);
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -107,9 +111,25 @@ export function AddFrom({
           {label}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-w-72">
+      <DropdownMenuContent
+        align="start"
+        className="max-w-72"
+        onCloseAutoFocus={(event) => {
+          const next = added.current && thenTo?.();
+          added.current = false;
+          if (!next) return;
+          event.preventDefault();
+          next.focus();
+        }}
+      >
         {choices.map(({ id, name, sign }) => (
-          <DropdownMenuItem key={id} onSelect={() => onAdd(id)}>
+          <DropdownMenuItem
+            key={id}
+            onSelect={() => {
+              added.current = true;
+              onAdd(id);
+            }}
+          >
             {sign}
             <span className="truncate">{name}</span>
           </DropdownMenuItem>

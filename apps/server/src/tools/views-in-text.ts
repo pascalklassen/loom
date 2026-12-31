@@ -27,7 +27,10 @@ import {
 } from "@loom/contract";
 import {
   titleNameOf,
+  askedTitle,
   asksForValue,
+  asksForWords,
+  conditionCounts,
   columnsFrom,
   daysFrom,
   foldedOf,
@@ -39,7 +42,6 @@ import {
   shownAtFirst,
   shownIn,
   shownType,
-  skippedBecause,
   sortsOf,
   hasDays,
   hasGroups,
@@ -64,12 +66,12 @@ import type { ViewWords } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import { whatIsWrong } from "../agents/wrong-input.ts";
-import { conditionGiven, conditionOf, refusingUnseen, settingsGiven } from "./change-views.ts";
+import { conditionGiven, conditionOf, seenBy, settingsGiven } from "./change-views.ts";
 import { aboutNewRows, newRowWords } from "./new-row-in-text.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, gallery, timeline, tiles, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, gallery, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
   aboutNewRows;
 
 type Line = keyof ViewInText;
@@ -84,6 +86,7 @@ const layoutLines: readonly Line[] = [
   "gallery",
   "timeline",
   "tiles",
+  "block",
   "totals",
   "folded",
   "on",
@@ -181,7 +184,7 @@ export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): 
             equal: [...asked].filter(([name, value]) => each.lines.get(name) === value).length,
           }))
           .toSorted((a, b) => b.equal - a.equal)[0];
-        return settingsIn(asked, setup, like, refusingUnseen(tools, database));
+        return settingsIn(asked, setup, like, seenBy(tools, database));
       });
       const names = namesIn(lines.views);
       const more = settings.slice(1).map((each, index) => ({ ...each, name: names[index + 1]! }));
@@ -333,6 +336,9 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
           })),
         }
       : {}),
+    ...(view.layout === "custom" && view.block !== null
+      ? { block: pageAddressOf(view.block) }
+      : {}),
     ...(totals.length > 0
       ? {
           totals: totals.map(({ property, total, label }) => ({
@@ -359,7 +365,7 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
     ...(sortsOf(setup, view).length > 0
       ? {
           sorts: sortsOf(setup, view).map(({ property, down }) => ({
-            property: nameOf(property)!,
+            property: property === titleColumn ? titleNameOf(setup) : nameOf(property)!,
             ...(down ? { down } : {}),
           })),
         }
@@ -373,9 +379,10 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
 /** A condition by the names of what it asks; null for one that counts for nothing now. */
 function conditionSaid(setup: DatabaseSetup, condition: ViewCondition) {
   const { property: id, test, value } = condition;
-  const property = setup.properties.find((each) => each.id === id);
-  if (!property || skippedBecause(setup, condition)) return null;
+  const property = [askedTitle(setup), ...setup.properties].find((each) => each.id === id);
+  if (!property || !conditionCounts(setup, condition)) return null;
   if (typeof value === "number") return { property: property.name, test, number: value };
+  if (asksForWords(test)) return { property: property.name, test, words: String(value) };
   const option = asksForValue(test) ? optionOf(property, value ?? null) : undefined;
   return {
     property: property.name,
@@ -427,8 +434,9 @@ function settingsIn(
   lines: Lines,
   setup: DatabaseSetup,
   like: { view: ViewSettings; lines: Lines } | undefined,
-  refuseUnseen: ReturnType<typeof refusingUnseen>,
+  seen: ReturnType<typeof seenBy>,
 ): ViewSettings {
+  const { refuseUnseen } = seen;
   const plain = { ...plainView, shown: shownAtFirst(setup) };
   const { filters: had = [], sorts = [], colours: coloured = [] } = like?.view ?? {};
   const isAsThere = (name: Line) => like !== undefined && like.lines.get(name) === lines.get(name);
@@ -440,7 +448,7 @@ function settingsIn(
   const setting = <Name extends "match" | "sorts" | "shown" | "widths">(name: Name) =>
     like && isAsThere(name)
       ? like.view[name]
-      : (settingsGiven({ [name]: of(name) }, setup, { ...plain, sorts }, refuseUnseen)[name] ??
+      : (settingsGiven({ [name]: of(name) }, setup, { ...plain, sorts }, seen)[name] ??
         plain[name]);
   const filters = () =>
     of("filters")?.map((each) =>
@@ -462,13 +470,15 @@ function settingsIn(
       };
     }) ?? [];
   const laidOut = () => {
-    const { by, on, folded, groups, chart, gallery, timeline, tiles, totals } = like?.view ?? plain;
+    const { by, on, folded, groups, chart, gallery, timeline, tiles, block, totals } =
+      like?.view ?? plain;
     const layout = of("layout") ?? "table";
     const isFolding = isInLines(layout);
     const isChart = layout === "chart";
     const isGallery = layout === "gallery";
     const isTimeline = layout === "timeline";
     const isDashboard = layout === "dashboard";
+    const isCustom = layout === "custom";
     const asked = {
       layout,
       ...(layout === "board" ? { columnsFrom: of("columnsFrom"), folded: of("folded") } : {}),
@@ -478,6 +488,7 @@ function settingsIn(
       ...(isGallery ? { gallery: of("gallery") } : {}),
       ...(isTimeline ? { timeline: of("timeline") } : {}),
       ...(isDashboard ? { tiles: of("tiles") } : {}),
+      ...(isCustom ? { block: of("block") } : {}),
       ...(hasTotals(layout) ? { totals: of("totals") } : {}),
     };
     // What is folded of a table's groups is no line where it can't be said.
@@ -494,9 +505,10 @@ function settingsIn(
       gallery: isGallery ? plain.gallery : gallery,
       timeline: isTimeline ? plain.timeline : timeline,
       tiles: isDashboard ? plain.tiles : tiles,
+      block: isCustom ? plain.block : block,
       totals: hasTotals(layout) ? [] : totals,
       folded: [],
-      ...settingsGiven(asked, setup, { ...plain, by, on }, refuseUnseen),
+      ...settingsGiven(asked, setup, { ...plain, by, on }, seen),
       ...(isFoldedAsBefore ? { folded } : {}),
     };
   };
@@ -516,6 +528,7 @@ function settingsIn(
           gallery: like.view.gallery,
           timeline: like.view.timeline,
           tiles: like.view.tiles,
+          block: like.view.block,
           totals: like.view.totals,
           folded: like.view.folded,
           on: like.view.on,

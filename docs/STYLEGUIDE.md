@@ -633,6 +633,9 @@ no Save button and nothing that says "saved".
   and "Show the code" in its "…" (`apps/web/src/blocks`). What Loom has to say of it is on a
   card over it, with Ask Claude: that something in it failed, in the code's own words, since
   Claude mends it by them, or that it drew nothing. It wears the Theme by its tokens.
+- A View that a Custom block draws has the block where a layout's rows stand, with Loom's own
+  line of Views, Filter, Sort and New over it. On the block's own Page the first such View's
+  rows show, with a link to it over them.
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).
@@ -675,6 +678,11 @@ no Save button and nothing that says "saved".
   written as; it never waits.
 - "Copy link" is in the "…" of whatever opens as a page, and in Code in the menu of a
   file and of the selected lines. Pasted into a Page, the address becomes such a link.
+- From two headings on, a Page has an outline (`outline-lines.tsx`): thin lines at its right
+  edge, in the middle of what is in sight, longer for larger headings, and in ink for the one
+  the person is reading under. Resting on them opens the headings without taking the caret;
+  a press on one goes there and puts the caret in it, and opens the sections around it. A
+  phone has the same list under "Outline" in the "…", and so has a Page with a chat over it.
 - "Copy as Markdown" stands under "Copy link" for a Page (`copy-page.ts`): what its file in
   an export says, with links and pictures that lead into Loom. The text comes from the
   server, so the toast says "Copying…" first, and why when nothing was copied.
@@ -744,6 +752,14 @@ no Save button and nothing that says "saved".
 - Its icon stands over the title: a plain sign until the person picks an emoji
   (`EmojiPanel`, in a `Popover`). Lists, rows and the way in the top bar show it
   before the name, through `PageIcon`.
+- A cover stands across the whole width over the icon and the title (`CoverStrip`), low, medium
+  or high, and lower on a phone. An emoji overlaps its lower edge; the plain sign and any
+  line above the title stay below it. Without one, "Add cover" stands beside the icon when
+  the pointer or the focus is on the head, and always under touch. "Change cover" and
+  "Reposition" stand on it in the same way. "Add cover" and "Change cover" open
+  `CoverPanel`: the gradients, an own picture and the height. A picture is
+  moved with the pointer or the arrow keys, saved with "Done". No words of the Page
+  ever stand on a cover.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".
@@ -795,7 +811,8 @@ no Save button and nothing that says "saved".
   say for how many of its rows they are (`repeat-each.tsx`).
 - An old Version shows words that went struck through and words that came with a
   line under them. A block that is new or gone is filled whole, with a diff's edge.
-  The icon before stands struck through beside the new one. A row's values stand in
+  The icon before stands struck through beside the new one. It has the cover it had, and a line
+  over the title says when that came, changed or went, with a sample of the one before. A row's values stand in
   their lines as on its page, marked the same way.
 
 ## An export
@@ -812,6 +829,23 @@ and a Project, and in Settings for everything. All open the shell's one `ExportD
 - A folder that is there already is no failure: the dialog names the new one, and offers
   another place. What didn't work says why in `destructive`, then in grey what is left
   on the disk, and no more than Loom knows of it.
+
+## A Page on paper
+
+- "Print…" and "Save as PDF…" stand after "Export…" in a Page's "…". A browser has one, "Print
+  or save as PDF…", because its own dialog does both. `Mod+P` prints the Page that shows.
+- Paper has the Page alone: its cover, its icon, its title, a row's values that aren't empty, and its text
+  or the View that shows. It is drawn once more for this, as wide as a sheet
+  (`apps/web/src/print/printed-page.tsx`), and always on the Theme's light side.
+- Nothing is left out because it would have to be pressed for: every row shows, sections are
+  open, long words and code go on to the next line, and what is wider than the sheet is made
+  smaller. A View's groups and columns that are folded stay folded.
+- Nothing to press is on it. A kit `Button` is left out by itself; one that says something, as
+  "2 rows without a day" does, stays with `data-on-paper`, and what else is only for the screen
+  goes with `data-on-screen`. The variant `paper:` is for a class that holds there alone.
+- A day is written whole there, never "Today": paper is read on another one.
+- What a new block or View layout looks like on paper is part of building it:
+  `print/printing.stories.tsx` shows sheets, and a browser's print preview how they break.
 
 ## An import
 
@@ -850,7 +884,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   shows, in words, as many as have room. It has the Groups, the totals and the order by hand
   that a table has, and no names of columns. On a narrow screen it is what a table is there.
 - A gallery is a card for each row, side by side in as many columns as have room. Over the
-  title is a glance at its Page: the first picture, which fills its place, or else the first words in
+  title is a glance at its Page: the picture of its cover or else the first one in its text, which fills its place, or else the first words in
   secondary text on `sidebar`, or nothing. "Card size" and "Preview of the page" stand in
   the View's "…". A dragged card goes in front of another, with a line at its side. On a narrow
   screen two cards stand side by side, and of the large ones one.
@@ -886,8 +920,17 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped. While
   that Property is in the Trash, the line has its Restore.
+- "Find rows" is a magnifier before Filter, which makes room for a field in its place; on a
+  narrow screen it is in the View's "…", and the field has a line of its own under the bar. It
+  leaves the rows that have all the words in their title or in a value that shows, counts
+  as they are typed, and changes nothing of the View: it is for whoever looks now alone. Esc
+  and its X have all rows back. Figures, a chart and a dashboard have none.
 - A Number is asked for in a field of the panel (`NumberAsked`), read as its values are:
-  15 is 15% under percent. What can't be read stays, with the reason under it.
+  15 is 15% under percent. What can't be read stays, with the reason under it. Words to look
+  for in a Text, a Web address or the titles are typed in one too (`WordsAsked`), which has the
+  focus once such a line was added. A line without words yet counts for nothing.
+- The titles can be asked about and sorted by as any Text, by their column's name. They stand
+  first where a line is added.
 - Totals are a line under the table, each under its column: a caption for what it is, then
   the value in ink. The line is there once there is one, and stays at the bottom of the
   window while the table goes on under it. A press on a place in it picks a total, as a
@@ -987,7 +1030,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - A column's name opens a menu: its Property's panel ("Edit"), sorting, its place, its
   width, "Hide in this View", for a Date, or a Formula that gives one, "Due date" once rows
   are Tasks, and, last, "Delete". The marked one has a sign of its own (`DueSign`). The
-  View's "…" has the same, as a list has no columns. The titles' column has "Edit", "Total" and its width
+  View's "…" has the same, as a list has no columns. The titles' column has "Edit", sorting, "Total" and its width
   alone, and its `Panel` a name alone, as it is always there and first. A column's right
   edge drags it wider. Without a width a column fits what is in it, and the titles take
   the room that is left.
@@ -1110,7 +1153,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - What a Date reminds of, or a Formula that gives one, is under "Remind me" in its
   `Panel`: a line for each reminder with its day, picked or typed as a number of days, and
   its time (`ReminderSetup`). While no
-  Device has notifications on it says so there, with the way to Settings. In an open Loom a
+  Device has notifications on it says so there, with the way to Settings, but not in the
+  desktop app: that shows a notification of the system's by itself, unless its window is in
+  front (`apps/desktop/src/main/reminders.ts`). In an open Loom a
   reminder is a toast that stays, with "Open" and a quiet "Dismiss" (`RemindersInLoom`):
   "Tomorrow: Return the books" over the Database's name, or "3 for tomorrow" over the
   titles. Seen in one window, it goes from all.

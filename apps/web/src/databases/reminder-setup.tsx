@@ -9,6 +9,7 @@ import { Input } from "@loom/ui/components/input";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import { host } from "../host.ts";
 import { useDevices } from "../settings/devices-query.ts";
 import { devicesLink } from "../shell/links.ts";
 import { databaseNow } from "./database-query.ts";
@@ -178,10 +179,10 @@ function ReminderLine({
   );
 }
 
-/** Said while no Device would hear of it. */
+/** Said while no Device would hear of it. The desktop app does by itself. */
 function WhereItSays() {
   const devices = useDevices();
-  if (!devices || devices.some(({ push }) => push)) return null;
+  if (host.kind === "desktop" || !devices || devices.some(({ push }) => push)) return null;
   return (
     <p className="px-1 text-xs text-muted-foreground">
       <Filled text={t("databases.setup.remind.nowhere", { settings: slot })}>

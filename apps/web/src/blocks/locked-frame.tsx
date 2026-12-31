@@ -2,12 +2,19 @@
 // (docs/adr/0016-a-custom-block-runs-in-a-locked-frame.md). Loom hands it the code and its own
 // look, and gives it as much height as it draws.
 
-import { blockFrameRoute, fromBlock, type FromBlock, type ToBlock } from "@loom/blocks";
+import {
+  blockFrameRoute,
+  fromBlock,
+  type BlockRows,
+  type FromBlock,
+  type ToBlock,
+} from "@loom/blocks";
 import { spoken } from "@loom/language";
 import { bareFonts, bareTokens } from "@loom/ui/lib/bare-look";
 import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState } from "react";
+import { OnPaper } from "../databases/shown-rows.ts";
 
 type Trouble = Extract<FromBlock, { type: "trouble" }>;
 
@@ -26,23 +33,37 @@ function pressIn(
   frame.dispatchEvent(new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true }));
 }
 
+/** Whether the person pressed something in the frame a moment ago. Its presses count as Loom's page's too. */
+const isPressedIn = (frame: HTMLIFrameElement | null): boolean =>
+  frame !== null && document.activeElement === frame && navigator.userActivation.isActive;
+
 /** Runs `code`; other code needs another `LockedFrame`. */
 export function LockedFrame({
   code,
   title,
+  rows,
   onTrouble,
   onHeight,
+  onWantsRows,
+  onOpen,
 }: {
   code: string;
+  /** What the View it draws shows; undefined for none, and until that is known. */
+  rows?: BlockRows | undefined;
   /** What it is, for a screen reader. */
   title: string;
   /** Something in the code failed, in the block's own words. */
   onTrouble: (trouble: Trouble) => void;
   /** It drew, and is so many pixels tall now. */
   onHeight?: ((height: number) => void) | undefined;
+  /** Its code asks for rows. */
+  onWantsRows?: (() => void) | undefined;
+  /** The person pressed what leads to the page of one of `rows`. */
+  onOpen?: ((rowId: string) => void) | undefined;
 }) {
   const theme = useShownTheme();
-  const side = useShownSide();
+  const shown = useShownSide();
+  const side = use(OnPaper) ? "light" : shown;
   // Asked again by nobody: they are Loom's own files.
   const fonts = useQuery({
     queryKey: ["block-fonts", theme.name],
@@ -55,6 +76,29 @@ export function LockedFrame({
   const frame = useRef<HTMLIFrameElement>(null);
   const port = useRef<MessagePort | null>(null);
 
+  const hear = useEffectEvent((data: unknown) => {
+    const said = fromBlock.safeParse(data).data;
+    switch (said?.type) {
+      case "height":
+        setHeight(Math.min(said.height, tallest));
+        onHeight?.(said.height);
+        break;
+      case "trouble":
+        onTrouble(said);
+        break;
+      case "key":
+        pressIn(frame.current, said);
+        break;
+      case "wants-rows":
+        onWantsRows?.();
+        break;
+      case "open":
+        // It could say so of any Page, at any time.
+        if (isPressedIn(frame.current) && rows?.rows.some(({ id }) => id === said.id)) {
+          onOpen?.(said.id);
+        }
+    }
+  });
   useEffect(() => {
     if (!loaded || css === undefined) return;
     const look = { css, side };
@@ -64,20 +108,23 @@ export function LockedFrame({
     }
     const { port1, port2 } = new MessageChannel();
     port.current = port1;
-    port1.addEventListener("message", ({ data }) => {
-      const said = fromBlock.safeParse(data).data;
-      if (said?.type === "height") {
-        setHeight(Math.min(said.height, tallest));
-        onHeight?.(said.height);
-      }
-      if (said?.type === "trouble") onTrouble(said);
-      if (said?.type === "key") pressIn(frame.current, said);
-    });
+    port1.addEventListener("message", ({ data }) => hear(data));
     port1.start();
     const start: ToBlock = { type: "start", code, look, language: spoken() };
     // The frame has no origin to name, and only what the server put there can be in it.
     frame.current!.contentWindow!.postMessage(start, "*", [port2]);
-  }, [loaded, css, side, code, onTrouble, onHeight]);
+  }, [loaded, css, side, code]);
+
+  // After the start. What Loom's lists tell anew is often the same for a block.
+  const isStarted = loaded && css !== undefined;
+  const given = useRef("");
+  useEffect(() => {
+    if (!isStarted || !rows) return;
+    const now = JSON.stringify(rows);
+    if (now === given.current) return;
+    given.current = now;
+    port.current!.postMessage({ type: "rows", rows } satisfies ToBlock);
+  }, [isStarted, rows]);
 
   return (
     <iframe

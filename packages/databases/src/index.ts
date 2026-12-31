@@ -117,6 +117,7 @@ export {
   type ToWorkOut,
   type WorkedOut,
 } from "./formulas.ts";
+export { blockRows } from "./block-rows.ts";
 export { addsUp, hasDays, hasGroups, hasTotals, isInLines } from "./layout-kinds.ts";
 export { tilesOf, viewsForTiles } from "./dashboards.ts";
 export { layoutSet, rowsAsDrawn, toldIn } from "./layouts.ts";
@@ -125,11 +126,13 @@ export {
   freeName,
   isTitleNamed,
   kindOf,
+  namesKept,
   nameOfOld,
   nameTrouble,
   newProperty,
   newSetup,
   propertiesOf,
+  askedTitle,
   titleNameOf,
   shownAtFirst,
   shownIn,
@@ -266,6 +269,8 @@ export {
 export { barOf, hasBar, usualBar } from "./bars.ts";
 export {
   asksForNumber,
+  asksForWords,
+  conditionCounts,
   asksForValue,
   conditionsOf,
   conditionInWords,
@@ -278,6 +283,8 @@ export {
   newView,
   plainView,
   rowsOf,
+  titleAndProperties,
+  withTitle,
   skippedBecause,
   sortsOf,
   sortWays,
@@ -314,6 +321,7 @@ export {
   newRowProperties,
   newRowStart,
 } from "./new-row-button.ts";
+export { hasTyped, textOfRow } from "./finding-rows.ts";
 export { lostFrom, viewsThatLost } from "./lost.ts";
 export { neededBy, withoutGone } from "./view-names.ts";
 export {

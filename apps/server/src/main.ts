@@ -121,6 +121,7 @@ const drawing = parentPort && send ? drawnByHost(send) : null;
 const server = await startLoomServer({
   ...(drawing ? { drawBlock: drawing.draw } : {}),
   onLanguage: (language) => send?.({ type: "language", language }),
+  onRemind: (reminder) => send?.({ type: "remind", ...reminder }),
   port,
   dataDir,
   webRoot: values["web-root"] ?? fileURLToPath(new URL("../../web/dist", import.meta.url)),
@@ -160,6 +161,8 @@ const onHostMessage = (data: unknown) => {
   } else if (message.data.type === "github-token") {
     const { requestId } = message.data;
     void githubToken().then((token) => send({ type: "github-token", requestId, token }));
+  } else if (message.data.type === "reminder-seen") {
+    server.reminderSeen(message.data.id);
   } else if (message.data.type === "clock" && testClock) {
     const { requestId, at } = message.data;
     void testClock.set(at).then(() => send({ type: "clock", requestId }));

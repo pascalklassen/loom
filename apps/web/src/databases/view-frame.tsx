@@ -10,6 +10,7 @@ import {
   chartKinds,
   groupSteps,
   noValueColumn,
+  pageTitle,
   rowsIn,
   templatesOf,
   timelineSteps,
@@ -54,6 +55,7 @@ import {
   valueInColumn,
   valueOfNew,
   valuesOverTemplate,
+  withTitle,
   type GivenValues,
   type ThisPage,
 } from "@loom/databases";
@@ -78,6 +80,7 @@ import { tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { BrokenLines, useBroken } from "./broken-formula.tsx";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { dueDateChoices } from "./due-date.ts";
+import { useFindRows, useFoundRows, useTyped } from "./find-rows.tsx";
 import { LayoutSign } from "./layout-signs.tsx";
 import { NewRowButton } from "./new-row-button.tsx";
 import { titleOf, type Naming } from "./new-row.tsx";
@@ -86,11 +89,12 @@ import { OneColumn } from "./one-column.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
-import { useShownRows } from "./shown-rows.ts";
+import { OnPaper, useShownRows } from "./shown-rows.ts";
 import { useBoardColumns } from "./use-board-columns.ts";
 import { ColoursPanel } from "./colours-panel.tsx";
 import { QuickEntryPanel } from "./quick-entry-panel.tsx";
 import { useCardMoves } from "./use-card-moves.ts";
+import { pageLink } from "../shell/links.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useNarrow } from "./use-narrow.ts";
 import { useRowOrder, type RowOrder } from "./use-row-order.ts";
@@ -110,6 +114,7 @@ import { dayAt, dayOfNew, ViewCalendar } from "./view-calendar.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 import { ViewChart } from "./view-chart.tsx";
 import { ViewDashboard, type DrawnTile } from "./view-dashboard.tsx";
+import { blockOf, blocksFor, ViewCustom } from "./view-custom.tsx";
 import { ViewFeed } from "./view-feed.tsx";
 import { ViewFigures } from "./view-figures.tsx";
 import { ViewGalleryCards } from "./view-gallery.tsx";
@@ -192,6 +197,7 @@ export function ViewFrame({
   tile?: OnDashboard;
 }) {
   const onlyToRead = use(OnlyToRead);
+  const onPaper = use(OnPaper);
   const thisPage = inPage?.page;
   // Each row of a feed has a text of its own to draw.
   const atOnce = inPage || tile || view.layout === "feed" ? rowsAtOnceInPage : rowsAtOnce;
@@ -211,6 +217,8 @@ export function ViewFrame({
   const isGallery = view.layout === "gallery";
   const isFeed = view.layout === "feed";
   const isDashboard = view.layout === "dashboard";
+  const isCustom = view.layout === "custom";
+  const drawingBlock = blockOf(view, pages ?? []);
   const isTable = view.layout === "table";
   /** One row under the other. Where a table has no room it is a list too. */
   const inLines = isInLines(view.layout);
@@ -222,12 +230,28 @@ export function ViewFrame({
     conditionsOf(setup, view).some(({ property }) => waits(property)) ||
     (hasGroups(view.layout) && grouped.by !== null && waits(grouped.by.id));
   const tileRows = tile?.rows;
-  const fitting = useMemo(() => {
+  const inFilter = useMemo(() => {
     if (unsure) return [];
     const sorts = view.sorts.filter(({ property }) => !waits(property));
     const among = tileRows ?? all;
     return rowsOf(among, { setup, view: { ...view, sorts }, valuesOf, today, page: thisPage });
   }, [all, tileRows, setup, view, valuesOf, waits, unsure, today, thisPage]);
+  const more = useRef<HTMLButtonElement>(null);
+  // Figures and a chart show no rows to find, and a dashboard's tiles have no room to look.
+  const finds = !isFigures && !isChart && !isDashboard && !tile && !onlyToRead;
+  const typedNow = useTyped(view.id);
+  const typed = finds ? typedNow : null;
+  const says = useMemo(() => {
+    const also = [view.by, view.on, view.groups?.property, view.timeline.until];
+    const shown = shownIn(setup, view);
+    return [
+      ...shown,
+      ...propertiesOf(setup).filter((each) => also.includes(each.id) && !shown.includes(each)),
+    ];
+  }, [setup, view]);
+  const fitting = useFoundRows(inFilter, { typed, properties: says, valuesOf, today });
+  const isNarrowed = typed !== null && typed.trim() !== "";
+  const findRows = useFindRows({ viewId: view.id, typed, found: fitting.length, narrow, more });
   const slow = useAfter(unsure, spinnerAfterMs);
   const daysWait = hasDays(view.layout) && view.on !== null && waits(view.on);
   const slowDays = useAfter(daysWait, spinnerAfterMs);
@@ -250,7 +274,8 @@ export function ViewFrame({
   const on = hasDays(view.layout) ? fromDays.on : null;
   const until = isTimeline ? untilOf(setup, view) : null;
   /** What it goes by is there, so it has a place for its rows. */
-  const isLaidOut = inLines || isGallery || isFeed || by !== null || on !== null;
+  const isLaidOut =
+    inLines || isGallery || isFeed || drawingBlock !== undefined || by !== null || on !== null;
   // The column a card stands in says that value, and so does the day a row stands on; nothing
   // is pressed where it is only read.
   const properties = shownIn(setup, view).filter(
@@ -270,7 +295,6 @@ export function ViewFrame({
     onMade: ({ name }) => toast(t("databases.view.everyRowHas", { property: name })),
   });
   const broken = useBroken(page.id, database);
-  const more = useRef<HTMLButtonElement>(null);
   const [totalsAt, setTotalsAt] = useState<HTMLElement | null>(null);
   /** Whether a chart shows its numbers in place of the drawing: for whoever looks now alone. */
   const [asTable, setAsTable] = useState(false);
@@ -368,8 +392,9 @@ export function ViewFrame({
 
   const colourOf = useMemo(() => {
     const colourWith = colourIn({ setup, view, waits, today, page: thisPage });
-    return (rowId: string) => colourWith(valuesOf(rowId));
-  }, [setup, view, waits, today, thisPage, valuesOf]);
+    const titles = new Map(all.map(({ id, title }) => [id, title]));
+    return (rowId: string) => colourWith(withTitle(valuesOf(rowId), titles.get(rowId) ?? ""));
+  }, [all, setup, view, waits, today, thisPage, valuesOf]);
 
   const asksIn = (one: View) => conditionsOf(setup, one).length > 0;
   const filtered = all.length > 0 && (asksIn(view) || (tile !== undefined && asksIn(tile.view)));
@@ -377,7 +402,9 @@ export function ViewFrame({
     slow && t(filtered ? "databases.view.workingFilter" : "databases.view.workingView");
   const noRows = unsure
     ? working
-    : t(filtered ? "databases.view.noneFit" : "databases.view.noRows");
+    : isNarrowed && inFilter.length > 0
+      ? t("databases.view.noneFound")
+      : t(filtered ? "databases.view.noneFit" : "databases.view.noRows");
 
   const shown: ShownRows = {
     label: view.name,
@@ -477,6 +504,17 @@ export function ViewFrame({
       run: () => change({ gallery: { ...gallery, preview: !gallery.preview } }),
     },
   ];
+  const blocks = isCustom ? blocksFor(pages ?? [], page) : [];
+  const drawnBy: MenuOfChoices[] = [
+    {
+      label: t("blocks.drawnBy"),
+      choices: blocks.map((block) => ({
+        label: pageTitle(block),
+        picked: block.id === view.block,
+        run: () => block.id !== view.block && change({ block: block.id }),
+      })),
+    },
+  ];
   const others = columnProperties(setup);
   const comeFrom: MenuOfChoices = {
     label: t("databases.view.columnsFrom"),
@@ -548,6 +586,7 @@ export function ViewFrame({
   };
   const tools = (
     <div className="ml-auto flex items-center gap-0.5">
+      {finds && findRows.inBar}
       {/* The panel of a View that goes meanwhile isn't the next one's. */}
       <FilterButton
         key={`filter ${view.id}`}
@@ -582,12 +621,22 @@ export function ViewFrame({
         </DropdownMenuTrigger>
         <TreeDropdownItems
           items={[
+            ...(finds ? findRows.items : []),
             { label: t("things.properties"), run: () => panels.openList(more.current!) },
             layouts,
             ...(isBoard && others.length > 0 ? [comeFrom] : []),
             ...(hasDays(view.layout) && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
             ...(on && isTimeline ? time : []),
             ...(isGallery ? cards : []),
+            ...(blocks.length > 0 ? drawnBy : []),
+            ...(drawingBlock
+              ? [
+                  {
+                    label: t("pages.openNamed", { title: pageTitle(drawingBlock) }),
+                    run: () => void router.navigate(pageLink(drawingBlock)),
+                  },
+                ]
+              : []),
             ...(isChart ? drawnAs : []),
             ...(hasGroups(view.layout) && groupProperties(setup).length > 0 ? groupBy : []),
             ...(hasTotals(view.layout)
@@ -652,16 +701,22 @@ export function ViewFrame({
       </DropdownMenu>
     </div>
   );
+  const nameOnPaper = tile?.name ?? tabs?.shownName;
   return (
     <div ref={ref} {...viewMark(view.id)} {...tellsWhereOneIs} className="flex flex-col">
-      <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
-        {tabs?.pills}
-        {tile?.name}
-        {onlyToRead
-          ? !tile && <div className="ml-auto">{inPage?.open.button}</div>
-          : (tileTools ?? tools)}
-        {inPage?.said && <div className="basis-full">{inPage.said}</div>}
-      </div>
+      {onPaper ? (
+        nameOnPaper && <div className="pb-1 font-medium text-strong">{nameOnPaper}</div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
+          {tabs?.pills}
+          {tile?.name}
+          {onlyToRead
+            ? !tile && <div className="ml-auto">{inPage?.open.button}</div>
+            : (tileTools ?? tools)}
+          {findRows.under}
+          {inPage?.said && <div className="basis-full">{inPage.said}</div>}
+        </div>
+      )}
       {panels.panel}
       <TotalsPanel
         setup={setup}
@@ -800,6 +855,17 @@ export function ViewFrame({
           <ViewGalleryCards {...shown} gallery={gallery} narrow={narrow} />
         ) : isFeed ? (
           <ViewFeed {...shown} />
+        ) : isCustom ? (
+          <ViewCustom
+            {...shown}
+            view={view}
+            change={change}
+            setup={setup}
+            block={drawingBlock}
+            blocks={blocks}
+            // All of them: what a block leaves out is its own to say.
+            rows={fitting}
+          />
         ) : isList ? (
           <ViewList {...shown} {...inGroups} narrow={narrow} />
         ) : (

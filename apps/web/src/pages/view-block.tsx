@@ -30,7 +30,7 @@ import { Maximize2 } from "lucide-react";
 import { use, useState } from "react";
 import { useDatabase, useToday, type OpenDatabase } from "../databases/database-query.ts";
 import { OnlyToRead } from "../databases/only-to-read.ts";
-import { useShownRows } from "../databases/shown-rows.ts";
+import { OnPaper, useShownRows } from "../databases/shown-rows.ts";
 import { inFrontOf } from "../databases/use-drag-order.tsx";
 import { patchOf, type ViewChange } from "../databases/view-changes.ts";
 import { ViewFrame, type InPage } from "../databases/view-frame.tsx";
@@ -166,7 +166,9 @@ function Views({
   // Which one of those of this Database it is: this window remembers by it what shows.
   const id = `${here.id} ${page.id} ${nth}${editable ? "" : " read"}`;
   const turnTo = useShownRows((state) => state.turnTo);
-  const turnedTo = useShownRows((state) => state.tab[id]) ?? 0;
+  // On paper is what shows on the screen.
+  const onPaper = use(OnPaper);
+  const turnedTo = useShownRows((state) => state.tab[onPaper ? id.replace(/ read$/, "") : id]) ?? 0;
   /** What is folded or picked in each where nothing is kept, for as long as it shows. */
   const [asRead, setAsRead] = useState<Readonly<Record<number, ViewPatch>>>({});
   const views = viewsOfBlock(block);

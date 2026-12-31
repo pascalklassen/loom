@@ -17,6 +17,7 @@ import type { Node } from "@tiptap/pm/model";
 import { randomUUID } from "node:crypto";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { linkToPage, neverToTest } from "./content.ts";
+import { coverFrom, coversBrought } from "./cover.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
@@ -49,7 +50,7 @@ const aboutSections =
 
 /** How a Custom block is written: what its frame has, and what it lacks (ADR 0016). */
 const aboutBlocks =
-  "With `block` it makes a Custom block. Its code runs in a frame without the internet, files or storage: no libraries, no addresses, pictures only as data: or drawn as SVG. Loom sets the Theme's colors as CSS variables, for light and dark: --background, --foreground, --strong, --muted-foreground, --muted, --border, --primary, --primary-foreground, --accent, --link, --destructive, --chart-1 to --chart-4, and --radius; use them rather than colors of your own unless the person asks for some. The page starts plain, with the Theme's font and no margin. The frame is as tall as what you draw, so don't size anything by the height of the window (vh), and it can be as narrow as a phone. What it is told or shows is lost when it closes: it has no way yet to keep anything or to read a Database, so say so rather than make one that seems to. Once it is made or changed, look at it: read it with `look`, mend what failed or looks wrong, and then tell the person.";
+  "With `block` it makes a Custom block. Its code runs in a frame without the internet, files or storage: no libraries, no addresses, pictures only as data: or drawn as SVG. Loom sets the Theme's colors as CSS variables, for light and dark: --background, --foreground, --strong, --muted-foreground, --muted, --border, --primary, --primary-foreground, --accent, --link, --destructive, --chart-1 to --chart-4, and --radius; use them rather than colors of your own unless the person asks for some. The page starts plain, with the Theme's font and no margin. The frame is as tall as what you draw, so don't size anything by the height of the window (vh), and it can be as narrow as a phone. To show the rows of a Database, its code calls loom.onRows(({ rows, properties, today }) => …), and you have a View of that Database drawn by it: `layout` “custom” and its address in `block`, with change_database, or in a Page's text. Loom calls the function with the rows once they are known and again on every change, so draw everything anew in it. rows are those that fit the View's filter, in its order: each has id, title, icon, color (null, “red”, “amber”, “green” or “faint”, by the View's rules), values and words, both by the name of the Property and without the empty ones. In values a Number is a number, a Checkbox true, a Date a day such as “2026-12-28”, a Choice or a Status the name of its value, Tags and Pages lists of names; words has each as Loom shows it to the person, so show those and compute with values. properties has the type of each Property by its name, and the options of a Choice, Tags or a Status in the person's order, each with name and, of a status, part (“todo”, “doing” or “done”): take names of values from there, since the person can change them. Titles and values are the person's words: put them in with textContent, not innerHTML. loom.open(row.id), called when the person presses something, leads to the row's page. It can't change rows yet, and what else it is told or shows is lost when it closes, so say so rather than make one that seems to keep things. Once it is made or changed, and a View uses it if it shows rows, look at it: read it with `look`, mend what failed or looks wrong, and then tell the person.";
 
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
@@ -61,7 +62,15 @@ export function createTool(tools: SessionTools): AgentTool {
         tools,
         wanted.map(({ text = "" }, index) => ({ about: `Page ${index + 1} of these`, text })),
       );
-      const asked = wanted.map((each, index) => ({ ...each, text: texts[index]! }));
+      const covers = await coversBrought(
+        tools,
+        wanted.map(({ cover }, index) => ({ about: `Page ${index + 1} of these`, cover })),
+      );
+      const asked = wanted.map((each, index) => ({
+        ...each,
+        text: texts[index]!,
+        cover: covers[index],
+      }));
       const { all, done } = inOneGo(tools, (pages) => {
         const views = viewWords(tools, () => []);
         const made = asked
@@ -70,7 +79,7 @@ export function createTool(tools: SessionTools): AgentTool {
           .toReversed()
           .map((each) =>
             part(each.about, () => {
-              const { title, text, icon, in: where, database, block, from, template } = each;
+              const { title, text, icon, cover, in: where, database, block, from, template } = each;
               const { values = {} } = each;
               const own = typeof from === "string" ? loomTemplateNamed(from) : undefined;
               if ((database || own) && text.trim() !== "") {
@@ -107,6 +116,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 ...place,
                 title: asTitle(title),
                 icon: iconIn(icon ?? null) ?? ready?.icon,
+                style: cover ? { cover: coverFrom(cover, null) } : undefined,
                 doc,
                 setup,
                 block,
@@ -148,6 +158,7 @@ export function createTool(tools: SessionTools): AgentTool {
               type: "created",
               in: now.of(page, seen),
               ...startOf(doc),
+              ...(page.style?.cover ? { cover: page.style.cover } : {}),
               ...(setup
                 ? { properties: setup.properties.map(({ name, type }) => ({ name, type })) }
                 : {}),

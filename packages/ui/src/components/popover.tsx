@@ -25,8 +25,12 @@ function PopoverContent({
   className,
   align = "start",
   sideOffset = 6,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content>) {
+}: React.ComponentProps<typeof PopoverPrimitive.Content> & {
+  /** `list`: rows from edge to edge, that scroll. For the outline of a Page (pages/outline-lines.tsx). */
+  variant?: "default" | "list";
+}) {
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Content
@@ -36,7 +40,8 @@ function PopoverContent({
         // Clear of the window's edges, on a phone too.
         collisionPadding={8}
         className={cn(
-          "z-50 flex max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) origin-(--radix-popover-content-transform-origin) flex-col gap-2 overflow-hidden rounded-xl bg-popover p-2.5 text-popover-foreground shadow-float outline-none duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-50 flex max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) origin-(--radix-popover-content-transform-origin) flex-col rounded-xl bg-popover text-popover-foreground shadow-float outline-none duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          variant === "list" ? "overflow-y-auto p-1" : "gap-2 overflow-hidden p-2.5",
           className,
         )}
         {...props}

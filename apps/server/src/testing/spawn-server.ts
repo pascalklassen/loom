@@ -7,7 +7,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { serverToHost, type ServerToHost } from "@loom/contract";
+import { serverToHost, type HostReminder, type ServerToHost } from "@loom/contract";
 
 export interface SpawnedServer {
   port: number;
@@ -17,6 +17,8 @@ export interface SpawnedServer {
   child: ChildProcess;
   /** The server's data folder. */
   dataDir: string;
+  /** What the desktop app was given to show, the oldest first. */
+  reminded: readonly HostReminder[];
   /** Asks the server for a login code, as Electron main does. */
   loginCode(): Promise<string>;
   /**
@@ -62,6 +64,7 @@ export async function spawnServer(
 ${stderr.slice(-4_000)}`);
     }
   });
+  const reminded: HostReminder[] = [];
   const messages = (async function* () {
     const queue: ServerToHost[] = [];
     let wake: (() => void) | null = null;
@@ -69,6 +72,11 @@ ${stderr.slice(-4_000)}`);
       const message = serverToHost.parse(data);
       // It is told before anything else, and no test asks for it.
       if (message.type === "language") return;
+      if (message.type === "remind") {
+        const { type: _, ...reminder } = message;
+        reminded.push(reminder);
+        return;
+      }
       queue.push(message);
       wake?.();
     });
@@ -99,6 +107,7 @@ ${stderr.slice(-4_000)}`);
     cookie: `loom_session_${port}=${secret}`,
     child,
     dataDir,
+    reminded,
     async loginCode() {
       const requestId = String((requests += 1));
       child.send({ type: "login-code", requestId });

@@ -28,6 +28,7 @@ import {
   pagesUnder,
   placeOfTarget,
   positionOnTop,
+  withStylePart,
   workspaceStateFacts,
   type DatabaseSetup,
   type Day,
@@ -44,12 +45,14 @@ import {
   type PageOpening,
   type PagePlace,
   type PageSnapshot,
+  type PageStyle,
   type PageTarget,
   type PageVersion,
   type Property,
   type RowValues,
   type SetupEdit,
   type StoredValue,
+  type StylePart,
   type Workspace,
 } from "@loom/contract";
 import { t } from "@loom/language";
@@ -58,6 +61,7 @@ import {
   formatAfter,
   glanceAt,
   migratePage,
+  blockCode,
   openingOf,
   pageMigrations,
   pageSchema,
@@ -181,6 +185,8 @@ interface PageRow {
   wide: number;
   /** 1 for a Custom block. */
   block: number;
+  /** How it looks (`PageStyle`), as JSON; null where that is as the Theme has it. */
+  style: string | null;
   /** The id of the nearest Template it is or is in. */
   template: string | null;
 }
@@ -196,7 +202,7 @@ type ListedRow = Omit<PageRow, "doc" | "format" | "version">;
 const linkedIds = `(SELECT json_group_array(to_page ORDER BY to_page) FROM page_links
   WHERE from_page = pages.id) AS links_to`;
 const listed = `id, project_id, workspace_id, parent_id, position, title, icon, created_at, updated_at,
-  trashed_with, template, wide, block, ${linkedIds}, ${pageIsDatabase} AS database`;
+  trashed_with, template, wide, block, style, ${linkedIds}, ${pageIsDatabase} AS database`;
 
 const fromRow = (row: ListedRow): Page => ({
   id: row.id,
@@ -209,6 +215,7 @@ const fromRow = (row: ListedRow): Page => ({
   database: row.database === 1,
   wide: row.wide === 1,
   ...(row.block === 1 ? { block: true } : {}),
+  ...(row.style === null ? {} : { style: JSON.parse(row.style) as PageStyle }),
   ...(row.template === null ? {} : { template: row.template }),
   linksTo: JSON.parse(row.links_to) as string[],
   createdAt: row.created_at,
@@ -229,6 +236,7 @@ export type Edit =
   | SetupChange
   | { type: "title"; title: string }
   | { type: "icon"; icon: string | null }
+  | ({ type: "style" } & StylePart)
   | { type: "moved"; to: MoveTarget };
 
 /** A change as it was saved, and what the Page is after it. */
@@ -277,6 +285,7 @@ export type NewPage = PagePlace & {
   wide?: boolean | undefined;
   /** Whether it is a Custom block, which has its code in `doc`. */
   block?: boolean | undefined;
+  style?: PageStyle | undefined;
   doc?: Node | undefined;
   /** For a Database: how it is set up. */
   setup?: DatabaseSetup | undefined;
@@ -318,6 +327,7 @@ export interface TogetherPages {
   write(pageId: string, steps: readonly Step[]): void;
   retitle(pageId: string, title: string): void;
   setIcon(pageId: string, icon: string | null): void;
+  setStyle(pageId: string, change: StylePart): void;
   /** Moves a Page; a row takes along what fits its new Database. Answers with the names of the Properties whose values stay behind. */
   move(pageId: string, to: PageTarget): string[];
   /** Has a row hold this for a Property; nothing changes when it does already. */
@@ -452,7 +462,12 @@ export class Pages {
   /** What a card shows of each of these, but for one in the Trash or that this build can't read. */
   glances(pageIds: readonly string[]): PageGlance[] {
     const nameOf = (to: LinkTarget) => this.#linkName(to);
-    return this.#textsOf(pageIds).map(({ id, doc }) => ({ id, ...glanceAt(doc, nameOf) }));
+    return this.#textsOf(pageIds).map(({ id, doc, style }) => {
+      const glance = { id, ...glanceAt(doc, nameOf) };
+      const cover = style?.cover?.of;
+      if (cover?.type !== "picture") return glance;
+      return { ...glance, picture: { id: cover.id, name: cover.name } };
+    });
   }
 
   /** The same for what a feed shows. */
@@ -463,11 +478,18 @@ export class Pages {
     });
   }
 
-  #textsOf(pageIds: readonly string[]): { id: string; doc: Node }[] {
+  /** What a Custom block runs, null while it has no code and for any other Page. */
+  codeOf(pageId: string): string | null {
+    const [text] = this.find(pageId)?.block ? this.#textsOf([pageId]) : [];
+    return text ? blockCode(text.doc) : null;
+  }
+
+  #textsOf(pageIds: readonly string[]): { id: string; doc: Node; style: PageStyle | undefined }[] {
     return pageIds.flatMap((id) => {
       if (this.#there(id).length === 0) return [];
       const row = this.#row(id);
-      return row.format === this.#format ? { id, doc: this.#docOf(row) } : [];
+      if (row.format !== this.#format) return [];
+      return { id, doc: this.#docOf(row), style: fromRow(row).style };
     });
   }
 
@@ -544,6 +566,7 @@ export class Pages {
         icon: page.icon ?? template.icon,
         wide: page.wide ?? template.wide,
         block: page.block ?? template.block,
+        style: page.style ? { ...template.style, ...page.style } : template.style,
         doc: !says
           ? readPage(top!.doc)
           : page.addsToTemplate
@@ -659,6 +682,7 @@ export class Pages {
           icon: page.icon,
           wide: page.wide,
           block: page.block,
+          style: page.style,
           doc: readPage(top!.doc),
           setup: top!.setup ?? undefined,
           copied: setup ? copied : {},
@@ -698,6 +722,9 @@ export class Pages {
       }
       if (row.icon === null && template.icon !== null) {
         change(pageId, { type: "icon", icon: template.icon }, by);
+      }
+      if (!page.style?.cover && template.style?.cover) {
+        change(pageId, { type: "style", part: "cover", to: template.style.cover }, by);
       }
       if (row.parent_id !== null && row.parent_id === template.parentId) {
         const held = valuesOf(this.#db, pageId);
@@ -744,6 +771,7 @@ export class Pages {
         },
         retitle: (pageId, title) => void change(pageId, { type: "title", title }, by),
         setIcon: (pageId, icon) => void change(pageId, { type: "icon", icon }, by),
+        setStyle: (pageId, to) => void change(pageId, { type: "style", ...to }, by),
         move: (pageId, to) => this.#moveRow(pageId, to, (id, edit) => change(id, edit, by)),
         setValue: (pageId, property, value) => void setValue(pageId, property, value),
         giveValues: (pageId, values) => {
@@ -1351,6 +1379,7 @@ export class Pages {
       icon = null,
       wide = false,
       block = false,
+      style,
       doc = readPage(emptyPage()),
       setup,
       dayProperty,
@@ -1389,6 +1418,7 @@ export class Pages {
       database: setup !== undefined,
       wide,
       ...(block ? { block } : {}),
+      ...(style ? { style } : {}),
       ...(nearest === undefined ? {} : { template: nearest }),
       linksTo: pagesLinkedIn(doc),
       createdAt: at,
@@ -1420,8 +1450,8 @@ export class Pages {
     page.title = title;
     const kept = doc.toJSON() as PageDoc;
     tx.run(
-      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at, template, wide, block)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at, template, wide, block, style)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
       page.id,
       page.projectId,
       page.workspaceId,
@@ -1436,6 +1466,7 @@ export class Pages {
       page.template ?? null,
       wide ? 1 : 0,
       block ? 1 : 0,
+      style ? JSON.stringify(style) : null,
     );
     if (setup) putSetup(tx, page.id, setup);
     if (dayProperty !== undefined && this.#mayKeepDailyNotes(page)) {
@@ -1444,7 +1475,7 @@ export class Pages {
     for (const [property, value] of Object.entries(held)) putValue(tx, page.id, property, value);
     const made = {
       type: "made",
-      content: { title, icon, doc: kept, ...besides(held, setup) },
+      content: { title, icon, ...(style ? { style } : {}), doc: kept, ...besides(held, setup) },
       ...(status && !picked ? { settled: status.id } : {}),
     } as const;
     const after = this.#afterSave(tx, null, page, doc, made, by, at);
@@ -1538,6 +1569,10 @@ export class Pages {
       const row = this.#row(pageId);
       return this.#takenBefore(by) ? fromRow(row) : change(pageId, { type: "icon", icon }, by).page;
     });
+  }
+
+  setStyle(pageId: string, to: StylePart, by: ChangedBy): Page {
+    return this.#change((change) => change(pageId, { type: "style", ...to }, by).page);
   }
 
   /** How it is shown, which is no change to what it says: nothing is written down of it. */
@@ -1966,7 +2001,7 @@ export class Pages {
     if (by.by.kind !== "person" || !stillTaken) this.#refuseInTrash(row);
     if (edit.type === "moved") return this.#saveMove(tx, row, edit.to, by);
     if (row.format !== this.#format) throw fromNewerLoom();
-    const page: Page = { ...fromRow(row), updatedAt: this.#now() };
+    let page: Page = { ...fromRow(row), updatedAt: this.#now() };
     let doc: Node | undefined;
     let docBefore: Node | undefined;
     let { version } = row;
@@ -1997,6 +2032,14 @@ export class Pages {
         kept = { type: "icon", icon: edit.icon, before: page.icon };
         page.icon = edit.icon;
         break;
+      case "style": {
+        const { part, to } = edit;
+        kept = { type: "style", part, to, before: page.style?.[part] ?? null };
+        const { style: _before, ...others } = page;
+        const style = withStylePart(page.style, { part, to });
+        page = { ...others, ...(style ? { style } : {}) };
+        break;
+      }
       case "value": {
         const { property, value } = edit;
         refuseTakenDay(tx, page, property, value);
@@ -2017,9 +2060,10 @@ export class Pages {
         break;
     }
     tx.run(
-      "UPDATE pages SET title = ?, icon = ?, updated_at = ? WHERE id = ?",
+      "UPDATE pages SET title = ?, icon = ?, style = ?, updated_at = ? WHERE id = ?",
       page.title,
       page.icon,
+      page.style ? JSON.stringify(page.style) : null,
       page.updatedAt,
       pageId,
     );

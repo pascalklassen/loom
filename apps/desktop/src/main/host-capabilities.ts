@@ -8,9 +8,11 @@ import {
   ipcMain,
   Menu,
   powerMonitor,
+  shell,
   type IpcMainInvokeEvent,
 } from "electron";
 import { t } from "@loom/language";
+import { print, savePdf } from "./paper.ts";
 import type { KeptShortcut } from "./quick-note-shortcut.ts";
 import type { QuickNoteWindow } from "./quick-note-window.ts";
 import type { StartAtSignIn } from "./start-at-sign-in.ts";
@@ -79,6 +81,25 @@ export function installHostCapabilities(
   ipcMain.handle("loom:close-quick-note", (event) => {
     const window = trustedWindow(event, origin());
     if (window) quickNote.close(window);
+  });
+
+  // A Page on paper (paper.ts).
+  ipcMain.handle("loom:print", async (event) => {
+    if (!trustedWindow(event, origin())) throw new Error("Not available to this page");
+    await print(event.sender);
+  });
+  /** The only file the page can have opened. */
+  let savedPdf: string | null = null;
+  ipcMain.handle("loom:save-pdf", async (event, name: unknown) => {
+    const window = trustedWindow(event, origin());
+    if (!window || typeof name !== "string") throw new Error("Not available to this page");
+    const file = await savePdf(window, name);
+    if (file !== null) savedPdf = file;
+    return file;
+  });
+  ipcMain.handle("loom:open-pdf", async (event) => {
+    if (!trustedWindow(event, origin())) throw new Error("Not available to this page");
+    if (savedPdf !== null) await shell.openPath(savedPdf);
   });
 
   // The title bar the page draws (title-bar.ts): the application menu opens

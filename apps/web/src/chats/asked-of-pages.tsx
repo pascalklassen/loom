@@ -15,10 +15,11 @@ import {
   statusParts,
 } from "@loom/contract";
 import { lookName, partName, testInWords, typeName, valueInWords } from "@loom/databases";
-import { listed, t } from "@loom/language";
+import { inFigures, listed, t } from "@loom/language";
 import { linesIn, pictureLinesIn } from "@loom/pages";
 import type { ComponentProps, ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
+import { CoverSample } from "../pages/cover-strip.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { LoomToolSubject } from "./loom-tool-line.tsx";
 
@@ -79,6 +80,29 @@ export function AskedOfPages({
   );
 }
 
+type AskedCover = LoomToolInput<"edit">["edits"][number]["cover"];
+
+/** A cover's gradient as it will look; a picture by its name, as it may not be in Loom yet. */
+function AskedCover({ cover }: { cover: NonNullable<AskedCover> | null }) {
+  if (cover === null) return <p>{t("chats.asked.withoutCover")}</p>;
+  const { picture, gradient, angle = 135 } = cover;
+  if (gradient) {
+    const of = { type: "gradient", colours: gradient, angle } as const;
+    return (
+      <p className="flex flex-wrap items-center gap-2">
+        {t("chats.asked.cover")} <CoverSample cover={{ of, height: "low", at: 50 }} />
+      </p>
+    );
+  }
+  if (picture === undefined) return <p>{t("chats.asked.coverMoved")}</p>;
+  const name = attachmentNameFrom(picture) ?? picture.split(/[\\/]/).at(-1)!;
+  return (
+    <p>
+      {t("chats.asked.cover")} {name}
+    </p>
+  );
+}
+
 /** A piece for each Page; null for a call that doesn't fit, which will be refused. */
 function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNode[] | null {
   const read = <Name extends LoomToolName>(name: Name) => loomToolAsked(name, input);
@@ -86,7 +110,7 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
     case "create":
       return (
         read("create")?.pages.map(
-          ({ title, icon, text, in: where, database, block, values, from, template }) => (
+          ({ title, icon, cover, text, in: where, database, block, values, from, template }) => (
             <>
               <p className="font-medium text-strong">
                 {icon} {pageTitle({ title })}
@@ -95,6 +119,7 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
               {block && <p>{t("blocks.aBlock")}</p>}
               {template && <p>{t("chats.changed.aTemplate")}</p>}
               {from !== undefined && <FromTemplate from={from} />}
+              {cover && <AskedCover cover={cover} />}
               {database && (
                 <p>
                   {[
@@ -111,7 +136,7 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
       );
     case "edit":
       return (
-        read("edit")?.edits.map(({ page, title, icon, values, passages = [] }) => (
+        read("edit")?.edits.map(({ page, title, icon, cover, values, passages = [] }) => (
           <>
             <Named page={page} />
             {title !== undefined && <p>{t("chats.asked.newTitle", { title })}</p>}
@@ -120,6 +145,7 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
                 {icon === null ? t("chats.asked.withoutIcon") : t("chats.asked.newIcon", { icon })}
               </p>
             )}
+            {cover !== undefined && <AskedCover cover={cover} />}
             <Values values={values} />
             {passages.map(({ old, new: words }, at) => (
               <p key={at} className="wrap-anywhere whitespace-pre-wrap">
@@ -431,8 +457,16 @@ const conditionInWords = ({
   test,
   value,
   part,
+  number,
+  words,
 }: NonNullable<GivenView["filters"]>[number]): string =>
-  [property, testInWords(test), part ? t("databases.anyUnder", { part: partName(part) }) : value]
+  [
+    property,
+    testInWords(test),
+    part ? t("databases.anyUnder", { part: partName(part) }) : value,
+    number === undefined ? undefined : inFigures(number),
+    words === undefined ? undefined : t("common.quoted", { title: words }),
+  ]
     .filter(Boolean)
     .join(" ");
 

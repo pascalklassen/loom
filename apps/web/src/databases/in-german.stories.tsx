@@ -1,4 +1,4 @@
-import type { ViewCondition } from "@loom/contract";
+import { titleColumn, type ViewCondition } from "@loom/contract";
 import { expect, waitFor, within } from "storybook/test";
 import { body, gardenJobs, phone } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
@@ -63,6 +63,9 @@ const setupOf = async (canvas: Canvas, userEvent: UserEvent, name: string) => {
   return panelCalled("Eigenschaft");
 };
 
+/** Asked of the titles, in the longer of the two tests. */
+const hasNoFence = { property: titleColumn, test: "lacks", value: "fence" } as const;
+
 /** A table and the menu of one of its columns. */
 export const MenuOfAColumn = meta.story({
   ...inViews({ name: "Alle", totals: [{ property: hours.id, total: "sum" }] }),
@@ -85,7 +88,7 @@ export const MenuOfAView = meta.story({
 
 /** "All of these" stands inside its sentence. */
 export const Filter = meta.story({
-  ...inViews({ name: "Klein und offen", filters: [isOpen, isSmall] }),
+  ...inViews({ name: "Klein und offen", filters: [isOpen, isSmall, hasNoFence] }),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await button(canvas, /^Filter/));
     const panel = await panelCalled("Filter");
@@ -95,6 +98,19 @@ export const Filter = meta.story({
     await expect(
       panel.getByRole("button", { name: "Bedingung für State entfernen" }),
     ).toBeVisible();
+  },
+});
+
+/** Rows found by their words, on a phone. */
+export const FindingRowsOnAPhone = meta.story({
+  ...inViews({ name: "Klein und offen", filters: [isOpen] }),
+  globals: { ...german, ...phone },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await button(canvas, "Mehr für die Ansicht Klein und offen"));
+    await userEvent.click(await item("Zeilen suchen"));
+    await userEvent.keyboard("tauchboot");
+    await expect(await canvas.findByText("Keine Zeile enthält diese Wörter.")).toBeVisible();
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   },
 });
 
@@ -208,7 +224,7 @@ export const BoardWithoutColumns = meta.story({
 
 /** The filter as a sheet on a phone. */
 export const FilterOnAPhone = meta.story({
-  ...inViews({ name: "Klein und offen", filters: [isOpen, isSmall] }),
+  ...inViews({ name: "Klein und offen", filters: [isOpen, isSmall, hasNoFence] }),
   globals: { ...german, ...phone },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await button(canvas, /^Filter/));

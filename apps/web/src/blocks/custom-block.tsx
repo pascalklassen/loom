@@ -1,6 +1,6 @@
 // A custom block where a Page shows it: at work in its frame, or why it isn't.
 
-import type { FromBlock } from "@loom/blocks";
+import type { BlockRows, FromBlock } from "@loom/blocks";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { LoaderCircle, TriangleAlert } from "lucide-react";
@@ -10,16 +10,27 @@ import { canRunBlocks } from "./can-run.ts";
 import { spinnerAfterMs, stageWordsAfterMs, useAfter } from "../use-after.ts";
 import { LockedFrame } from "./locked-frame.tsx";
 
+/** The rows a block draws, where it draws any. */
+interface WithRows {
+  /** Undefined until they are known. */
+  rows?: BlockRows | undefined;
+  /** Goes to the page of one of them. */
+  openRow?: ((rowId: string) => void) | undefined;
+  /** Whether a View has it draw its rows. Elsewhere one that asks for some is told that there are none. */
+  hasRows?: boolean;
+}
+
 export function CustomBlock({
   code,
   title,
   showCode,
+  ...withRows
 }: {
   code: string | null;
   title: string;
   /** Shows the code in the block's place. */
   showCode: () => void;
-}) {
+} & WithRows) {
   const ask = use(AskClaude);
   if (code === null) {
     return <Says act={ask && <AskButton ask={() => ask()} />}>{t("blocks.empty")}</Says>;
@@ -37,13 +48,19 @@ export function CustomBlock({
       </Says>
     );
   }
-  return <Running key={code} code={code} title={title} />;
+  return <Running key={code} code={code} title={title} {...withRows} />;
 }
 
 /** One that has drawn nothing by then may never do. */
 const givenUpAfterMs = 6_000;
 
-function Running({ code, title }: { code: string; title: string }) {
+function Running({
+  code,
+  title,
+  rows,
+  openRow,
+  hasRows = false,
+}: { code: string; title: string } & WithRows) {
   const ask = use(AskClaude);
   // The first says most: what comes after it often follows from it.
   const [trouble, setTrouble] = useState<string | null>(null);
@@ -52,10 +69,15 @@ function Running({ code, title }: { code: string; title: string }) {
     setTrouble((first) => first ?? where);
   });
   const [drew, setDrew] = useState(false);
-  const [measured] = useState(() => (height: number) => setDrew(height > 0));
-  const nothingYet = !drew && trouble === null;
-  const takesLong = useAfter(nothingYet, spinnerAfterMs);
-  const takesLonger = useAfter(nothingYet, stageWordsAfterMs);
+  // One that has nothing left to draw drew all the same.
+  const [measured] = useState(() => (height: number) => setDrew((before) => before || height > 0));
+  const [wantsRows, setWantsRows] = useState(false);
+  const isWithout = wantsRows && !hasRows;
+  // It waits for them as long as Loom does.
+  const waits = wantsRows && hasRows && !rows;
+  // Loom says of a View without rows that it has none.
+  const hasNone = rows?.rows.length === 0;
+  const nothingYet = !drew && trouble === null && !isWithout && !waits && !hasNone;
   const gaveUp = useAfter(nothingYet, givenUpAfterMs);
   return (
     <div className="flex flex-col gap-3">
@@ -65,24 +87,41 @@ function Running({ code, title }: { code: string; title: string }) {
           <span className="text-muted-foreground wrap-anywhere">{trouble}</span>
         </Failed>
       )}
+      {isWithout && <Says>{t("blocks.noView")}</Says>}
       {gaveUp ? (
         <Failed act={ask && <AskButton ask={() => ask(t("blocks.nothing"))} />}>
           {t("blocks.nothing")}
         </Failed>
       ) : (
-        takesLong && (
-          <p role="status" className="flex items-center gap-2 text-row text-muted-foreground">
-            <LoaderCircle aria-hidden className="size-4 animate-spin" />
-            {takesLonger && t("blocks.starting")}
-          </p>
-        )
+        <Starting waits={nothingYet} />
       )}
-      <LockedFrame code={code} title={title} onTrouble={heard} onHeight={measured} />
+      <LockedFrame
+        code={code}
+        title={title}
+        rows={rows}
+        onTrouble={heard}
+        onHeight={measured}
+        onWantsRows={() => setWantsRows(true)}
+        onOpen={openRow}
+      />
     </div>
   );
 }
 
-const Failed = (props: { children: ReactNode; act?: ReactNode }) => (
+/** Before a block draws: a spinner, and words once it takes long. */
+export function Starting({ waits }: { waits: boolean }) {
+  const takesLong = useAfter(waits, spinnerAfterMs);
+  const takesLonger = useAfter(waits, stageWordsAfterMs);
+  if (!takesLong) return null;
+  return (
+    <p role="status" className="flex items-center gap-2 text-row text-muted-foreground">
+      <LoaderCircle aria-hidden className="size-4 animate-spin" />
+      {takesLonger && t("blocks.starting")}
+    </p>
+  );
+}
+
+export const Failed = (props: { children: ReactNode; act?: ReactNode }) => (
   <Says
     sign={
       <TriangleAlert aria-hidden className="mt-0.75 size-3.5 shrink-0 text-needs-you-foreground" />
@@ -91,7 +130,7 @@ const Failed = (props: { children: ReactNode; act?: ReactNode }) => (
   />
 );
 
-const AskButton = ({ ask }: { ask: () => void }) => (
+export const AskButton = ({ ask }: { ask: () => void }) => (
   <Button variant="outline" onClick={ask}>
     {t("blocks.askClaude")}
   </Button>

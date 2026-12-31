@@ -4,17 +4,17 @@
 import type { RowColour, RowValues, StoredValue, View } from "@loom/contract";
 import { t } from "@loom/language";
 import { looksLikeValues, type Total } from "./totals.ts";
-import { holdsIn, skippedBecause, type Viewed } from "./views.ts";
+import { conditionCounts, holdsIn, type Viewed } from "./views.ts";
 
 export const colourName = (colour: RowColour): string => t(`databases.colors.${colour}`);
 
 type Coloured = Pick<View, "colours">;
 
-/** The rules that count: none of a deleted Property or value. */
+/** The rules that count. */
 export const coloursOf = (setup: Viewed["setup"], { colours }: Coloured): View["colours"] =>
-  colours.filter((each) => skippedBecause(setup, each) === null);
+  colours.filter((each) => conditionCounts(setup, each));
 
-/** What colour a row has, or null. */
+/** What colour a row has that holds these values, with its title (`withTitle`), or null. */
 export function colourIn({
   setup,
   view,

@@ -32,6 +32,7 @@ import {
   isLastOfPart,
   kindOf,
   kindTrouble,
+  namesKept,
   limitTrouble,
   listIn,
   nameTrouble,
@@ -226,6 +227,19 @@ export function propertyOf(
 /** What a View is called; "" for one that is gone. */
 export const viewNamed = (db: Reader, viewId: string): string =>
   db.get<{ name: string }>("SELECT name FROM views WHERE id = ?", viewId)?.name ?? "";
+
+/** The Views that a Custom block draws, the oldest Database's first. */
+export const viewsDrawnBy = (
+  db: Reader,
+  blockId: string,
+): { databaseId: string; viewId: string }[] =>
+  db.all<{ databaseId: string; viewId: string }>(
+    `SELECT views.database_id AS databaseId, views.id AS viewId
+     FROM views JOIN pages ON pages.id = views.database_id
+     WHERE views.setup ->> 'block' = ? AND views.setup ->> 'layout' = 'custom' AND NOT ${pageInTrash}
+     ORDER BY pages.created_at, pages.rowid, views.position, views.id`,
+    blockId,
+  );
 
 /** What Pages hold for the Properties of the Database they are in now, but for those in the Trash. */
 const held = `property_values
@@ -596,6 +610,7 @@ function changeProperty(
     case "name": {
       refuseFor(() => nameTrouble(change.to, setup, change.id));
       tx.run("UPDATE properties SET name = ? WHERE id = ?", change.to, change.id);
+      writeSetup(tx, { ...before, was: namesKept(before, change.to) });
       return { ...change, before: before.name };
     }
     case "type": {
@@ -610,6 +625,7 @@ function changeProperty(
         JSON.stringify({
           ...(rest satisfies Omit<PropertyKind, "type">),
           ...(before.hidden ? { hidden: true } : {}),
+          ...(before.was ? { was: before.was } : {}),
         }),
         change.id,
       );

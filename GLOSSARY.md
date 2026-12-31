@@ -52,7 +52,7 @@ _Avoid_: IDE, workbench (for all of Loom)
 
 **Layout**:
 How a workbench is arranged: its groups, splits and tabs. The server keeps one for each Workspace and one for each Main checkout.
-_Avoid_: layout (for the sidebar or a page; whether a View is a table, a list, a board, a gallery, a calendar, a timeline, a feed, figures, a chart or a dashboard is the View's layout)
+_Avoid_: layout (for the sidebar or a page; whether a View is a table, a list, a board, a gallery, a calendar, a timeline, a feed, figures, a chart, a dashboard or custom is the View's layout)
 
 **Draft**:
 A file's unsaved edits in the workbench; it survives a reload and is never written until the person saves.
@@ -69,7 +69,7 @@ One piece of a Page's body that is moved, turned into another kind or deleted as
 _Avoid_: element, section, line
 
 **Attachment**:
-A picture or another file in a Page's body or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.
+A picture or another file in a Page's body, on its cover or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.
 _Avoid_: file (that is one in a repository), upload, media
 
 **Link**:
@@ -100,10 +100,10 @@ A Block that adds a row to one Database with a press, and asks for a few of its 
 _Avoid_: button alone (that is a Property), form
 
 **View**:
-A way of looking at one Database, as a table, a list, a board, a gallery, a calendar, a timeline, a feed, figures, a chart or a dashboard, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; those in another Page's body, one or several side by side as tabs, are separate and belong to that Page. It holds no rows, so deleting it deletes nothing else.
+A way of looking at one Database, as a table, a list, a board, a gallery, a calendar, a timeline, a feed, figures, a chart, a dashboard or as a Custom block draws it, with its own filter, sorting, Groups, Totals, colours for rows and choice of Properties to show. A Database keeps at least one, each with a name; those in another Page's body, one or several side by side as tabs, are separate and belong to that Page. It holds no rows, so deleting it deletes nothing else.
 
 **View's layout**:
-Whether a View shows its rows as a table, as a list, as a board, as a gallery, as a calendar, as a timeline or as a feed, or its Totals alone, as figures or, for each Group, as a chart, or other Views of its Database side by side, as a dashboard. In the View's own settings, where nothing else could be meant, it is just "Layout".
+Whether a View shows its rows as a table, as a list, as a board, as a gallery, as a calendar, as a timeline or as a feed, or its Totals alone, as figures or, for each Group, as a chart, or other Views of its Database side by side, as a dashboard, or leaves its rows to a Custom block. In the View's own settings, where nothing else could be meant, it is just "Layout".
 _Avoid_: layout (for it, away from a View: that is a workbench's)
 
 **Group**:
@@ -134,7 +134,7 @@ The Date Property that says when a Database's Tasks are due, or a Formula that g
 _Avoid_: deadline
 
 **Reminder**:
-That a Date Property, or a Formula that gives a Date, says when a row's day is near, so many days before and at a time. It goes once to each Device with notifications on, and stays in an open Loom until the person has seen it. A row that is done has none.
+That a Date Property, or a Formula that gives a Date, says when a row's day is near, so many days before and at a time. It goes once to each Device with notifications on and to the desktop app, and stays in an open Loom until the person has seen it. A row that is done has none.
 _Avoid_: alarm, alert, notification (that is how it reaches a Device)
 
 **Trial**:
@@ -157,6 +157,10 @@ _Avoid_: palette, find (that is inside one open Page or chat)
 What finds words inside the one open Page or chat, all of it, and goes from match to match. It matches as Search does.
 _Avoid_: Search (that looks through all of Loom)
 
+**Find rows**:
+What narrows a View down to the rows that have the words typed over it, in their title or in the values that show, for whoever looks now alone. It matches as Search does, and the View stays as it is.
+_Avoid_: filter (that is kept in the View), quick filter
+
 **Search in Code**:
 The place in Code that finds text inside the files of one Workspace, or of a Project's own code: those git knows and new ones, not ignored ones.
 _Avoid_: grep, global search
@@ -164,7 +168,7 @@ _Avoid_: grep, global search
 ## Keeping Pages safe
 
 **Version**:
-A Page as it stood at one moment: its title, icon, text and Property values, and for a Database its Views and how its Properties are set up, but not what its Formulas gave or which rows a View showed. Its history lists them by who made each one: the person, a Session, or Loom itself.
+A Page as it stood at one moment: its title, icon, style, text and Property values, and for a Database its Views and how its Properties are set up, but not what its Formulas gave or which rows a View showed. Its history lists them by who made each one: the person, a Session, or Loom itself.
 _Avoid_: revision, snapshot
 
 **Trash**:
@@ -196,6 +200,14 @@ _Avoid_: skin, theme (for light or dark: that is the Appearance)
 **Appearance**:
 Whether Loom shows its Theme's light or dark side, or follows the system.
 _Avoid_: mode, theme
+
+**Page style**:
+How one Page looks where that is not as the Theme has it. The person or Claude sets it, a part at a time, and it belongs to the Page: it is in its Versions and goes along with a Template. It never changes anything around the Page.
+_Avoid_: theme, design, layout
+
+**Cover**:
+The part of a Page's style that stands across the top, over the title: a picture or a gradient, with its height and the part of the picture that shows.
+_Avoid_: banner, header, heading picture
 
 ## Workspace lifecycle
 
@@ -257,6 +269,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Quick note    | die Schnellnotiz           |                                                       |
 | Search        | die Suche                  |                                                       |
 | Find in Page  | auf der Seite suchen       |                                                       |
+| Find rows     | Zeilen suchen              |                                                       |
 | Version       | die Version                |                                                       |
 | History       | der Verlauf                |                                                       |
 | Trash         | der Papierkorb             |                                                       |
@@ -270,3 +283,5 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Needs you | braucht dich | the status; "arbeitet" and "bereit zum Übernehmen" beside it |
 | Theme         | das Design                 |                                                       |
 | Appearance    | die Darstellung            | Hell, Dunkel, System                                  |
+| Page style    | der Stil der Seite         | "Stil" in its menu; never Design, which is the Theme  |
+| Cover         | das Titelbild              | also when it is a gradient                            |

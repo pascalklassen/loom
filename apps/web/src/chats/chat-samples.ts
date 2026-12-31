@@ -456,6 +456,14 @@ const quayPictured = nowSays(quayWall, {
     },
   ],
 });
+/** Blue into mauve. */
+const dusk = { type: "gradient" as const, colours: ["#2b2d42", "#8d6b94"], angle: 120 };
+const quayCovered = nowSays(quayWall, {
+  type: "edited",
+  format: pageFormat,
+  cover: { from: null, to: { of: dusk, height: "low", at: 50 } },
+  passages: [],
+});
 const boatsMade = nowSays(boats, {
   type: "created",
   in: "loom-reimagined › Landing",
@@ -1302,6 +1310,18 @@ export const chatsChangingPages = {
     {},
     today,
   ),
+  coverAdded: sampleChat(
+    "c0000000-0000-4000-8000-00000000004c",
+    "Give the quay wall a cover",
+    [
+      ...asked("Give the Page of the quay wall a cover in the colors of the evening."),
+      ...usedLoom("w-13", "edit", { edits: [{ page: quayWall.id }] }, [quayCovered]),
+      said("w3", "[The quay wall](/pages/" + quayWall.id + ") has a low cover, blue into mauve."),
+      { type: "turn-ended", verdict: "success" },
+    ],
+    {},
+    today,
+  ),
   changed: sampleChat(
     "c0000000-0000-4000-8000-000000000029",
     "The boats land in the west",
@@ -1384,6 +1404,22 @@ export const chatsChangingPages = {
     [
       ...asked("Make a Page about the new gauge, with the picture you took."),
       ...askToUse("w-11", "create", { pages: [gauge] }),
+    ],
+    needsYou,
+  ),
+  askedToCover: sampleChat(
+    "c0000000-0000-4000-8000-00000000004d",
+    "Give the quay wall a cover",
+    [
+      ...asked("Give the Page of the quay wall a cover in the colors of the evening."),
+      ...askToUse("w-14", "edit", {
+        edits: [
+          {
+            page: quayWall.id,
+            cover: { gradient: dusk.colours, angle: dusk.angle, height: "low" },
+          },
+        ],
+      }),
     ],
     needsYou,
   ),

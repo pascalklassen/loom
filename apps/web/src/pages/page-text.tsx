@@ -35,6 +35,7 @@ import { addressingIn, linkingIn } from "./link-editing.ts";
 import { LinkList } from "./link-list.tsx";
 import { PageOfTextContext } from "./linked.ts";
 import { pagesAround } from "./linked-pages.ts";
+import { useToldOutline } from "./outline.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
 import { clearOf } from "./seen-of.ts";
@@ -47,6 +48,8 @@ export interface PageTextHandle {
   enter: () => void;
   /** Says that the person has the server write in the text, or that it won't after all. */
   askedFor: (asked: boolean) => void;
+  /** What it says now. */
+  doc: () => Node;
 }
 
 export function PageText({
@@ -124,9 +127,11 @@ export function PageText({
     () => ({
       enter: () => enterText(editor),
       askedFor: (asked) => askedFor(editor.view, asked),
+      doc: () => editor.state.doc,
     }),
     [editor],
   );
+  useToldOutline(editor, pageId, hidden);
   useEffect(() => {
     // Told, as a callout and code are drawn without their buttons then.
     if (editor.isEditable === readOnly) editor.setEditable(!readOnly);

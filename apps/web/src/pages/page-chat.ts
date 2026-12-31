@@ -19,8 +19,11 @@ const longest = 100_000;
 export interface PageChat {
   /** Where the chats about the Page work. */
   checkout: Checkout;
-  /** Opens a chat beside the Page, about these words of it if there are any. */
-  ask: (words?: string) => void;
+  /**
+   * Opens a chat beside the Page, about these words of it if there are any; or about
+   * another Page it shows, as a Custom block, and words of that.
+   */
+  ask: (words?: string, shown?: Page) => void;
   /** Goes on in another chat, or a `newChat`, about the same. */
   turnTo: (chat: string) => void;
   show: (chat: string) => void;
@@ -53,15 +56,20 @@ export function usePageChat(page: Page): PageChat {
     workspaceId: closed ? null : page.workspaceId,
   };
   const withChat = (chat: string | undefined) => withBeside(router, page, { chat });
-  const askIn = (chat: string, words = "") => {
-    const about: ContextChip[] = [{ kind: "page", id: page.id, title: pageTitle(page) }];
+  const askIn = (chat: string, words = "", shown?: Page) => {
+    const about: ContextChip[] = [page, ...(shown ? [shown] : [])].map((each) => ({
+      kind: "page",
+      id: each.id,
+      title: pageTitle(each),
+    }));
     const some = words.trim().slice(0, longest);
-    if (some) about.push({ kind: "words", pageId: page.id, words: some });
+    if (some) about.push({ kind: "words", pageId: (shown ?? page).id, words: some });
     askBeside(router, withChat, checkout, chat, about);
   };
   return {
     checkout,
-    ask: (words) => askIn(chatBeside(router) ?? pagesChat(router, checkout) ?? newChat, words),
+    ask: (words, shown) =>
+      askIn(chatBeside(router) ?? pagesChat(router, checkout) ?? newChat, words, shown),
     turnTo: (chat) => askIn(chat, wordsAskedAbout(page)),
     show: (chat) => showBeside(router, withChat, chat),
     close: () => closeBeside(router, withChat),

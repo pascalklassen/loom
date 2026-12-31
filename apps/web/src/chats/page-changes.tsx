@@ -3,7 +3,7 @@
 // what the call reported then, whatever has become of the Page since.
 
 import { Filled, slot, slots } from "../filled.tsx";
-import { type Page, type ToolPageChange } from "@loom/contract";
+import { type Page, type PageCover, type ToolPageChange } from "@loom/contract";
 import { rowsCounted } from "@loom/databases";
 import { listed, t } from "@loom/language";
 import {
@@ -19,6 +19,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { Link } from "@tanstack/react-router";
 import { use, useMemo, type ReactNode } from "react";
 import { FolderPath } from "../files/folder-path.tsx";
+import { CoverSample } from "../pages/cover-strip.tsx";
 import { PageIcon } from "../pages/page-icon.tsx";
 import { PageOfTextContext } from "../pages/linked.ts";
 import { usePageTitle } from "../pages/page-link.tsx";
@@ -390,6 +391,7 @@ function PageChange({
               </Filled>
             </p>
           )}
+          {change.cover && <ChangedCover was={null} is={change.cover} />}
           {change.properties && change.properties.length > 0 && (
             <p className={quiet}>
               <Filled text={t("chats.changed.properties", { names: slot })}>
@@ -442,7 +444,7 @@ function PageChange({
               ))}
             </Values>
           )}
-          {(change.title || change.icon || change.passages.length > 0) && (
+          {(change.title || change.icon || change.cover || change.passages.length > 0) && (
             <Said label={t("chats.changed.what", { title })}>
               {change.title && (
                 <p className="text-chat wrap-anywhere text-strong">
@@ -451,6 +453,7 @@ function PageChange({
                 </p>
               )}
               {change.icon && <ChangedIcon was={change.icon.from} is={change.icon.to} />}
+              {change.cover && <ChangedCover was={change.cover.from} is={change.cover.to} />}
               {change.passages.map((passage, at) => (
                 <Passage key={at} {...passage} format={change.format} />
               ))}
@@ -540,6 +543,21 @@ function ChangedIcon({ was, is }: { was: string | null; is: string | null }) {
       <span className="text-muted-foreground">{t("chats.changed.icon")} </span>
       {was && <del className="page-change">{was}</del>}
       {is && <ins className="page-change">{is}</ins>}
+    </p>
+  );
+}
+
+function ChangedCover({ was, is }: { was: PageCover | null; is: PageCover | null }) {
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-row">
+      <span className="text-muted-foreground">{t("chats.changed.cover")}</span>
+      {was && (
+        <del className="page-change">
+          <CoverSample cover={was} />
+        </del>
+      )}
+      {is && <CoverSample cover={is} />}
+      {!is && <span>{t("chats.changed.noCover")}</span>}
     </p>
   );
 }

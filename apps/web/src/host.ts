@@ -32,6 +32,10 @@ interface LoomHost {
   setQuickNoteShortcut?(chord: string): Promise<QuickNoteShortcut>;
   quickNotePainted?(background: string): Promise<void>;
   closeQuickNote?(): Promise<void>;
+  onOpen?(listener: (path: string) => void): void;
+  print?(): Promise<void>;
+  savePdf?(name: string): Promise<string | null>;
+  openPdf?(): Promise<void>;
   systemPresence?(): Promise<SystemPresence>;
   onSystemPresenceChange?(listener: (presence: SystemPresence) => void): () => void;
 }
@@ -99,6 +103,8 @@ export const host = {
     /** The program from before has the focus again. */
     close: () => void loomHost?.closeQuickNote?.(),
   },
+  /** Calls `open` with a place that a notification of the desktop app leads to. */
+  onOpen: (open: (path: string) => void) => loomHost?.onOpen?.(open),
   /**
    * More windows of Loom (the desktop app), which makes one for a place in Loom that a
    * page opens beside itself. Undefined in a browser.
@@ -110,6 +116,21 @@ export const host = {
         },
       }
     : undefined,
+  /**
+   * What is on paper in this window (`print/printed-page.tsx`), into a file or to the
+   * system's print dialog (the desktop app). Undefined in a browser, whose own dialog does both.
+   */
+  pdf:
+    loomHost?.print && loomHost.savePdf && loomHost.openPdf
+      ? {
+          /** Asks where to, and answers with the file, or null when the person cancelled. */
+          save: (name: string) => loomHost.savePdf!(name),
+          /** Opens the one saved last. */
+          open: () => loomHost.openPdf!(),
+          /** Done once the dialog is closed. */
+          print: () => loomHost.print!(),
+        }
+      : undefined,
   /**
    * Where a file dropped from the computer lies on it (the desktop window);
    * null in a browser. Only what can be no Attachment is named by it.

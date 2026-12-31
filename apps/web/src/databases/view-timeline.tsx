@@ -177,7 +177,12 @@ export function ViewTimeline({
       {(placed.before || placed.after) && (
         <div className="flex justify-between pt-1.5">
           {placed.before && (
-            <Button variant="ghost" size="sm" onClick={() => goTo(placed.before!.nearest)}>
+            <Button
+              data-on-paper=""
+              variant="ghost"
+              size="sm"
+              onClick={() => goTo(placed.before!.nearest)}
+            >
               <ArrowLeft />
               {t("databases.view.rowsBefore", {
                 count: placed.before.count,
@@ -187,6 +192,7 @@ export function ViewTimeline({
           )}
           {placed.after && (
             <Button
+              data-on-paper=""
               variant="ghost"
               size="sm"
               className="ml-auto"

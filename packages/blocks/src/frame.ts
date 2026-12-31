@@ -51,14 +51,44 @@ addEventListener("message", function start(event) {
     root.classList.add(side);
     document.getElementById("loom-look").textContent = css;
   };
+  // A Property goes on being found by the names it had, which no list of them shows.
+  const alsoBy = (renamed, named) => {
+    for (const [old, now] of Object.entries(renamed)) {
+      if (Object.hasOwn(named, now)) Object.defineProperty(named, old, { value: named[now] });
+    }
+  };
+  let rows;
+  const draws = [];
+  // Each by itself, so that a fault in one is said and the others go on.
+  const give = (draw) => queueMicrotask(() => draw(rows));
   port.onmessage = ({ data }) => {
     if (data.type === "look") wear(data.look);
+    if (data.type !== "rows") return;
+    const { renamed, ...given } = data.rows;
+    alsoBy(renamed, given.properties);
+    for (const { values, words } of given.rows) {
+      alsoBy(renamed, values);
+      alsoBy(renamed, words);
+    }
+    rows = given;
+    draws.forEach(give);
   };
+  // All that a block's code has of Loom.
+  Object.defineProperty(globalThis, "loom", {
+    value: Object.freeze({
+      onRows(draw) {
+        if (typeof draw !== "function") throw new TypeError("loom.onRows needs a function");
+        if (draws.push(draw) === 1) say({ type: "wants-rows" });
+        if (rows) give(draw);
+      },
+      open: (id) => say({ type: "open", id: String(id) }),
+    }),
+  });
 
   document.open();
   const before =
     '<!doctype html><html><head><meta charset="utf-8"><style id="loom-look"></style>' +
-    "<style>" + ${JSON.stringify("html{background:var(--background);color:var(--foreground);font:var(--text-row,0.875rem)/1.5 var(--interface-font)}body{margin:0}*,::before,::after{box-sizing:border-box}")} + "</style></head><body>";
+    "<style>" + ${JSON.stringify("html{background:var(--background);color:var(--foreground);font:var(--text-row,0.875rem)/1.5 var(--interface-font);print-color-adjust:exact}body{margin:0}*,::before,::after{box-sizing:border-box}")} + "</style></head><body>";
   const trouble = (words, line) =>
     say({ type: "trouble", words: String(words), ...(line > 0 ? { line } : {}) });
   // What counts a script's lines starts at its tag.

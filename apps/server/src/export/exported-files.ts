@@ -9,7 +9,7 @@ import { rowsIn, type Day, type FileNow, type Page } from "@loom/contract";
 import { t } from "@loom/language";
 import { holdsValues, propertiesOf, titleNameOf } from "@loom/databases";
 import { attachmentOf, fileLinksIn, type FileAttrs, type FileLinkIn } from "@loom/pages";
-import { lineOf, markdownFile, type Leading } from "@loom/pages/written-out";
+import { coverWritten, lineOf, markdownFile, type Leading } from "@loom/pages/written-out";
 import type { Node } from "@tiptap/pm/model";
 import type { Attachments } from "../attachments/attachments.ts";
 import type { Database } from "../db/database.ts";
@@ -75,7 +75,9 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     signal.throwIfAborted();
     const doc = source.textOf(page.id);
     if (!doc) told.unread(said(() => titleInWords(page)));
-    for (const attached of doc ? attachmentsOf(doc) : []) {
+    const cover = page.style?.cover?.of;
+    const strip = cover?.type === "picture" ? [cover] : [];
+    for (const attached of [...strip, ...(doc ? attachmentsOf(doc) : [])]) {
       const which = `${attached.id} ${attached.name}`;
       if (placed.has(which)) continue;
       const found = await attachments.open(attached.id);
@@ -98,16 +100,17 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
     const today = await filesOf(page, doc ? fileLinksIn(doc) : []);
     signal.throwIfAborted();
 
+    const attachment = ({ id, name }: Pick<FileAttrs, "id" | "name">): string | null => {
+      const path = placed.get(`${id} ${name}`);
+      return path ? addressFrom(file, path) : null;
+    };
     const around: Around = {
       files: today,
       addressOf: (to) => {
         const there = to.kind === "page" ? layout.pages.get(to.id) : undefined;
         return there ? addressFrom(file, there.file) : null;
       },
-      attachment: ({ id, name }) => {
-        const path = placed.get(`${id} ${name}`);
-        return path ? addressFrom(file, path) : null;
-      },
+      attachment,
     };
     const link = linkIn(db, around);
     const pageOf: PageOf = (id) => link({ kind: "page", id });
@@ -119,7 +122,10 @@ export async function* exportedFiles(source: ExportSource): AsyncGenerator<Expor
       yield { path: table, content };
       sheet = { text: basename(table), address: addressFrom(file, table) };
     }
-    const blocks = pageWritten(source, databaseOf, { page, doc, sheet }, around);
+    const blocks = [
+      ...strip.flatMap((each) => coverWritten(each, attachment(each))),
+      ...pageWritten(source, databaseOf, { page, doc, sheet }, around),
+    ];
     if (elsewhere.length > 0) {
       const inside = elsewhere.flatMap((each) => [", ", pageOf(each.id)]).slice(1);
       blocks.push(

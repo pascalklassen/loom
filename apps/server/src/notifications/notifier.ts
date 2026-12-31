@@ -11,11 +11,13 @@
 //   notifications for the others. A test push goes out whatever the presence.
 // - A push service that no longer knows a subscription (404, 410) turns that
 //   Device's push off.
-// - What a Date reminds of goes to every Device with push, whatever the presence.
+// - What a Date reminds of goes to every Device with push, whatever the presence, and to the
+//   desktop app, which is no Device.
 //
 // Logs carry a Device's id and the push service's status, never a payload.
 
 import {
+  type HostReminder,
   type PushMessage,
   type PushSubscription,
   type Session,
@@ -47,6 +49,8 @@ export interface NotifierDeps {
   send(subscription: PushSubscription, payload: string, ttlSeconds?: number): Promise<number>;
   /** Writes what a push says for the person, in their language. */
   say: (write: () => string) => string;
+  /** Shows a reminder on the computer Loom runs on, where the desktop app does. */
+  host?: ((reminder: HostReminder) => void) | undefined;
   log?: (line: string) => void;
   cooldownMs?: number;
 }
@@ -104,16 +108,18 @@ export class Notifier {
     });
   }
 
-  /** Tells every Device that a day is near. It is worth so many seconds from now. */
-  remind(message: Omit<PushMessage, "open">, ttlSeconds: number): void {
+  /** Tells every Device that a day is near, by the reminder's id. It is worth so many seconds from now. */
+  remind(id: string, message: Omit<PushMessage, "open">, ttlSeconds: number): void {
     const whole = {
       ...message,
       title: shorten(message.title, titleLimit),
       body: shorten(message.body, bodyLimit),
       open: this.#openTags(),
     };
-    for (const { id, subscription } of this.#deps.devices.pushTargets()) {
-      this.#track(this.#deliver(id, subscription, whole, ttlSeconds));
+    const { title, body, path } = whole;
+    this.#deps.host?.({ id, title, body, path });
+    for (const { id: device, subscription } of this.#deps.devices.pushTargets()) {
+      this.#track(this.#deliver(device, subscription, whole, ttlSeconds));
     }
   }
 

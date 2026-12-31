@@ -62,7 +62,7 @@ export function TopBar({
     <header
       ref={bar}
       data-title-bar
-      className="@container/bar relative flex min-h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground"
+      className="@container/bar relative flex min-h-11.5 shrink-0 items-center gap-1 bg-background px-2 text-foreground print:hidden"
     >
       {host.titleBar && <AppMenuButton showAppMenu={host.titleBar.showAppMenu} />}
       <SidebarToggle shown={sidebarShown} toggle={toggleSidebar} />

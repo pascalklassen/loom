@@ -38,8 +38,11 @@ export function pageHolder(db: Database): AttachmentHolder {
   return {
     *texts(seen) {
       for (const { id } of db.all<{ id: string }>("SELECT id FROM pages")) {
-        const page = db.get<{ doc: string }>("SELECT doc FROM pages WHERE id = ?", id);
-        if (page) yield { text: page.doc };
+        const page = db.get<{ doc: string; style: string | null }>(
+          "SELECT doc, style FROM pages WHERE id = ?",
+          id,
+        );
+        if (page) yield { text: `${page.doc}\n${page.style ?? ""}` };
       }
       yield* rows<{ edit: string }>(db, "page_changes", "edit", seen, ({ edit }) => edit);
       yield* rows<{ content: Uint8Array | null }>(

@@ -187,12 +187,18 @@ export const PanelWithoutRules = meta.story({
   },
 });
 
-/** Its Database has nothing that a rule could ask about. */
-export const NothingToAskAbout = meta.story({
+/** Without any Property a rule can still ask about the titles. */
+export const ByTheTitle = meta.story({
   ...jobsIn({ colours: [], shown: [] }, { properties: [] }),
   play: async ({ canvas, userEvent }) => {
     const panel = await openColours(canvas, userEvent);
-    await expect(panel.getByText("There is no Property to ask about yet.")).toBeVisible();
+    await userEvent.click(panel.getByRole("button", { name: "Add a rule" }));
+    await userEvent.click(await item("Title"));
+    const words = await panel.findByRole("textbox", { name: "Words to look for in Title" });
+    await waitFor(() => expect(words).toHaveFocus());
+    await userEvent.keyboard("butt{Enter}");
+    await isIn(canvas, "Fix the water butt", "red");
+    await isIn(canvas, "Mend the fence", null);
   },
 });
 

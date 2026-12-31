@@ -4,7 +4,7 @@
 // about it, or a row of a list on it. A Database has its rows in the text's place, and a row its Properties under
 // the title; then come the Workspaces started from it.
 
-import { directlyIn, pageTitle, type Page, type PageSnapshot } from "@loom/contract";
+import { directlyIn, type Page, type PageSnapshot } from "@loom/contract";
 import { t } from "@loom/language";
 import { blockCode, type PageSync, type StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
@@ -12,7 +12,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { CustomBlock } from "../blocks/custom-block.tsx";
+import { BlockOnItsPage } from "../blocks/block-on-its-page.tsx";
 import { AskClaudeToggle } from "../chats/ask-claude-toggle.tsx";
 import { SideChat } from "../chats/side-chat.tsx";
 import { DatabaseRows } from "../databases/database-rows.tsx";
@@ -22,6 +22,7 @@ import { RowProperties, usePropertiesKnown } from "../databases/row-properties.t
 import { openRow, RowsBeside, type PlaceBeside } from "../databases/rows-beside.ts";
 import { toNewRow } from "../databases/new-row-button.tsx";
 import { useShownPassage } from "../palette/passage-to-show.ts";
+import { PrintedPage } from "../print/printed-page.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
 import type { PageSearch } from "../search.ts";
@@ -35,12 +36,14 @@ import { ClaudeIsEditing } from "./claude-is-editing.tsx";
 import { GonePage } from "./gone-page.tsx";
 import { OldVersion } from "./old-version.tsx";
 import { AskClaude, usePageChat } from "./page-chat.ts";
+import { usePageCover } from "./page-cover.tsx";
 import { PageEnd } from "./page-end.tsx";
 import { PageHeadIcon } from "./page-head-icon.tsx";
 import { PageHistory } from "./page-history.tsx";
 import { FindInPage } from "./page-find.tsx";
 import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { MadeByItself } from "../repeats/repeat-lines.tsx";
+import { OutlineLines } from "./outline-lines.tsx";
 import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
@@ -127,10 +130,12 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
         <PageMenu
           page={page}
           historyShows={history !== undefined}
+          coversEnd={chatShows || row !== undefined}
           code={page.block && { shows: showsCode, show: setShowsCode }}
         />
       </TopBarEnd>
       <FindInPage pageId={page.id}>
+        {!chatShows && !row && <OutlineLines pageId={page.id} />}
         <AskClaude value={asking.ask}>
           <RowsBeside value={beside}>
             {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
@@ -164,7 +169,12 @@ function RowInCard({ page, row }: { page: Page; row: Page }) {
       row={row}
       ask={() => asking.ask()}
       menu={
-        <PageMenu page={row} isBeside code={row.block && { shows: showsCode, show: showCode }} />
+        <PageMenu
+          page={row}
+          isBeside
+          coversEnd
+          code={row.block && { shows: showsCode, show: showCode }}
+        />
       }
     >
       {/* Each row starts anew, as a Page does. */}
@@ -208,6 +218,7 @@ function Writing({
   const [title, setTitle] = useState(page.title);
   /** The icon picked here, until the server has it. */
   const [picked, setPicked] = useState<{ icon: string | null } | null>(null);
+  const icon = picked ? picked.icon : page.icon;
   const [stopped, setStopped] = useState<StoppedBecause | null>(null);
   // What can't be kept isn't taken.
   const noRoom = useUnsent(({ trouble }) => trouble?.why === "full");
@@ -224,9 +235,9 @@ function Writing({
         setCopy((before) => ({ sync: made, page: opened, taken: (before?.taken ?? 0) + 1 }));
       },
       titled: setTitle,
-      iconSent: (icon) => {
+      iconSent: (sent) => {
         // The list may have come without it meanwhile.
-        showIcon(queryClient, page.id, icon);
+        showIcon(queryClient, page.id, sent);
         setPicked(null);
       },
       stopped: setStopped,
@@ -254,6 +265,7 @@ function Writing({
     if (start === "title") titleField.current?.focus();
   }, [opened, page.id, page.database]);
 
+  const cover = usePageCover(page);
   const closed = useClosedWorkspaceOf(page) !== undefined;
   const article = useRef<HTMLElement>(null);
   const drawn = useCallback(() => article.current?.querySelector(".page-text") ?? null, []);
@@ -266,79 +278,105 @@ function Writing({
   }, []);
 
   return (
-    <article
-      ref={article}
-      aria-busy={!opened && stopped === null}
-      className={cn(
-        "mx-auto flex w-full flex-col gap-4 px-4 pt-6 sm:px-14 sm:pt-10 in-data-side-place:pt-2 in-data-side-place:sm:pt-2",
-        pageWidth(page),
-      )}
-    >
-      <UnsentWords pageId={page.id} />
-      {stopped && <ReloadNote>{t(`pages.stopped.${stopped}`)}</ReloadNote>}
-      <InAClosedWorkspace page={page} />
-      <TemplateLine page={page} title={title} titleField={titleField} readOnly={closed} />
-      <MadeByItself page={page} />
-      <PageHeadIcon
-        icon={picked ? picked.icon : page.icon}
-        database={page.database}
-        block={page.block}
-        onPick={(icon) => {
-          setPicked({ icon });
-          showIcon(queryClient, page.id, icon);
-          sync?.pickIcon(icon);
-        }}
-      />
-      <PageTitle
-        title={title}
-        field={titleField}
-        readOnly={readOnly}
-        onType={(typed) => {
-          setTitle(typed);
-          sync?.retitle(typed);
-        }}
-        onLeave={() => {
-          if (page.database) toNewRow();
-          else if (!page.block || showsCode) text.current?.enter();
-        }}
-      />
-      <RowProperties page={page} />
-      <PageWorkspaces page={page} />
-      {page.database && (
-        <DatabaseRows page={page} viewId={view} mayAdd={!closed} startsAtNew={startsAtNew} />
-      )}
-      {page.block && !showsCode && code !== undefined && (
-        <CustomBlock code={code} title={pageTitle(page)} showCode={() => showCode(true)} />
-      )}
-      {opened && copy && !page.database && (
-        <PageText
-          hidden={page.block && !showsCode}
-          says={page.block && ((doc) => setCode(blockCode(doc)))}
-          key={copy.taken}
-          ref={text}
-          page={copy.page}
-          pageId={page.id}
-          sync={copy.sync}
-          readOnly={readOnly}
-          onLeave={toTitle}
-          offers={!closed && !page.block && <MakeItADatabase page={page} />}
-          startFrom={
-            !closed && (
-              <StartFrom
-                page={page}
-                starts={() => text.current?.askedFor(true)}
-                started={(done) => {
-                  if (!done) text.current?.askedFor(false);
-                  else if (title === "") toTitle();
-                  else text.current?.enter();
-                }}
-              />
-            )
-          }
-        />
-      )}
-      {opened && <PageEnd page={page} />}
-    </article>
+    <>
+      {cover.strip}
+      <article
+        ref={article}
+        aria-busy={!opened && stopped === null}
+        className={cn(
+          "mx-auto flex w-full flex-col gap-4 px-4 sm:px-14",
+          // A card has its own bar right over it.
+          page.style?.cover ? "pt-4" : "pt-6 sm:pt-10 in-data-side-place:pt-2",
+          pageWidth(page),
+        )}
+      >
+        <UnsentWords pageId={page.id} />
+        {stopped && <ReloadNote>{t(`pages.stopped.${stopped}`)}</ReloadNote>}
+        <InAClosedWorkspace page={page} />
+        <TemplateLine page={page} title={title} titleField={titleField} readOnly={closed} />
+        <MadeByItself page={page} />
+        <div
+          className={cn(
+            "group/head flex flex-col gap-4",
+            // An emoji overlaps the cover's lower edge, unless a line stands between them.
+            page.style?.cover && icon !== null && "relative first:-mt-12",
+          )}
+        >
+          <div className="flex items-center gap-2">
+            <PageHeadIcon
+              icon={icon}
+              database={page.database}
+              block={page.block}
+              onPick={(next) => {
+                setPicked({ icon: next });
+                showIcon(queryClient, page.id, next);
+                sync?.pickIcon(next);
+              }}
+            />
+            {stopped === null && cover.add}
+          </div>
+          <PageTitle
+            title={title}
+            field={titleField}
+            readOnly={readOnly}
+            onType={(typed) => {
+              setTitle(typed);
+              sync?.retitle(typed);
+            }}
+            onLeave={() => {
+              if (page.database) toNewRow();
+              else if (!page.block || showsCode) text.current?.enter();
+            }}
+          />
+        </div>
+        <RowProperties page={page} />
+        <PageWorkspaces page={page} />
+        {page.database && (
+          <DatabaseRows page={page} viewId={view} mayAdd={!closed} startsAtNew={startsAtNew} />
+        )}
+        {page.block && !showsCode && code !== undefined && (
+          <BlockOnItsPage page={page} code={code} showCode={() => showCode(true)} />
+        )}
+        {opened && copy && !page.database && (
+          <PageText
+            hidden={page.block && !showsCode}
+            says={page.block && ((doc) => setCode(blockCode(doc)))}
+            key={copy.taken}
+            ref={text}
+            page={copy.page}
+            pageId={page.id}
+            sync={copy.sync}
+            readOnly={readOnly}
+            onLeave={toTitle}
+            offers={!closed && !page.block && <MakeItADatabase page={page} />}
+            startFrom={
+              !closed && (
+                <StartFrom
+                  page={page}
+                  starts={() => text.current?.askedFor(true)}
+                  started={(done) => {
+                    if (!done) text.current?.askedFor(false);
+                    else if (title === "") toTitle();
+                    else text.current?.enter();
+                  }}
+                />
+              )
+            }
+          />
+        )}
+        {opened && <PageEnd page={page} />}
+        {opened && copy && (
+          <PrintedPage
+            page={page}
+            title={title}
+            icon={icon}
+            text={() => text.current?.doc()}
+            code={page.block && !showsCode ? code : undefined}
+            view={view}
+          />
+        )}
+      </article>
+    </>
   );
 }
 

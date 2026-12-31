@@ -40,7 +40,7 @@ const optionId = (setup: DatabaseSetup, property: string, name: string) =>
 /** The rows a View shows, by name, from top to bottom. */
 function shownIn(setup: DatabaseSetup, view: string, rows: Record<string, RowValues>): string[] {
   const found = rowsOf(
-    Object.keys(rows).map((id) => ({ id })),
+    Object.keys(rows).map((id) => ({ id, title: id })),
     {
       setup,
       view: setup.views.find(({ name }) => name === view)!,

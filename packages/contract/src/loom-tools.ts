@@ -15,6 +15,7 @@ import {
   maxSets,
   maxTextValue,
   maxViewName,
+  maxWordsAsked,
   mostDecimals,
   numberLook,
   propertyType,
@@ -36,6 +37,7 @@ import {
   viewLayout,
 } from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
+import { coverHeight, gradientColours, pageCover } from "./page-style.ts";
 
 /** Loom's MCP server, as an agent knows it. */
 export const loomServerName = "loom";
@@ -54,6 +56,33 @@ const markdown = z.string().max(500_000);
 const newTitle = z.string().max(maxPageTitle);
 /** Not `pageIcon`: that it is one emoji is said by the tool, in words for an agent. */
 const icon = z.string().max(maxPageIcon);
+const cover = z.strictObject({
+  picture: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe(
+      "A picture: its address in a Page as read gives it, /attachments/<id>/<name>, or the path of one in this chat's Worktree or in the person's message. Never a web address.",
+    ),
+  gradient: gradientColours
+    .optional()
+    .describe("Instead of a picture, two to four colors that run into each other: “#d9e4ec”."),
+  angle: z
+    .int()
+    .min(0)
+    .max(359)
+    .optional()
+    .describe("Where a gradient leads, in degrees: 90 is to the right, 180 down. 135 by default."),
+  height: coverHeight.optional().describe("How high it stands; “medium” by default."),
+  at: z
+    .int()
+    .min(0)
+    .max(100)
+    .optional()
+    .describe(
+      "Which part of a picture shows, since it is cut to a wide strip: 0 its top, 50 its middle, 100 its bottom. Look at the picture first.",
+    ),
+});
 const insideOf = z
   .string()
   .max(500)
@@ -174,11 +203,11 @@ const newProperty = z.strictObject({
 const viewName = z.string().max(maxViewName);
 /** What a filter and a rule for a colour ask of a row. */
 const askedCondition = z.strictObject({
-  property: propertyName,
+  property: propertyName.describe("Or “Title”, for the rows' titles."),
   test: conditionTest
     .exclude(["this-page"])
     .describe(
-      "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, and “less-than”, “more-than” and “exactly” for a Number, with `number`. A Formula is asked what the type it gives is asked.",
+      "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days are for a Date and counted from the day it is, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, “less-than”, “more-than” and “exactly” for a Number, with `number`, and “contains” and “lacks” for a Text, a Web address or the title, with `words`. A Formula is asked what the type it gives is asked.",
     ),
   value: optionName.optional().describe("The name of one of the Property's values."),
   part: statusPart
@@ -188,6 +217,14 @@ const askedCondition = z.strictObject({
     .number()
     .optional()
     .describe("What a Number is compared with, as it is kept: 15% is 0.15."),
+  words: z
+    .string()
+    .min(1)
+    .max(maxWordsAsked)
+    .optional()
+    .describe(
+      "What a text has in it, or lacks, one after the other. Case and accents don't count.",
+    ),
 });
 const changedView = z.strictObject({
   view: viewName
@@ -197,7 +234,7 @@ const changedView = z.strictObject({
   layout: viewLayout
     .optional()
     .describe(
-      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month with the rows on their days, “timeline”: a bar for each row from the day it begins to the day it ends, “feed”: one row under the other, each with what it shows and the beginning of its Page to read, “figures”: its `totals` alone as large numbers, each with its name under it, “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says, or “dashboard”: other Views of this Database side by side, those in its `tiles`, each with the rows that fit both its own filters and the dashboard's. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it other days.",
+      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month with the rows on their days, “timeline”: a bar for each row from the day it begins to the day it ends, “feed”: one row under the other, each with what it shows and the beginning of its Page to read, “figures”: its `totals` alone as large numbers, each with its name under it, “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says, “dashboard”: other Views of this Database side by side, those in its `tiles`, each with the rows that fit both its own filters and the dashboard's, or “custom”: the rows as the Custom block in `block` draws them, for what no other layout can show. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it other days.",
     ),
   columnsFrom: propertyName
     .optional()
@@ -284,6 +321,7 @@ const changedView = z.strictObject({
     .describe(
       "Of a dashboard: all the Views it shows, in order, each once. They stay Views of their own: what changes in one, by `view`, changes on the dashboard too.",
     ),
+  block: pageAddress("Of a custom one: the Custom block that draws its rows").optional(),
   totals: z
     .array(
       z.strictObject({
@@ -328,7 +366,7 @@ const changedView = z.strictObject({
   sorts: z
     .array(
       z.strictObject({
-        property: propertyName,
+        property: propertyName.describe("Or “Title”, for the rows' titles."),
         down: z
           .boolean()
           .optional()
@@ -380,6 +418,7 @@ export const viewInText = changedView
     gallery: true,
     timeline: true,
     tiles: true,
+    block: true,
     totals: true,
   })
   .extend({
@@ -525,7 +564,7 @@ export const loomToolInputs = {
       .literal(true)
       .optional()
       .describe(
-        "Of a Custom block: pictures of what it draws, in light, in dark and on a phone, and what failed in its code. Gives you that instead of the code.",
+        "Of a Custom block: pictures of what it draws, with the rows of the View that uses it, in light, in dark and on a phone, and what failed in its code. Gives you that instead of the code.",
       ),
     attachment: z
       .string()
@@ -548,6 +587,11 @@ export const loomToolInputs = {
           ),
           text: markdown.optional().describe("What the Page says, as Markdown."),
           icon: icon.optional().describe("One emoji."),
+          cover: cover
+            .optional()
+            .describe(
+              "What stands across its top, over the title. Give one when the person asks for it or for a Page that looks good.",
+            ),
           database: z
             .strictObject({
               properties: z
@@ -602,6 +646,12 @@ export const loomToolInputs = {
           page: pageAddress("The Page to change"),
           title: newTitle.optional().describe("Its new title, one line."),
           icon: icon.nullable().optional().describe("Its new icon, one emoji; null takes it away."),
+          cover: cover
+            .nullable()
+            .optional()
+            .describe(
+              "What stands across its top, over the title. What you leave out of it stays as it is; null takes it away.",
+            ),
           values: values
             .optional()
             .describe(`For a row: its new values, by Property. Others stay. ${howValues}`),
@@ -935,6 +985,7 @@ export const toolPageChange = z.discriminatedUnion("type", [
     text: z.array(blocks),
     format: z.int().positive(),
     cut: z.boolean(),
+    cover: pageCover.optional(),
     /** For a Database: its Properties. */
     properties: z.array(z.object({ name: z.string(), type: propertyType })).optional(),
     /** For a row: the values it was made with. */
@@ -950,6 +1001,7 @@ export const toolPageChange = z.discriminatedUnion("type", [
     type: z.literal("edited"),
     title: changed(z.string()).optional(),
     icon: changed(z.string().nullable()).optional(),
+    cover: changed(pageCover.nullable()).optional(),
     /** For a row: its values, in words, as they were and are; empty is "". */
     values: z
       .array(z.object({ property: z.string(), type: propertyType, ...changed(z.string()).shape }))

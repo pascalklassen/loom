@@ -188,7 +188,7 @@ export const pageSnapshot = z.object({
 });
 export type PageSnapshot = z.infer<typeof pageSnapshot>;
 
-/** The most Pages that are asked for at once. */
+/** The most Pages whose glances or openings are asked for at once. */
 export const maxGlances = 100;
 /** What a card shows of a Page: the first picture in its text, and its first words. */
 export const pageGlance = z.object({
@@ -197,6 +197,16 @@ export const pageGlance = z.object({
   words: z.string(),
 });
 export type PageGlance = z.infer<typeof pageGlance>;
+
+/** What a feed shows of a Page: the blocks it begins with. */
+export const pageOpening = z.object({
+  id: pageId,
+  /** Null for a Page that says nothing. */
+  doc: pageDoc.nullable(),
+  /** Whether the Page has more than that. */
+  goesOn: z.boolean(),
+});
+export type PageOpening = z.infer<typeof pageOpening>;
 
 export const pageWriteInput = z.object({
   pageId,
@@ -361,6 +371,10 @@ export const pageContract = defineContract({
   glances: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageIds: z.array(pageId).max(maxGlances) }))
     .output(z.array(pageGlance)),
+  /** The opening of each of these. One in the Trash, or that this Loom can't read, is left out. */
+  openings: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageIds: z.array(pageId).max(maxGlances) }))
+    .output(z.array(pageOpening)),
   /**
    * Adds steps to the text, all of them or none: not `accepted` when others
    * came first, or Loom went back to a backup since. The caller then takes those (`changesSince`), and sends its own

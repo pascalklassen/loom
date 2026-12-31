@@ -504,6 +504,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   groups: null,
   chart: { kind: "bars", running: false },
   gallery: { size: "medium", preview: true },
+  timeline: { until: null, step: "month" },
   totals: [],
   colours: [],
 };
@@ -584,7 +585,7 @@ const isKept = (all: readonly unknown[], asked: object) =>
   all.some((each) => JSON.stringify(each) === JSON.stringify(asked));
 
 type Settings = Pick<View, "filters" | "sorts"> &
-  Partial<Pick<View, "by" | "on" | "groups" | "totals" | "colours">>;
+  Partial<Pick<View, "by" | "on" | "groups" | "timeline" | "totals" | "colours">>;
 
 /**
  * What is wrong with what a View is to be set to, or null. What stands in it already may
@@ -603,6 +604,12 @@ export function viewFault(
   }
   if (to.on && to.on !== was.on) {
     const property = propertyIn(setup, to.on);
+    if (!property) return { is: "gone" };
+    if (!givesDays(property)) return { is: "days", property };
+  }
+  const until = to.timeline?.until;
+  if (until && until !== was.timeline?.until) {
+    const property = propertyIn(setup, until);
     if (!property) return { is: "gone" };
     if (!givesDays(property)) return { is: "days", property };
   }

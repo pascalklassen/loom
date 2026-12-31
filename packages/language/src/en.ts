@@ -3301,9 +3301,11 @@ export const en = {
     aBlock: "A Custom block",
     showCode: "Show the code",
     askClaude: "Ask Claude",
-    empty: "This block has no code yet. Claude writes it: say what it should show.",
+    empty: "This Custom block has no code yet. Claude writes it: say what it should show.",
     cantRunHere:
-      "Custom blocks run in the Loom app, and in Chrome or Edge from version 152 on. This browser can't keep one off the internet, so Loom doesn't start it here.",
+      "This browser can't keep a Custom block off the internet, so Loom doesn't start it here. It runs in the Loom app, and in Chrome or Edge from version 152 on.",
+    starting: "Starting the Custom block…",
+    nothing: "This Custom block hasn't drawn anything.",
     trouble: "Something in this block failed:",
     atLine: "{{words}} (line {{line}})",
   },

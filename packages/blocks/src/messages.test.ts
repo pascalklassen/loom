@@ -16,3 +16,9 @@ test("trouble in words without end is cut", () => {
   };
   expect(words).toHaveLength(2000);
 });
+
+test("a block hands on only the keys that change nothing", () => {
+  const key = { type: "key", ctrlKey: true, metaKey: false };
+  expect(fromBlock.safeParse({ ...key, key: "k" }).success).toBe(true);
+  expect(fromBlock.safeParse({ ...key, key: "z" }).success).toBe(false);
+});

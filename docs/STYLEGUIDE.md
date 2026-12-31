@@ -27,7 +27,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, for the keyboard, and nothing else |
-| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late; the sign at a Formula that stopped working |
+| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late; the sign at a Formula that stopped working, and at what a Custom block says went wrong in it |
 | Working | `working` | a Session at work; for two seconds, a block of a Page that was just changed elsewhere |
 | Ready | `ready` | a Workspace whose Check passed and that can Land |
 | Healthy | `ok` | a check that passed; never git status |
@@ -626,6 +626,10 @@ no Save button and nothing that says "saved".
 - The editor draws the blocks, so their look is in one sheet,
   `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
   look there.
+- A Custom block has what its code draws in the text's place, as wide as a Database may be,
+  and "Show the code" in its "…" (`apps/web/src/blocks`). What Loom has to say of it is on a
+  card over it, with Ask Claude: that something in it failed, in the code's own words, since
+  Claude mends it by them, or that it drew nothing. It wears the Theme by its tokens.
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).

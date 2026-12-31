@@ -1,4 +1,5 @@
 import { expect, userEvent, waitFor, within } from "storybook/test";
+import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { type Canvas, writingOn } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { code, docOf, line, samplePage } from "../pages/page-samples.ts";
@@ -73,7 +74,7 @@ export const WithAFault = meta.story({
   play: async ({ canvas }) => {
     await frameIn(canvas);
     const says = await canvas.findByText(/^Something in this block failed/);
-    await expect(says).toHaveTextContent(/reading 'map'.*\(line \d+\)$/);
+    await expect(says).toHaveTextContent(/: TypeError: .*reading 'map'.*\(line 4\)$/);
     // Beside the one in the top bar.
     await expect(canvas.getAllByRole("button", { name: "Ask Claude" }).at(-1)!).toBeVisible();
   },
@@ -84,6 +85,30 @@ export const WithAFaultInGerman = meta.story({
   globals: { language: "de-DE", viewport: { value: "phone" } },
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/^In diesem Block/)).toBeVisible();
+  },
+});
+
+/** One that never draws: after a spinner and words for the wait, it is said. */
+export const DrawingNothing = meta.story({
+  ...withCode("<script>const beds = [];</script>"),
+  play: async ({ canvas }) => {
+    await expect(
+      await canvas.findByText("Starting the Custom block…", {}, { timeout: 5000 }),
+    ).toBeVisible();
+    const says = await canvas.findByText(/hasn't drawn anything/, {}, { timeout: 9000 });
+    await expect(says).toBeVisible();
+  },
+});
+
+/** Find in Page looks through what shows, and so not through the code. */
+export const FindingWords = meta.story({
+  decorators: [withKeyboardShortcuts],
+  ...withCode(habits),
+  play: async ({ canvas }) => {
+    await frameIn(canvas);
+    await userEvent.keyboard("{Control>}f{/Control}");
+    await userEvent.type(await canvas.findByRole("textbox", { name: "Find in Page" }), "border");
+    await expect(await canvas.findByText("No matches")).toBeVisible();
   },
 });
 

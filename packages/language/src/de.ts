@@ -3339,9 +3339,12 @@ export const de = {
     aBlock: "Ein eigener Block",
     showCode: "Code anzeigen",
     askClaude: "Claude fragen",
-    empty: "Dieser Block hat noch keinen Code. Claude schreibt ihn: Sag, was er zeigen soll.",
+    empty:
+      "Dieser eigene Block hat noch keinen Code. Claude schreibt ihn: Sag, was er zeigen soll.",
     cantRunHere:
-      "Eigene Blöcke laufen in der Loom-App und in Chrome oder Edge ab Version 152. Dieser Browser kann einen Block nicht vom Internet fernhalten, deshalb startet Loom ihn hier nicht.",
+      "Dieser Browser kann einen eigenen Block nicht vom Internet fernhalten, deshalb startet Loom ihn hier nicht. Er läuft in der Loom-App und in Chrome oder Edge ab Version 152.",
+    starting: "Der eigene Block startet …",
+    nothing: "Dieser eigene Block hat nichts gezeichnet.",
     trouble: "In diesem Block ist etwas schiefgegangen:",
     atLine: "{{words}} (Zeile {{line}})",
   },

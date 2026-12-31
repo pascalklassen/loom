@@ -124,9 +124,10 @@ function HowFar({ id }: { id: string }) {
 function ChipSign({ chip }: { chip: ContextChip }) {
   const pages = usePages();
   if (chip.kind === "page") {
+    const page = pages?.find(({ id }) => id === chip.id);
     return (
       <span className="flex shrink-0 text-muted-foreground [&>svg]:size-3">
-        <PageIcon icon={pages?.find(({ id }) => id === chip.id)?.icon ?? null} />
+        <PageIcon icon={page?.icon ?? null} database={page?.database} block={page?.block} />
       </span>
     );
   }

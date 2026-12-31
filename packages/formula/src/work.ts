@@ -130,6 +130,7 @@ export const kindOfType: Record<Exclude<PropertySetup["type"], "formula" | "butt
   status: "text",
   tags: "text",
   number: "number",
+  id: "number",
   checkbox: "checkbox",
   date: "date",
   created: "date",
@@ -150,6 +151,7 @@ export function reading(property: PropertySetup): Run {
   };
   switch (type) {
     case "number":
+    case "id":
       return read((stored) =>
         typeof stored === "number" && Number.isFinite(stored) ? stored : null,
       );

@@ -39,6 +39,7 @@ export {
   type CalendarBar,
   type RowsByDay,
 } from "./calendars.ts";
+export { linksThrough } from "./other-sides.ts";
 export {
   emptyButton,
   holdsValues,
@@ -68,7 +69,7 @@ export {
 } from "./cells.ts";
 export { csvText, readCsv, titleForCsv, type CsvLine, type CsvTable } from "./csv.ts";
 export { dayIn, lookOf, plainNumber } from "./csv-cells.ts";
-export { inLook } from "./numbers.ts";
+export { idInWords, inLook, tidyPrefix } from "./numbers.ts";
 export {
   comparedIn,
   csvHeaderKey,
@@ -190,6 +191,9 @@ export {
   nameTrouble,
   newProperty,
   newSetup,
+  isMirror,
+  isReckoned,
+  otherSidesOf,
   propertiesOf,
   askedTitle,
   titleNameOf,
@@ -388,6 +392,18 @@ export {
   type ThisPage,
   type ViewFault,
 } from "./views.ts";
+export {
+  daysTooEarly,
+  makesWait,
+  movedAlong,
+  waitedFor,
+  waitingFor,
+  waitProperties,
+  waitsOf,
+  waitsThrough,
+  waitsTrouble,
+  type WaitDates,
+} from "./waits.ts";
 export {
   isQuick,
   quickEntryOf,

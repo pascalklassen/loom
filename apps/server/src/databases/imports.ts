@@ -111,16 +111,24 @@ export class Imports {
     }
     const read = properties.map(reader);
     const place = insideOf(this.#has.pages.find(databaseId)!);
-    // Each goes on top, so the first comes last.
-    const rowIds = rows.toReversed().map(({ title, values }) => {
+    // In their order, by which an ID counts them.
+    const positions = pages.onTop(place, rows.length);
+    const rowIds = rows.map(({ title, values }, at) => {
       const held: RowValues = {};
       for (const [index, value] of values.entries()) {
         if (value !== null && read[index]) held[properties[index]!.id] = read[index](value);
       }
-      const row = { ...place, title: asLine(title), from: null, values: held, asGiven: true };
+      const row = {
+        ...place,
+        title: asLine(title),
+        from: null,
+        values: held,
+        asGiven: true,
+        position: positions[at],
+      };
       return pages.create(row).id;
     });
-    return { databaseId, properties, rowIds: rowIds.toReversed() };
+    return { databaseId, properties, rowIds };
   }
 
   /**

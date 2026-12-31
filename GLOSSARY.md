@@ -69,8 +69,12 @@ Something written in Loom: a title, an icon and a body. It has exactly one place
 _Avoid_: document, note, page (for any other place in Loom, such as a chat or Settings)
 
 **Block**:
-One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View, a New row button. A folding section and columns hold Blocks themselves.
+One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View, a New row button. A folding section, columns and a Synced block hold Blocks themselves.
 _Avoid_: element, section, line
+
+**Synced block**:
+Blocks that stand in several Pages, or several times in one, and say the same everywhere: written in one place, they change in all. No place is the original.
+_Avoid_: mirror, embed, transclusion, copy (that is one that goes its own way)
 
 **Attachment**:
 A picture or another file in a Page's body, on its cover or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.
@@ -93,12 +97,20 @@ A Page whose Pages share Properties. The Pages directly in it are its rows, in o
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. Files holds Attachments, one or several. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, an ID, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. Files holds Attachments, one or several. A Page outside a Database has none.
 _Avoid_: field, column, attribute
 
 **Formula**:
 A Property that Loom works out for each row, from the row's other Properties, those of the Pages it links to or that link to it, and all the rows of any Database. It always gives one kind of value, such as a number or a date.
 _Avoid_: rollup, calculated field
+
+**ID**:
+A Property that gives each row of its Database a number of its own, the next one as a row is made or comes in, such as TASK-12 with the prefix TASK. Loom counts; nobody changes one, and no other row gets it again, not even once the first is deleted for good. A Database that is given one counts its rows by their age. Templates have none.
+_Avoid_: key, row number
+
+**Other side**:
+A Property that shows which rows of a Database link to its own row by one Property of theirs. It holds nothing itself: a link that is added or taken away there is changed in the row that links. The person switches it on at the link, with "Show in Topics too".
+_Avoid_: two-way relation, mirror, backlink, reverse link
 
 **Button**:
 A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed, or a day so many days later. It can also add to a Number. Once a row holds all that its Button sets, the Button shows as done there; one that adds never does. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
@@ -138,6 +150,10 @@ _Avoid_: aggregate, summary, rollup
 A small web app that Claude writes for the person: a way of showing rows, or a tool, that Loom has no View or Block for. It has a Page of its own, which holds its code; a View can have it draw its rows, and any Page of its Project can have it in its text. It runs in a locked frame, gets only the rows of the Databases it is connected to, and wears the Theme. Where a kind of Block could be meant, it is never "block" alone.
 _Avoid_: widget, plugin, extension, app, embed
 
+**Embed**:
+A Block that shows a website, such as a video or a map, in a Page. It holds only the address. Each device shows it once the person said so there, and until then it is a link.
+_Avoid_: iframe, web block, bookmark, preview
+
 **Template**:
 What a new Page is copied from, with everything inside it. Its title is only its own name, unless a Database's Template has braces in it: then each new row gets that title, with what stands in them filled in from its values. It belongs to a Project or a Database, or comes with Loom, and has no tie to the Pages made from it, but for the rows its Repeat made; a Database can mark one that every new row starts from.
 
@@ -148,6 +164,10 @@ _Avoid_: recurring, series, schedule
 **Task**:
 A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A Database has at most one Status, and a Task always has a value for it. A checkbox in a Page's body is not a Task.
 _Avoid_: to-do, ticket, task (for a Workspace)
+
+**Dependency**:
+That a row waits for another one of its Database: it begins once that one is over. A Property for Pages that links to rows of the same Database says so, "Waits for" at first, which the person picks in the "…" of a timeline. When a row comes to end later, those that wait for it move on with it, in the same change, unless the person switches that off; none ever moves to an earlier day, and none that is done.
+_Avoid_: blocker, blocked by, predecessor, link (alone)
 
 **Due date**:
 The Date Property that says when a Database's Tasks are due, or a Formula that gives a Date. The person marks it, and a Database has at most one; without one its Tasks have no due date, however many Dates they hold.
@@ -284,6 +304,8 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Row           | die Zeile                  |                                                       |
 | Property      | die Eigenschaft            | never Spalte, which is what a Table View shows one in |
 | Formula       | die Formel                 | its functions keep their English names                |
+| ID            | die ID                     |                                                       |
+| Other side    | die Gegenseite             | of a link; "Auch in Themen anzeigen" switches it on   |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
 | Rule          | die Regel                  |                                                       |
 | Created, Last edited | Erstellt, Zuletzt bearbeitet | the two types that say when, and what a Property of them is called at first |
@@ -298,6 +320,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Template      | die Vorlage                |                                                       |
 | Repeat        | die Wiederholung           |                                                       |
 | Task          | die Aufgabe                |                                                       |
+| Dependency    | die Abhängigkeit           | the Property that says it: "Wartet auf"               |
 | Due date      | die Fälligkeit             | "fällig am 5. Januar"                                 |
 | Reminder      | die Erinnerung             |                                                       |
 | Daily note    | die Tagesnotiz             |                                                       |
@@ -321,4 +344,5 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Page style    | der Stil der Seite         | "Stil" in its menu; never Design, which is the Theme  |
 | Lock          | die Sperre                 | sperren, entsperren, gesperrt; never schützen         |
 | Cover         | das Titelbild              | also when it is a gradient                            |
+| Embed         | die Einbettung             | what it shows is "die Website"                        |
 | Look          | der Look                   | of single blocks                                      |

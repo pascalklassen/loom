@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
   insideOf,
+  maxPropertyName,
   plainTitleName,
   type databaseContract,
   type DatabaseDelta,
@@ -24,6 +25,7 @@ import {
   type StatusPart,
   type StoredValue,
   type View,
+  type Waits,
 } from "@loom/contract";
 import { t } from "@loom/language";
 import {
@@ -52,6 +54,7 @@ import {
   repeatOf,
   repeatTrouble,
   shownAtFirst,
+  tidyPrefix,
   tidyRepeat,
   typeName,
   viewPlaced,
@@ -92,6 +95,7 @@ import {
   oneStatus,
   pagesNaming,
   pagesWithValue,
+  propertyOf,
   setupOf,
   staysAsItWas,
   valueOf,
@@ -270,29 +274,46 @@ export class Databases {
     setRepeatOf(this.#db, pages, databaseId, template, repeat);
   }
 
-  /** Adds a Property after the others, and at the end of a View when one is named. */
+  /**
+   * Adds a Property after the others, and at the end of a View when one is named. The other
+   * side of a link is asked for from elsewhere, so it shows in the first View.
+   */
   addProperty(
-    { databaseId, name = "", type, formula, sets, linksTo, single, view }: Asked<"addProperty">,
+    {
+      databaseId,
+      name = "",
+      type,
+      formula,
+      sets,
+      linksTo,
+      single,
+      mirrors,
+      view,
+    }: Asked<"addProperty">,
     by: ChangedBy,
   ): Did & { property: Property } {
     return this.#pages.together(by, (pages) => {
       const setup = pages.setup(databaseId);
       refuseFor(() => nameTrouble(name, setup));
+      const behind = mirrors === undefined ? undefined : propertyOf(this.#db, mirrors);
+      const plain = () => (behind ? this.#pages.find(behind.databaseId)?.title.trim() : "");
       const { id } = addTo(pages, databaseId, {
         name:
           name.trim() ||
           freeName(
-            forThePerson(this.#db, () => typeName(type)),
+            forThePerson(this.#db, () => plainNameFrom(plain()) || typeName(type)),
             setup,
           ),
         type,
+        ...(mirrors === undefined ? {} : { mirrors, linksTo: behind?.databaseId }),
         ...(formula === undefined ? {} : { formula }),
         ...(sets === undefined ? {} : { sets }),
       });
       // As if it were limited later: what isn't for it is refused.
-      changeSettings(pages, databaseId, id, { linksTo, single });
+      if (mirrors === undefined) changeSettings(pages, databaseId, id, { linksTo, single });
       const property = propertyIn(pages, databaseId, id);
-      if (view !== undefined) showIn(pages, databaseId, view, property);
+      const at = view ?? (mirrors === undefined ? undefined : setup.views[0]?.id);
+      if (at !== undefined) showIn(pages, databaseId, at, property);
       return { changes: pages.changes(), property };
     });
   }
@@ -363,6 +384,14 @@ export class Databases {
   setDueDate({ databaseId, propertyId: to }: Asked<"setDueDate">, by: ChangedBy): Did {
     return this.#pages.together(by, (pages) => {
       setDueDateOf(pages, databaseId, to);
+      return { changes: pages.changes() };
+    });
+  }
+
+  /** Has rows wait for others of the Database, or with null no more. */
+  setWaits({ databaseId, waits }: Asked<"setWaits">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      setWaitsOf(pages, databaseId, waits);
       return { changes: pages.changes() };
     });
   }
@@ -444,7 +473,7 @@ export class Databases {
   }
 
   /** Has rows hold these values, all or none; null empties one. Some also go beside another row. */
-  setValues(rows: Asked<"setValues">["rows"], by: ChangedBy): Did {
+  setValues(rows: Asked<"setValues">["rows"], by: ChangedBy): Did & { along?: string[] } {
     return this.#pages.together(by, (pages) => {
       for (const { page, values, to } of rows) {
         if (to) {
@@ -455,7 +484,8 @@ export class Databases {
         }
         pages.giveValues(page, values);
       }
-      return { changes: pages.changes() };
+      const along = pages.moveAlong();
+      return { changes: pages.changes(), ...(along.length > 0 ? { along } : {}) };
     });
   }
 
@@ -485,6 +515,7 @@ export class Databases {
         if (title !== undefined) pages.retitle(page, asLine(title));
         pages.giveValues(page, byId(values));
       }
+      pages.moveAlong();
       // Each goes right under that row, or on top, so the first comes last.
       for (const { title, values } of added.toReversed()) {
         const row = { ...insideOf(database), title: asLine(title), values: byId(values) };
@@ -499,7 +530,7 @@ export class Databases {
   press(
     { page, propertyId }: Asked<"press">,
     by: ChangedBy,
-  ): Did & { values: Record<string, StoredValue | null> } {
+  ): Did & { values: Record<string, StoredValue | null>; along?: string[] } {
     return this.#pages.together(by, (pages) => {
       const homeOf = homeIn(this.#db);
       const databaseId = homeOf(page);
@@ -511,7 +542,8 @@ export class Databases {
       if (press.is === "empty") throw new PageError("conflict", () => emptyButton(button));
       const values = press.is === "ready" ? press.values : {};
       pages.giveValues(page, values);
-      return { changes: pages.changes(), values };
+      const along = pages.moveAlong();
+      return { changes: pages.changes(), values, ...(along.length > 0 ? { along } : {}) };
     });
   }
 
@@ -617,6 +649,13 @@ const listedEdits: ReadonlySet<string> = new Set(["made", "title"]);
 const isGone = (edit: SetupEdit & { of: "property" }): boolean =>
   edit.field === "deleted" ? edit.to : edit.field === "there" && edit.to?.deleted !== false;
 
+/** A title as a Property can be called, which has no brackets or quotes; "" for nothing left of it. */
+export const plainNameFrom = (title = ""): string =>
+  title
+    .replaceAll(/[[\]"]/g, "")
+    .slice(0, maxPropertyName - 4)
+    .trim();
+
 const noSuchTemplate = () => new PageError("not-found", () => t("refused.databases.noTemplate"));
 
 /** The changes after which a row holds something else than before, as its Database shows it. */
@@ -641,6 +680,7 @@ export function changeSettings(
     look,
     decimals,
     bar,
+    prefix,
     formula,
     sets,
     remind,
@@ -654,6 +694,7 @@ export function changeSettings(
     | "look"
     | "decimals"
     | "bar"
+    | "prefix"
     | "formula"
     | "sets"
     | "remind"
@@ -678,6 +719,10 @@ export function changeSettings(
   }
   if (bar !== undefined && bar !== (was.bar ?? null)) {
     pages.setUp(databaseId, { ...setting, field: "bar", to: bar });
+  }
+  const before = prefix && tidyPrefix(prefix);
+  if (before !== undefined && before !== (was.prefix ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "prefix", to: before });
   }
   if (formula !== undefined && formula !== was.formula) {
     if (was.type !== "formula")
@@ -752,6 +797,12 @@ export function setQuickEntryOf(
   if (isDeepStrictEqual(pages.setup(databaseId).quickEntry ?? null, to)) return;
   const setting = { type: "setup", of: "database", id: databaseId } as const;
   pages.setUp(databaseId, { ...setting, field: "quickEntry", to });
+}
+
+/** Has rows wait for others by this, or with null no more, where that isn't so already. */
+export function setWaitsOf(pages: TogetherPages, databaseId: string, to: Waits | null): void {
+  if (isDeepStrictEqual(pages.setup(databaseId).waits ?? null, to)) return;
+  pages.setUp(databaseId, { type: "setup", of: "database", id: databaseId, field: "waits", to });
 }
 
 /** Has the column of the rows' titles go by this name, where it doesn't already. */

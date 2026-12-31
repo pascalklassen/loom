@@ -24,7 +24,7 @@ import type { TogetherPages } from "../pages/pages.ts";
 import { asContent, linkToPage, neverToTest } from "./content.ts";
 import { coverForAgent, coverFrom, coversBrought, type ReadyCover } from "./cover.ts";
 import { iconIn } from "./icon.ts";
-import { aboutFiles, filesPlaced, placed } from "./placed.ts";
+import { aboutEmbeds, aboutFiles, filesPlaced, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
 import { rememberLines } from "./lines-said.ts";
 import {
@@ -62,7 +62,7 @@ type Edited = Extract<ToolPageChange, { type: "edited" }>;
 export function editTool(tools: SessionTools): AgentTool {
   const { sight, known, wroteOn } = tools;
   return loomTool("edit", {
-    description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
+    description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutEmbeds} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
     readOnly: false,
     run: async ({ edits: given }) => {
       const texts = await placed(
@@ -96,8 +96,8 @@ export function editTool(tools: SessionTools): AgentTool {
       const before = new Map<string, Node>();
       /** What the Session knows once all of this is done. */
       const learnt = new Map<string, KnownPage>();
-      const done = inOneGo(tools, (pages) =>
-        edits.map((asked, index): Done => {
+      const { done, along } = inOneGo(tools, (pages) => {
+        const all = edits.map((asked, index): Done => {
           const page = part(`Page ${index + 1} of these`, () => sight.pageToChange(asked.page));
           return part(named(page), () => {
             const knows = learnt.get(page.id) ?? known.get(page.id)!;
@@ -109,15 +109,26 @@ export function editTool(tools: SessionTools): AgentTool {
             const about = [titled, days].filter(Boolean).map((each) => `. ${each}`);
             return { page: now, change, ...(about.length > 0 ? { about: about.join("") } : {}) };
           });
-        }),
-      );
+        });
+        return { done: all, along: pages.moveAlong() };
+      });
       for (const [pageId, knows] of learnt) known.set(pageId, knows);
       wroteOn([...learnt.keys()]);
       await rememberLines(tools, before);
       const restyled = edits.some(({ cover, style }) => cover || style);
-      return answered(`Changed.${restyled ? lookFirst(tools) : ""}`, done, sight.pages());
+      const did = `Changed.${restyled ? lookFirst(tools) : ""}${alongTold(tools, along)}`;
+      return answered(did, done, sight.pages());
     },
   });
+}
+
+/** That rows which wait for what was changed moved on by themselves; "" where none did. */
+function alongTold({ sight }: SessionTools, along: readonly string[]): string {
+  if (along.length === 0) return "";
+  const seen = sight.pages().filter(({ id }) => along.includes(id));
+  const which = seen.map((page) => linkToPage(page)).join(", ");
+  const rows = along.length === 1 ? "1 row that waits" : `${along.length} rows that wait`;
+  return ` Loom moved ${rows} for these to later days, so that none begins too early${which && `: ${asContent(which)}`}`;
 }
 
 /**
@@ -282,7 +293,8 @@ function edit(
     refuseUnseenLinks(sight, did.after, before);
     refuseUnseenViews(tools, did.after, before);
     pages.write(page.id, did.steps);
-    now = did.after;
+    // A synced block that it put in says by now what it says elsewhere.
+    now = did.steps.length > 0 ? kept.read(page.id) : did.after;
     text = did.text;
     if (did.steps.length > 0) change.passages.push({ before: did.before, after: did.came });
   }

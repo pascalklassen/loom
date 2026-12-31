@@ -230,3 +230,7 @@ export const takeBack = (queryClient: QueryClient, changes: number[]): Promise<b
     (back) => back && back.left.length === 0,
     () => null,
   );
+
+/** That rows moved on because they wait for one that was changed (docs/adr/0022); "" where none did. */
+export const alongInWords = (along: readonly string[] | undefined): string =>
+  along?.length ? t("databases.done.movedAlong", { count: along.length }) : "";

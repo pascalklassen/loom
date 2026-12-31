@@ -60,6 +60,8 @@ export async function addProperty(
     formula,
     linksTo,
     single,
+    mirrors,
+    at = databaseId,
     lost = "",
     view,
   }: {
@@ -70,6 +72,10 @@ export async function addProperty(
     /** Of Pages: the Database whose rows it links to, and whether to one at most. */
     linksTo?: string;
     single?: boolean;
+    /** The link in another Database that it is the other side of. The server shows that in the first View. */
+    mirrors?: string;
+    /** The Database the person is at, whose Ctrl+Z takes it back. */
+    at?: string | undefined;
     /** What the person loses when it fails. */
     lost?: string;
     view: View | undefined;
@@ -88,9 +94,10 @@ export async function addProperty(
     ...(formula === undefined ? {} : { formula }),
     ...(linksTo === undefined ? {} : { linksTo }),
     ...(single === undefined ? {} : { single }),
+    ...(mirrors === undefined ? {} : { mirrors }),
     ...(view ? { view: view.id } : {}),
   });
-  rememberChanges(queryClient, databaseId, call);
+  rememberChanges(queryClient, at, call);
   try {
     ({ property, changes } = await call);
   } catch (error) {
@@ -107,8 +114,10 @@ export async function addProperty(
       setup: {
         ...known.setup,
         properties: [...properties, property],
-        views: views.map((each) =>
-          each.id === view?.id ? { ...each, shown: [...each.shown, property.id] } : each,
+        views: views.map((each, index) =>
+          (mirrors === undefined ? each.id === view?.id : index === 0)
+            ? { ...each, shown: [...each.shown, property.id] }
+            : each,
         ),
       },
     };
@@ -195,6 +204,7 @@ interface PropertyChange {
   look?: NumberLook | null;
   decimals?: number | null;
   bar?: number | null;
+  prefix?: string | null;
   formula?: string;
   sets?: ButtonSet[];
   remind?: Reminder[];
@@ -298,6 +308,8 @@ export async function removeProperty(
   queryClient: QueryClient,
   databaseId: string,
   { id, name, type }: Property,
+  /** The Database the person is at, whose Ctrl+Z takes it back. */
+  at = databaseId,
 ): Promise<void> {
   const removing = new MutationObserver(
     queryClient,
@@ -309,7 +321,7 @@ export async function removeProperty(
   const lost = before ? lostInWords(before.setup, isGone(before).setup) : [];
   const answer = await aheadOf(
     queryClient,
-    { databaseId, apply: isGone },
+    { databaseId, at, apply: isGone },
     () => removing.mutate({ databaseId, propertyId: id }),
     t("databases.failed.delete", { name }),
   );

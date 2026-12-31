@@ -5,6 +5,7 @@
 
 import type { CsvNumbers, NumberLook, Property } from "@loom/contract";
 import { hasDecimalComma, numberFormat } from "@loom/language";
+import { asLine } from "./conditions.ts";
 import { plainNumber } from "./csv-cells.ts";
 
 const styles: Record<NumberLook, Intl.NumberFormatOptions> = {
@@ -46,6 +47,26 @@ export function numberInWords(
     maximumFractionDigits: exactly ?? 20,
   });
 }
+
+/** "TASK-12", or "12" without a prefix. It is a name, so nothing stands between its figures. */
+export const idInWords = (value: number, { prefix }: Pick<Property, "prefix">): string =>
+  prefix ? `${prefix}-${value}` : String(value);
+
+/** The number of an ID that is typed with its prefix or without: "TASK-12", "task 12", "12". */
+export function readId(
+  words: string,
+  { prefix = "" }: Pick<Property, "prefix">,
+): number | undefined {
+  const text = words.trim().toLowerCase();
+  const start = prefix.toLowerCase();
+  const rest = start && text.startsWith(start) ? text.slice(start.length) : text;
+  const [, number] = /^[\s-]*(\d{1,15})$/.exec(rest) ?? [];
+  return number === undefined ? undefined : Number(number);
+}
+
+/** A prefix as it is kept: without the dash that Loom puts after it. */
+export const tidyPrefix = (words: string): string | null =>
+  asLine(words).replace(/[\s-]+$/, "") || null;
 
 /** All of a number, as `readNumber` reads it again where it is typed: "1200.5", "15%", or "1200,5". */
 export function numberToEdit(value: number, look?: NumberLook): string {

@@ -8,6 +8,7 @@ import {
   known,
   phone,
   valueOf,
+  pointer,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
@@ -242,19 +243,15 @@ const dragOver = async (
   what: Element,
   { at, onto, drop = true }: { at: number; onto: Element; drop?: boolean },
 ) => {
-  const dataTransfer = new DataTransfer();
-  const say = (type: string, on: Element, clientX: number) => {
-    const { top } = box(on);
-    const init = { bubbles: true, cancelable: true, dataTransfer, clientX, clientY: top + 4 };
-    on.dispatchEvent(new DragEvent(type, init));
-  };
-  say("dragstart", what, box(what).left + box(what).width * at);
-  await new Promise(requestAnimationFrame);
-  say("dragover", onto, box(onto).left + 4);
+  const say = (type: Parameters<typeof pointer>[0], on: Element, clientX: number) =>
+    pointer(type, on, { clientX, clientY: box(on).top + 4 });
+  const start = box(what).left + box(what).width * at;
+  say("pointerdown", what, start);
+  say("pointermove", what, start + 8);
+  say("pointermove", onto, box(onto).left + 4);
   if (!drop) return;
   await new Promise(requestAnimationFrame);
-  say("drop", onto, box(onto).left + 4);
-  say("dragend", what, 0);
+  say("pointerup", onto, box(onto).left + 4);
 };
 
 /** A row over several days is a bar across them, week by week, with the others under it. */
@@ -513,7 +510,7 @@ export const DaysFromAFormula = meta.story({
   play: async ({ canvas, userEvent }) => {
     await month(canvas);
     await expect(rowsOn(canvas, "Tuesday, 22 December 2026")).toEqual(["Mend the fence"]);
-    await expect(rowOf(canvas, "Mend the fence")).toHaveAttribute("draggable", "false");
+    await expect(rowOf(canvas, "Mend the fence")).not.toHaveAttribute("data-drag-source");
     await expect(canvas.queryByRole("button", { name: /^New on/ })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
     await expect(await item(/^Change Check again/)).toHaveTextContent("A Formula gives it.");

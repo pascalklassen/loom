@@ -278,6 +278,7 @@ test("Read gives every kind of block as Markdown", async () => {
     },
     { type: "picture", attrs: { ...photo, name: "IMG 4711.jpg" } },
     { type: "file", attrs: { id: "b".repeat(64), name: "Seed order.pdf", size: 348_000 } },
+    { type: "embed", attrs: { address: "https://vimeo.com/76979871", height: "low" } },
     lineOf(
       linkOf({ kind: "workspace", id: work.id }),
       styled(" and "),
@@ -295,6 +296,11 @@ test("Read gives every kind of block as Markdown", async () => {
       ],
     },
     { type: "styled", attrs: { look: "Warning" }, content: [line("Mind the wasps.")] },
+    {
+      type: "synced",
+      attrs: { id: "5d0a3c1e-7b44-4f0e-9a51-2f6c8e1b7d90" },
+      content: [line("Water early.")],
+    },
     {
       type: "columns",
       content: [
@@ -368,6 +374,8 @@ See [the seeds](https://example.com/seeds_\\(old\\)).
 
 [Seed order.pdf](/attachments/${"b".repeat(64)}/Seed%20order.pdf "348000 bytes")
 
+[vimeo.com](https://vimeo.com/76979871 "embed, low")
+
 [Dig the beds](/workspaces/${work.id}) and [About the beds](/chats/${talk.id}) on [src/beds \\[old\\].ts:4–9](/projects/${projectId}/files/src/beds%20%5Bold%5D.ts#L4-L9) by [5 Jan 2027, 14:30](/dates/2027-01-05T14:30?remind=30m)
 
 <details>
@@ -382,6 +390,12 @@ Two trays.
 Mind the wasps.
 
 </styled>
+
+<synced id="5d0a3c1e-7b44-4f0e-9a51-2f6c8e1b7d90">
+
+Water early.
+
+</synced>
 
 <columns>
 <column>
@@ -769,6 +783,7 @@ describe("a Session sees nothing of another Project", () => {
           change: [{ property: "Links", linksTo }],
         })),
       dueDate: () => elsewhere().map((database) => ({ database, dueDate: null })),
+      waits: () => elsewhere().map((database) => ({ database, waits: null })),
       views: () => elsewhere().map((database) => ({ database, views: [{ name: "Mine" }] })),
       newRowsFrom: () =>
         elsewhere().map((address) => ({ database: list.id, newRowsFrom: address })),

@@ -30,6 +30,15 @@
   transition: none !important;
 }
 
+/* While something is dragged (dragging/hold.ts in the web app) the hand holds it, whatever it is over. */
+:root[data-dragging] * {
+  cursor: grabbing !important;
+}
+/* What is in a frame would keep the pointer to itself, and nothing here is to be pressed now. */
+:root[data-dragging] :is(iframe, a, button, input, textarea) {
+  pointer-events: none;
+}
+
 /*
  * A touch screen, on which the kit's controls grow to a thumb's 44 px
  * (docs/STYLEGUIDE.md, Small screens): any screen that can be touched, so a
@@ -152,8 +161,9 @@
   --shadow-float: var(--shadow-of-float);
   /* The line that marks what shows among its neighbours, inside its edge. */
   --shadow-mark-below: inset 0 -2px 0 var(--strong);
-  /* The same at its upper edge. */
-  --shadow-mark-above: inset 0 2px 0 var(--strong);
+  /* Where a dragged row goes: after this one, or before it. */
+  --shadow-landing-below: inset 0 -3px 0 var(--landing);
+  --shadow-landing-above: inset 0 3px 0 var(--landing);
 
   /* Density: `h-row` in a side area, `h-list-row` in a list on a page; a thumb's height under touch. */
   --spacing-row: max(var(--row-height), var(--thumb));
@@ -226,13 +236,13 @@
 }
 
 /*
- * A cell of a table that is picked with others (table-cell.tsx): the chosen fill over
- * whatever the cell is set on, and a line in ink around all of them, which each cell at an
+ * A cell of a table that is picked with others (table-cell.tsx): the fill of what is selected
+ * over whatever the cell is set on, and a line around all of them, which each cell at an
  * edge draws its part of. That lies over the row's hairline too, so it has no gaps.
  */
 @utility picked-cell {
   --picked-line: 0.09375rem;
-  background-image: linear-gradient(var(--chosen), var(--chosen));
+  background-image: linear-gradient(var(--selected), var(--selected));
   --muted-foreground: var(--foreground);
   &:not(.sticky) {
     position: relative;
@@ -242,7 +252,7 @@
     position: absolute;
     inset: 0 0 -1px;
     pointer-events: none;
-    border: 0 solid var(--strong);
+    border: 0 solid var(--landing);
   }
   &[data-picked~="top"]::before {
     border-top-width: var(--picked-line);

@@ -16,13 +16,14 @@ import {
   type PictureAttrs,
 } from "./attachment-blocks.ts";
 import { dateValueIn } from "./dates-in-text.ts";
+import { embedIn } from "./embed-block.ts";
 import { leafWords } from "./leaf-words.ts";
 import { saysBreak } from "./line-break.ts";
 import { linkTargetOf } from "./links.ts";
 import { textMarkdown } from "./markdown.ts";
 import { customBlockIn } from "./custom-block-in-text.ts";
 import { newRowIn } from "./new-row-block.ts";
-import { headingLevelOf, lookOf } from "./section-blocks.ts";
+import { headingLevelOf, lookOf, syncedIdOf } from "./section-blocks.ts";
 import { viewIn, type ViewAttrs } from "./view-block.ts";
 
 /** Words, and where they lead: an address as Markdown has it, or null for words alone. */
@@ -97,6 +98,8 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
     const custom = customBlockIn(node);
     // Its file has the code.
     if (custom) return [inParagraph([how.link({ kind: "page", id: custom.block }, null)])];
+    const website = embedIn(node);
+    if (website) return [inParagraph([{ text: website.address, address: website.address }])];
     const to = linkTargetOf(node);
     if (to) {
       const words = (node.attrs["words"] as LinesSaid | null | undefined) ?? null;
@@ -122,8 +125,9 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
         column.children.flatMap((block) => written(block, false)),
       );
     }
-    // How it looks isn't written out.
-    if (lookOf(node) !== null) return node.children.flatMap((block) => written(block, false));
+    // How it looks isn't written out, nor where else it stands.
+    if (lookOf(node) !== null || syncedIdOf(node) !== null)
+      return node.children.flatMap((block) => written(block, false));
     if (node.type.name === "foldTitle") return [titleWritten(node, how)];
     const within = Boolean(node.type.spec.code);
     return [{ ...own, content: node.children.flatMap((inside) => written(inside, within)) }];

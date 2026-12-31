@@ -124,7 +124,9 @@ export const DragUnderWay = meta.story({
     });
     await drag.over();
     await waitFor(() =>
-      expect(cardOf(canvas, "Lay the new path").querySelector(".bg-strong")).toBeInTheDocument(),
+      expect(
+        cardOf(canvas, "Lay the new path").querySelector("[data-slot=landing]"),
+      ).toBeInTheDocument(),
     );
     await expect(await column(canvas, "Not started")).toHaveClass("bg-chosen");
     await expect(await column(canvas, "Under way")).not.toHaveClass("bg-chosen");
@@ -194,7 +196,7 @@ export const DragInASortedView = meta.story({
     const drag = dragging(cardOf(canvas, "Mend the fence"), notStarted, { y: 60 });
     await drag.over();
     await waitFor(() => expect(notStarted).toHaveClass("bg-chosen"));
-    await expect(notStarted.querySelector(".bg-strong")).not.toBeInTheDocument();
+    await expect(notStarted.querySelector("[data-slot=landing]")).not.toBeInTheDocument();
     drag.drop();
     await waitFor(() =>
       expect(cardsIn(canvas, "Not started").slice(0, 3)).toEqual([
@@ -242,7 +244,7 @@ export const DropRefused = meta.story({
   },
 });
 
-/** Another window moves the card that is dragged here: this board lets go of it. */
+/** Another window moves the card that is dragged here: it is still held, and goes where it is dropped. */
 export const MovedElsewhereWhileDragged = meta.story({
   ...onBoard(),
   play: async ({ canvas, loaded }) => {
@@ -256,10 +258,10 @@ export const MovedElsewhereWhileDragged = meta.story({
       (now) => now && withDelta(now, { rows: [{ page: fence.page.id, values }] }),
     );
     await waitFor(() => expect(cardsIn(canvas, "Waiting for parts")).toContain("Mend the fence"));
-    // What was dragged is gone from there, and so its drag ends without a word.
-    document.body.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
-    await waitFor(() => expect(done).not.toHaveClass("bg-chosen"));
-    await expect(cardOf(canvas, "Mend the fence")).not.toHaveClass("opacity-50");
+    await expect(cardOf(canvas, "Mend the fence")).toHaveClass("opacity-50");
+    drag.drop();
+    await waitFor(() => expect(cardsIn(canvas, "Done")).toContain("Mend the fence"));
+    await waitFor(() => expect(cardOf(canvas, "Mend the fence")).not.toHaveClass("opacity-50"));
   },
 });
 

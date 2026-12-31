@@ -1,14 +1,15 @@
 // What the server answers in the stories to what changes a Database's Properties, by
 // the rules it goes by itself, and the way back from it.
 
-import type {
-  DatabaseListed,
-  DatabaseSnapshot,
-  Property,
-  PropertyFit,
-  PropertyType,
-  TrashEntry,
-  TypeBefore,
+import {
+  pageTitle,
+  type DatabaseListed,
+  type DatabaseSnapshot,
+  type Property,
+  type PropertyFit,
+  type PropertyType,
+  type TrashEntry,
+  type TypeBefore,
 } from "@loom/contract";
 import {
   anotherType,
@@ -24,7 +25,7 @@ import {
 } from "@loom/databases";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { typeBeforeQuery } from "../src/databases/broken-formula.tsx";
-import { databaseQuery, databasesQuery } from "../src/databases/database-query.ts";
+import { databaseQuery, databasesQuery, withProperty } from "../src/databases/database-query.ts";
 import { storyDay } from "../src/databases/database-samples.ts";
 import { SamplePageServers } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
@@ -79,6 +80,16 @@ export function seedTypeBefore(
     client.setQueryData(queryKey, before);
   }
 }
+
+/** Gives each row its number for a new ID, the last one made at the end. */
+export const countRows = (client: QueryClient, databaseId: string, propertyId: string) =>
+  setIn(client, databaseId, (known) => ({
+    ...known,
+    rows: known.rows.map((row, index, { length }) => ({
+      ...row,
+      values: { ...row.values, [propertyId]: length - index },
+    })),
+  }));
 
 /** Puts a Property into the Trash, as the list of it says it. */
 export function intoTheTrash(
@@ -189,7 +200,38 @@ export function press(client: QueryClient, input: unknown) {
     : { changes: [], values: {} };
 }
 
-/** Which one is gone shows before it is answered. */
+/** The other side of a link, called after the Database that links. */
+export function addOtherSide(
+  client: QueryClient,
+  { databaseId, mirrors }: { databaseId: string; mirrors: string },
+) {
+  const listed = client.getQueryData(databasesQuery.queryKey)!;
+  const home = listed.find(({ properties }) => properties.some(({ id }) => id === mirrors))!;
+  const page = client.getQueryData(pagesQuery.queryKey)!.find(({ id }) => id === home.id)!;
+  const { properties } = client.getQueryData(databaseQuery(databaseId).queryKey)!.setup;
+  const property: Property = {
+    id: crypto.randomUUID(),
+    position: properties.length + 10,
+    name: pageTitle(page),
+    type: "pages",
+    mirrors,
+    linksTo: home.id,
+    deleted: false,
+  };
+  setIn(client, databaseId, ({ rows, setup }) => ({
+    rows,
+    setup: {
+      ...setup,
+      properties: [...setup.properties, property],
+      views: setup.views.map((view, index) =>
+        index === 0 ? { ...view, shown: [...view.shown, property.id] } : view,
+      ),
+    },
+  }));
+  return { changes: [24], property };
+}
+
+/** Which one is gone shows before it is answered, but in the list of Databases. */
 export function removeProperty(client: QueryClient, input: unknown) {
   const { databaseId, propertyId } = input as { databaseId: string; propertyId: string };
   const { setup } = client.getQueryData(databaseQuery(databaseId).queryKey)!;
@@ -197,6 +239,9 @@ export function removeProperty(client: QueryClient, input: unknown) {
     client,
     databaseId,
     setup.properties.find(({ id }) => id === propertyId)!,
+  );
+  setIn(client, databaseId, (known) =>
+    withProperty(known, propertyId, (each) => ({ ...each, deleted: true })),
   );
   return { changes: [21] };
 }

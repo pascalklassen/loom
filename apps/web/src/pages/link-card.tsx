@@ -1,15 +1,18 @@
 // The card of a link to a website, once the pointer rests on it: where it leads, with
-// Copy, Edit and Remove; in a text that can't be changed with Copy alone. A finger has
+// Copy, Edit and Remove, and to show it here where it is all of its line; in a text that can't be changed with Copy alone. A finger has
 // no way to rest, so there a tap only opens it.
 
 import { t } from "@loom/language";
+import { embedAddress } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { useRef, type RefObject } from "react";
 import { copyText } from "../shell/copy-text.ts";
 import { AddressField } from "./address-field.tsx";
+import { lineOfLink, showWebsite } from "./block-editing.ts";
 import { addressingIn, addressOf, linkAt, linkWords, setAddressing } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
+import { isElsewhere } from "./shown-websites.ts";
 import { usePlaceBeside, useRestedLink } from "./rested-link.ts";
 
 export function LinkCard({
@@ -50,6 +53,8 @@ export function LinkCard({
 
   if (!words) return null;
   const href = addressOf(state, words);
+  const website = around ? embedAddress(href) : null;
+  const line = website && isElsewhere(website) ? lineOfLink(state, words) : null;
   return (
     <div
       ref={card}
@@ -78,6 +83,18 @@ export function LinkCard({
           </Button>
           {around && (
             <>
+              {line && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    close();
+                    showWebsite(view, line, website!);
+                  }}
+                >
+                  {t("pages.embed.showHere")}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="sm"

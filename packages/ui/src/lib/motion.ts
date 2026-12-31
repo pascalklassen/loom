@@ -17,12 +17,21 @@ const highest = 320;
 const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Lets something that stands at its new place come there from `by` beside it. */
-export function glide(element: Element, by: Point, from: { opacity?: number } = {}): void {
+export function glide(
+  element: Element,
+  by: Point,
+  from: { opacity?: number; zIndex?: number } = {},
+): void {
   if (isStill() || (Math.abs(by.x) < 1 && Math.abs(by.y) < 1)) return;
   element.animate(
     [{ transform: `translate(${by.x}px, ${by.y}px)`, ...from }, { transform: "none" }],
     { ...glides, id: gliding },
   );
+}
+
+/** Puts something that still glides where it goes, so that it can be measured there. */
+export function settled(element: Element): void {
+  for (const each of element.getAnimations()) if (each.id === gliding) each.cancel();
 }
 
 /** Resolves once nothing in here glides any more; null when nothing does, so that all of it can be measured. */
@@ -82,7 +91,7 @@ export function lift(
   });
   for (const [index, element] of elements.entries()) {
     const box = boxes[index]!;
-    const own = copyOf(element);
+    const own = element instanceof HTMLTableRowElement ? rowOf(element) : copyOf(element);
     Object.assign(own.style, {
       position: "absolute",
       left: `${box.left - left}px`,
@@ -90,6 +99,10 @@ export function lift(
       width: `${box.width}px`,
       margin: "0",
     });
+    // Out of its table a cell is only as high as its words.
+    if (element instanceof HTMLTableCellElement) {
+      Object.assign(own.style, { boxSizing: "border-box", height: `${box.height}px` });
+    }
     copy.append(own);
   }
   if (height > highest) {
@@ -116,14 +129,33 @@ export function lift(
   };
 }
 
+/** What something is found by: a copy is none of it. */
+const marks = [
+  "id",
+  "name",
+  "contenteditable",
+  "data-marked",
+  "data-place",
+  "data-drag-source",
+  "data-row",
+  "data-line",
+  "data-view",
+  "data-tile",
+  "data-focus",
+  "data-tree-item",
+  "data-property-name",
+];
+
+function unmark(element: HTMLElement) {
+  // A second radio button by the same name would take the first one's mark away.
+  for (const name of marks) element.removeAttribute(name);
+  element.classList.remove("ProseMirror-selectednode", "selectedCell");
+}
+
 /** What it looks like, without what makes it one of its kind: ids, names, and what runs in it. */
 function copyOf(element: HTMLElement): HTMLElement {
   const copy = element.cloneNode(true) as HTMLElement;
-  for (const each of [copy, ...copy.querySelectorAll<HTMLElement>("*")]) {
-    // A second radio button by the same name would take the first one's mark away.
-    for (const name of ["id", "name", "contenteditable", "data-marked"]) each.removeAttribute(name);
-    each.classList.remove("ProseMirror-selectednode");
-  }
+  for (const each of [copy, ...copy.querySelectorAll<HTMLElement>("*")]) unmark(each);
   for (const frame of copy.querySelectorAll("iframe")) {
     const box = document.createElement("div");
     box.className = frame.className;
@@ -138,11 +170,43 @@ function copyOf(element: HTMLElement): HTMLElement {
   // An item has its bullet or its number from the list it is in.
   const list = element.parentElement;
   const around = list.cloneNode(false) as HTMLElement;
-  around.style.padding = "0";
+  // It has the width that the item had among the others.
+  Object.assign(around.style, { display: "block", padding: "0" });
   if (list instanceof HTMLOListElement) {
     (copy as HTMLLIElement).value = list.start + [...list.children].indexOf(element);
   }
   copy.style.margin = "0";
   around.append(copy);
   return around;
+}
+
+/** A row of a table, in a table of its own. What stays in sight as the table scrolls does here too. */
+function rowOf(row: HTMLTableRowElement): HTMLElement {
+  const copy = copyOf(row);
+  const start = row.getBoundingClientRect().left;
+  let across = 0;
+  for (const [index, cell] of [...row.cells].entries()) {
+    const { left, width } = cell.getBoundingClientRect();
+    const own = copy.children[index] as HTMLElement;
+    const sizes = { width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` };
+    // What stays in sight has a ground of its own, which would lie over the line where it lands.
+    Object.assign(own.style, { ...sizes, boxSizing: "border-box", backgroundColor: "transparent" });
+    const aside = left - start - across;
+    if (Math.abs(aside) >= 1)
+      Object.assign(own.style, { position: "relative", left: `${aside}px` });
+    across += width;
+  }
+  const table = row.closest("table")!.cloneNode(false) as HTMLElement;
+  const section = row.parentElement!.cloneNode(false) as HTMLElement;
+  section.append(copy);
+  table.append(section);
+  unmark(table);
+  unmark(section);
+  // Of a table that scrolls sideways only what is in sight.
+  const seen = row.closest("table")!.parentElement!.getBoundingClientRect();
+  const { left, right } = row.getBoundingClientRect();
+  if (left < seen.left - 1 || right > seen.right + 1) {
+    table.style.clipPath = `inset(0 ${Math.max(right - seen.right, 0)}px 0 ${Math.max(seen.left - left, 0)}px)`;
+  }
+  return table;
 }

@@ -26,7 +26,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Hover | `accent` | the row or button under the pointer |
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Selected | `selected` | what is selected to be moved or changed, over all of it: blocks of a Page and cells of a table |
-| Landing | `landing` | the line where a dragged block goes |
+| Landing | `landing` | the line where what is dragged goes, and the one around picked cells |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, for the keyboard, and nothing else |
 | Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late; the sign at a Formula that stopped working, and at what a Custom block says went wrong in it |
@@ -121,8 +121,8 @@ The body is `text-row`. A Theme can set its size; every step follows in proporti
 | `rounded-full` | the Send button, dots, switches, counts |
 | `shadow-card` | a card on a page |
 | `shadow-float` | what floats: dialogs, menus, Search, toasts, a dragged tab |
-| `shadow-mark-below` | the ink line under New Workspace's tab that shows, and under the row a dragged one goes after |
-| `shadow-mark-above` | the same line over the row a dragged one goes before |
+| `shadow-mark-below` | the ink line under New Workspace's tab that shows |
+| `shadow-landing-below`, `shadow-landing-above` | the line in `landing` after or before a table's row, where a dragged one goes |
 | `h-row` | a row in a side area |
 | `min-h-list-row` | a row in a list on a page |
 | `h-control`, `size-control`, and `-sm`, `-lg`, `-pill` | a button or a field, which the kit sizes; on a page only for what stands beside one and is as tall |
@@ -684,6 +684,13 @@ no Save button and nothing that says "saved".
   to it is in their place. "Move to…" in a block's menu takes the blocks to the end of
   another Page (`send-blocks-dialog.tsx`): the ones changed last first, and rows once they
   are searched for. A line says that either is done, with Undo, which `Ctrl+Z` does too.
+- A Synced block (`synced-view.tsx`) looks like any other blocks. A thin line stands around it
+  only while the pointer or the caret is in there, with a button on the line's end that says in
+  how many Pages it stands: it lists the others, copies the block and stops syncing here. In a
+  locked Page it does all but the last. Where writing stands at the foot, a thumb's button would
+  cover the first words, so the block's panel says it instead.
+  "Copy and sync" in a block's menu makes one of it and puts that on the clipboard; pasted, it
+  is the same block. `Enter` in its empty last line goes on below it.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
   block, bold, italic, strikethrough, highlight, code and link, each with its shortcut in
   its tooltip, and last Ask Claude. It waits until the pointer lets go, goes below
@@ -772,8 +779,9 @@ no Save button and nothing that says "saved".
   fill. Code has the code editor's colours, with its language and Copy at the top
   right. Code and a table that are too wide scroll by themselves.
 - A table has a grip at the left of the row under the pointer and one over its column
-  (`table-grips.tsx`): dragged it moves that, clicked it selects it whole, and then `Alt` with
-  an arrow moves it too. The table's menu moves the row and column of the marked cell. The
+  (`table-grips.tsx`), the same six dots on the table's edge (`DragHandle isOnEdge`): dragged it
+  moves that, as anything in order does ("Dragging"), clicked it selects it whole, and then `Alt`
+  with an arrow moves it too. The table's menu moves the row and column of the marked cell. The
   first row's names stay names by their place: what comes there has them. A merged cell holds
   its rows and columns together.
 - "Turn into a Database" in a table's menu makes it one inside the Page, called what the
@@ -785,17 +793,25 @@ no Save button and nothing that says "saved".
   same three. Its one caption stands under it in secondary text and is its `alt`.
   A click shows it large in a dialog.
 - A file is a line on the sidebar's tone: sign, name, size. A PDF opens in the
-  browser, anything else is saved.
+  browser, anything else is saved. A video or a sound plays over its line with the browser's
+  own controls, never by itself; one the browser can't play has its line alone. So it is
+  too in a chat, on paper and in a picture of the Page.
 - Both stand in the text as soon as they are added. A line shows how far one is
   sent once that takes over a second, and what waits for a connection says "Not
   sent yet". What Loom or this device refuses has a line under it, "Not sent", with
   "Try again". One that is gone names itself: "kitchen.jpg is missing. No backup
   has it."
+- An embed is a line like a file's, with a globe and the website's address, and the
+  website over it (`embed-view.tsx`). Until the person presses "Show" on this device there is
+  a dashed box with that button in the website's place, the line has the whole address, and
+  nobody is contacted. A video stands 16 to 9, a player of sound as high as its site says, and
+  any other website low, medium or high, in its menu. Whoever puts one in sees it at once. "/" asks for the
+  address in the list itself. In a chat, on paper and in a picture of the Page it is the line alone.
 - When marked, they get a line in ink around them instead of the fill. "…" in
   their corner opens their menu under touch and from the keyboard.
-- What is pasted keeps its shape and takes the Page's look. A Page never shows
-  what lies on another website: Loom gets its own copy of a picture in what is
-  pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,
+- What is pasted keeps its shape and takes the Page's look. Nothing in a
+  Page is loaded from another website by itself: Loom gets its own copy of a picture in
+  what is pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,
   and a link to it if there is none. What is copied out of Loom, a picture in a
   cell, a quote or a callout, and one in Markdown stay links.
 - An address that is pasted alone, or a few with one in each line, is a link at once and
@@ -968,7 +984,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
   right, and wrap under the pills where it is narrow; there Filter and Sort have their
   count in place of their sign. A pill, a column's name and a row
-  are dragged, or moved with `Alt` and an arrow, or from their menu.
+  are dragged (Dragging, below), or moved with `Alt` and an arrow, or from their menu.
 - A list is a line of `h-list-row` for each row: its title, and at the end the values the View
   shows, in words, as many as have room. It has the Groups, the totals and the order by hand
   that a table has, and no names of columns. On a narrow screen it is what a table is there.
@@ -984,7 +1000,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   line in `primary`. A bar is dragged along the days, or by an end; `Alt` and an arrow
   moves it a day or a week, with `Shift` its end alone, and its "…" has the same. Rows before and
   after are counted under it, a press goes to the nearest, and those without a day are listed as
-  under a calendar.
+  under a calendar. Once rows wait for others ("Dependencies" in the View's "…"), an arrow in
+  `muted-foreground` leads from the end of a bar to each that waits for it, behind the bars and
+  their words (`WaitArrows`). It is `destructive` where that one begins too early, and its line says so in words. The
+  dot that shows after a bar under the pointer is dragged onto the row that is to wait for it.
+  A line says how many rows moved along with one, with Undo.
 - A feed is its rows one under the other between hairlines, as wide as a Page's text: the title
   in `text-workspace-title`, the values under it, then the beginning of the Page as that
   draws it, in a message's size (`MarkedText` with `isCompact`). "Read on" stands there when the Page has more.
@@ -1024,6 +1044,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   focus once such a line was added. A line without words yet counts for nothing. The day a
   Date is compared with is a button that says all of it, never "Tomorrow", and opens the panel
   of a row's day (`DayAsked`).
+- A link that leads to one Database has "Show in Topics too" in its panel, a `Switch` under its
+  limits. The other side is then a Property there, called after the Database that links, and
+  is filled in as any link is. Its own panel has its name, and a line that says where its Pages
+  come from in place of type and limits. Until the rows that link are known, its values are "…"
+  and can't be changed.
 - The titles can be asked about and sorted by as any Text, by their column's name. They stand
   first where a line is added.
 - Totals are a line under the table, each under its column: a caption for what it is, then
@@ -1221,8 +1246,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - In a table the arrow keys go from cell to cell, with `Mod` to the end of the row or column, and
   typing at a Text, a Number or a Web address writes over what is there (`useCells`). `Shift`
   with an arrow or a press, `Mod+A`, or dragging with the mouse from a value picks a range,
-  filled in `chosen` with one line in ink around it (`picked-cell`), and a bar like that of the picked rows has Copy, Fill
-  down, Fill right and Empty (`FloatingBar`). So a row is dragged by its title there. Either
+  filled in `selected` with one line in `landing` around it (`picked-cell`), and a bar like that of the picked rows has Copy, Fill
+  down, Fill right and Empty (`FloatingBar`). So a row is dragged by its dots or its title there. Either
   cells or rows are picked, never both, and Esc ends it.
 - Cells are copied as a table that a spreadsheet reads, and as their exact values for Loom. What is
   pasted goes on from the first cell, over the columns that show, into the rows under "Show 50
@@ -1295,6 +1320,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   sorted by it once it is; a filter that asks for it says "Working out which rows fit
   this filter…", and a board's columns have no count until then. A list and a card say
   "Hours …", as there nothing would mean an empty value.
+- An ID stands as a name does, "JOB-12", on the left and without commas. It is only read: a
+  press opens its `Panel`, where a short field takes the prefix and an example beside it shows
+  what that makes. The dash is Loom's, so it isn't typed.
 - A Button is an outlined `Button` with its Property's name, where any value stands and,
   on a card, a calendar's day and in a list, over the way to the row (`RowButtons`). Once its
   row holds all it sets it has a check and no line around it, is as wide as before, keeps the
@@ -1422,14 +1450,20 @@ so its keys show in Settings and in the row's menu.
 
 - A drag shows what a drop will do before the drop: a group's edge lights the
   half it would split into, its centre lights the whole group, and a gap
-  between tabs shows a line, all in ink. In the tree a line shows the place
-  between two rows, and an outline the row the Page goes into.
-- What is put in another order is taken hold of by its six dots, `DragHandle` in the kit, at
-  its left.
-- In a Page the block stays where it is while a faint copy of it follows the pointer
+  between tabs shows a line, all in ink. Everything else shows its
+  place by a line in `landing` (`DropLine`), 4 px wide, and the row of the tree that a Page
+  goes into is filled in `selected`.
+- What stands one under the other is taken hold of by its six dots, `DragHandle` in the kit, at
+  its left: always there in a panel's list, and under the pointer beside a block and a row
+  (`RowHandle`), in the room beside them. What stands side by side, and a card, is dragged as a
+  whole: View tabs, columns, tiles. So is a row of the tree, which has its fold at its left.
+- What is dragged stays where it is, faint, while a copy of it follows the pointer
   (`lift` in `packages/ui/src/lib/motion.ts`). Let go, it glides from there to its place, and
   what makes room for it glides too (`glide`); so it does when a key moves it. Esc sends the
   copy back. For someone who asked for less motion all of it is there at once.
+- Whatever has an order gets all of that from `useDragging` (`apps/web/src/dragging`), a list
+  from `useDragOrder`. The browser's own dragging is for what leaves Loom's page or comes to
+  it: files, code, a dock's tabs.
 - Every drag has a menu entry and a keyboard action that does the same.
 - A drop that Loom doesn't accept (bare text, say) does nothing, and says
   nothing.

@@ -23,8 +23,9 @@ import { filterInWords } from "./filters.ts";
 import { lineOf } from "./formulas.ts";
 import { groupsFrom } from "./groups.ts";
 import { addsUp, hasDays, hasGroups, hasTotals } from "./layout-kinds.ts";
+import { idInWords } from "./numbers.ts";
 import { hasOptions, optionsOf, partName } from "./options.ts";
-import { isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts";
+import { isMirror, isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts";
 import { remindersInWords } from "./reminder-words.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
@@ -83,6 +84,12 @@ export function setupInWords(
         return t("databases.did.renamed", { from: from!, to: to! });
       }
       if (edit.field === "quickEntry") return t("databases.did.quickEntry");
+      if (edit.field === "waits") {
+        const { to, before } = edit;
+        if (!to) return t("databases.did.waitNoMore", { property });
+        if (before?.by !== to.by) return t("databases.did.waitBy", { property });
+        return t(to.moves ? "databases.did.waitMoves" : "databases.did.waitStays");
+      }
       return t(edit.to ? "databases.did.made" : "databases.did.madePlain");
     case "template":
       return edit.to === null
@@ -168,6 +175,7 @@ export function setupInWords(
         case "look":
         case "decimals":
         case "bar":
+        case "prefix":
           return t("databases.did.looks", { property });
         case "formula":
           return t("databases.did.formula", { property });
@@ -274,6 +282,10 @@ function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
     return { property: edit.to ? repeatNames(edit.to, to).by : undefined };
   }
   if (edit.of === "database") {
+    if (edit.field === "waits") {
+      const by = (edit.to ?? edit.before)?.by ?? "";
+      return { property: named(by, to.properties, from.properties)?.name };
+    }
     return edit.field === "dueDate"
       ? { property: named((edit.to ?? edit.before)!, to.properties, from.properties)?.name }
       : {};
@@ -347,6 +359,9 @@ export function heldInWords(
       .join("; ");
   }
   if (type === "pages") {
+    if (isMirror(property)) {
+      return t("databases.holds.otherSide", { database: titleOf(linksTo ?? "") });
+    }
     if (linksTo === undefined) {
       return t(single ? "databases.holds.onePage" : "databases.holds.anyPage");
     }
@@ -363,6 +378,8 @@ export function heldInWords(
       ? t("databases.holds.sets", { sets: setsInWords(sets) })
       : t("databases.holds.setsNothing");
   }
+  // As the first one looks.
+  if (type === "id") return idInWords(1, property);
   if (type === "date") {
     const when = todayWhenInWords(property, properties);
     const today = when && t("databases.holds.today", { when });

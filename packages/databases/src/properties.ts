@@ -46,6 +46,24 @@ export function propertiesOf({ properties }: Pick<DatabaseSetup, "properties">):
   return properties.filter(({ deleted }) => !deleted).toSorted((a, b) => a.position - b.position);
 }
 
+/** Whether it is the other side of a link: it shows which rows link here, and holds nothing itself. */
+export const isMirror = ({ mirrors }: Pick<Property, "mirrors">): boolean => mirrors !== undefined;
+
+/** Whether what a row shows for it is worked out each time, and not kept in the row. */
+export const isReckoned = (property: Pick<Property, "type" | "mirrors">): boolean =>
+  property.type === "formula" || isMirror(property);
+
+/** The other sides of a Property that are there, each with the Database it is in. */
+export const otherSidesOf = <Database extends Pick<DatabaseSetup, "properties">>(
+  databases: readonly Database[],
+  propertyId: string,
+): { property: Property; database: Database }[] =>
+  databases.flatMap((database) =>
+    propertiesOf(database)
+      .filter(({ mirrors }) => mirrors === propertyId)
+      .map((property) => ({ property, database })),
+  );
+
 /** Those a new View shows, by their ids: all that aren't hidden. */
 export const shownAtFirst = (setup: Pick<DatabaseSetup, "properties">): string[] =>
   propertiesOf(setup)
@@ -136,7 +154,7 @@ export function typeTrouble(type: PropertyType, properties: readonly Property[])
 }
 
 /** A Property that is to be made; without `options` it has those its type starts with. */
-export type NewProperty = Pick<Property, "name" | "hidden"> & PropertyKind;
+export type NewProperty = Pick<Property, "name" | "hidden" | "mirrors"> & PropertyKind;
 
 export const newProperty = (
   property: NewProperty,

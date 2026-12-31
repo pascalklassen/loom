@@ -1,5 +1,5 @@
 // The blocks that links lead to, kept beside the text that has them
-// (docs/adr/0022-links-to-a-block-are-kept-beside-the-text.md).
+// (docs/adr/0024-links-to-a-block-are-kept-beside-the-text.md).
 
 import { randomUUID } from "node:crypto";
 import type { PagePart, PartPlace } from "@loom/contract";

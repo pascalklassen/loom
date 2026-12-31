@@ -4,7 +4,7 @@
 
 import { randomUUID } from "node:crypto";
 import { isTemplate, type DatabaseSetup, type Page, type RowValues } from "@loom/contract";
-import { withoutGone } from "@loom/databases";
+import { propertiesOf, withoutGone } from "@loom/databases";
 import { readPage, type PageDoc } from "@loom/pages";
 import type { KeptPart } from "./page-parts.ts";
 import type { NewPage } from "./pages.ts";
@@ -42,7 +42,14 @@ export function copiesOf(
   all: readonly ToCopy[],
   id: string = randomUUID(),
 ): { copies: CopiedPage[]; ids: IdsInCopy } {
-  const clean = all.map(({ setup, ...each }) => ({ ...each, setup: setup && withoutTrash(setup) }));
+  const properties = new Set(
+    all.flatMap(({ setup }) => (setup ? propertiesOf(setup).map(({ id: each }) => each) : [])),
+  );
+  const isCopied = (propertyId: string) => properties.has(propertyId);
+  const clean = all.map(({ setup, ...each }) => ({
+    ...each,
+    setup: setup && withoutTrash(setup, isCopied),
+  }));
   const ids = new Map<string, string>([[all[0]!.page.id, id]]);
   const give = (each: { id: string }) => {
     if (!ids.has(each.id)) ids.set(each.id, randomUUID());
@@ -108,16 +115,26 @@ export const renamed = <Thing>(thing: Thing, ids: IdsInCopy): Thing =>
   JSON.parse(JSON.stringify(thing).replaceAll(anyId, (id) => ids.get(id) ?? id)) as Thing;
 
 /** A setup without the Properties in the Trash, which stay with the Database they are of. */
-function withoutTrash(setup: DatabaseSetup): DatabaseSetup {
-  const properties = setup.properties.filter(({ deleted }) => !deleted);
+function withoutTrash(
+  setup: DatabaseSetup,
+  /** Whether a Property is one of what is copied together. */
+  isCopied: (propertyId: string) => boolean,
+): DatabaseSetup {
+  const properties = setup.properties
+    .filter(({ deleted }) => !deleted)
+    // What it is the other side of links to the one that is copied, and to no copy.
+    .map(({ mirrors, ...property }) =>
+      mirrors === undefined || !isCopied(mirrors) ? property : { ...property, mirrors },
+    );
   const there = new Set(properties.map(({ id }) => id));
   const views = setup.views.map((view) => withoutGone(view, there));
-  const { dueDate, repeats, quickEntry, ...others } = setup;
+  const { dueDate, repeats, quickEntry, waits, ...others } = setup;
   const isDueThere = dueDate !== undefined && there.has(dueDate);
   return {
     ...others,
     ...(isDueThere ? { dueDate } : {}),
     ...(quickEntry ? { quickEntry: quickEntry.filter((id) => there.has(id)) } : {}),
+    ...(waits && there.has(waits.by) ? { waits } : {}),
     ...(repeats
       ? {
           repeats: repeats.flatMap(({ date, ...repeat }) => {

@@ -12,6 +12,7 @@ type Copied =
   | "markdown"
   | "message"
   | "path"
+  | "syncedBlock"
   | "text"
   | "worktreePath";
 

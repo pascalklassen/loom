@@ -557,6 +557,10 @@ export const pageContract = defineContract({
   removeSeveral: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageIds: severalPages }))
     .output(z.object({ entries: z.array(z.string()) })),
+  /** The Pages that a synced block stands in, but for those in the Trash. */
+  withSynced: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ id: z.uuid() }))
+    .output(z.array(pageId)),
   /** A Page's Versions, the newest first. The newest is the Page as it is now. */
   versions: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageId }))

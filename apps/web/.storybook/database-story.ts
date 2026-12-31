@@ -1,7 +1,7 @@
 // What the stories of Databases share: the app at the jobs in the garden, with the
 // rows and Properties a story asks for, and the ways to its names and values.
 
-import type { DatabaseSetup, Page, Property } from "@loom/contract";
+import type { DatabaseSetup, Page, Property, Waits } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within, type UserEventObject } from "storybook/test";
 import { databaseQuery } from "../src/databases/database-query.ts";
@@ -21,6 +21,7 @@ import { orpc } from "../src/rpc/client.ts";
 import { appAt } from "./app-at.ts";
 import type { Canvas, Loaded } from "./page-story.ts";
 import { seedSidebar } from "./sidebar-data.ts";
+import { pointer } from "./pointer.ts";
 
 export const phone = { viewport: { value: "phone" } };
 export const body = (): Canvas => within(document.body);
@@ -53,6 +54,7 @@ export function gardenJobs({
   every,
   repeats,
   quickEntry,
+  waits,
 }: {
   rows?: SampleRow[];
   properties?: readonly Property[];
@@ -75,6 +77,8 @@ export function gardenJobs({
   repeats?: DatabaseSetup["repeats"];
   /** What Quick note asks for, once that was picked. */
   quickEntry?: string[];
+  /** How its rows wait for each other. */
+  waits?: Waits;
 } = {}) {
   return {
     ...appAt(`/pages/${at.id}`),
@@ -100,6 +104,7 @@ export function gardenJobs({
           ...(every ? { everyTemplate: every.page.id } : {}),
           ...(repeats ? { repeats } : {}),
           ...(quickEntry ? { quickEntry } : {}),
+          ...(waits ? { waits } : {}),
         };
         seedDatabase(queryClient, databasePage.id, setup, [...templates, ...rows]);
         for (const { page } of rows) {
@@ -144,28 +149,21 @@ export function dragging(
   onto: Element,
   { x = 4, y = 4 }: { x?: number; y?: number },
 ) {
-  const dataTransfer = new DataTransfer();
+  // The mouse picks the cells of a table: a row is held by its title.
+  const held = from.matches("tr") ? from.querySelector("th")! : from;
   const { left, top } = onto.getBoundingClientRect();
-  const say = (type: string, at: Element) =>
-    at.dispatchEvent(
-      new DragEvent(type, {
-        bubbles: true,
-        cancelable: true,
-        dataTransfer,
-        clientX: left + x,
-        clientY: top + y,
-      }),
-    );
+  const at = { clientX: left + x, clientY: top + y };
   return {
     over: async () => {
-      say("dragstart", from);
+      const box = held.getBoundingClientRect();
+      const start = { clientX: box.left + 4, clientY: box.top + 4 };
+      pointer("pointerdown", held, start);
+      pointer("pointermove", held, { ...start, clientY: start.clientY + 8 });
       // What is dragged shows before anything can be under it.
       await waitFor(() => expect(from.closest(".opacity-50")).toBeInTheDocument());
-      say("dragover", onto);
+      pointer("pointermove", onto, at);
     },
-    drop: () => {
-      say("drop", onto);
-      say("dragend", from);
-    },
+    drop: () => pointer("pointerup", onto, at),
   };
 }
+export { pointer };

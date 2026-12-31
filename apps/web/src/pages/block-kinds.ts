@@ -15,6 +15,7 @@ import {
   Columns2,
   Columns3,
   FileText,
+  Globe,
   Heading1,
   Heading2,
   Heading3,
@@ -26,6 +27,7 @@ import {
   ListOrdered,
   Minus,
   Paperclip,
+  RefreshCw,
   SquarePlus,
   Table,
   Table2,
@@ -64,6 +66,7 @@ type KindId =
   | "page"
   | "columns-2"
   | "columns-3"
+  | "synced"
   | "table"
   | "divider"
   | "picture"
@@ -72,7 +75,8 @@ type KindId =
   | "reminder"
   | "view"
   | "new-row"
-  | "custom-block";
+  | "custom-block"
+  | "embed";
 
 interface Named {
   id: KindId;
@@ -302,6 +306,11 @@ const ownKinds: readonly OwnKind[] = [
     sign: Columns3,
     put: newColumns(3),
   },
+  {
+    id: "synced",
+    sign: RefreshCw,
+    put: ({ nodes }) => nodes["synced"]!.createAndFill({ id: globalThis.crypto.randomUUID() })!,
+  },
   { id: "table", sign: Table, put: newTable },
   {
     id: "divider",
@@ -346,6 +355,8 @@ const customBlockKind: LeadingKind = {
   leadsTo: { is: "blocks" },
 };
 
+const embedKind: LeadingKind = { id: "embed", sign: Globe, leadsTo: { is: "website" } };
+
 /** An empty Page inside this one, with a link to it here. */
 export const pageKind: MakingKind = { id: "page", sign: FileText, makes: "page" };
 
@@ -385,6 +396,7 @@ export function kindsFor(words: string): BlockKind[] {
     ...lineKinds,
     pageKind,
     ...pickedKinds,
+    embedKind,
     ...ownKinds,
     ...dateKinds,
     viewKind,

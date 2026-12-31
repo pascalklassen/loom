@@ -3,9 +3,12 @@
 // in sight. Nothing here takes the focus from the text by itself, or the keyboard
 // would go with every tap.
 
+import { pageTitle } from "@loom/contract";
 import { t } from "@loom/language";
+import { syncedIdOf } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { Withheld } from "@loom/ui/components/withheld";
+import { useNavigate } from "@tanstack/react-router";
 import { isActive } from "@tiptap/core";
 import { redoDepth, undoDepth } from "@tiptap/pm/history";
 import type { EditorState } from "@tiptap/pm/state";
@@ -24,13 +27,23 @@ import {
   Link,
   Plus,
   Redo2,
+  RefreshCw,
   Sparkles,
   Type,
   Undo2,
   type LucideIcon,
 } from "lucide-react";
-import { use, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  isValidElement,
+  use,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { Foot } from "../shell/foot.tsx";
+import { pageLink } from "../shell/links.ts";
 import { pickFiles } from "./adding-files.ts";
 import { AddressField } from "./address-field.tsx";
 import { useAskAbout } from "./ask-claude.tsx";
@@ -61,7 +74,10 @@ import {
   type Panel,
 } from "./phone-panel.ts";
 import { SendingBlocksContext } from "./sending-blocks.ts";
+import { PageIcon } from "./page-icon.tsx";
 import { looks } from "./selection-bar.tsx";
+import { syncedAround } from "./synced-editing.ts";
+import { useSyncedPages } from "./synced-view.tsx";
 
 const panelName = (panel: Panel): string =>
   ({
@@ -70,6 +86,8 @@ const panelName = (panel: Panel): string =>
     kind: t("pages.block.turnInto"),
   })[panel];
 const panelId = "writing-panel";
+/** Among what "This block" opens, next to the names of its actions. */
+const syncedPages = "synced-pages";
 
 export function PhoneBar({ editor, around }: { editor: Editor; around: PagesAround }) {
   const { view } = editor;
@@ -369,13 +387,14 @@ function PanelBox({
 }
 
 function Row({
-  sign: Sign,
+  sign,
   withheld = null,
   link,
   children,
   ...button
 }: {
-  sign: LucideIcon;
+  /** The sign of what it does, or the icon of what it leads to. */
+  sign: LucideIcon | ReactElement;
   /** Why it can't be done now. */
   withheld?: string | null;
   /** It leads there instead of doing something here. */
@@ -384,7 +403,11 @@ function Row({
 } & Pick<React.ComponentProps<typeof Button>, "onClick" | "aria-pressed" | "aria-expanded">) {
   const content = (
     <>
-      <Sign aria-hidden className={withheld ? "opacity-50" : undefined} />
+      {isValidElement(sign) ? (
+        sign
+      ) : (
+        <SignOf sign={sign} className={withheld ? "opacity-50" : undefined} />
+      )}
       {withheld ? <Withheld why={withheld}>{children}</Withheld> : children}
     </>
   );
@@ -407,6 +430,10 @@ function Row({
     </Button>
   );
 }
+
+const SignOf = ({ sign: Sign, className }: { sign: LucideIcon; className: string | undefined }) => (
+  <Sign aria-hidden className={className} />
+);
 
 /** What one is picked from, with a check at the one it is. */
 function Choices({
@@ -433,6 +460,33 @@ function Choices({
   ));
 }
 
+/** In how many Pages the synced block stands, which opens the others. In no other there is nothing to say. */
+function SyncedRow({ id, onOpen }: { id: string; onOpen: () => void }) {
+  const { count, others } = useSyncedPages(id);
+  if (others.length === 0) return null;
+  return (
+    <Row sign={RefreshCw} aria-expanded={false} onClick={onOpen}>
+      {t("pages.synced.inPages", { count })}
+      <ChevronRight aria-hidden className="ml-auto" />
+    </Row>
+  );
+}
+
+/** The other Pages it stands in, each a way there. */
+function SyncedPages({ id, onLeave }: { id: string; onLeave: (go: () => void) => void }) {
+  const { others } = useSyncedPages(id);
+  const navigate = useNavigate();
+  return others.map((page) => (
+    <Row
+      key={page.id}
+      sign={<PageIcon {...page} />}
+      onClick={() => onLeave(() => void navigate(pageLink(page)))}
+    >
+      {pageTitle(page)}
+    </Row>
+  ));
+}
+
 /** What the grip's menu holds, and in and out. It stays open, but for Delete. */
 function ThisBlock({
   editor,
@@ -447,21 +501,36 @@ function ThisBlock({
   const { state, view } = editor;
   /** By its name, as each step makes the actions anew. */
   const [picking, setPicking] = useState<string | null>(null);
+  const blocks = held(state);
+  const syncedAt = blocks && syncedAround(state.doc, blocks);
+  const syncedId = syncedAt === null ? null : syncedIdOf(state.doc.nodeAt(syncedAt));
   const actions = useBlockActions(editor, "tap");
   if (!actions) return null;
-  const { own, columns, look, turnInto, duplicate, copyLink, moveTo, moves, ask, remove } = actions;
+  const { own, columns, look, turnInto, duplicate, copyLink, synced, moveTo, moves, ask, remove } =
+    actions;
   const pick = (from: string | null) => {
     // The row that was pressed goes, and would take the focus along.
     document.getElementById(panelId)!.focus({ preventScroll: true });
     setPicking(from);
   };
+  const back = (
+    <Row sign={ChevronLeft} onClick={() => pick(null)}>
+      {t("shell.back")}
+    </Row>
+  );
+  if (picking === syncedPages && syncedId !== null) {
+    return (
+      <>
+        {back}
+        <SyncedPages id={syncedId} onLeave={onLeave} />
+      </>
+    );
+  }
   const picked = [...own, turnInto, look, ...columns].find((action) => action?.name === picking);
   if (picked && "choices" in picked) {
     return (
       <>
-        <Row sign={ChevronLeft} onClick={() => pick(null)}>
-          {t("shell.back")}
-        </Row>
+        {back}
         <Choices of={picked.choices} sign={picked.sign} onPick={({ run }) => step(run)()} />
       </>
     );
@@ -523,7 +592,8 @@ function ThisBlock({
           </Row>
         </>
       )}
-      {[turnInto, look, ...columns, duplicate, copyLink, moveTo, ask, remove].map(
+      {syncedId !== null && <SyncedRow id={syncedId} onOpen={() => pick(syncedPages)} />}
+      {[turnInto, look, ...columns, duplicate, copyLink, ...synced, moveTo, ask, remove].map(
         (action) => action && rowOf(action),
       )}
     </>

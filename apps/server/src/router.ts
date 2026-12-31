@@ -439,6 +439,7 @@ export function createRouter({
         trash.removePage(input.pageId, personOf(context).by);
         return { id: input.pageId };
       }),
+      withSynced: base.page.withSynced.handler(({ input }) => pages.withSyncedBlock(input.id)),
       versions: base.page.versions.handler(({ input }) => pages.versions(input.pageId)),
       version: base.page.version.handler(({ input }) =>
         pages.version(input.pageId, input.versionId),
@@ -478,6 +479,9 @@ export function createRouter({
       ),
       renameTitle: base.database.renameTitle.handler(({ input, context }) =>
         databases.renameTitle(input, personOf(context)),
+      ),
+      setWaits: base.database.setWaits.handler(({ input, context }) =>
+        databases.setWaits(input, personOf(context)),
       ),
       setDueDate: base.database.setDueDate.handler(({ input, context }) =>
         databases.setDueDate(input, personOf(context)),

@@ -13,3 +13,4 @@
 - **Rules lead to rules**, but each Property is set once in one change, so those that lead to each other come to an end.
 - **A file and a Repeat bring rows as they are.** No rule counts for what an import or a Repeat makes, or a hundred old rows would be finished today.
 - **What was deleted is skipped** for as long as it is in the Trash, as with a Button.
+- **One thing sets values in other rows**, and it is no rule: a row that waits for others moves along with them (ADR 0022).

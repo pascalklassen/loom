@@ -15,6 +15,7 @@ import {
 } from "@loom/contract";
 import {
   hasOptions,
+  isMirror,
   nameTrouble,
   plansDays,
   propertiesOf,
@@ -46,7 +47,7 @@ import { ButtonSetup } from "./button-setup.tsx";
 import { did, type OpenDatabase } from "./database-query.ts";
 import { FormulaField, type Guard } from "./formula-field.tsx";
 import { NameField, OtherName } from "./name-field.tsx";
-import { PagesSetup } from "./pages-setup.tsx";
+import { OtherSideSetup, PagesSetup } from "./pages-setup.tsx";
 import {
   addProperty,
   changeFormula,
@@ -56,6 +57,7 @@ import {
   renameTitle,
 } from "./property-changes.ts";
 import { PropertyList } from "./property-list.tsx";
+import { IdSetup } from "./id-setup.tsx";
 import { NumberSetup } from "./number-setup.tsx";
 import { PropertyOptions } from "./property-options.tsx";
 import { PropertyTypeSetup } from "./property-type-setup.tsx";
@@ -86,9 +88,17 @@ interface Opened {
   asks?: PropertyFit | undefined;
 }
 
+/** What a type does beside holding a value, where the person picks one. */
+const aboutType = (type: PropertyType): string | null =>
+  type === "status"
+    ? t("databases.setup.makesTasks")
+    : type === "id"
+      ? t("databases.setup.countsRows")
+      : null;
+
 /** Whether there is more to set up than its name. */
 const hasSetup = (type: PropertyType) =>
-  hasOptions(type) || type === "pages" || type === "number" || type === "button";
+  hasOptions(type) || type === "pages" || type === "number" || type === "id" || type === "button";
 
 export interface PropertyPanels {
   /**
@@ -409,7 +419,7 @@ function NewProperty({
         >
           {propertyTypes.map((type) => {
             const why = typeTrouble(type, properties);
-            const about = why ?? (type === "status" ? t("databases.setup.makesTasks") : null);
+            const about = why ?? aboutType(type);
             return (
               <button
                 key={type}
@@ -514,12 +524,15 @@ function PropertySetup({
             if (by === "save") done();
           }}
         />
+      ) : isMirror(property) ? (
+        <OtherSideSetup property={property} />
       ) : (
         <PropertyTypeSetup databaseId={databaseId} properties={properties} property={property} />
       )}
       {shownType(property) === "number" && (
         <NumberSetup databaseId={databaseId} property={property} />
       )}
+      {property.type === "id" && <IdSetup databaseId={databaseId} property={property} />}
       {property.type === "date" && (
         <TodaySetup databaseId={databaseId} database={database} property={property} />
       )}
@@ -530,7 +543,7 @@ function PropertySetup({
       {takesRules(property) && (
         <RuleSetup databaseId={databaseId} database={database} property={property} />
       )}
-      {property.type === "pages" && (
+      {property.type === "pages" && !isMirror(property) && (
         <PagesSetup databaseId={databaseId} database={database} property={property} />
       )}
       {property.type === "button" && (

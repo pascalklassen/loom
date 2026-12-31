@@ -45,6 +45,7 @@ import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
 import { columnsView } from "./columns-view.ts";
 import { DateInTextView } from "./date-in-text.tsx";
+import { EmbedView } from "./embed-view.tsx";
 import { fetchingPictures } from "./fetching-pictures.ts";
 import { linesSaid } from "./lines-said.ts";
 import { LineBreaks } from "./line-breaks.ts";
@@ -57,6 +58,8 @@ import { PageLinkView } from "./page-link-view.tsx";
 import { PhonePanel } from "./phone-panel.ts";
 import { SentBlocks } from "./sending-blocks.ts";
 import { styledView } from "./styled-view.ts";
+import { SyncedEditing } from "./synced-editing.ts";
+import { SyncedView } from "./synced-view.tsx";
 import { StillUnderPointer } from "./still-under-pointer.ts";
 import { SectionEditing } from "./section-editing.ts";
 import { PictureView } from "./picture-view.tsx";
@@ -103,7 +106,7 @@ const viewed =
 const stopEvent = ({ event }: { event: Event }): boolean =>
   !event.type.startsWith("drag") &&
   event.type !== "drop" &&
-  (event.target as Element).closest?.("a, button, textarea, [data-edge]") != null;
+  (event.target as Element).closest?.("a, button, textarea, video, audio, [data-edge]") != null;
 
 /**
  * All that is done in a View is its own: rows are dragged in it, and its keys are its
@@ -130,6 +133,7 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
     }),
   ),
   styled: viewed(styledView),
+  synced: viewed(ReactNodeViewRenderer(SyncedView, { className: "synced" })),
   codeBlock: viewed(ReactNodeViewRenderer(CodeView, { className: "code-block" })),
   table: viewed(tableView),
   date: viewed(ReactNodeViewRenderer(DateInTextView, { as: "span", stopEvent: stopsKeys })),
@@ -138,6 +142,7 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   columns: viewed(columnsView),
   picture: viewed(ReactNodeViewRenderer(PictureView, { className: "picture", stopEvent })),
   file: viewed(ReactNodeViewRenderer(AttachedFileView, { className: "attached-file", stopEvent })),
+  embed: viewed(ReactNodeViewRenderer(EmbedView, { className: "attached-file", stopEvent })),
 };
 
 const linkNames = new Set(linkBlocks.map(({ name }) => name));
@@ -278,6 +283,7 @@ export function editorExtensions(
     ListKeymap,
     Folds.configure({ pageId }),
     SectionEditing,
+    SyncedEditing,
     BlockEditing.configure({ around: { pages: around, databases } }),
     SentBlocks.configure({ queryClient, pageId }),
     LinkEditing.configure({ around }),

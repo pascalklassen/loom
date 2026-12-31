@@ -237,7 +237,9 @@ export function PageText({
                 atFoot={atFoot}
               />
               {atFoot ? (
-                <PhoneBar editor={editor} around={around} />
+                <PageOfTextContext value={pageId}>
+                  <PhoneBar editor={editor} around={around} />
+                </PageOfTextContext>
               ) : (
                 <SelectionBar editor={editor} frame={frame} around={around} />
               )}

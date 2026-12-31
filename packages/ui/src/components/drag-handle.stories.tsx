@@ -32,3 +32,14 @@ export const InALine = meta.story({
     await expect(canvas.getAllByRole("listitem")).toHaveLength(3);
   },
 });
+
+/** On the edge of what it drags, which it hides: over a column and beside a row of a table in a Page. */
+export const OnAnEdge = meta.story({
+  args: { "aria-label": "Move this row", isOnEdge: true },
+  render: (args) => (
+    <div className="relative w-56 border p-3 text-row">
+      <DragHandle {...args} className="absolute top-1/2 left-0 -translate-1/2" />
+      Beans
+    </div>
+  ),
+});

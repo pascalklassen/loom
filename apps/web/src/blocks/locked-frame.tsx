@@ -17,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { LookAround } from "../pages/page-look.tsx";
 import { use, useEffect, useEffectEvent, useRef, useState } from "react";
 import { OnPaper } from "../databases/shown-rows.ts";
+import { useRunsBlock } from "./running-blocks.ts";
 
 type Trouble = Extract<FromBlock, { type: "trouble" }>;
 
@@ -85,6 +86,7 @@ export function LockedFrame({
    */
   onChange?: ((change: BlockChange, pressed: boolean) => void) | undefined;
 }) {
+  useRunsBlock();
   const theme = useShownTheme();
   const shown = useShownSide();
   const side = use(OnPaper) ? "light" : shown;

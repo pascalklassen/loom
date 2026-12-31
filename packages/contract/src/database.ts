@@ -29,6 +29,7 @@ import {
   totalLabel,
   view,
   viewId,
+  waits,
   viewLayout,
   viewSettings,
   reminders,
@@ -183,6 +184,9 @@ export type ViewColumn = z.infer<typeof viewColumn>;
 const changes = z.array(z.int().positive());
 const did = z.object({ changes });
 
+/** The rows that moved on because they wait for those that were changed (docs/adr/0022). */
+const along = z.array(pageId).optional();
+
 export const databaseContract = defineContract({
   /** One Database's setup and values, kept live: one delta for each act. */
   subscribe: procedure({ permission: "read", callers: ["person"] })
@@ -239,6 +243,11 @@ export const databaseContract = defineContract({
         sets: sets.optional(),
         linksTo: pageId.optional(),
         single: z.boolean().optional(),
+        /**
+         * Shows the other side of a link: the Property of another Database, or of this one,
+         * that links to this one alone. It is called after that Database without a name.
+         */
+        mirrors: propertyId.optional(),
         view: viewId.optional(),
       }),
     )
@@ -247,7 +256,7 @@ export const databaseContract = defineContract({
    * Changes what is given. `linksTo` and `single` are for Pages, and are refused
    * while a row has a link that doesn't fit; null lets it link to any Page again.
    * `look`, `decimals` and `bar` are a Number's or a Formula's; null for a plain one, all
-   * decimals or no bar. `formula` is a Formula's line as it is kept, with ids for names: one
+   * decimals or no bar. `prefix` is what an ID has before its number, null for nothing. `formula` is a Formula's line as it is kept, with ids for names: one
    * that doesn't work is refused. `sets` is all that a Button sets, and `remind` are all the
    * reminders of a Date. `todayWhen` says when Loom puts today into one, null for never.
    * `rules` are all that a Status, a Choice or a Checkbox sets as it becomes a value.
@@ -264,6 +273,7 @@ export const databaseContract = defineContract({
         look: property.shape.look.unwrap().nullable().optional(),
         decimals: property.shape.decimals.unwrap().nullable().optional(),
         bar: property.shape.bar.unwrap().nullable().optional(),
+        prefix: property.shape.prefix.unwrap().nullable().optional(),
         formula: formulaLine.optional(),
         sets: sets.optional(),
         remind: reminders.optional(),
@@ -279,6 +289,10 @@ export const databaseContract = defineContract({
    */
   setDueDate: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, propertyId: propertyId.nullable() }))
+    .output(did),
+  /** Has rows wait for others of the Database, and says whether they move on; null for no more. */
+  setWaits: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, waits: waits.nullable() }))
     .output(did),
   /** Gives the column of the rows' titles another name, which is no Property's. */
   renameTitle: procedure({ permission: "operate", callers: ["person"] })
@@ -424,7 +438,7 @@ export const databaseContract = defineContract({
           .max(rowsAtOnce),
       }),
     )
-    .output(did),
+    .output(did.extend({ along })),
   /**
    * Fills cells of a table, as they are pasted: titles too, rows for what goes on under the
    * last one, and values that a Choice or Tags lack. A cell that gets such a value has its
@@ -456,7 +470,7 @@ export const databaseContract = defineContract({
         under: pageId.optional(),
       }),
     )
-    .output(did),
+    .output(did.extend({ along })),
   /**
    * Presses a Button of a row: the row holds all that it sets, today by the clock of the
    * computer Loom runs on. `values` are those that are another now, by Property: none for
@@ -464,7 +478,7 @@ export const databaseContract = defineContract({
    */
   press: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ page: pageId, propertyId }))
-    .output(did.extend({ values: z.record(propertyId, storedValue.nullable()) })),
+    .output(did.extend({ values: z.record(propertyId, storedValue.nullable()), along })),
   /**
    * Takes back what an act changed, by the ids it answered with. What was
    * changed again since stays as it is, and is named in `left`, by Page. The

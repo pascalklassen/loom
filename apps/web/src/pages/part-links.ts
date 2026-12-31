@@ -1,6 +1,6 @@
 // Links to a block of a Page: "Copy link" in the block's menu, and going to the block that
 // an address names. The server knows where that is, as the text may have changed since
-// (docs/adr/0022-links-to-a-block-are-kept-beside-the-text.md).
+// (docs/adr/0024-links-to-a-block-are-kept-beside-the-text.md).
 
 import { linkTargetAt, type PartPlace } from "@loom/contract";
 import { t } from "@loom/language";

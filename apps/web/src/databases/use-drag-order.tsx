@@ -1,31 +1,24 @@
 // Putting the things of a list in order by dragging them, the same for a Database's
 // Views, its columns, its rows and the list of its Properties. What is dragged goes in
-// front of another one or last, and a line shows where before it is dropped. Nothing
-// is dragged on a touch screen: menus and keys do the same there.
+// front of another one or last, and a line shows where before it is dropped
+// (dragging/use-dragging.ts).
 
 import { cn } from "@loom/ui/lib/class-names";
-import { touchSized } from "@loom/ui/lib/touch";
-import { use, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { use, useLayoutEffect, useRef } from "react";
+import { useDragging, type Dragging } from "../dragging/use-dragging.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 
-export interface DragOrder {
-  isDragged: (id: string) => boolean;
+export interface DragOrder extends Pick<Dragging<Aim>, "isDragged" | "source" | "glides"> {
   /** Which edge of this one the dragged one would go to, for a line there. */
   lineAt: (id: string) => Edge | null;
-  /** For what is taken hold of. */
-  source: (id: string) => {
-    draggable: boolean;
-    onDragStart: (event: DragEvent<HTMLElement>) => void;
-    onDragEnd: () => void;
-  };
-  /** For what it is dropped on. */
-  target: (id: string) => {
-    onDragOver: (event: DragEvent<HTMLElement>) => void;
-    onDragLeave: (event: DragEvent<HTMLElement>) => void;
-    onDrop: (event: DragEvent<HTMLElement>) => void;
-  };
+  /** For what it is dropped on, which glides when the order changes. */
+  target: (id: string) => ReturnType<Dragging<Aim>["target"]> & ReturnType<Dragging<Aim>["place"]>;
 }
 export type Edge = "start" | "end";
+/** In front of which one it would go, or with null last. */
+interface Aim {
+  before: string | null;
+}
 
 export function useDragOrder({
   ids,
@@ -33,6 +26,7 @@ export function useDragOrder({
   withheld = false,
   stays,
   place,
+  drawn,
 }: {
   /** In the order they show. */
   ids: readonly string[];
@@ -43,58 +37,35 @@ export function useDragOrder({
   stays?: ((id: string, before: string | null) => boolean) | undefined;
   /** Puts one in front of another, or with null last. */
   place: (id: string, before: string | null) => void;
+  /** What else of each glides, besides what it is dropped on. */
+  drawn?: (id: string) => readonly (Element | undefined)[];
 }): DragOrder {
-  /** What is dragged, and in front of which it would go now. */
-  const [drag, setDrag] = useState<{ id: string; before?: string | null } | null>(null);
-  const draggable = !use(OnlyToRead) && !withheld && !touchSized();
+  const onlyToRead = use(OnlyToRead);
   const after = (id: string) => ids[ids.indexOf(id) + 1] ?? null;
-  const aim = (before: string | null | undefined) =>
-    setDrag((now) => (now && now.before !== before ? { id: now.id, before } : now) as typeof drag);
+  const { aim, isDragged, source, target, glides, ...dragging } = useDragging<Aim>({
+    withheld: onlyToRead || withheld,
+    drop: (id, { before }) => place(id, before),
+    ...(drawn && { drawn }),
+  });
   return {
-    isDragged: (id) => drag?.id === id,
+    isDragged,
+    source,
+    glides,
     lineAt: (id) => {
-      if (drag?.before === undefined) return null;
-      if (drag.before === id) return "start";
-      return drag.before === null && ids.at(-1) === id ? "end" : null;
+      if (!aim) return null;
+      if (aim.before === id) return "start";
+      return aim.before === null && ids.at(-1) === id ? "end" : null;
     },
-    source: (id) => ({
-      draggable,
-      onDragStart: (event) => {
-        // Words picked in a field are dragged by themselves.
-        if (event.target !== event.currentTarget) return;
-        event.stopPropagation();
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("application/x-loom-order", id);
-        setDrag({ id });
-      },
-      onDragEnd: () => setDrag(null),
-    }),
     target: (id) => ({
-      onDragOver: (event) => {
-        // Of this list: what comes from elsewhere is none of its things.
-        if (!drag) return;
-        const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
-        const isFirstHalf = across
-          ? event.clientX < left + width / 2
-          : event.clientY < top + height / 2;
+      ...dragging.place(id),
+      ...target((dragged, { currentTarget, clientX, clientY }) => {
+        const { left, top, width, height } = currentTarget.getBoundingClientRect();
+        const isFirstHalf = across ? clientX < left + width / 2 : clientY < top + height / 2;
         const before = isFirstHalf ? id : after(id);
         // It says nothing where a drop would do nothing.
-        const isThere = stays?.(drag.id, before) ?? [drag.id, after(drag.id)].includes(before);
-        if (isThere) return aim(undefined);
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        aim(before);
-      },
-      onDragLeave: (event) => {
-        const to = event.relatedTarget;
-        if (!(to instanceof Node && event.currentTarget.contains(to))) aim(undefined);
-      },
-      onDrop: (event) => {
-        if (drag?.before === undefined) return;
-        event.preventDefault();
-        place(drag.id, drag.before);
-        setDrag(null);
-      },
+        const isThere = stays?.(dragged, before) ?? [dragged, after(dragged)].includes(before);
+        return isThere ? undefined : { before };
+      }),
     }),
   };
 }
@@ -127,11 +98,12 @@ export function DropLine({
   return (
     <span
       aria-hidden
+      data-slot="landing"
       className={cn(
-        "pointer-events-none absolute z-20 rounded-full bg-strong",
-        across ? "inset-y-1 w-0.5" : "inset-x-1 h-0.5",
-        across && (edge === "start" ? "-left-0.5" : "-right-0.5"),
-        !across && (edge === "start" ? "-top-px" : "-bottom-px"),
+        "pointer-events-none absolute z-20 rounded-full bg-landing",
+        across ? "inset-y-1 w-1" : "inset-x-1 h-1",
+        across && (edge === "start" ? "-left-0.75" : "-right-0.75"),
+        !across && (edge === "start" ? "-top-0.5" : "-bottom-0.5"),
       )}
       style={start > 0 ? { left: `${start + 0.25}rem` } : undefined}
     />

@@ -2,8 +2,8 @@
 // their order. A name opens the Property's panel, a value is changed where it stands. Those
 // the person hid stand folded away under the others.
 
-import { databaseOf, type Page, type Property } from "@loom/contract";
-import { propertiesOf } from "@loom/databases";
+import { databaseOf, isTemplate, type Page, type Property } from "@loom/contract";
+import { isMirror, propertiesOf } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
@@ -15,7 +15,7 @@ import { BrokenSign, useBroken, withWhy } from "./broken-formula.tsx";
 import {
   databaseQuery,
   databasesQuery,
-  hasFormulas,
+  hasReckoned,
   useDatabase,
   useToday,
   type OpenDatabase,
@@ -38,7 +38,7 @@ export function usePropertiesKnown(page: Page): boolean {
   const { data: databases } = useQuery(databasesQuery);
   if (!home) return true;
   if (!setup.data || !today) return false;
-  return databases !== undefined || !hasFormulas(setup.data);
+  return databases !== undefined || !hasReckoned(setup.data);
 }
 
 /** Nothing for a Page that is no row. */
@@ -83,7 +83,10 @@ function Properties({
     const why = broken.get(propertyId)?.why;
     return failure && why !== undefined ? { ...failure, error: why, why: "" } : failure;
   };
-  const properties = propertiesOf(database.setup);
+  // Nothing links to a Template as to a row.
+  const properties = propertiesOf(database.setup).filter(
+    (property) => !(isTemplate(row) && isMirror(property)),
+  );
   // One that is hidden from its own panel goes once that is shut, which stands at its name.
   const isAside = (property: Property) => property.hidden === true && !panels.isOpen(property);
   const aside = properties.filter(isAside);

@@ -8,6 +8,16 @@ export function mayNavigate(url: string, origin: string): boolean {
   return URL.canParse(url) && new URL(url).origin === origin;
 }
 
+/**
+ * Whether what is at `url` may have what it asks for, such as notifications or the
+ * microphone. Loom's own page may, which some requests don't name. A website that shows in a
+ * Page may fill the screen and play what is protected, and nothing else.
+ */
+export function mayHave(permission: string, url: string | undefined, origin: string): boolean {
+  if (!url || !URL.canParse(url) || mayNavigate(url, origin)) return true;
+  return permission === "fullscreen" || permission === "mediaKeySystem";
+}
+
 /** Whether a link opens in a window of Loom's own: a PDF in a Page, which the OS browser isn't signed in for. */
 export function opensInLoom(url: string, origin: string): boolean {
   return (

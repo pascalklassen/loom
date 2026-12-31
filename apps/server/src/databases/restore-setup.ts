@@ -20,6 +20,7 @@ import {
   broughtBack,
   dueDateOf,
   filtersWhere,
+  isMirror,
   freeName,
   freeViewName,
   kindAgain,
@@ -49,6 +50,7 @@ import {
   removeViewOf,
   renameTitleOf,
   setDueDateOf,
+  setWaitsOf,
   setQuickEntryOf,
   setRepeatOf,
 } from "./databases.ts";
@@ -134,6 +136,7 @@ export function restoreSetup(
   left.push(...bringDueDate(db, pages, databaseId, then));
   left.push(...restoreRepeats(db, pages, databaseId, then));
   setQuickEntryOf(pages, databaseId, then.quickEntry ?? null);
+  left.push(...restoreWaits(pages, databaseId, then));
   return { asks, left };
 }
 
@@ -166,6 +169,17 @@ function bringDueDate(
   if (due === markedIn(pages.setup(databaseId))) return [];
   const bring = () => setDueDateOf(pages, databaseId, due);
   return leftAfter([{ bring, left: { what: "due-date" } }]);
+}
+
+/** How its rows waited for each other. */
+function restoreWaits(
+  pages: TogetherPages,
+  databaseId: string,
+  { waits }: DatabaseSetup,
+): LeftAlone[] {
+  return leftAfter([
+    { bring: () => setWaitsOf(pages, databaseId, waits ?? null), left: { what: "waits" } },
+  ]);
 }
 
 /** Which of its Templates made rows by themselves, and when. */
@@ -222,6 +236,11 @@ function kindSteps(
       bring: () => changeSettings(pages, databaseId, id, to),
       left: left as LeftAlone,
     }));
+  }
+  if (then.type === "id") {
+    const { prefix = null } = then;
+    const bring = () => changeSettings(pages, databaseId, id, { prefix });
+    return [{ bring, left: { what: "look", property: name } }];
   }
   if (then.type === "button") {
     // What is gone for good is named by nothing any more.
@@ -394,6 +413,8 @@ export function restoreValues(
   const names: LeftAlone[] = [];
   const leave = (property: string) => names.push({ what: "value", property });
   for (const property of home ? propertiesOf(home) : []) {
+    // It holds nothing itself, so the Version doesn't say what it showed.
+    if (isMirror(property)) continue;
     const was =
       byId(then, property.id) ??
       oneCalled(
@@ -404,6 +425,8 @@ export function restoreValues(
       );
     if (!was) continue;
     left.delete(was.id);
+    // The number of a row stays, whatever it was in another Database.
+    if (property.type === "id") continue;
     const value = held[was.id] ?? null;
     // A Task always has a status, but a Template may be without one.
     if (value === null && property.type === "status" && !isTemplate(page)) continue;

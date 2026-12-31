@@ -18,6 +18,7 @@ import { beginOf, endOf } from "./dates.ts";
 import type { Failure, Gives } from "./formulas.ts";
 import { inLook } from "./numbers.ts";
 import { heldValue } from "./options.ts";
+import { isReckoned } from "./properties.ts";
 import { shownType, valueInWords } from "./values.ts";
 
 /** What can be worked out over the values of each type, the usual one first. */
@@ -37,6 +38,8 @@ export const totalsFor: Record<PropertyType, readonly TotalKind[]> = {
   formula: [],
   // It holds nothing.
   button: [],
+  // Every row has one, and what they add up to says nothing.
+  id: [],
   // Asked as the Date they are shown as.
   created: [],
   edited: [],
@@ -96,7 +99,7 @@ export function workTotal(
   if (!property) return { ...counting, value: rows.length };
   const values = [];
   for (const { id } of rows) {
-    const failure = property.type === "formula" ? failureOf(id, property.id) : undefined;
+    const failure = isReckoned(property) ? failureOf(id, property.id) : undefined;
     // What waits does so for every row.
     if (failure) return { ...counting, failure, row: failure.waits ? null : id };
     const held = heldValue(property, valuesOf(id)[property.id] ?? null);

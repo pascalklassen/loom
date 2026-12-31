@@ -347,8 +347,12 @@ function askedByProperty({
   sets = [],
   todayWhen,
   rules = [],
-}: Partial<Pick<Property, "id" | "formula" | "sets" | "todayWhen" | "rules">>): Asked[] {
+  mirrors,
+}: Partial<
+  Pick<Property, "id" | "formula" | "sets" | "todayWhen" | "rules" | "mirrors">
+>): Asked[] {
   return [
+    ...(mirrors === undefined ? [] : [{ property: mirrors }]),
     ...namedIn(formula).map((property) => ({ property })),
     ...valuesNamedIn(formula),
     ...(todayWhen?.changed ?? []).map((property) => ({ property })),
@@ -380,7 +384,14 @@ function withoutThoseOfLaterTypes(changes: PageSince["changes"], edits: readonly
     return typed === undefined || firstOf(keyOf(edit)) < typed;
   });
 }
-const ofItsType: ReadonlySet<string> = new Set(["linksTo", "single", "look", "decimals", "bar"]);
+const ofItsType: ReadonlySet<string> = new Set([
+  "linksTo",
+  "single",
+  "look",
+  "decimals",
+  "bar",
+  "prefix",
+]);
 export const keyOf = ({ of, id, field }: SetupChange) => `${of}:${id}:${field}`;
 
 /** Each thing once, whatever of it stays. */
@@ -566,6 +577,7 @@ const leftOfDatabase = {
   everyTemplate: "every-template",
   dueDate: "due-date",
   quickEntry: "quick-entry",
+  waits: "waits",
 } as const;
 
 const leftOfProperty = {
@@ -576,6 +588,7 @@ const leftOfProperty = {
   look: "look",
   decimals: "look",
   bar: "look",
+  prefix: "look",
   linksTo: "limit",
   single: "limit",
   formula: "formula",

@@ -33,6 +33,7 @@ import {
   type ToolPageChange,
 } from "@loom/contract";
 import {
+  waitsOf,
   asLine,
   dueDateOf,
   filesHeld,
@@ -48,6 +49,7 @@ import {
   listIn,
   nameTrouble,
   newProperty,
+  tidyPrefix,
   newSetup,
   oneCalled,
   optionNamed,
@@ -65,6 +67,8 @@ import {
   tidyTodayWhen,
   todayWhenInWords,
   isFollowable,
+  isMirror,
+  otherSidesOf,
   readValue,
   repeatDateOf,
   eachIn,
@@ -198,9 +202,19 @@ export function valuesGiven(
         `Loom works this value out itself. change_database changes the Formula.\n${asContent(property.name)}`,
       );
     }
+    if (property.type === "id") {
+      throw new ToolRefusal(
+        `This is an ID: Loom gives each row its number itself, and it stays.\n${asContent(property.name)}`,
+      );
+    }
     if (isStamp(property)) {
       throw new ToolRefusal(
         `Loom notes this by itself, so nothing can be given for it.\n${asContent(property.name)}`,
+      );
+    }
+    if (isMirror(property)) {
+      throw new ToolRefusal(
+        `This shows which rows link here, and is kept in those: change the link there.\n${asContent(property.name)}`,
       );
     }
     const value = valueGiven(property, given, reading);
@@ -236,8 +250,8 @@ export function rowsWhere(
         `This Formula doesn't work now, so nothing can be asked of it.\n${asContent(property.name)}`,
       );
     }
-    if ((from !== undefined || to !== undefined) && type !== "number" && type !== "date") {
-      throw new ToolRefusal("`from` and `to` are for a Number or a Date.");
+    if ((from !== undefined || to !== undefined) && !["number", "date", "id"].includes(type)) {
+      throw new ToolRefusal("`from` and `to` are for a Number, a Date or an ID.");
     }
     // What a Formula gives is read as a value of that type is.
     const asked = { ...property, type };
@@ -314,9 +328,11 @@ export function propertyGiven(
     statuses,
     linksTo,
     single,
+    otherSideOf,
     look,
     decimals,
     bar,
+    prefix,
     formula,
     sets,
     remind,
@@ -361,17 +377,22 @@ export function propertyGiven(
       "`remind` is for a Date, or a Formula that gives one") ||
     (rules && !takesRules({ type }) && "`rules` are for a Status, a Choice or a Checkbox") ||
     (setToToday && type !== "date" && "`setToToday` is for a Date") ||
+    (prefix !== undefined && type !== "id" && "`prefix` is for an ID") ||
     (choices && type !== "choice" && type !== "tags" && "`choices` is for a Choice or Tags") ||
     (statuses && type !== "status" && "`statuses` is for a Status") ||
     ((linksTo !== undefined || single !== undefined) &&
       type !== "pages" &&
       "`linksTo` and `single` are for Pages") ||
+    (otherSideOf !== undefined &&
+      (type !== "pages" || linksTo === undefined || single) &&
+      "`otherSideOf` is for Pages, with the Database it is in as `linksTo` and without `single`") ||
     ((look !== undefined || decimals !== undefined || bar !== undefined) &&
       (worked?.gives ?? type) !== "number" &&
       "`look`, `decimals` and `bar` are for a Number, or a Formula that gives one");
   if (odd) throw new ToolRefusal(`${which}: ${odd}.`);
   const todayWhen = setToToday && todayWhenGiven(setToToday, beside);
   const options = optionsGiven({ type, choices, statuses }, which);
+  const from = linksTo === undefined ? undefined : databaseSeen(linksTo, reading.sight).id;
   return {
     name,
     type,
@@ -379,17 +400,36 @@ export function propertyGiven(
     ...(rules?.length
       ? { rules: rulesGiven(rules, { type, name, ...options }, beside, reading) }
       : {}),
-    ...(linksTo === undefined ? {} : { linksTo: databaseSeen(linksTo, reading.sight).id }),
+    ...(from === undefined ? {} : { linksTo: from }),
+    ...(from === undefined || otherSideOf === undefined
+      ? {}
+      : { mirrors: linkNamed(otherSideOf, from, which, home) }),
     ...(single ? { single } : {}),
     ...(look === undefined ? {} : { look }),
     ...(decimals === undefined ? {} : { decimals }),
     ...(bar === undefined ? {} : { bar }),
+    ...(prefix && tidyPrefix(prefix) ? { prefix: tidyPrefix(prefix)! } : {}),
     ...(worked ? { formula: worked.formula } : {}),
     ...(sets ? { sets: setsGiven(sets, beside, reading) } : {}),
     ...(remind?.length ? { remind: tidyReminders(remind) } : {}),
     ...(todayWhen ? { todayWhen } : {}),
     ...(hidden ? { hidden } : {}),
   };
+}
+
+/** The Property of this name in the Database `from`, for a new one that is to show its other side. */
+function linkNamed(name: string, from: string, which: string, home: FormulaHome): string {
+  const link = propertyNamed(propertiesOf(home.all.find(({ id }) => id === from)!), name);
+  if (link.type !== "pages" || link.linksTo !== home.database || isMirror(link)) {
+    throw new ToolRefusal(
+      `${which}: only a Property for Pages that links to this Database alone has another side here. Give that one \`linksTo\` first.\n${asContent(link.name)}`,
+    );
+  }
+  const [other] = otherSidesOf(home.all, link.id);
+  if (!other) return link.id;
+  throw new ToolRefusal(
+    `${which}: another Property shows the other side of it already.\n${asContent(other.property.name)}`,
+  );
 }
 
 /** When Loom is to put today in a Date, by the names of these Properties; null for never. */
@@ -402,7 +442,7 @@ export function todayWhenGiven(
     const property = propertyNamed(properties, name);
     if (!isFollowable(property, { id: own ?? "" })) {
       throw new ToolRefusal(
-        `A Date can't go by itself, a Formula, a Button, or when the row was made or changed.\n${asContent(property.name)}`,
+        `A Date can't go by itself, a Formula, a Button, the other side of a link, or when the row was made or changed.\n${asContent(property.name)}`,
       );
     }
     return property.id;
@@ -457,7 +497,7 @@ export function setsGiven(
     const property = propertyNamed(properties, name);
     if (!isSettable(property)) {
       throw new ToolRefusal(
-        `Nothing sets a Formula, a Button, or when the row was made or changed.\n${asContent(property.name)}`,
+        `Nothing sets a Formula, a Button, the other side of a link, or when the row was made or changed.\n${asContent(property.name)}`,
       );
     }
     if (to === null && property.type === "status") {
@@ -599,13 +639,23 @@ export function propertyForAgent(
       problem ? `doesn't work now: ${problem}` : `gives a ${typeName(shownType(property))}`,
     );
   }
+  if (type === "id") {
+    about.push(`Loom gives each row the next number, such as ${valueInWords(property, 12)}`);
+  }
   if (type === "button") about.push(setsForAgent(worked.setup, property, seen));
   if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
   if (linksTo !== undefined) {
     const home = seen.find((page) => page.id === linksTo);
-    about.push(`only from ${home ? linkToPage(home) : "a Database this chat doesn't see"}`);
+    const from = home ? linkToPage(home) : "a Database this chat doesn't see";
+    about.push(
+      isMirror(property)
+        ? `the other side of a link: the rows of ${from} that link here, where it is changed`
+        : `only from ${from}`,
+    );
   }
   if (single) about.push("one at most");
+  const waits = linksTo === undefined ? null : waitsOf(worked.setup, linksTo);
+  if (waits?.by.id === id) about.push(waitsForAgent(waits));
   if (id === dueDateOf(worked.setup)?.id) about.push("the due date");
   if (property.remind?.length) about.push(`reminds ${remindersInWords(property.remind)}`);
   const today = todayWhenInWords(property, worked.setup.properties);
@@ -617,6 +667,15 @@ export function propertyForAgent(
   if (bar !== undefined) about.push(`with a bar that is full at ${bar}`);
   if (property.hidden) about.push("hidden on a row's page");
   return `${name} (${about.join("; ")})`;
+}
+
+/** That a row waits for those it links to, and whether it moves along with them. */
+function waitsForAgent({ moves }: NonNullable<ReturnType<typeof waitsOf>>): string {
+  const says = "a row waits for those it links to here";
+  if (!moves) return says;
+  const { from, until } = moves;
+  const by = until ? `begins on ${from.name} and ends on ${until.name}` : `goes by ${from.name}`;
+  return `${says}: when one of them comes to end later, Loom moves the row on to begin after it. It ${by}`;
 }
 
 /** What Quick note asks for, where that was picked. */
@@ -723,7 +782,8 @@ function asGiven(property: Property, value: StoredValue | undefined, linkOf: Lin
       .map(({ id, name }) => `[${oneLine(name)}](${attachmentUrl(id, name)})`)
       .join(", ");
   }
-  return hasOptions(property.type) ? valueInWords(property, held) : String(held);
+  const inWords = hasOptions(property.type) || property.type === "id";
+  return inWords ? valueInWords(property, held) : String(held);
 }
 /** A row's value of one Property as it stands in a list; "" for none. */
 export const valueInList = (

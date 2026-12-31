@@ -724,6 +724,8 @@ const code = "words \\ & <br> | *";
 
 [Seed order.pdf](${anAttachment}/Seed%20order.pdf "348211 bytes")
 
+[example.com](https://example.com/map_%28old%29?at=52,13 "embed, high")
+
 \`\`\`view
 database: ${database}
 layout: "board"
@@ -765,6 +767,14 @@ Inside words
 - Kept words
 
 </styled>
+
+<synced id="5d0a3c1e-7b44-4f0e-9a51-2f6c8e1b7d90">
+
+Shared words
+
+- Same words
+
+</synced>
 
 <columns>
 <column>

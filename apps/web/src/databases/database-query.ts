@@ -1,8 +1,8 @@
 // A Database, live from the server: how it is set up and what its rows hold, with
 // what this window just changed shown before the server has answered. Which Pages
 // are its rows, their titles and their order are in the list of Pages
-// (`rowsIn`). What its Formulas give is worked out here whenever it is looked at, and
-// never kept with what the server told. The other Databases those follow links to are
+// (`rowsIn`). What its Formulas give, and which rows link to its own, is worked out here
+// whenever it is looked at, and never kept with what the server told. The other Databases those follow links to are
 // followed as this one is, for as long as a Formula reads them. What the person changes
 // about its Properties is in property-changes.ts, about its Views in view-changes.ts.
 // Nothing here knows what day it is but by `useToday`.
@@ -10,6 +10,7 @@
 import {
   applyListDelta,
   insideOf,
+  isTemplate,
   pageTitle,
   type BesidePage,
   type DatabaseDelta,
@@ -27,7 +28,11 @@ import {
 import {
   databasesRead,
   formulasAmong,
+  isMirror,
+  isReckoned,
   isStamp,
+  linksThrough,
+  listIn,
   valueInWords,
   workedOut,
   type GivenValues,
@@ -51,9 +56,9 @@ import { pagesQuery, showMoved, usePages } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { openTasksQuery, withStatus, type Given } from "../tasks/open-tasks-query.ts";
 import { rowGoes } from "../trash/deleting.ts";
-import { rememberChanges, remember, takeBack } from "./ways-back.ts";
+import { alongInWords, did, rememberChanges, remember, takeBack } from "./ways-back.ts";
 
-export { did, takeBack } from "./ways-back.ts";
+export { alongInWords, did, takeBack } from "./ways-back.ts";
 
 export const databaseQuery = (databaseId: string) =>
   liveQueryOptions<DatabaseSnapshot, DatabaseDelta>({
@@ -112,6 +117,8 @@ export const atOnce = { networkMode: "always" } as const;
 /** What this window changed and the server hasn't confirmed. */
 interface Ahead {
   databaseId: string;
+  /** The Database the person is at, whose Ctrl+Z takes it back, where that is another one. */
+  at?: string | undefined;
   /** Makes the change. Made to what has it already, it changes nothing. */
   apply: (known: DatabaseSnapshot) => DatabaseSnapshot;
   /** The values it gives rows, for the list of open Tasks. */
@@ -121,7 +128,10 @@ interface Ahead {
 }
 export const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: [] }));
 
-/** A Database with what each row holds, by Property, and what its Formulas give for it. */
+/**
+ * A Database with what each row holds, by Property, what its Formulas give for it, and which
+ * rows link to it.
+ */
 export type OpenDatabase = WorkedOut<DatabaseSetup>;
 
 /** With what this window changed in it that the server hasn't confirmed. */
@@ -130,9 +140,8 @@ const withAhead = (data: DatabaseSnapshot, changes: readonly Ahead[], databaseId
     .filter((each) => each.databaseId === databaseId)
     .reduce((so, { apply }) => apply(so), data);
 
-/** Whether it has Formulas, which are read only once every Database is known. */
-export const hasFormulas = ({ setup }: DatabaseSnapshot) =>
-  setup.properties.some(({ type }) => type === "formula");
+/** Whether something in it is worked out, which can be only once every Database is known. */
+export const hasReckoned = ({ setup }: DatabaseSnapshot) => setup.properties.some(isReckoned);
 
 /** Every other Database, by its title today, to read Formulas with; undefined until they are known. */
 export function useOtherDatabases(databaseId: string): readonly NamedDatabase[] | undefined {
@@ -197,7 +206,7 @@ const valuesIn = ({ rows }: DatabaseSnapshot) =>
 
 /**
  * A Database as this window shows it; undefined until it is known, and what day it is.
- * A Formula that reads another one waits (`waits`) until that is known as well. A line
+ * What is worked out from another one waits (`waits`) until that is known as well. A line
  * that isn't kept yet can read others besides: `alsoReads`.
  */
 export function useDatabase(
@@ -220,12 +229,14 @@ export function useDatabase(
   }, [pages, databaseId]);
   const template = pages?.find(({ id }) => id === databaseId)?.template;
   const reads = useMemo(() => {
-    if (!known || !named || !hasFormulas(known)) return [];
+    if (!known || !named || !hasReckoned(known)) return [];
     const { properties, titleName } = known.setup;
     const own = { id: databaseId, name, template, properties, titleName };
     const formulas = formulasAmong([...named, own]);
-    return properties.flatMap(({ id, type, deleted }) => {
-      const formula = type === "formula" && !deleted && formulas.of(id).formula;
+    return properties.flatMap((property) => {
+      if (property.deleted) return [];
+      if (isMirror(property)) return property.linksTo ?? [];
+      const formula = property.type === "formula" && formulas.of(property.id).formula;
       return formula ? databasesRead(formula) : [];
     });
   }, [known, named, name, template, databaseId]);
@@ -234,7 +245,7 @@ export function useDatabase(
   );
   return useMemo(() => {
     if (!known || !today) return undefined;
-    if (hasFormulas(known) && !(named && pages)) return undefined;
+    if (hasReckoned(known) && !(named && pages)) return undefined;
     if (known.setup.properties.some(isStamp) && !pages) return undefined;
     const values = new Map([
       [databaseId, valuesIn(known)],
@@ -278,13 +289,54 @@ export function useDatabaseNow(databaseId: string): DatabaseSnapshot | undefined
   return useMemo(() => data && withAhead(data, changes, databaseId), [data, changes, databaseId]);
 }
 
-/** What a row holds for a Property right now. */
-export const valueNow = (
+/** What a row holds for a Property right now, or which rows link to it where that is the other side. */
+export function valueNow(
   queryClient: QueryClient,
   { id, parentId }: Page,
   property: Property,
-): StoredValue | undefined =>
-  databaseNow(queryClient, parentId!)?.rows.find(({ page }) => page === id)?.values[property.id];
+): StoredValue | undefined {
+  if (isMirror(property)) {
+    const home = databaseNow(queryClient, property.linksTo!);
+    return home && linkingIn(queryClient, home, property.mirrors!, id);
+  }
+  const rows = databaseNow(queryClient, parentId!)?.rows;
+  return rows?.find(({ page }) => page === id)?.values[property.id];
+}
+
+/** The rows of a Database that link to a Page by one of its Properties. A Template is no row. */
+function linkingIn(
+  queryClient: QueryClient,
+  { rows }: DatabaseSnapshot,
+  propertyId: string,
+  to: string,
+): string[] {
+  const linking = rows.filter(({ values }) => listIn(values[propertyId]).includes(to));
+  const pages = linking.length > 0 ? queryClient.getQueryData(pagesQuery.queryKey) : [];
+  const templates = new Set(pages?.filter(isTemplate).map(({ id }) => id));
+  return linking.map(({ page }) => page).filter((page) => !templates.has(page));
+}
+
+/** The change of a link's other side: what the rows that link hold then. */
+const aheadThrough = (
+  queryClient: QueryClient,
+  { id, parentId }: Page,
+  { mirrors, linksTo }: Property,
+  value: StoredValue | null,
+): Ahead => ({
+  databaseId: linksTo!,
+  at: parentId!,
+  apply: (known) => {
+    const link = known.setup.properties.find((each) => each.id === mirrors);
+    if (!link) return known;
+    const held = new Map(known.rows.map(({ page, values }) => [page, values]));
+    const rows = linksThrough(link, id, {
+      before: linkingIn(queryClient, known, link.id, id),
+      now: listIn(value),
+      linksOf: (row) => listIn(held.get(row)?.[link.id]),
+    });
+    return withRows(rows)(known);
+  },
+});
 
 /** An empty one isn't there. */
 function withValues(held: RowValues = {}, given: Record<string, StoredValue | null>): RowValues {
@@ -336,7 +388,9 @@ export async function aheadOf<Answer>(
   const over = () =>
     useAhead.setState(({ changes }) => ({ changes: changes.filter((each) => each !== ahead) }));
   const calling = call();
-  rememberChanges(queryClient, ahead.databaseId, calling, { withPages: ahead.makesRows ?? false });
+  rememberChanges(queryClient, ahead.at ?? ahead.databaseId, calling, {
+    withPages: ahead.makesRows ?? false,
+  });
   let answer: Answer;
   try {
     answer = await calling;
@@ -401,16 +455,20 @@ export async function setValues(
   const putBack = to && showMoved(queryClient, row.id, to);
   const answer = await aheadOf(
     queryClient,
-    {
-      databaseId: row.parentId!,
-      apply: (known) => withRow(known, row.id, values),
-      gives: [{ page: row.id, values }],
-    },
+    isMirror(property)
+      ? aheadThrough(queryClient, row, property, value)
+      : {
+          databaseId: row.parentId!,
+          apply: (known) => withRow(known, row.id, values),
+          gives: [{ page: row.id, values }],
+        },
     () => setting.mutate({ rows: [{ page: row.id, values, ...(to ? { to } : {}) }] }),
     t("databases.failed.value", { property: property.name, row: pageTitle(row) }),
     typed ? t("databases.failed.notKept", { value: valueInWords(property, value) }) : "",
   );
   if (!answer) putBack?.();
+  const along = alongInWords(answer?.along);
+  if (answer && along) did(queryClient, along, answer.changes);
   return answer !== null;
 }
 

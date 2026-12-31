@@ -5,7 +5,7 @@
 
 import type { Day, Page, Property, PropertyType, StoredValue } from "@loom/contract";
 import { pageTitle } from "@loom/contract";
-import { sameValue, type Failure } from "@loom/databases";
+import { isMirror, sameValue, type Failure } from "@loom/databases";
 import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, type ComponentType } from "react";
@@ -59,6 +59,8 @@ export const ways: Record<PropertyType, ComponentType<ValueProps>> = {
   files: FilesValue,
   formula: FormulaValue,
   button: ButtonValue,
+  // Only read as well: a press shows how it is set up.
+  id: FormulaValue,
   // When a row was made and last changed is only read.
   created: WordsOfValue,
   edited: WordsOfValue,
@@ -87,7 +89,9 @@ export function RowValue({
   const queryClient = useQueryClient();
   const Way = ways[property.type];
   const now = value ?? null;
-  if (use(OnlyToRead)) {
+  // While it isn't known which rows link here, what is picked would put them all out.
+  const isUnknown = isMirror(property) && failure !== undefined;
+  if (use(OnlyToRead) || isUnknown) {
     return <WordsOfValue property={property} value={now} failure={failure} today={today} />;
   }
   return (

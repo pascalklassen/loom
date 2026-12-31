@@ -8,6 +8,7 @@ import {
   type Property,
   type SetupEdit,
   type View,
+  type Waits,
 } from "@loom/contract";
 import { hasOptions, optionsOf } from "./options.ts";
 import { kindOf } from "./properties.ts";
@@ -55,6 +56,7 @@ export function setupChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[
     ...titleNameChange(from.titleName ?? null, to.titleName ?? null),
     ...repeatChanges(from, to),
     ...quickEntryChange(from.quickEntry ?? null, to.quickEntry ?? null),
+    ...waitsChange(from.waits ?? null, to.waits ?? null),
   ];
 }
 
@@ -76,6 +78,9 @@ const titleNameChange = (before: string | null, to: string | null): SetupEdit[] 
 
 const quickEntryChange = (before: string[] | null, to: string[] | null): SetupEdit[] =>
   same(before, to) ? [] : [setting({ of: "database", field: "quickEntry", to, before })];
+
+const waitsChange = (before: Waits | null, to: Waits | null): SetupEdit[] =>
+  same(before, to) ? [] : [setting({ of: "database", field: "waits", to, before })];
 
 function repeatChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
   const all = [from, to].flatMap(({ repeats = [] }) => repeats.map(({ template }) => template));
@@ -103,6 +108,7 @@ function propertyChanges(was: Property, now: Property): SetupEdit[] {
       ? [
           ...change("look", now.look ?? null, was.look ?? null),
           ...change("decimals", now.decimals ?? null, was.decimals ?? null),
+          ...change("prefix", now.prefix ?? null, was.prefix ?? null),
           ...change("bar", now.bar ?? null, was.bar ?? null),
           ...change("linksTo", now.linksTo ?? null, was.linksTo ?? null),
           ...change("single", now.single ?? false, was.single ?? false),

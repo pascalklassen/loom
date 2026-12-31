@@ -57,6 +57,8 @@ import {
   titleNameOf,
   underOf,
   untilOf,
+  waitsOf,
+  isDone,
   valueInColumn,
   valueOfNew,
   valuesOverTemplate,
@@ -85,6 +87,7 @@ import { inView, tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { BrokenLines, useBroken } from "./broken-formula.tsx";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { dueDateChoices } from "./due-date.ts";
+import { dependencyItems } from "./waits.ts";
 import { useFindRows, useFoundRows, useTyped } from "./find-rows.tsx";
 import { canStartIn } from "./group-head.tsx";
 import { LayoutSign } from "./layout-signs.tsx";
@@ -663,6 +666,19 @@ export function ViewFrame({
       })),
     },
   ];
+  const waiting = waitsOf(setup, page.id);
+  const dependencies = waiting && {
+    by: waiting.by,
+    isDone: (id: string) => isDone(setup, valuesOf(id)),
+  };
+  const waitWhere = {
+    databaseId: page.id,
+    setup,
+    dates:
+      on && isDaySettable(on) && (!until || isDaySettable(until))
+        ? { from: on.id, until: until?.id ?? null }
+        : null,
+  };
   const weekOrMonth: MenuOfChoices = {
     label: t("databases.view.timeShown"),
     choices: calendarSteps.map((step) => ({
@@ -713,7 +729,7 @@ export function ViewFrame({
     ...(isBoard && others.length > 0 ? [comeFrom] : []),
     ...(hasDays(view.layout) && daysComeFrom.choices.length > 0 ? [daysComeFrom] : []),
     ...(on && isCalendar ? [weekOrMonth] : []),
-    ...(on && isTimeline ? time : []),
+    ...(on && isTimeline ? [...time, ...dependencyItems(queryClient, waitWhere)] : []),
     ...(isGallery ? cards : []),
     ...(blocks.length > 0 ? drawnBy : []),
     ...(drawingBlock
@@ -930,6 +946,7 @@ export function ViewFrame({
             {...{ on, until, stay, letGo, staying, narrow }}
             viewId={view.id}
             step={timeline.step}
+            dependencies={dependencies}
             rows={daysWait ? [] : listed}
             unsure={unsure || daysWait}
             startOn={null}

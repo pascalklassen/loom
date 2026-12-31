@@ -11,6 +11,7 @@ import {
 } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import { drag, pointer, whileHeld } from "../../.storybook/pointer.ts";
 import preview from "../../.storybook/preview.tsx";
 import { sampleBackups, sampleProjects } from "../../.storybook/story-data.ts";
 import { backupsQuery } from "../backups/backups-query.ts";
@@ -321,6 +322,11 @@ export const FromTheKeyboard = meta.story({
   },
 });
 
+const lowerEdgeOf = (row: Element) => {
+  const { left, bottom } = row.getBoundingClientRect();
+  return { clientX: left + 20, clientY: bottom - 2 };
+};
+
 /** Dragging a row onto another's lower half drops it just below; the order is kept. */
 export const DraggingAWorkspace = meta.story({
   ...appAt("/projects/loom"),
@@ -329,12 +335,9 @@ export const DraggingAWorkspace = meta.story({
     const rows = () => under(nav, "loom-reimagined").getAllByRole("link");
     const dragged = rows()[0]!.parentElement!;
     const target = rows()[2]!.closest("li")!;
-    const dataTransfer = new DataTransfer();
-    fireEvent.dragStart(dragged, { dataTransfer });
-    const box = target.getBoundingClientRect();
-    fireEvent.dragOver(target, { dataTransfer, clientY: box.bottom - 2 });
-    fireEvent.drop(target, { dataTransfer, clientY: box.bottom - 2 });
-    fireEvent.dragEnd(dragged, { dataTransfer });
+    const to = lowerEdgeOf(target);
+    drag(dragged, target, to);
+    pointer("pointerup", target, to);
     await waitFor(() =>
       expect(
         rows()
@@ -345,19 +348,16 @@ export const DraggingAWorkspace = meta.story({
   },
 });
 
+const draggingOverARow = appAt("/projects/loom");
 /** While a row is dragged, a line shows where it would drop. */
 export const DraggingOverARow = meta.story({
-  ...appAt("/projects/loom"),
+  ...draggingOverARow,
+  parameters: { ...draggingOverARow.parameters, ...whileHeld },
   play: async ({ canvas }) => {
     const nav = await sidebar(canvas);
     const rows = under(nav, "loom-reimagined").getAllByRole("link");
-    const dataTransfer = new DataTransfer();
-    fireEvent.dragStart(rows[0]!.parentElement!, { dataTransfer });
     const target = rows[2]!.closest("li")!;
-    fireEvent.dragOver(target, {
-      dataTransfer,
-      clientY: target.getBoundingClientRect().bottom - 2,
-    });
+    drag(rows[0]!.parentElement!, target, lowerEdgeOf(target));
     // Its first child is the line, over the row's lower edge.
     await waitFor(() =>
       expect(

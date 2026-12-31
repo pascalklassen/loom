@@ -12,6 +12,7 @@ import { isInTable } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
 import { addressesHtml, addressesIn, isCopiedFromLoom } from "../shell/marked-copies.ts";
 import { addFiles, filesIn } from "./adding-files.ts";
+import { addingIn } from "./block-editing.ts";
 import { isBox } from "./blocks.ts";
 import { fetchPictures } from "./fetching-pictures.ts";
 import { linkWords, selectedWords } from "./link-editing.ts";
@@ -160,6 +161,8 @@ function linesOf(node: Node): string[] {
       return [(attrs["caption"] as string) || (attrs["name"] as string)];
     case "file":
       return [attrs["name"] as string];
+    case "embed":
+      return [attrs["address"] as string];
     case "view":
     case "newRow":
     case "customBlock":
@@ -237,7 +240,9 @@ export const Clipboard = Extension.create<{ around: PagesAround }>({
             // would put the HTML into the page as it is, and fetch the pictures in it.
             paste(view, event) {
               event.preventDefault();
-              paste(view, event, wordsAlone, { around, pasteHtml });
+              // The address of a website to show is words, not a link to be named.
+              const isAddress = addingIn(view.state)?.step?.is === "website";
+              paste(view, event, wordsAlone || isAddress, { around, pasteHtml });
               wordsAlone = false;
               return true;
             },

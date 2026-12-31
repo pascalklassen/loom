@@ -18,6 +18,7 @@ import {
   maxViewName,
   maxWordsAsked,
   mostDecimals,
+  idPrefix,
   numberLook,
   optionColour,
   propertyType,
@@ -247,6 +248,9 @@ const bar = z
   .describe(
     "The same: shows a bar beside the number, which is full at this one: 1 for a percentage that goes up to 100%.",
   );
+const prefix = idPrefix.describe(
+  "For an ID: what stands before its number, such as TASK for TASK-12. Loom puts the dash.",
+);
 /** As long as an Excel formula may be; what is longer is refused where it is read. */
 const formula = z
   .string()
@@ -307,7 +311,7 @@ const hidden = z
 const newProperty = z.strictObject({
   name: propertyName,
   type: propertyType.describe(
-    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. “files” holds pictures and other files, any number of them. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value. “created” and “edited” say when each row was made and last changed, day and time, for the rows that are there too: Loom notes that itself, and it is there to show, filter and sort by.",
+    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. “files” holds pictures and other files, any number of them. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value. An “id” gives every row a number of its own, counted up by Loom, which never changes and no other row gets again; rows that are there get one too. “created” and “edited” say when each row was made and last changed, day and time, for the rows that are there too: Loom notes that itself, and it is there to show, filter and sort by.",
   ),
   choices: z
     .array(z.union([optionName, z.strictObject({ name: optionName, colour: colourOfOption })]))
@@ -325,9 +329,15 @@ const newProperty = z.strictObject({
     ),
   linksTo: onlyFrom.optional(),
   single: single.optional(),
+  otherSideOf: propertyName
+    .optional()
+    .describe(
+      "For Pages: makes it the other side of a link that is there. It then shows the rows of the Database `linksTo` that link here by this Property of theirs, which has to link to this Database alone. The person can add and take away links on both sides; you change them in the rows that hold them.",
+    ),
   look: look.optional(),
   decimals: decimals.optional(),
   bar: bar.optional(),
+  prefix: prefix.optional(),
   formula: formula
     .optional()
     .describe(`${formula.description} The Properties it reads have to come before it.`),
@@ -910,7 +920,7 @@ export const loomToolInputs = {
           type: propertyType
             .optional()
             .describe(
-              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages, a Formula, a Button, “created” and “edited” can't become another type, nor another type one of them.",
+              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages, a Formula, a Button, an “id”, “created” and “edited” can't become another type, nor another type one of them.",
             ),
           emptying: whole
             .optional()
@@ -929,6 +939,7 @@ export const loomToolInputs = {
             .optional()
             .describe(`${decimals.description} Null for that.`),
           bar: bar.nullable().optional().describe(`${bar.description} Null for none.`),
+          prefix: prefix.nullable().optional().describe(`${prefix.description} Null for none.`),
           formula: formula.optional().describe("Another line for a Formula."),
           sets: sets
             .optional()
@@ -992,6 +1003,19 @@ export const loomToolInputs = {
       .optional()
       .describe(
         `The Property, a Date or a Formula that gives one, that ${saysWhenDue} One at most; null for none. It may be one that \`add\` makes, and goes by the names after \`change\`.`,
+      ),
+    waits: z
+      .strictObject({
+        by: propertyName.describe("A Pages Property that links to rows of this same Database."),
+        starts: propertyName.optional().describe("The Date a row begins on. Left out, rows stay."),
+        ends: propertyName
+          .optional()
+          .describe("The Date it ends on, where that is another one than `starts`."),
+      })
+      .nullable()
+      .optional()
+      .describe(
+        "Has each row wait for those it links to by a Property; a timeline draws arrows for it. With `starts`, a row that would begin too early moves on by itself when one it waits for comes to end later. Null for no more waiting. Goes by the names after `change`, and may be of what `add` makes.",
       ),
     views: z
       .array(changedView)

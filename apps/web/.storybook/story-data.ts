@@ -67,8 +67,10 @@ import { trashQuery } from "../src/trash/trash-query.ts";
 import {
   answered,
   changeType,
+  countRows,
   giveTypeBack,
   press,
+  addOtherSide,
   removeProperty,
   restoreProperty,
   takeBack,
@@ -250,14 +252,16 @@ const answers = new Map<string, Answer>(
       [
         orpc.database.addProperty.mutationKey(),
         (client, input) => {
-          const { databaseId, name, type, formula, linksTo, single } = input as {
+          const { databaseId, name, type, formula, linksTo, single, mirrors } = input as {
             databaseId: string;
             name?: string;
             type: PropertyType;
             formula?: string;
             linksTo?: string;
             single?: boolean;
+            mirrors?: string;
           };
+          if (mirrors !== undefined) return addOtherSide(client, { databaseId, mirrors });
           const known = client.getQueryData(databaseQuery(databaseId).queryKey)!.setup;
           const property: Property = {
             id: crypto.randomUUID(),
@@ -270,6 +274,7 @@ const answers = new Map<string, Answer>(
             ...(single === undefined ? {} : { single }),
             deleted: false,
           };
+          if (type === "id") countRows(client, databaseId, property.id);
           return { changes: [3], property };
         },
       ],
@@ -317,6 +322,7 @@ const answers = new Map<string, Answer>(
       [orpc.page.update.mutationKey(), () => ({ changeId: 16 })],
       [orpc.database.press.mutationKey(), press],
       [orpc.database.setDueDate.mutationKey(), () => ({ changes: [12] })],
+      [orpc.database.setWaits.mutationKey(), () => ({ changes: [19] })],
       [orpc.database.renameTitle.mutationKey(), () => ({ changes: [13] })],
       [
         orpc.database.addView.mutationKey(),
@@ -434,8 +440,8 @@ class StoryMutationCache extends MutationCache {
 
 /**
  * Every link to a file asks where that file is today, and what a story hasn't answered is
- * still being looked for: the link then shows what it was written as. Other queries that
- * nothing answered fail, so that a story can't forget them.
+ * still being looked for: the link then shows what it was written as. A synced block that a
+ * story says nothing of stands in no other Page. Other queries that nothing answered fail, so that a story can't forget them.
  */
 class StoryQueryCache extends QueryCache {
   override build<TQueryFnData, TError, TData, TQueryKey extends QueryKey>(
@@ -444,8 +450,11 @@ class StoryQueryCache extends QueryCache {
     state?: QueryState<TData, TError>,
   ) {
     const query = super.build(client, options, state);
-    if (!partialMatchKey(options.queryKey, orpc.files.now.key())) return query;
-    const queryFn = () => new Promise<TQueryFnData>(() => {});
+    const isAbout = (key: QueryKey) => partialMatchKey(options.queryKey, key);
+    const isSynced = isAbout(orpc.page.withSynced.key());
+    if (!isSynced && !isAbout(orpc.files.now.key())) return query;
+    const queryFn = () =>
+      isSynced ? Promise.resolve([] as TQueryFnData) : new Promise<TQueryFnData>(() => {});
     query.setOptions({ ...query.options, queryFn });
     // Each component that asks gives the query its own options.
     const setOptions = query.setOptions.bind(query);

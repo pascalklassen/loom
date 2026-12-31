@@ -16,6 +16,7 @@ export type PropertyType =
   | "files"
   | "formula"
   | "button"
+  | "id"
   | "created"
   | "edited";
 
@@ -33,6 +34,8 @@ export interface PropertySetup {
   linksTo?: string | undefined;
   /** For Pages: limited to a single Page. */
   single?: boolean | undefined;
+  /** For Pages: the Property it is the other side of. It gives the Pages that link in by that. */
+  mirrors?: string | undefined;
   /** For a Formula: its line as it is stored. */
   formula?: string | undefined;
   /** In the Trash. Leave it in, so that a line can still say its name. */

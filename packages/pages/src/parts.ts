@@ -1,6 +1,6 @@
 // The parts of a Page's text that links lead to: single blocks. The text knows nothing of
 // them. Each is kept beside it as where the block stands and what it says, and follows the
-// block through every change (docs/adr/0022-links-to-a-block-are-kept-beside-the-text.md).
+// block through every change (docs/adr/0024-links-to-a-block-are-kept-beside-the-text.md).
 
 import { mostWordsOfPart, type PartPlace } from "@loom/contract";
 import type { Node } from "@tiptap/pm/model";

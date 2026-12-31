@@ -19,6 +19,7 @@ import {
   type PageMigration,
 } from "./format.ts";
 import { attachmentOf, type FileAttrs, type PictureAttrs } from "./attachment-blocks.ts";
+import { embedIn } from "./embed-block.ts";
 import { dateValueOf } from "./dates-in-text.ts";
 import { markedChanges } from "./marked-changes.ts";
 import { linkedBy, type NameOf } from "./links.ts";
@@ -94,7 +95,17 @@ export function stepsOnto(
   const ours = sameFormat
     ? steps.map((step) => Step.fromJSON(pageSchema, step))
     : wordSteps(was, readPage(migratePage(after, format, migrations)));
-  const theirs = stepsIn(changes, was, now) ?? wordSteps(was, now);
+  return moved(was, ours, stepsIn(changes, was, now) ?? wordSteps(was, now));
+}
+
+/** The steps that do to the text as it is `now` what led from `before` to `after`, beside what others did to it. */
+export const stepsBeside = (now: Node, before: Node, after: Node): Step[] =>
+  now.eq(before)
+    ? stepsBetween(before, after)
+    : moved(before, wordSteps(before, after), wordSteps(before, now));
+
+/** `ours` as they are to be made after `theirs`, both of which start at `was`. */
+function moved(was: Node, ours: readonly Step[], theirs: readonly Step[]): Step[] {
   let state = EditorState.create({ doc: was, plugins: [collab({ version: 0, clientID: "ours" })] });
   state = state.apply(withSteps(state.tr, ours));
   const theirNames = theirs.map(() => "theirs");
@@ -158,7 +169,7 @@ export type Lost = { at: number; block: Node }[];
 /**
  * The blocks typed in here whose words `received`, which moves the unsent steps of
  * `state` onto those of others, leaves out: someone deleted what was around them.
- * And the pictures, files, Views and buttons put in here, unless the text still holds the same one.
+ * And the pictures, files, websites, Views and buttons put in here, unless the text still holds the same one.
  * The first `taken` of those steps are among what was received.
  */
 export function lostIn(state: EditorState, received: Transaction, taken = 0): Lost {
@@ -181,7 +192,8 @@ export function lostIn(state: EditorState, received: Transaction, taken = 0): Lo
 }
 
 /** Whether a block is something of its own, which no words can stand for. */
-const isApart = (node: Node): boolean => attachmentOf(node) !== null || aboutIn(node) !== null;
+const isApart = (node: Node): boolean =>
+  attachmentOf(node) !== null || aboutIn(node) !== null || embedIn(node) !== null;
 
 function holds(doc: Node, block: Node): boolean {
   const file = attachmentOf(block);

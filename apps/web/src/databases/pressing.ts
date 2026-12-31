@@ -18,6 +18,7 @@ import { pagesQuery, usePages } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
 import {
   aheadOf,
+  alongInWords,
   atOnce,
   databaseNow,
   did,
@@ -94,5 +95,7 @@ export async function pressButton(
     const to = answer.values[property.id];
     return to === undefined ? [] : [setInWords(property, to, { titleOf, today: now.today! })];
   });
-  did(queryClient, t("databases.done.pressed", { sets: setsInWords(words) }), answer.changes);
+  const said = t("databases.done.pressed", { sets: setsInWords(words) });
+  const along = alongInWords(answer.along);
+  did(queryClient, along ? `${said} ${along}` : said, answer.changes);
 }

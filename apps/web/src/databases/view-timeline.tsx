@@ -7,6 +7,9 @@ import { pageTitle, type Day, type Page, type Property, type RowColour } from "@
 import {
   addDays,
   dateInWords,
+  daysTooEarly,
+  waitedFor,
+  waitsThrough,
   daysIn,
   isDaySettable,
   nextStep,
@@ -20,13 +23,20 @@ import {
   type Span,
 } from "@loom/databases";
 import type { TimelineStep } from "@loom/contract";
-import { inFigures, t } from "@loom/language";
+import { inFigures, listed, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { weekdays } from "@loom/ui/lib/month";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { useRef, type DragEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { use, useRef, type PointerEvent } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
+import { usePageNames } from "../pages/linked.ts";
+import { setValue } from "./database-query.ts";
+import { OnlyToRead } from "./only-to-read.ts";
+import { useWaitDrag, type WaitDrag } from "./use-wait-drag.ts";
+import { WaitArrows, type BarPlace } from "./wait-arrows.tsx";
+import type { Dependencies } from "./waits.ts";
 import { StretchShown, WithoutDay, type CalendarProps } from "./month-parts.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
@@ -42,6 +52,8 @@ import { NewListRow } from "./view-list.tsx";
 
 /** How many lines show at first, and how many more each time. */
 const linesAtOnce = 50;
+/** How many of the rows that one waits for a line names. */
+const namedAtMost = 3;
 
 const stretchAt = (day: Day, step: TimelineStep): Span => {
   const from = stepStart(day, step);
@@ -66,8 +78,13 @@ const share = (of: number) => `${of * 100}%`;
 export function ViewTimeline({
   until,
   step,
+  dependencies,
   ...props
-}: Omit<CalendarProps, "step"> & { until: Property | null; step: TimelineStep }) {
+}: Omit<CalendarProps, "step"> & {
+  until: Property | null;
+  step: TimelineStep;
+  dependencies: Dependencies | null;
+}) {
   const { label, viewId, on, rows, valuesOf, today, stay, letGo, narrow, naming, unsure } = props;
   const at = useShownRows((state) => state.day[viewId]) ?? today;
   const goTo = (day: Day) => useShownRows.getState().goTo(viewId, day);
@@ -95,12 +112,23 @@ export function ViewTimeline({
       : dateInWords(String(values[on.id]), today);
   };
   const most = useMost(viewId, linesAtOnce);
+  const lined = placed.shown.slice(0, most);
+  const waiting = useWaiting(dependencies, { rows, valuesOf, dates: { from: on, until } });
   const lines = useRef<HTMLDivElement>(null);
-  const dayUnder = ({ clientX }: DragEvent): Day => {
+  const dayUnder = ({ clientX }: PointerEvent): Day => {
     const { left, width } = lines.current!.getBoundingClientRect();
     const days = daysIn(stretch);
     const nth = Math.floor(((clientX - left) / width) * days);
     return addDays(stretch.from, Math.min(days - 1, Math.max(0, nth)));
+  };
+  /** Where a row's bar shows now, also while it is dragged, and how its words fit it. */
+  const barOf = (row: Page, held: Span): BarNow => {
+    const span = drag.spanOf(row.id, held);
+    const isAway = span.to < stretch.from || span.from > stretch.to;
+    const shown = isAway ? { from: held.from, to: held.from } : span;
+    const place = placeOf(shown, stretch);
+    const isRoomy = place.long >= (narrow ? 0.5 : 0.25);
+    return { ...place, span: shown, isRoomy, isAtEnd: !isRoomy && place.at + place.long / 2 > 0.6 };
   };
   const newRow = naming?.day ? naming : null;
   const { aimed } = moves;
@@ -130,7 +158,7 @@ export function ViewTimeline({
         {...stretchMark}
         {...(isDaySettable(on) && moves.targetAt(dayUnder))}
         // Beside it a thumb has each row's "…".
-        className="relative min-h-24 border-y py-1.5 touch:mr-11"
+        className="relative min-h-24 border-y py-1.5 [--gap:--spacing(1)] [--line:--spacing(9)] touch:mr-11 touch:[--gap:--spacing(2)] touch:[--line:--spacing(11)]"
       >
         <Grid {...{ stretch, step, today, narrow }} />
         {aimed && (
@@ -141,20 +169,31 @@ export function ViewTimeline({
           />
         )}
         {placed.shown.length > 0 ? (
-          <ul aria-label={stepInWords(stretch.from, step)} className="relative flex flex-col">
-            {placed.shown.slice(0, most).map(({ row, span }) => (
-              <Line
-                key={row.id}
-                {...{ row, span, stretch, narrow, drag, moves }}
-                says={daysOf(row.id, span)}
-                facts={factsOf(row.id)}
-                colour={props.colourOf(row.id)}
-                properties={props.properties}
-                mayMove={isDaySettable(on)}
-                mayEnd={isDaySettable(until ?? on)}
-              />
-            ))}
-          </ul>
+          <div className="relative">
+            <WaitArrows
+              arrows={waiting.arrowsOf(
+                lined.map(({ row, span }) => ({ row, ...barOf(row, span) })),
+              )}
+            />
+            <ul aria-label={stepInWords(stretch.from, step)} className="relative flex flex-col">
+              {lined.map(({ row, span }) => (
+                <Line
+                  key={row.id}
+                  {...{ row, drag, moves }}
+                  bar={barOf(row, span)}
+                  span={span}
+                  dot={waiting.dotOf(row.id)}
+                  isAimed={waiting.drag?.over === row.id}
+                  says={[daysOf(row.id, span), ...waiting.saysOf(row.id)].join(", ")}
+                  facts={factsOf(row.id)}
+                  colour={props.colourOf(row.id)}
+                  properties={props.properties}
+                  mayMove={isDaySettable(on)}
+                  mayEnd={isDaySettable(until ?? on)}
+                />
+              ))}
+            </ul>
+          </div>
         ) : (
           !unsure &&
           rows.length > 0 && (
@@ -163,6 +202,7 @@ export function ViewTimeline({
             </p>
           )
         )}
+        {waiting.drag && <Linking {...waiting.drag.line} />}
       </div>
       <ShowMoreRows
         of={viewId}
@@ -287,12 +327,94 @@ function Grid({ stretch, step, today, narrow }: DaysShown & { narrow: boolean })
   );
 }
 
+interface BarNow extends ReturnType<typeof placeOf> {
+  span: Span;
+  /** Whether its words stand in it; else they are after it, or at the end before it. */
+  isRoomy: boolean;
+  isAtEnd: boolean;
+}
+
+/** What waits for what: the arrows, what each line says of it, and the dots that link two. */
+function useWaiting(
+  dependencies: Dependencies | null,
+  {
+    rows,
+    valuesOf,
+    dates,
+  }: Pick<CalendarProps, "rows" | "valuesOf"> & {
+    dates: { from: Property; until: Property | null };
+  },
+) {
+  const queryClient = useQueryClient();
+  const onlyToRead = use(OnlyToRead);
+  const nameOf = usePageNames();
+  const by = dependencies?.by;
+  const its = (id: string) => (by ? waitedFor(by, valuesOf(id)).filter((each) => each !== id) : []);
+  const { drag, source } = useWaitDrag({
+    mayWait: (id, from) => id !== from && !its(id).includes(from) && !waitsThrough(from, id, its),
+    link: (id, from) => {
+      const row = rows.find((each) => each.id === id);
+      if (!row || !by) return;
+      void setValue(queryClient, row, by, by.single ? [from] : [...its(id), from]);
+    },
+  });
+  const isEarly = (id: string, other: string) =>
+    !dependencies!.isDone(id) &&
+    !dependencies!.isDone(other) &&
+    daysTooEarly(valuesOf(id), valuesOf(other), dates) > 0;
+  return {
+    drag,
+    dotOf: (id: string) => (by && !onlyToRead ? source(id) : null),
+    saysOf: (id: string): string[] => {
+      const others = its(id);
+      if (others.length === 0) return [];
+      const named = others.slice(0, namedAtMost).map(nameOf);
+      const count = others.length - named.length;
+      const all = listed(count > 0 ? [...named, t("databases.waits.more", { count })] : named);
+      const early = others.some((other) => isEarly(id, other));
+      return [t(early ? "databases.waits.saysEarly" : "databases.waits.says", { rows: all })];
+    },
+    arrowsOf: (lines: readonly (BarNow & { row: Page })[]) => {
+      const lineOf = new Map(lines.map(({ row }, line) => [row.id, line]));
+      const place = (line: number): BarPlace => {
+        const { at, long, isAtEnd } = lines[line]!;
+        return { start: at, end: at + long, wordsBefore: isAtEnd };
+      };
+      return lines.flatMap(({ row, span }, toLine) =>
+        its(row.id).flatMap((other) => {
+          const fromLine = lineOf.get(other);
+          if (fromLine === undefined) return [];
+          const ends = lines[fromLine]!.span.to;
+          return {
+            key: `${other} ${row.id}`,
+            from: place(fromLine),
+            to: place(toLine),
+            fromLine,
+            toLine,
+            // By the days while one of them is dragged, and by the times too once it is let go.
+            isEarly: span.from < ends || (span.from === ends && isEarly(row.id, other)),
+          };
+        }),
+      );
+    },
+  };
+}
+
+/** From the dot to the pointer, while a row is being linked. */
+const Linking = (line: WaitDrag["line"]) => (
+  <svg aria-hidden className="pointer-events-none absolute inset-0 z-20 size-full text-landing">
+    <line {...line} stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
+    <circle cx={line.x2} cy={line.y2} r={3} fill="currentColor" />
+  </svg>
+);
+
 /** The whole line leads to the row. Its words stand in the bar where that has room, else beside it. */
 function Line({
   row,
   span: held,
-  stretch,
-  narrow,
+  bar: { at, long, isFromBefore, goesOn, isRoomy, isAtEnd },
+  dot,
+  isAimed,
   says,
   facts,
   colour,
@@ -304,8 +426,11 @@ function Line({
 }: {
   row: Page;
   span: Span;
-  stretch: Span;
-  narrow: boolean;
+  bar: BarNow;
+  /** For the dot that is dragged onto a row that is to wait for this one. */
+  dot: ReturnType<ReturnType<typeof useWaitDrag>["source"]> | null;
+  /** Whether such a dot is over this line, and would link it. */
+  isAimed: boolean;
   says: string;
   facts: string[];
   colour: RowColour | null;
@@ -315,14 +440,6 @@ function Line({
   mayMove: boolean;
   mayEnd: boolean;
 }) {
-  const span = drag.spanOf(row.id, held);
-  const isAway = span.to < stretch.from || span.from > stretch.to;
-  const { at, long, isFromBefore, goesOn } = placeOf(
-    isAway ? { from: held.from, to: held.from } : span,
-    stretch,
-  );
-  const isRoomy = long >= (narrow ? 0.5 : 0.25);
-  const isAtEnd = !isRoomy && at + long / 2 > 0.6;
   const words = (
     <span
       className={cn(
@@ -366,6 +483,7 @@ function Line({
             isFromBefore && "rounded-l-none",
             goesOn && "rounded-r-none",
             mayMove && "cursor-grab active:cursor-grabbing touch:cursor-pointer",
+            isAimed && "ring-2 ring-landing",
           )}
           style={{ width: share(long) }}
         >
@@ -387,6 +505,17 @@ function Line({
         </span>
         {!isRoomy && !isAtEnd && words}
       </RowLink>
+      {dot && !goesOn && (
+        <span
+          data-link-dot=""
+          aria-hidden
+          {...dot}
+          className="absolute top-1/2 z-10 flex size-4 -translate-y-1/2 cursor-crosshair items-center justify-center opacity-0 group-hover/row:opacity-100 active:opacity-100 touch:hidden"
+          style={{ left: share(at + long) }}
+        >
+          <span className="size-2 rounded-full border-2 border-primary bg-background" />
+        </span>
+      )}
       <span className="absolute top-1/2 right-0 z-10 flex -translate-y-1/2 items-center gap-1 rounded-md touch:-right-11">
         <RowButtons
           row={row}

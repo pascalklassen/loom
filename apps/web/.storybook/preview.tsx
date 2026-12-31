@@ -4,6 +4,7 @@ import { startClock } from "./clock.ts";
 import "../src/zod-config.ts";
 import { connectToNothing } from "./no-server.ts";
 import "@loom/ui/styles.css";
+import { settling } from "@loom/ui/lib/motion";
 import { definePreview } from "@storybook/tanstack-react";
 import {
   firstLanguage,
@@ -93,6 +94,10 @@ export default definePreview({
       };
     },
   ],
+  // What still glides to its place is faint, and is looked at once it is there.
+  afterEach: async () => {
+    await settling(document.body);
+  },
   beforeEach: [
     // A story in German has `globals: { language: "de-DE" }`, one with €1,234.50 `formats: "en-US"`.
     ({ globals }) => {
@@ -128,7 +133,7 @@ export default definePreview({
     // dialog, nor with what another had open.
     () => {
       useSidebar.setState({ hidden: false, unfolded: {}, drawer: false });
-      useTreeStore.setState({ current: {}, dragging: null, dropAt: null });
+      useTreeStore.setState({ current: {} });
       usePaletteStore.setState({ open: false });
       useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
       useMovePage.setState({ open: false, pageIds: [], opener: null });

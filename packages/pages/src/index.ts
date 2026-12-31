@@ -15,6 +15,16 @@ export {
   withWidth,
 } from "./column-widths.ts";
 export * from "./dates-in-text.ts";
+export {
+  embedAddress,
+  embedHeights,
+  embedIn,
+  siteOf,
+  type EmbedAttrs,
+  type EmbedHeight,
+} from "./embed-block.ts";
+export * from "./embed-frame.ts";
+export { addressInCode, embeddedAs, type Embedded } from "./embedded-sites.ts";
 export * from "./format.ts";
 export { glanceAt } from "./glance.ts";
 export { leafWords } from "./leaf-words.ts";
@@ -27,12 +37,26 @@ export * from "./picture-lines.ts";
 export * from "./parts.ts";
 export * from "./plain-words.ts";
 export * from "./schema-kept.ts";
-export { headingLevelOf, lookOf, looksIn, mostColumns, type FoldLevel } from "./section-blocks.ts";
+export {
+  headingLevelOf,
+  lookOf,
+  looksIn,
+  mostColumns,
+  syncedIdOf,
+  type FoldLevel,
+} from "./section-blocks.ts";
 export * from "./steps-between.ts";
 export * from "./sync.ts";
+export { evened, syncedIn, withSynced, type Evened } from "./synced-blocks.ts";
 export { rowsInTable, type TableRows } from "./table-rows.ts";
 export * from "./taken-back.ts";
-export { changesToName, wordsToCopy, type NamedChange, type Unsent } from "./unsent.ts";
+export {
+  changesToName,
+  stepsBeside,
+  wordsToCopy,
+  type NamedChange,
+  type Unsent,
+} from "./unsent.ts";
 export {
   customBlockAsHtml,
   customBlockIn,

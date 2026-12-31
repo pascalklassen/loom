@@ -7,6 +7,9 @@ import { isPdf, type NamedLook } from "@loom/contract";
 import { t } from "@loom/language";
 import {
   attachmentOf,
+  embeddedAs,
+  embedHeights,
+  embedIn,
   lookOf,
   mostColumns,
   pictureWidths,
@@ -27,6 +30,7 @@ import {
   Database,
   Download,
   ExternalLink,
+  EyeOff,
   FileOutput,
   Link,
   Minus,
@@ -36,18 +40,21 @@ import {
   MoveUp,
   PaintBucket,
   Plus,
+  RefreshCw,
+  RefreshCwOff,
   Rows2,
   Ruler,
   Sparkles,
   Trash2,
   Type,
+  UnfoldVertical,
   type LucideIcon,
 } from "lucide-react";
 import { use } from "react";
 import { useIsHere } from "../attachments/attachment-query.ts";
 import { AttachmentServerContext } from "../attachments/attachment-server.ts";
 import type { Chord } from "../keyboard/chords.ts";
-import { moveKeys } from "../keyboard/text-keys.ts";
+import { moveKeys, moveLineKeys } from "../keyboard/text-keys.ts";
 import { useAskAbout } from "./ask-claude.tsx";
 import { act, grip, grippedIn } from "./block-editing.ts";
 import { glideBlocks } from "./block-motion.ts";
@@ -69,7 +76,9 @@ import {
 import { areBeside, columnOf } from "./drawn-blocks.ts";
 import { StyleAround } from "./page-look.tsx";
 import { CopyPartLinkContext } from "./part-links.ts";
+import { useIsShown, useShownWebsites } from "./shown-websites.ts";
 import { SendingBlocksContext, type SendingBlocks } from "./sending-blocks.ts";
+import { copySynced, stopSyncing, sync, syncedAround } from "./synced-editing.ts";
 import {
   canMoveLine,
   cellIn,
@@ -77,9 +86,11 @@ import {
   linesIn,
   moveLine,
   placeInTable,
+  selectedLine,
   type Line,
   type TableChange,
 } from "./table-editing.ts";
+import { glideTableLine } from "./table-motion.ts";
 
 interface Named {
   name: string;
@@ -131,6 +142,8 @@ export interface BlockActions {
   duplicate: DoingAction;
   /** To this block, or to the first of several. Null where the text is only shown. */
   copyLink: DoingAction | null;
+  /** Has them stand in other Pages too, or ends that. */
+  synced: DoingAction[];
   /** To another Page. Null where the text is only shown. */
   moveTo: DoingAction | null;
   moves: DoingAction[];
@@ -155,7 +168,10 @@ export function useBlockActions(
   const blocks = held(state, grippedIn(state)?.at);
   const first = blocks && state.doc.nodeAt(blocks.from)!;
   const only = first?.nodeSize === (blocks && blocks.to - blocks.from) ? first : null;
-  const ofFile = useFileActions(view, blocks?.from ?? 0, only);
+  const ofFile = [
+    ...useFileActions(view, blocks?.from ?? 0, only),
+    ...useWebsiteActions(view, blocks?.from ?? 0, only),
+  ];
   if (!blocks) return null;
   const kind = kindOf(state, blocks);
   return {
@@ -188,6 +204,7 @@ export function useBlockActions(
       sign: Link,
       run: () => copyLink(view, blocks.from),
     },
+    synced: sending ? syncedActions(state, view, blocks) : [],
     moveTo: sending && {
       name: t("shell.moveTo"),
       sign: FileOutput,
@@ -204,6 +221,17 @@ export function useBlockActions(
     // Undo brings it back, so it is no more than another action.
     remove: { name: t("shell.delete"), sign: Trash2, run: () => act(view, remove) },
   };
+}
+
+/** Where the text is only shown there are none, as with `moveTo`. */
+function syncedActions({ doc }: EditorState, view: EditorView, blocks: Held): DoingAction[] {
+  const at = syncedAround(doc, blocks);
+  const copy = { name: t("pages.synced.copy"), sign: RefreshCw };
+  if (at === null) return [{ ...copy, run: () => sync(view) }];
+  return [
+    { ...copy, run: () => copySynced(view, at) },
+    { name: t("pages.synced.stop"), sign: RefreshCwOff, run: () => stopSyncing(view, at) },
+  ];
 }
 
 /** The look they have, which their Page may have no more, is there to be taken away. */
@@ -265,7 +293,8 @@ export const kindChoices = (
 const move = (state: EditorState, view: EditorView, blocks: Held, by: -1 | 1): DoingAction => ({
   name: by < 0 ? t("shell.moveUp") : t("shell.moveDown"),
   sign: by < 0 ? MoveUp : MoveDown,
-  keys: by < 0 ? moveKeys.up : moveKeys.down,
+  // With a whole row selected they move that.
+  ...(selectedLine(state)?.line === "row" ? {} : { keys: by < 0 ? moveKeys.up : moveKeys.down }),
   withheld: canMove(state.doc, blocks, by) ? null : by < 0 ? t("shell.atTop") : t("shell.atBottom"),
   run: () => glideBlocks(view, () => act(view, (tr, each) => moveBy(tr, each, by))),
 });
@@ -319,6 +348,7 @@ function tableActions(
   const noCell = cell === null ? t(`pages.block.${press}Cell`) : null;
   const node = state.doc.nodeAt(table)!;
   const place = cell === null ? null : placeInTable(node, table, cell);
+  const selected = selectedLine(state)?.line;
   return [
     ...tableChanges().map(({ change, name, sign }) => ({
       name,
@@ -333,8 +363,12 @@ function tableActions(
       return {
         name,
         sign,
+        ...(line === selected ? { keys: moveLineKeys[line][by < 0 ? "back" : "on"] } : {}),
         withheld: noCell ?? (isAtEnd ? atEnd : isHeld ? t("pages.block.mergedCells") : null),
-        run: () => act(view, (tr) => moveLine(tr, table, line, from, from + by)),
+        run: () =>
+          glideTableLine(view, { at: table, line, index: from }, from + by, () =>
+            act(view, (tr) => moveLine(tr, table, line, from, from + by)),
+          ),
       };
     }),
   ];
@@ -401,6 +435,43 @@ function columnActions(state: EditorState, view: EditorView, at: number): BlockA
       sign: Rows2,
       run: () => act(view, (tr) => stackColumns(tr, columns)),
     },
+  ];
+}
+
+/** What can be done to a website in the text; nothing for any other block. */
+function useWebsiteActions(view: EditorView, at: number, block: Node | null): BlockAction[] {
+  const website = embedIn(block);
+  const isShown = useIsShown(website?.address);
+  if (!website) return [];
+  const { address } = website;
+  const heights: BlockAction = {
+    name: t("pages.embed.height"),
+    sign: UnfoldVertical,
+    choices: embedHeights.map((height) => ({
+      name: t(`pages.embed.heights.${height}`),
+      isNow: height === website.height,
+      run: () => {
+        if (height !== website.height) act(view, (tr) => tr.setNodeAttribute(at, "height", height));
+      },
+    })),
+  };
+  return [
+    // A video has its own shape, and so has a player of sound.
+    ...(embeddedAs(address).shape === "page" ? [heights] : []),
+    {
+      name: t("common.open"),
+      sign: ExternalLink,
+      link: { href: address, target: "_blank", rel: "noopener noreferrer" },
+    },
+    ...(isShown
+      ? [
+          {
+            name: t("pages.embed.hide"),
+            sign: EyeOff,
+            run: () => useShownWebsites.getState().hide(address),
+          },
+        ]
+      : []),
   ];
 }
 

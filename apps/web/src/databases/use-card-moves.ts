@@ -7,7 +7,7 @@ import type { BesidePage, Page, Property, RowValues, StoredValue } from "@loom/c
 import { valuePutInto, type NamedGroup } from "@loom/databases";
 import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
-import { use, type DragEvent, type KeyboardEvent } from "react";
+import { use, type KeyboardEvent, type PointerEvent } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { movePageTo } from "../pages/pages-query.ts";
@@ -15,8 +15,8 @@ import type { MenuOfChoices } from "../shell/tree-menu.tsx";
 import { inView, partWithFocus } from "./at-view.ts";
 import { setValues } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
-import { stepped, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
-import { useRowDrag } from "./use-row-drag.ts";
+import { stepped, useFocusAfter, type Edge } from "./use-drag-order.tsx";
+import { useRowDrag, type RowDrag } from "./use-row-drag.ts";
 import type { RowOrder } from "./use-row-order.ts";
 import type { SubItems } from "./use-sub-items.ts";
 
@@ -43,9 +43,9 @@ interface Aim {
 
 export interface CardMoves extends Pick<RowOrder, "withheld" | "step" | "onKeyDown" | "depthAt"> {
   isDragged: (id: string) => boolean;
-  source: DragOrder["source"];
+  source: RowDrag<Aim>["source"];
   /** For all that takes a card for a column: the column, folded or not, or its pill. */
-  target: (column: MoveColumn) => ReturnType<DragOrder["target"]>;
+  target: (column: MoveColumn) => ReturnType<RowDrag<Aim>["target"]>;
   /** Whether a drop now would go into this column. */
   isOver: (column: string) => boolean;
   /** At which edge of this card the dragged one would go. */
@@ -94,6 +94,7 @@ export function useCardMoves({
   const takesCards = (column: string) => valueIn(column) !== undefined;
 
   const goes = (id: string, column: string) => {
+    drag.glides();
     const had = partWithFocus();
     focusAfter(() => {
       const card = inView(`[data-row="${id}"]`);
@@ -135,7 +136,7 @@ export function useCardMoves({
   };
 
   /** Where a drop would go here and now; undefined where it would do nothing. */
-  const aimAt = (id: string, column: MoveColumn, event: DragEvent): Aim | undefined => {
+  const aimAt = (id: string, column: MoveColumn, event: PointerEvent): Aim | undefined => {
     const isHere = columnOf(id)?.id === column.id;
     if (!isHere && !takesCards(column.id)) return undefined;
     const cards = column.shown.flatMap((row) => {
@@ -186,6 +187,7 @@ export function useCardMoves({
         ? (activeElement as HTMLElement)
         : card?.querySelector<HTMLElement>("[data-row-more]"),
     );
+    drag.glides();
     void put(id, { column: column.id, to: { beside, edge: way === 1 ? "after" : "before" } });
   };
   const aside = (id: string, way: 1 | -1) => {

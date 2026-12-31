@@ -24,6 +24,7 @@ export const propertyTypes = [
   "files",
   "formula",
   "button",
+  "id",
   "created",
   "edited",
 ] as const;
@@ -41,6 +42,7 @@ export const maxInValue = 1000;
  * Pages, some of which may be in the Trash or gone for good. Of files it is a list too, each
  * an Attachment with its name (`heldFile`). An empty one is
  * null, or not there at all; so are an unticked Checkbox and a list of nothing.
+ * What an ID holds is the number Loom gave the row, which nobody changes.
  * What a Formula gives is worked out by whoever looks (`@loom/databases`) and is
  * never a value that is kept or sent, nor is when a row was made or last changed: its Page
  * says that. A Button has none.
@@ -104,6 +106,11 @@ export const option = z.object({
   deleted: z.boolean(),
 });
 export type Option = z.infer<typeof option>;
+
+/** How long the letters before a row's ID can be. */
+export const longestPrefix = 10;
+/** What stands before the number of an ID, as TASK does in TASK-12. */
+export const idPrefix = z.string().max(longestPrefix);
 
 /** How a Number is shown; one without a look is a plain number. */
 export const numberLooks = ["percent", "euro", "dollar", "pound"] as const;
@@ -203,12 +210,20 @@ export const property = z.object({
   linksTo: z.uuid().optional(),
   /** Of Pages: whether a row links to one Page at most. */
   single: z.boolean().optional(),
+  /**
+   * Of Pages: the Property it is the other side of, one of the Database it links to. It
+   * holds nothing itself: what it shows are the rows that link here by that one, and what
+   * someone gives it is kept in those (`workedOut` of `@loom/databases`).
+   */
+  mirrors: propertyId.optional(),
   /** Of a Number, or a Formula that gives one: what it stands for. */
   look: numberLook.optional(),
   /** The same: how many decimals it shows; without it all that there are. */
   decimals: decimals.optional(),
   /** The same: the number at which the bar beside it is full; without it there is no bar. */
   bar: barFull.optional(),
+  /** Of an ID: what stands before its number; without it that stands alone. */
+  prefix: idPrefix.optional(),
   /** Of a Formula, and each has one. */
   formula: formulaLine.optional(),
   /**
@@ -246,6 +261,7 @@ export const propertyKind = property.pick({
   single: true,
   look: true,
   decimals: true,
+  prefix: true,
   bar: true,
   formula: true,
   sets: true,
@@ -629,6 +645,18 @@ export const repeat = z.object({
 });
 export type Repeat = z.infer<typeof repeat>;
 
+/**
+ * How rows wait for others of their Database (docs/adr/0022): `by` is the Pages Property that
+ * links each to those it waits for. `moves` has the Date that says when a row begins, and
+ * the one that says when it ends where that is another: by them a row moves on as one it
+ * waits for comes to end later. Null where they stay.
+ */
+export const waits = z.object({
+  by: propertyId,
+  moves: z.object({ from: propertyId, until: propertyId.nullable() }).nullable(),
+});
+export type Waits = z.infer<typeof waits>;
+
 /** How a Database is set up: all of its Properties and Views, each in order. */
 export const databaseSetup = z.object({
   properties: z.array(property),
@@ -657,6 +685,8 @@ export const databaseSetup = z.object({
    * that is up to Loom: `quickEntryOf` (`@loom/databases`) says what it comes to.
    */
   quickEntry: z.array(propertyId).optional(),
+  /** What of it is in the Trash, or of another type by now, is passed over (`waitsOf`). */
+  waits: waits.optional(),
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 
@@ -701,6 +731,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("database", "dueDate", propertyId.nullable()),
     setting("database", "titleName", z.string().nullable()),
     setting("database", "quickEntry", z.array(propertyId).nullable()),
+    setting("database", "waits", waits.nullable()),
   ]),
   z.discriminatedUnion("field", [
     setting("property", "there", property.nullable()).extend({
@@ -714,6 +745,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "deleted", z.boolean()),
     setting("property", "look", numberLook.nullable()),
     setting("property", "decimals", decimals.nullable()),
+    setting("property", "prefix", idPrefix.nullable()),
     setting("property", "bar", barFull.nullable()),
     setting("property", "formula", formulaLine),
     setting("property", "linksTo", z.uuid().nullable()),

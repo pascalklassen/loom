@@ -1947,6 +1947,8 @@ export const en = {
     view: {
       newRow: "New row",
       newShort: "New",
+      addRow: "Add a row",
+      addRowIn: "Add a row in {{group}}",
       brokenFormulas: "Formulas that don't work",
       views: "Views",
       /** The Views a short line has no room for, on a button. */

@@ -1,7 +1,15 @@
 import type { PageGlance } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, mocked, screen, spyOn, waitFor, within } from "storybook/test";
-import { gardenJobs, known, openFromTable, phone, table } from "../../.storybook/database-story.ts";
+import {
+  gardenJobs,
+  known,
+  openFromTable,
+  phone,
+  table,
+  newPage,
+  closeOpen,
+} from "../../.storybook/database-story.ts";
 import {
   areDimmedBy,
   asTheDesktopWindow,
@@ -274,16 +282,67 @@ export const EscGoesStepByStep = meta.story({
   },
 });
 
-/** Where new ones are made one by one, the rest of it is filled in right away. */
+/** A new one opens as the others do, and is written there. */
 export const ANewOneOpens = meta.story({
   ...onCalendar,
   play: async ({ canvas, userEvent, loaded }) => {
     await canvas.findByRole("tabpanel", { name: "Jobs" });
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    await userEvent.keyboard("Bring in the wood{Enter}");
+    await expect(await newPage(canvas)).toHaveAttribute("role", "dialog");
+    await userEvent.keyboard("Bring in the wood");
     await shows(await center(canvas), "Bring in the wood");
     const pages = (loaded.queryClient as QueryClient).getQueryData(pagesQuery.queryKey)!;
     await expect(pages.at(-1)).toMatchObject({ parentId: databasePage.id });
+  },
+});
+
+const newOnes = (canvas: Canvas) => canvas.queryAllByRole("link", { name: /^Untitled/ });
+/** Turned to another way, a new one is still the same; closed as it came, it is gone. */
+export const ANewOneTurned = meta.story({
+  ...onCalendar,
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("tabpanel", { name: "Jobs" });
+    const add = canvas.getByRole("button", { name: "New row" });
+    await userEvent.click(add);
+    await openMenu(await newPage(canvas), userEvent);
+    await pick("Side panel", userEvent);
+    await beside(canvas);
+    await expect(newOnes(canvas)).toHaveLength(1);
+    await closeOpen(canvas);
+    await waitFor(() => expect(newOnes(canvas)).toHaveLength(0));
+    await waitFor(() => expect(add).toHaveFocus());
+  },
+});
+
+/** Another one takes the place of one that was left as it came. */
+export const AnotherNewOne = meta.story({
+  ...inView(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    const add = canvas.getByRole("button", { name: "New row" });
+    await userEvent.click(add);
+    await newPage(canvas);
+    const first = newOnes(canvas)[0]!;
+    await userEvent.click(add);
+    await waitFor(() => expect(first).not.toBeInTheDocument());
+    await newPage(canvas);
+    await expect(newOnes(canvas)).toHaveLength(1);
+  },
+});
+
+/** In a View whose rows open as pages, a new one does too. */
+export const ANewPage = meta.story({
+  ...inView({ opens: "page" }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await waitFor(() => expect(canvas.queryByRole("table")).toBeNull());
+    const title = await canvas.findByRole("textbox", { name: "Page title" });
+    await waitFor(() => expect(title).toHaveFocus());
+    await expect(title).toHaveValue("");
+    await userEvent.click(canvas.getAllByRole("link", { name: databasePage.title })[0]!);
+    await table(canvas);
+    await waitFor(() => expect(newOnes(canvas)).toHaveLength(0));
   },
 });
 

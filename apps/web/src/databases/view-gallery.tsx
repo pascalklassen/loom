@@ -14,7 +14,6 @@ import { useAttachment } from "../attachments/attachment-query.ts";
 import { notText } from "../find/drawn-text.ts";
 import { useGlance } from "../pages/glance-query.ts";
 import { RowIcon } from "../pages/page-icon.tsx";
-import { NewRowTitle } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
@@ -47,20 +46,14 @@ export function ViewGalleryCards({
   waits,
   colourOf,
   today,
-  naming,
   order,
   gallery: { size, preview },
   narrow,
 }: ShownRows & { gallery: ViewGallery; narrow: boolean }) {
   const saysOf = useFactsAndBars({ properties, valuesOf, waits, today });
-  if (rows.length === 0 && !naming) return null;
+  if (rows.length === 0) return null;
   return (
     <ul aria-label={label} className={cn("grid gap-3", (narrow ? narrowly : wide)[size])}>
-      {naming && (
-        <li className="flex min-h-11 items-center self-start rounded-xl bg-popover px-1 shadow-card">
-          <NewRowTitle naming={naming} />
-        </li>
-      )}
       {rows.map((row) => {
         const { facts, bars } = saysOf(row.id);
         return (

@@ -278,6 +278,8 @@ export const pageCreateInput = pagePlace.extend({
   values: z.record(propertyId, storedValue.nullable()).optional(),
   /** The Page there that it goes right under; on top of what is there where that has gone. */
   under: pageId.optional(),
+  /** It opens to be written, and goes again if nothing is (`discard`). */
+  draft: z.literal(true).optional(),
 });
 
 /** Just beside another Page, among its like. */
@@ -545,6 +547,14 @@ export const pageContract = defineContract({
   remove: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId }))
     .output(z.object({ id: pageId })),
+  /**
+   * Lets go of a Page that was made as a `draft`, for good and without a trace, if it still
+   * says what it did then and nothing leads to it. Any other Page stays, and so does one
+   * from before Loom was started again.
+   */
+  discard: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(z.object({ discarded: z.boolean() })),
   /**
    * The same with several, all or none. Many rows of one Database are one entry there;
    * answers with the entries, for `database.takeBack` to `restore`.

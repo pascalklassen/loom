@@ -139,6 +139,7 @@ export function TreeDropdownItems({
   about,
   foot,
   align = "end",
+  onRun,
 }: {
   items: readonly TreeMenuLine[];
   /** A sentence over them. */
@@ -146,6 +147,8 @@ export function TreeDropdownItems({
   /** What is said under them. */
   foot?: ReactNode;
   align?: "start" | "end";
+  /** Hears first of each of them that is run; not of a choice. */
+  onRun?: () => void;
 }) {
   return (
     <DropdownMenuContent align={align}>
@@ -173,7 +176,10 @@ export function TreeDropdownItems({
             <DropdownMenuItem
               variant={item.destructive ? "destructive" : "default"}
               disabled={Boolean(item.withheld)}
-              onSelect={item.run}
+              onSelect={() => {
+                onRun?.();
+                item.run();
+              }}
             >
               <Label item={item} />
             </DropdownMenuItem>

@@ -1,6 +1,6 @@
 import { titleColumn, type View } from "@loom/contract";
 import { expect, waitFor, within } from "storybook/test";
-import { body, gardenJobs, known, phone } from "../../.storybook/database-story.ts";
+import { body, gardenJobs, known, phone, newPage } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -86,18 +86,37 @@ export const InGroups = meta.story({
   },
 });
 
-/** A new row gets its title on top of the list. */
+/** A new row opens beside the list, and stands on top of it. */
 export const NewRow = meta.story({
   ...asList(),
   play: async ({ canvas, userEvent }) => {
     await list(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    await userEvent.keyboard("Rake the leaves{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Rake the leaves");
     await waitFor(async () =>
       expect(within(await list(canvas)).getAllByRole("link")[0]).toHaveTextContent(
         /^Rake the leaves/,
       ),
     );
+  },
+});
+
+/** Under it a row for each line that is typed. */
+export const RowsTyped = meta.story({
+  ...asList(),
+  play: async ({ canvas, userEvent }) => {
+    await list(canvas);
+    await userEvent.click(canvas.getByRole("button", { name: "Add a row" }));
+    await userEvent.keyboard("Rake the leaves{Enter}Net the pond");
+    await waitFor(async () =>
+      expect(
+        within(await list(canvas))
+          .getAllByRole("link")
+          .at(-1),
+      ).toHaveTextContent(/^Rake the leaves/),
+    );
+    await expect(canvas.getByRole("textbox", { name: "Title" })).toHaveValue("Net the pond");
   },
 });
 

@@ -1,6 +1,13 @@
 import type { View } from "@loom/contract";
 import { expect, waitFor, within } from "storybook/test";
-import { body, dragging, gardenJobs, known, phone } from "../../.storybook/database-story.ts";
+import {
+  body,
+  dragging,
+  gardenJobs,
+  known,
+  phone,
+  newPage,
+} from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -190,7 +197,8 @@ export const NewRow = meta.story({
   play: async ({ canvas, userEvent }) => {
     const tile = within(await tileOf(canvas, "Up next"));
     await userEvent.click(tile.getByRole("button", { name: "New in Up next" }));
-    await expect(await tile.findByRole("textbox", { name: "Title" })).toHaveFocus();
+    await newPage(canvas);
+    await expect(tile.getByRole("link", { name: /^Untitled/ })).toBeVisible();
   },
 });
 

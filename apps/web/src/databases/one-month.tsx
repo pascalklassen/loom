@@ -2,7 +2,6 @@
 // mark on each day that has any, and under it the rows of the day that is picked. A week is
 // one line of it, and that day has its hours too.
 
-import { firstDay } from "@loom/contract";
 import { hasHours, longDay, rowsOnDays } from "@loom/databases";
 import { inFigures, t } from "@loom/language";
 import { Calendar } from "@loom/ui/components/calendar";
@@ -12,27 +11,14 @@ import { TodayButton, WithoutDay, type MonthProps } from "./month-parts.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { useFactsOfADay } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
-import { ListRow, NewListRow } from "./view-list.tsx";
+import { ListRow } from "./view-list.tsx";
 
 /** As in any list. */
 const factsShown = 3;
 
 export function OneMonth(props: MonthProps) {
-  const {
-    label,
-    at,
-    goTo,
-    byDay,
-    moves,
-    today,
-    naming,
-    unsure,
-    properties,
-    colourOf,
-    on,
-    valuesOf,
-    step,
-  } = props;
+  const { label, at, goTo, byDay, moves, today, unsure, properties, colourOf, on, valuesOf, step } =
+    props;
   const factsOf = useFactsOfADay(props);
   const isWeek = step === "week";
   const weeks = isWeek ? [weekOf(at)] : weeksOf(at);
@@ -40,8 +26,6 @@ export function OneMonth(props: MonthProps) {
   const onDays = rowsOnDays(byDay, { ...props, stretch });
   const isAtHours = (value: unknown) => isWeek && hasHours(value);
   const rows = (onDays.get(at) ?? []).filter(({ id }) => !isAtHours(valuesOf(id)[on.id]));
-  const isNew = naming && firstDay(naming.day) === at && !isAtHours(naming.day);
-  const newRow = isNew ? naming : null;
   return (
     <div role="region" aria-label={label} className="relative flex flex-col">
       <Calendar
@@ -61,9 +45,8 @@ export function OneMonth(props: MonthProps) {
         action={<TodayButton onClick={() => goTo(today)} />}
       />
       <p className="pt-4 pb-1.5 font-medium text-strong">{longDay(at)}</p>
-      {rows.length > 0 || newRow ? (
+      {rows.length > 0 ? (
         <ul aria-label={longDay(at)} className="flex flex-col border-t">
-          {newRow && <NewListRow naming={newRow} />}
           {rows.map((row) => (
             <ListRow
               key={row.id}

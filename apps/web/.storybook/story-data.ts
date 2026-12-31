@@ -78,6 +78,7 @@ import {
 import { addSprints } from "./sprint-answers.ts";
 import {
   createPage,
+  discard,
   duplicate,
   namePart,
   partAt,
@@ -215,6 +216,7 @@ const answers = new Map<string, Answer>(
         (client) => client.getQueryData<Settings>(settingsQuery.queryKey),
       ],
       [orpc.page.create.mutationKey(), createPage],
+      [orpc.page.discard.mutationKey(), discard],
       [orpc.page.saveAsTemplate.mutationKey(), saveAsTemplate],
       [orpc.page.duplicate.mutationKey(), duplicate],
       [orpc.page.startFrom.mutationKey(), startFrom],

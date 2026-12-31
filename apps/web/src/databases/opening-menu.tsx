@@ -9,6 +9,7 @@ import { SquareArrowOutUpRight } from "lucide-react";
 import { windowAddress } from "../shell/copy-link.ts";
 import { pageLink } from "../shell/links.ts";
 import { TreeDropdownItems } from "../shell/tree-menu.tsx";
+import { staysNow } from "./new-rows.ts";
 import { OpeningSign } from "./opening-sign.tsx";
 import { openingFor, turnRow, useOrders, type BesideOpening } from "./rows-beside.ts";
 
@@ -39,6 +40,7 @@ export function OpeningMenu({ page, row, now }: { page: Page; row: Page; now: Be
             label: t("databases.opening.tab"),
             icon: <SquareArrowOutUpRight aria-hidden />,
             run: () => {
+              staysNow(row.id);
               window.open(windowAddress(router, pageLink(row)), "_blank", "noopener");
             },
           },

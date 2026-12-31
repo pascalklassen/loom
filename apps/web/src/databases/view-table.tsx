@@ -24,7 +24,7 @@ import type { OpenDatabase } from "./database-query.ts";
 import { dueDateItems } from "./due-date.ts";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { useNamesOverTable } from "./names-over-table.ts";
-import { FirstValue, isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
+import { AddRows, FirstValue, isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
 import { useSetupStays } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { RowTitleField, useIsRenamed } from "./rename-row.tsx";
@@ -85,6 +85,7 @@ export function ViewTable({
   groups,
   moves,
   startIn,
+  addRows,
   totals,
   sub,
   subItemsOf,
@@ -436,6 +437,13 @@ export function ViewTable({
                               }),
                             drawnNew,
                           )}
+                          {addRows && canStartIn(groups, group) && (
+                            <LineOfAddRows
+                              columns={properties.length}
+                              group={group.name}
+                              start={(at) => addRows(at, group)}
+                            />
+                          )}
                           {group.hidden.length > 0 && (
                             <tr>
                               <td className={cn("h-list-row", atLeft)}>
@@ -471,6 +479,7 @@ export function ViewTable({
                       }),
                     drawnNew,
                   )}
+                  {addRows && <LineOfAddRows columns={properties.length} start={addRows} />}
                 </tbody>
               )}
               {/* Where nothing stays in sight, the totals are the table's own last line. */}
@@ -598,6 +607,20 @@ const NewRow = ({
       </td>
     ))}
     <td className={cn(cell, atRight)} />
+  </tr>
+);
+
+/** After the rows of the table, or of a group. */
+const LineOfAddRows = ({
+  columns,
+  ...props
+}: ComponentProps<typeof AddRows> & { columns: number }) => (
+  <tr>
+    <td className={cn("h-list-row", atLeft)}>
+      {/* Its sign starts where the titles do. */}
+      <AddRows {...props} className="-ml-0.5 touch:-ml-1.5" />
+    </td>
+    <td colSpan={columns + 1} />
   </tr>
 );
 

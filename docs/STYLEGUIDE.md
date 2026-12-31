@@ -1122,7 +1122,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   and the focus is on New, for its first row.
 - New has an arrow at its side (`Button`'s `sm-split` and `icon-split`), the two joined in
   one fill with a short line between them. It opens the
-  Database's Templates in a `Panel` of `lines`: a press starts a row from one, "Empty" from
+  Database's Templates in a `Panel` of `lines`: a press opens a row from one, "Empty" from
   none, and "New Template" makes one. "For every new row" stands beside the one New alone
   starts from.
 - Filter and Sort say how many lines they have, and open a `Panel` of `lines`: a name,
@@ -1177,7 +1177,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   them away, with their number after the title then; once any row has one, all titles leave room
   for it. What is folded is kept on the device. Within Groups a row stands under its own only
   where both are in the same one, and one whose row doesn't show stands by itself.
-- "New sub-item" in a row's "…" starts one right under it. A row goes a step in or out by
+- "New sub-item" in a row's "…" has one typed right under it, as "Add a row" does. A row goes a step in or out by
   "Put under the row above" and "Take out one level" there, by `Alt+→` and `Alt+←` where the rows
   stand in no Groups, or by dragging it among others: it then stands under what they do.
 - Figures are a View's totals alone, as large numbers side by side, each with its name
@@ -1317,8 +1317,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - Centered (`CenterPlace`), a row lies over the whole window, 60rem wide at most, with the page
   dimmed around it. Its head is that of the side panel, with an "✕" at its end. Esc, "✕" and a
   press beside it close it. A menu or a panel that is open over it closes first.
-- In a calendar, a timeline and a gallery a new row opens as the View's rows do once Enter has kept its
-  title. In a table, a list and on a board it doesn't: there the next one is typed.
+- New, and "+" on a day, a column or a group, open a new row at once as the View's rows open, with
+  the caret in its empty title. It stands in the View behind it from then on. Closed as it came
+  it goes again without a word, not into the Trash, and the focus is back on what opened it; so
+  does one that another New takes the place of. A title, a value, an icon, a word in its text or
+  anything picked in its "…" keeps it (`databases/new-rows.ts`).
 - A row is a hairline and `h-list-row`. Its title is the way to it. The titles
   stay in sight at the left, "+" and a row's "…" at the right, the names of the
   Properties at the top; what scrolls goes on under them, and a line sets the titles
@@ -1489,12 +1492,15 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.
-- New stands at the right over the rows. The new one starts on top, with the caret in
-  its title, and Esc leaves nothing behind. In a table and a list Enter keeps it and starts
-  the next one under it, at once, so rows are typed one after the other and stay in that
-  order; Enter or Esc in an empty one ends that. In a sorted View they go to their places
-  once the person is at something else. In the daily notes' Database New opens
-  today's note instead, and a day that has a note is refused with the reason under it.
+- New stands at the right over the rows, and opens a new one, which stands on top. In the daily
+  notes' Database it opens today's note instead, and a day that has a note is refused with the
+  reason under it.
+- "Add a row" (`AddRows`) stands under the rows of a table and a list, and under those of each
+  group, for rows that are typed one after the other where they stand, without opening them. Enter
+  keeps one and starts the next one under it, at once, and they stay in that order; Enter or Esc
+  in an empty one ends that, and nothing is made without a title. In a sorted View they go to
+  their places once the person is at something else. It isn't there while rows are looked for,
+  nor with "Hide controls".
 - 50 rows show, then "Show 50 more". Back from a row returns to the same place.
 - Rows aren't in the tree nor in a Project's list of Pages.
 

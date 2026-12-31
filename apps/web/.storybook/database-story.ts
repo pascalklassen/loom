@@ -20,6 +20,7 @@ import { pagesQuery } from "../src/pages/pages-query.ts";
 import { orpc } from "../src/rpc/client.ts";
 import { appAt } from "./app-at.ts";
 import type { Canvas, Loaded } from "./page-story.ts";
+import { pressEsc } from "./press-esc.ts";
 import { seedSidebar } from "./sidebar-data.ts";
 import { hasMadeRoom, pointer } from "./pointer.ts";
 
@@ -37,6 +38,28 @@ export async function takeSuggested(
   const { value: written, selectionStart } = line;
   line.value = written;
   line.setSelectionRange(selectionStart, selectionStart);
+}
+/** The page that New opened, with the caret in its empty title. */
+export async function newPage(canvas: Canvas): Promise<HTMLElement> {
+  const place = await waitFor(
+    () =>
+      canvas.queryByRole("dialog", { name: "Row" }) ??
+      canvas.getByRole("complementary", { name: "Row" }),
+  );
+  await waitFor(() => {
+    const title = within(place).getByRole("textbox", { name: "Page title" });
+    expect(title).toHaveFocus();
+    expect(title).toHaveValue("");
+  });
+  return place;
+}
+/** Closes the row that is open. */
+export async function closeOpen(canvas: Canvas): Promise<void> {
+  pressEsc();
+  await waitFor(() => {
+    expect(canvas.queryByRole("dialog", { name: "Row" })).toBeNull();
+    expect(canvas.queryByRole("complementary", { name: "Row" })).toBeNull();
+  });
 }
 const readingList = samplePage("9a000000-0000-4000-8000-0000000000aa", "Reading list", 9000);
 

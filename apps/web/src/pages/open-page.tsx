@@ -34,6 +34,7 @@ import {
   type BesideOpening,
   type PlaceBeside,
 } from "../databases/rows-beside.ts";
+import { useGoesAsItCame } from "../databases/new-rows.ts";
 import { toNewRow } from "../databases/new-row-button.tsx";
 import { useShownPassage } from "../palette/passage-to-show.ts";
 import { PrintedPage } from "../print/printed-page.tsx";
@@ -268,6 +269,7 @@ function Writing({
   const readOnly = stands || page.locked === true;
   const titleField = useRef<HTMLTextAreaElement>(null);
   const text = useRef<PageTextHandle>(null);
+  useGoesAsItCame(page.id);
   /** Of a Custom block; undefined until its text is here. */
   const [code, setCode] = useState<string | null>();
 

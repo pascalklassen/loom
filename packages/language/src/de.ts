@@ -1948,6 +1948,8 @@ export const de = {
     view: {
       newRow: "Neu: Zeile",
       newShort: "Neu",
+      addRow: "Zeile hinzufügen",
+      addRowIn: "Zeile hinzufügen in {{group}}",
       brokenFormulas: "Formeln, die nicht funktionieren",
       views: "Ansichten",
       moreViews_one: "{{count}} weitere",

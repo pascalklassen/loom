@@ -52,7 +52,6 @@ import { useShownRows } from "./shown-rows.ts";
 import { stretchMark, useBarDrag } from "./use-bar-drag.ts";
 import { useDayMoves, type DayMoves } from "./use-day-moves.tsx";
 import { rowMark } from "./use-staying-row.ts";
-import { NewListRow } from "./view-list.tsx";
 
 /** How many lines show at first, and how many more each time. */
 const linesAtOnce = 50;
@@ -89,7 +88,7 @@ export function ViewTimeline({
   step: TimelineStep;
   dependencies: Dependencies | null;
 }) {
-  const { label, viewId, on, rows, valuesOf, today, stay, letGo, narrow, naming, unsure } = props;
+  const { label, viewId, on, rows, valuesOf, today, stay, letGo, narrow, unsure } = props;
   const at = useShownRows((state) => state.day[viewId]) ?? today;
   const goTo = (day: Day) => useShownRows.getState().goTo(viewId, day);
   const stretch = stretchAt(at, step);
@@ -134,7 +133,6 @@ export function ViewTimeline({
     const isRoomy = place.long >= (narrow ? 0.5 : 0.25);
     return { ...place, span: shown, isRoomy, isAtEnd: !isRoomy && place.at + place.long / 2 > 0.6 };
   };
-  const newRow = naming?.day ? naming : null;
   const { aimed } = moves;
   return (
     <div role="region" aria-label={label} className="relative flex flex-col">
@@ -151,11 +149,6 @@ export function ViewTimeline({
         goToToday={() => goTo(today)}
         className={narrow ? undefined : "pl-2"}
       />
-      {newRow && (
-        <ul className={cn("flex flex-col border-t", !narrow && "mx-2")}>
-          <NewListRow naming={newRow} />
-        </ul>
-      )}
       <Days {...{ stretch, step, today, narrow }} />
       <div
         ref={lines}

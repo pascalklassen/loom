@@ -14,6 +14,8 @@ import {
   table,
   titleIn,
   value,
+  newPage,
+  closeOpen,
 } from "../../.storybook/database-story.ts";
 import {
   caretIn,
@@ -550,7 +552,9 @@ export const ANewRowForThisPage = meta.story({
   ...planning(around(forThisPage)),
   play: async ({ canvas, loaded, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "New row" }));
-    await userEvent.keyboard("Net the cabbages{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Net the cabbages");
+    await closeOpen(canvas);
     await nameOf(canvas, "Net the cabbages");
     const pages = (loaded.queryClient as QueryClient).getQueryData(pagesQuery.queryKey)!;
     const made = pages.find(({ title }) => title === "Net the cabbages")!;
@@ -815,9 +819,10 @@ export const WithoutItsControls = meta.story({
 
     await openMore(canvas, userEvent);
     await userEvent.click(await item("New row"));
-    await userEvent.keyboard("Net the cabbages{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Net the cabbages");
+    await closeOpen(canvas);
     await nameOf(canvas, "Net the cabbages");
-    await userEvent.keyboard("{Escape}");
 
     await openMore(canvas, userEvent);
     (await item("Views")).focus();

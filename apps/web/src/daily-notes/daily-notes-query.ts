@@ -9,7 +9,7 @@ import type { AnyRouter } from "@tanstack/react-router";
 import { atOnce } from "../databases/database-query.ts";
 import { sayWithReason } from "../failure.ts";
 import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
-import { pagesQuery, startInText } from "../pages/pages-query.ts";
+import { pagesQuery, startAt } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { pageLink, todayLink } from "../shell/links.ts";
 
@@ -54,7 +54,7 @@ export async function todaysNote(queryClient: QueryClient): Promise<Page | null>
   const before = queryClient.getQueryData(dailyNotesQuery.queryKey)?.todaysId;
   const note = await opening.mutate(undefined);
   if (!note) return null;
-  if (note.id !== before) startInText(note.id);
+  if (note.id !== before) startAt(note.id, "text");
   addMade(queryClient, pagesQuery, note);
   known(queryClient, (now) => ({ ...now, todaysId: note.id }));
   return note;

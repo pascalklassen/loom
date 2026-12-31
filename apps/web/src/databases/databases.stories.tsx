@@ -14,9 +14,11 @@ import {
   table,
   value,
   valueOf,
+  newPage,
+  closeOpen,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
-import { titleOf, writingOn, type Loaded } from "../../.storybook/page-story.ts";
+import { titleOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { ids } from "../../.storybook/sidebar-data.ts";
 import { samplePage } from "../pages/page-samples.ts";
@@ -64,7 +66,7 @@ export const TenRows = meta.story({
   ...gardenJobs(),
   play: async ({ canvas }) => {
     const rows = within(await table(canvas));
-    await expect(rows.getAllByRole("row")).toHaveLength(11);
+    await expect(rows.getAllByRole("rowheader")).toHaveLength(10);
     await expect(await value(canvas, "Due of Mend the fence")).toHaveTextContent("Today");
     const tree = within(await canvas.findByRole("list", { name: "Projects" }));
     await expect(tree.getByRole("link", { name: "Jobs in the garden" })).toBeVisible();
@@ -262,32 +264,38 @@ export const MakingNotUndone = meta.story({
   },
 });
 
-/** New puts a row on top, with the caret in its title. */
+const addRow = (canvas: Canvas) => canvas.getByRole("button", { name: "Add a row" });
+
+/** New opens a row as the View says, on top of the others, with the caret in its title. */
 export const NewRowNamed = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    const page = within(canvas.getByRole("main"));
-    await userEvent.click(page.getByRole("button", { name: "New row" }));
-    const field = page.getByRole("textbox", { name: "Title" });
-    await expect(field).toHaveFocus();
-    await expect(field).toHaveValue("");
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await newPage(canvas);
+    await expect(rowTitles(canvas)[0]).toBe("Untitled");
+    await userEvent.keyboard("Rake the leaves");
+    await waitFor(() => expect(rowTitles(canvas)[0]).toBe("Rake the leaves"));
+    await closeOpen(canvas);
+    await waitFor(() =>
+      expect(canvas.getByRole("link", { name: "Rake the leaves" })).toHaveFocus(),
+    );
+    await expect(rowTitles(canvas)).toHaveLength(11);
   },
 });
 
-/** Enter would keep its title alone; Tab goes on to its first value. */
+/** At the end of the rows Enter would keep its title alone; Tab goes on to its first value. */
 export const NewRow = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    const page = within(canvas.getByRole("main"));
-    await userEvent.click(page.getByRole("button", { name: "New row" }));
-    await expect(page.getByRole("textbox", { name: "Title" })).toHaveFocus();
+    await userEvent.click(addRow(canvas));
+    await expect(canvas.getByRole("textbox", { name: "Title" })).toHaveFocus();
     await userEvent.keyboard("Rake the leaves{Tab}");
     await waitFor(() =>
       expect(canvas.getByRole("textbox", { name: "Who of Rake the leaves" })).toHaveFocus(),
     );
-    await expect(rowTitles(canvas)[0]).toBe("Rake the leaves");
+    await expect(rowTitles(canvas).at(-1)).toBe("Rake the leaves");
     await userEvent.keyboard("Kim{Enter}");
     await expect(await value(canvas, "Who of Rake the leaves")).toHaveTextContent("Kim");
   },
@@ -298,10 +306,10 @@ export const RowsTypedOneAfterTheOther = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.click(addRow(canvas));
     await userEvent.keyboard("Rake the leaves{Enter}Net the pond{Enter}Oil the gate{Enter}");
     const typed = ["Rake the leaves", "Net the pond", "Oil the gate"];
-    await waitFor(() => expect(rowTitles(canvas).slice(0, 3)).toEqual(typed));
+    await waitFor(() => expect(rowTitles(canvas).slice(10, 13)).toEqual(typed));
     await expect(canvas.getByRole("textbox", { name: "Title" })).toHaveFocus();
     await expect(rowTitles(canvas)).toHaveLength(14);
     await waitFor(() => expect(canvas.getByRole("link", { name: "Oil the gate" })).toBeVisible());
@@ -309,11 +317,28 @@ export const RowsTypedOneAfterTheOther = meta.story({
     await expect(rowTitles(canvas)).toHaveLength(13);
     await expect(canvas.getByRole("link", { name: "Oil the gate" })).toHaveFocus();
     // The next one, half typed.
-    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.click(addRow(canvas));
     await userEvent.keyboard("Turn the soil{Enter}Mulch the ro");
     await waitFor(() => expect(canvas.getByRole("link", { name: "Turn the soil" })).toBeVisible());
-    // New starts on top again.
-    await expect(rowTitles(canvas).slice(0, 3)).toEqual(["Turn the soil", "", "Rake the leaves"]);
+    await expect(rowTitles(canvas).slice(-3)).toEqual(["Oil the gate", "Turn the soil", ""]);
+  },
+});
+
+/** Where more rows are under them, those that are typed stand under the last one that shows, and all show. */
+export const RowsTypedOverHiddenOnes = meta.story({
+  ...gardenJobs({ rows: sixtyRows }),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await userEvent.click(addRow(canvas));
+    await userEvent.keyboard("Rake the leaves{Enter}Net the pond{Enter}{Enter}");
+    await waitFor(() =>
+      expect(rowTitles(canvas).slice(50)).toEqual(["Rake the leaves", "Net the pond"]),
+    );
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Net the pond" })).toHaveFocus());
+    await expect(canvas.getByRole("button", { name: "Show 10 more" })).toBeVisible();
+    // Whoever goes on elsewhere still finds them there.
+    canvas.getByRole("button", { name: "New row" }).focus();
+    await expect(rowTitles(canvas)).toHaveLength(52);
   },
 });
 
@@ -325,7 +350,7 @@ export const TypedRowRefused = meta.story({
       mutationFn: () => Promise.reject(new Error("The disk is full.")),
     });
     await table(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.click(addRow(canvas));
     await userEvent.keyboard("Rake the leaves{Enter}");
     const said = await body().findByText("Couldn't make the row");
     await waitFor(() => expect(said).toBeVisible());
@@ -345,7 +370,7 @@ export const TypedBeforeTheRowIsThere = meta.story({
       mutationFn: () => made,
     });
     await table(canvas);
-    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.click(addRow(canvas));
     await userEvent.keyboard("Rake the leaves{Tab}Kim{Tab}");
     const place = { parentId: databasePage.id, position: -1 };
     make(samplePage(crypto.randomUUID(), "Rake the leaves", 0, place));
@@ -357,17 +382,37 @@ export const TypedBeforeTheRowIsThere = meta.story({
   },
 });
 
-/** The empty title of a new row. Esc leaves no row behind. */
+/** One that is closed as it came leaves nothing behind. */
 export const NewRowLeft = meta.story({
   ...gardenJobs(),
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
-    const page = within(canvas.getByRole("main"));
-    await userEvent.click(page.getByRole("button", { name: "New row" }));
+    const add = canvas.getByRole("button", { name: "New row" });
+    await userEvent.click(add);
+    await newPage(canvas);
     await expect(rowTitles(canvas)).toHaveLength(11);
-    await userEvent.keyboard("{Escape}");
-    await expect(rowTitles(canvas)).toHaveLength(10);
-    await expect(page.getByRole("button", { name: "New row" })).toHaveFocus();
+    await closeOpen(canvas);
+    await waitFor(() => expect(rowTitles(canvas)).toHaveLength(10));
+    await waitFor(() => expect(add).toHaveFocus());
+  },
+});
+
+/** The same for a title that is typed at the end of the rows: without one there is no row. */
+export const TypedRowLeft = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    for (const leave of ["{Escape}", "{Enter}"]) {
+      await userEvent.click(addRow(canvas));
+      await expect(rowTitles(canvas)).toHaveLength(11);
+      await userEvent.keyboard(leave);
+      await expect(rowTitles(canvas)).toHaveLength(10);
+      await expect(addRow(canvas)).toHaveFocus();
+    }
+    await userEvent.click(addRow(canvas));
+    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await newPage(canvas);
+    await expect(rowTitles(canvas)).toHaveLength(11);
   },
 });
 
@@ -452,7 +497,7 @@ export const RenamingTheTitle = meta.story({
     await waitFor(() => expect(known(loaded).setup.titleName).toBe("Job"));
     await expect(within(await table(canvas)).getByText("Job")).toBeInTheDocument();
     // What is typed for a new row goes by it as well.
-    await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await userEvent.click(addRow(canvas));
     await expect(await canvas.findByRole("textbox", { name: "Job" })).toHaveFocus();
   },
 });
@@ -872,12 +917,24 @@ export const NewOnAPhone = meta.story({
   },
 });
 
-/** The new row's title, typed over the list. */
+/** The new row's page covers the list. */
 export const NewRowOnAPhone = meta.story({
   ...gardenJobs(),
   globals: phone,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "New row" }));
+    await newPage(canvas);
+  },
+});
+
+/** Under the list a row for each line that is typed. */
+export const RowsTypedOnAPhone = meta.story({
+  ...gardenJobs(),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a row" }));
+    await userEvent.keyboard("Rake the leaves{Enter}");
+    await canvas.findByRole("link", { name: /^Rake the leaves/ });
     await expect(canvas.getByRole("textbox", { name: "Title" })).toHaveFocus();
   },
 });

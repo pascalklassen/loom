@@ -16,7 +16,7 @@ import { useAskedRows, useShownRows } from "./shown-rows.ts";
 import { dayMark, type DayMoves } from "./use-day-moves.tsx";
 import type { useStayingRow } from "./use-staying-row.ts";
 import type { ShownRows } from "./view-frame.tsx";
-import { ListRow, NewListRow } from "./view-list.tsx";
+import { ListRow } from "./view-list.tsx";
 
 /** How many of the rows without a day show at first, and how many more each time. */
 const withoutAtOnce = 10;
@@ -91,7 +91,6 @@ export function WithoutDay({
   on,
   byDay: { none },
   moves,
-  naming,
   staying,
   narrow,
   ...shown
@@ -99,8 +98,7 @@ export function WithoutDay({
   const factsOf = useRowFacts(shown);
   const key = `${viewId}:none`;
   const most = useAskedRows()(key);
-  const newRow = naming?.day === null ? naming : null;
-  if (none.length === 0 && !newRow) return null;
+  if (none.length === 0) return null;
   const isOpen = most !== undefined;
   const shows = ({ id }: Page, index: number) => isOpen && (index < most || id === staying);
   const rows = none.filter(shows);
@@ -126,12 +124,11 @@ export function WithoutDay({
           })}
         </Button>
       )}
-      <Fold open={rows.length > 0 || newRow !== null} className="flex flex-col">
+      <Fold open={rows.length > 0} className="flex flex-col">
         <ul
           aria-label={t("databases.view.withoutDay")}
           className={cn("mt-1 flex flex-col border-t", !narrow && "mx-2")}
         >
-          {newRow && <NewListRow naming={newRow} />}
           {rows.map((row) => (
             <ListRow
               key={row.id}

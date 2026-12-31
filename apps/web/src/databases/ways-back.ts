@@ -38,6 +38,8 @@ export interface Remembered {
   undo: () => void;
   /** Names that line, which goes once the act is taken back. */
   saidBy: (line: string | number) => void;
+  /** What it did is gone by itself, so there is nothing to take back. */
+  forget: () => void;
 }
 /** By the changes each made. */
 const remembered = new WeakMap<readonly number[], Remembered>();
@@ -60,6 +62,7 @@ export function remember(
       done.turn = done.turn.then(() => void take(done, act, false));
     },
     saidBy: (line) => (act.line = line),
+    forget: () => drop(done.back, act),
   };
 }
 

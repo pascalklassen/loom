@@ -11,6 +11,7 @@ import {
   phone,
   value,
   valueOf,
+  newPage,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
@@ -301,15 +302,34 @@ export const AGroupMovesAsItFolds = meta.story({
   },
 });
 
+/** Each group has a line of its own for rows that are typed. */
+export const TypedInAGroup = meta.story({
+  ...jobsIn({ groups: bySize }),
+  play: async ({ canvas, userEvent }) => {
+    const there = await group(canvas, "Half a day");
+    await userEvent.click(canvas.getByRole("button", { name: "Add a row in Half a day" }));
+    await userEvent.keyboard("Paint the shed{Enter}Oil the gate{Enter}{Enter}");
+    const last = await canvas.findByRole("link", { name: "Oil the gate" });
+    await waitFor(() => expect(last).toHaveFocus());
+    const its = within(last.closest("tbody")!);
+    await expect(last.closest("tbody")).toContainElement(there);
+    await expect(
+      its
+        .getAllByRole("rowheader")
+        .slice(-2)
+        .map(({ textContent }) => textContent),
+    ).toEqual([expect.stringContaining("Paint the shed"), expect.stringContaining("Oil the gate")]);
+  },
+});
+
 /** A row that is made in a group is in it from the start. */
 export const NewInAGroup = meta.story({
   ...jobsIn({ groups: bySize }),
   play: async ({ canvas, userEvent, loaded }) => {
     await group(canvas, "Half a day");
     await userEvent.click(canvas.getByRole("button", { name: "New in Half a day" }));
-    const title = await canvas.findByRole("textbox", { name: "Title" });
-    await waitFor(() => expect(title).toHaveFocus());
-    await userEvent.type(title, "Paint the shed{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Paint the shed");
     const made = await canvas.findByRole("link", { name: "Paint the shed" });
     await expect(made.closest("tbody")).toContainElement(await group(canvas, "Half a day"));
     await expect(

@@ -24,6 +24,62 @@ async function openAsPage(window: Page, title: string): Promise<void> {
   await window.getByRole("menuitem", { name: "Open as a page" }).click();
 }
 
+/** A window of the app keeps the steps of each of its tabs itself, so the browser's own Back leads nowhere. */
+const stepBack = (window: Page) =>
+  window.getByRole("button", { name: "Back", exact: true }).click();
+
+/** What New opened, typed and closed. */
+async function typeInNewRow(window: Page, title: string): Promise<void> {
+  const field = window.getByLabel("Row", { exact: true }).getByLabel("Page title");
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("");
+  await window.keyboard.type(title);
+  await window.keyboard.press("Escape");
+  await expect(field).toHaveCount(0);
+}
+
+test("New opens a row, which goes again unless something is written in it", async ({ window }) => {
+  await addPlainProject(window, "Garden");
+  await addDatabase(window, "Jobs");
+  const main = window.getByRole("main");
+  const add = main.getByRole("button", { name: "New row" });
+  await expect(main.getByText("No rows yet.")).toBeVisible();
+  await add.click();
+  await expect(main.getByRole("link", { name: "Untitled" })).toBeVisible();
+  await typeInNewRow(window, "");
+  await expect(main.getByText("No rows yet.")).toBeVisible();
+  await expect(add).toBeFocused();
+
+  // On its own page and back it is still the same new one.
+  await add.click();
+  await window.getByRole("link", { name: "Open Untitled as a page" }).click();
+  await expect(topBar(window).getByRole("button", { name: "More for Untitled" })).toBeVisible();
+  await expect(main.getByRole("textbox", { name: "Page title" })).toBeFocused();
+  await stepBack(window);
+  await typeInNewRow(window, "");
+  await expect(main.getByText("No rows yet.")).toBeVisible();
+
+  // The last letters are still on their way as it closes.
+  await add.click();
+  await typeInNewRow(window, "Mend the fence");
+  await expect(main.getByRole("link", { name: "Mend the fence" })).toBeFocused();
+  // One of its values alone keeps it too.
+  await main.getByRole("button", { name: "Add a Property" }).click();
+  await window.keyboard.type("Done");
+  await window.getByRole("dialog").getByRole("button", { name: "Checkbox" }).click();
+  await add.click();
+  const row = window.getByLabel("Row", { exact: true });
+  await expect(row.getByLabel("Page title")).toBeFocused();
+  await row.getByRole("checkbox", { name: /^Done/ }).click();
+  await window.keyboard.press("Escape");
+  await expect(row).toHaveCount(0);
+  await window.reload();
+  await expect(main.getByRole("rowheader").getByRole("link")).toHaveText([
+    "Untitled",
+    "Mend the fence",
+  ]);
+});
+
 test("a Database takes rows from the person and from Claude, whose turn is undone", async ({
   window,
 }) => {
@@ -46,8 +102,8 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
     }
     await expect(main.getByRole("button", { name, exact: true })).toBeFocused();
   }
-  // From New over the title to its values, by the keyboard alone.
-  await main.getByRole("button", { name: "New row" }).click();
+  // From the line under the rows over the title to its values, by the keyboard alone.
+  await main.getByRole("button", { name: "Add a row" }).click();
   await window.keyboard.type("Mend the fence");
   await window.keyboard.press("Tab");
   await expect(main.getByRole("textbox", { name: "Who of Mend the fence" })).toBeFocused();
@@ -96,7 +152,7 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
   await treeRow(nav, "Jobs").click();
   await expect(row("Turn the compost")).toContainText("Robin");
   await expect(row("Mend the fence")).toContainText("Robin");
-  await window.goBack();
+  await stepBack(window);
   await summary.getByRole("button", { name: "Undo Page changes" }).click();
   await treeRow(nav, "Jobs").click();
   await expect(row("Mend the fence")).toContainText("Kim");
@@ -115,7 +171,7 @@ test("several rows are changed, moved and deleted in one act each, which comes b
   await main.getByRole("button", { name: "Add a Property" }).click();
   await window.keyboard.type("Who");
   await window.getByRole("dialog").getByRole("button", { name: "Text" }).click();
-  await main.getByRole("button", { name: "New row" }).click();
+  await main.getByRole("button", { name: "Add a row" }).click();
   for (const title of ["Fence", "Gate", "Path", "Shed"]) {
     await window.keyboard.type(title);
     await window.keyboard.press("Enter");
@@ -192,7 +248,7 @@ test("cells are picked, copied, pasted and filled, in a Database and in a Page's
   const row = (name: string) =>
     main.getByRole("row").filter({ has: window.getByRole("link", { name, exact: true }) });
   const bar = main.getByRole("group", { name: "Selected cells" });
-  await main.getByRole("button", { name: "New row" }).click();
+  await main.getByRole("button", { name: "Add a row" }).click();
   for (const title of ["Fence", "Gate", "Path"]) {
     await window.keyboard.type(title);
     await window.keyboard.press("Enter");
@@ -291,7 +347,7 @@ test("rows are Tasks once a Database has a Status, and their links count as link
   }
   const jobs = new URL(window.url()).pathname;
   const main = window.getByRole("main");
-  await main.getByRole("button", { name: "New row" }).click();
+  await main.getByRole("button", { name: "Add a row" }).click();
   await window.keyboard.type("Mend the fence");
   await window.keyboard.press("Enter");
   const row = (name: string) =>
@@ -373,7 +429,7 @@ test("rows are Tasks once a Database has a Status, and their links count as link
   await expect(row("Lay the path")).toContainText("On hold");
   await expect(row("Water the beans")).toContainText("To do");
   await expect(row("Mend the fence")).toContainText("On hold");
-  await window.goBack();
+  await stepBack(window);
   await summary.getByRole("button", { name: "Undo Page changes" }).click();
   await treeRow(nav, "Jobs").click();
   await expect(row("Mend the fence")).toContainText("Waiting");
@@ -397,8 +453,8 @@ test("a Database is seen in several Views, which the person and Claude make", as
     await window.getByRole("dialog").getByRole("button", { name: type }).click();
     await expect(main.getByRole("button", { name, exact: true })).toBeFocused();
   }
-  for (const title of ["Lay the path", "Water the beans", "Mend the fence"]) {
-    await main.getByRole("button", { name: "New row" }).click();
+  for (const title of ["Mend the fence", "Water the beans", "Lay the path"]) {
+    await main.getByRole("button", { name: "Add a row" }).click();
     await window.keyboard.type(title);
     await window.keyboard.press("Enter");
     // The next one waits for its title; without one it is over.
@@ -482,7 +538,7 @@ test("a Database is seen in several Views, which the person and Claude make", as
   await expect(main.getByRole("tab")).toHaveText(["Done", "Table", "To do"]);
   // It is the first one now, so it opens first.
   await expect(titles).toHaveText(["Mend the fence"]);
-  await window.goBack();
+  await stepBack(window);
   await summary.getByRole("button", { name: "Undo Page changes" }).click();
   await treeRow(nav, "Jobs").click();
   await expect(main.getByRole("tab")).toHaveText(["Table", "To do"]);
@@ -499,10 +555,10 @@ test("changing a Property loses nothing, whoever changes it", async ({ window })
   const takes = (title: string) =>
     main.getByRole("button", { name: new RegExp(`^Takes of ${title}: `) });
   for (const [title, long] of [
-    ["Lay the path", "a day"],
     ["Mend the fence", "3.5"],
+    ["Lay the path", "a day"],
   ] as const) {
-    await main.getByRole("button", { name: "New row" }).click();
+    await main.getByRole("button", { name: "Add a row" }).click();
     await window.keyboard.type(title);
     await window.keyboard.press("Enter");
     await takes(title).click();
@@ -561,7 +617,7 @@ test("changing a Property loses nothing, whoever changes it", async ({ window })
   await treeRow(nav, "Jobs").click();
   await expect(main.getByRole("link", { name: "Lay the path" })).toBeVisible();
   await expect(column("Takes")).toBeHidden();
-  await window.goBack();
+  await stepBack(window);
   await summary.getByRole("button", { name: "Undo Page changes" }).click();
   await treeRow(nav, "Jobs").click();
   await expect(takes("Lay the path")).toHaveText("a day");
@@ -576,7 +632,7 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
   await window.keyboard.type("Takes");
   await window.getByRole("dialog").getByRole("button", { name: "Text" }).click();
   const takes = main.getByRole("button", { name: /^Takes of Lay the path: / });
-  await main.getByRole("button", { name: "New row" }).click();
+  await main.getByRole("button", { name: "Add a row" }).click();
   await window.keyboard.type("Lay the path");
   await window.keyboard.press("Enter");
   await takes.click();
@@ -631,7 +687,8 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
 
   // The row's own history has its value, too. The row takes the place of the history first.
   await main.getByRole("link", { name: "Lay the path" }).click();
-  await main.getByRole("link", { name: "Open Lay the path as a page" }).click();
+  // It stands beside the page, not in it.
+  await window.getByRole("link", { name: "Open Lay the path as a page" }).click();
   await claudes("Lay the path");
   await expect(old.getByText("a day", { exact: true })).toHaveRole("deletion");
   await old.getByRole("button", { name: "Restore this Version" }).click();
@@ -741,8 +798,7 @@ test("a board's cards go from column to column, by the person and by Claude", as
   await expect(cards("In progress")).toHaveCount(0);
   for (const title of ["Lay the path", "Mend the fence", "Water the beans"]) {
     await main.getByRole("button", { name: "New in To do" }).click();
-    await window.keyboard.type(title);
-    await window.keyboard.press("Enter");
+    await typeInNewRow(window, title);
     await expect(main.getByRole("link", { name: title })).toBeFocused();
   }
   await expect(cards("To do")).toHaveText(["Water the beans", "Mend the fence", "Lay the path"]);
@@ -788,7 +844,7 @@ test("a board's cards go from column to column, by the person and by Claude", as
   await main.getByRole("tab", { name: "Board" }).click();
   await expect(main.getByRole("button", { name: /^To do 0/ })).toBeVisible();
   await expect(cards("Done")).toHaveText(["Mend the fence", "Water the beans", "Lay the path"]);
-  await window.goBack();
+  await stepBack(window);
   await summary.getByRole("button", { name: "Undo Page changes" }).click();
   await treeRow(nav, "Jobs").click();
   await main.getByRole("tab", { name: "Board" }).click();
@@ -818,7 +874,7 @@ test("a Formula adds up the rows of another Database that link to its row", asyn
     ["Dig", "3"],
     ["Haul", "5"],
   ] as const) {
-    await main.getByRole("button", { name: "New row" }).click();
+    await main.getByRole("button", { name: "Add a row" }).click();
     await window.keyboard.type(name);
     await window.keyboard.press("Enter");
     await main.getByRole("button", { name: `Hours of ${name}: ` }).click();
@@ -886,7 +942,7 @@ test("a View in a Page is set up from two windows, and each takes back its own",
     return { text, setTo, board: text.getByText("A board needs a Status or a Choice") };
   };
   const here = viewIn(window);
-  await here.text.getByRole("button", { name: "New row" }).click();
+  await here.text.getByRole("button", { name: "Add a row" }).click();
   await window.keyboard.type("Mend the fence");
   await window.keyboard.press("Enter");
   await window.keyboard.press("Escape");
@@ -941,7 +997,7 @@ test("a Page with a View comes with all of it at once, and the one before stays 
   await ui.keyboard.type("Jobs");
   await ui.getByRole("option", { name: /^New Database “Jobs”/ }).click();
   const text = ui.getByRole("textbox", { name: "Text" });
-  await text.getByRole("button", { name: "New row" }).click();
+  await text.getByRole("button", { name: "Add a row" }).click();
   await ui.keyboard.type("Mend the fence");
   await ui.keyboard.press("Enter");
   await ui.keyboard.press("Escape");
@@ -1001,7 +1057,7 @@ test("rows and Pages start from Templates, which are in no list of Pages", async
   await window.keyboard.type("Who");
   await window.getByRole("dialog").getByRole("button", { name: "Text" }).click();
   await expect(main.getByRole("button", { name: "Who", exact: true })).toBeFocused();
-  await main.getByRole("button", { name: "New row" }).click();
+  await main.getByRole("button", { name: "Add a row" }).click();
   await window.keyboard.type("Prune the pear");
   await window.keyboard.press("Tab");
   await window.keyboard.type("Kim");
@@ -1026,13 +1082,11 @@ test("rows and Pages start from Templates, which are in no list of Pages", async
   await expect(row("Prune the pear")).toBeVisible();
   await expect(row("Pruning")).toHaveCount(0);
   await main.getByRole("button", { name: "New row" }).click();
-  await window.keyboard.type("Prune the plum");
-  await window.keyboard.press("Enter");
+  await typeInNewRow(window, "Prune the plum");
   await expect(row("Prune the plum")).toContainText("Kim");
   await main.getByRole("button", { name: "Templates" }).click();
   await window.getByRole("dialog").getByRole("button", { name: "Empty" }).click();
-  await window.keyboard.type("Rake the leaves");
-  await window.keyboard.press("Enter");
+  await typeInNewRow(window, "Rake the leaves");
   await expect(row("Rake the leaves")).toBeVisible();
   await expect(row("Rake the leaves")).not.toContainText("Kim");
   await openAsPage(window, "Prune the plum");
@@ -1061,8 +1115,8 @@ test("what is due shows on Home and in All tasks until it is done", async ({ win
   );
   await treeRow(nav, "Jobs").click();
   const main = window.getByRole("main");
-  for (const title of ["Mend the fence", "Lay the path"]) {
-    await main.getByRole("button", { name: "New row" }).click();
+  for (const title of ["Lay the path", "Mend the fence"]) {
+    await main.getByRole("button", { name: "Add a row" }).click();
     await window.keyboard.type(title);
     await window.keyboard.press("Enter");
     await window.keyboard.press("Enter");
@@ -1076,7 +1130,7 @@ test("what is due shows on Home and in All tasks until it is done", async ({ win
   await nav.getByRole("link", { name: "All tasks" }).click();
   const group = (name: string) => main.getByRole("list", { name }).getByRole("link");
   await expect(group("No date")).toHaveText(["Lay the path", "Mend the fence"]);
-  await window.goBack();
+  await stepBack(window);
   await main.getByRole("button", { name: "Until", exact: true }).click();
   await window.getByRole("menuitem", { name: "Due date" }).click();
   await expect(main.getByRole("button", { name: "Due date Until" })).toBeVisible();

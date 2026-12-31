@@ -12,7 +12,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { RowIcon } from "../pages/page-icon.tsx";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
-import { isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
+import { AddRows, isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
 import { RowTitleField, useIsRenamed } from "./rename-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
@@ -43,8 +43,12 @@ export interface InGroups {
   /** Null where the rows stand in no groups. */
   groups: RowGroups | null;
   moves: CardMoves;
-  /** Starts a new row in this group; null where the Database takes none, or there is no telling what puts it there. */
+  /** Opens a new row in this group; null where the Database takes none, or there is no telling what puts it there. */
   startIn: GroupActs["startIn"];
+  /** Has new ones typed after the rows, or those of a group; null where that can't be. */
+  addRows: ((from: HTMLElement, group?: RowGroup) => void) | null;
+  /** The new row that gets its title. */
+  naming: Naming | null;
   totals: Totals;
   /** Null where the View shows no sub-items. */
   sub: SubItems | null;
@@ -67,6 +71,7 @@ export function ViewList({
   groups,
   moves,
   startIn,
+  addRows,
   totals,
   sub,
   subItemsOf,
@@ -85,7 +90,6 @@ export function ViewList({
     };
   };
   const drawnNew = (each: Naming) => <NewListRow naming={each} sub={sub} />;
-  if (rows.length === 0 && !naming) return null;
   if (groups) {
     return (
       <div role="group" aria-label={label} className="flex flex-col gap-2">
@@ -160,6 +164,13 @@ export function ViewList({
                     drawnNew,
                   )}
                 </ul>
+                {addRows && canStartIn(groups, group) && (
+                  <AddRows
+                    group={group.name}
+                    start={(at) => addRows(at, group)}
+                    className="mt-1.5 -ml-2.5 touch:-ml-3.5"
+                  />
+                )}
                 <ShowMoreRows
                   of={cardsOf(view.id, group.id)}
                   hidden={group.hidden}
@@ -175,38 +186,43 @@ export function ViewList({
     );
   }
   return (
-    <GlidingItems>
-      <ul aria-label={label} className="flex flex-col border-t">
-        {withNew(
-          rows,
-          naming,
-          (row) => (
-            <ListRow
-              key={row.id}
-              row={row}
-              sub={sub}
-              {...says(row.id)}
-              colour={colourOf(row.id)}
-              isDragged={order.isDragged(row.id)}
-              line={order.lineAt(row.id)}
-              depth={order.depthAt(row.id)}
-              {...order.source(row.id)}
-              {...order.target(row.id)}
-              onKeyDown={order.onKeyDown(row.id)}
-            >
-              <RowButtons row={row} properties={properties} className="max-w-1/2 justify-end" />
-              <RowMenu row={row} order={order} sub={subItemsOf(row)} />
-            </ListRow>
-          ),
-          drawnNew,
-        )}
-      </ul>
-    </GlidingItems>
+    <>
+      {(rows.length > 0 || naming) && (
+        <GlidingItems>
+          <ul aria-label={label} className="flex flex-col border-t">
+            {withNew(
+              rows,
+              naming,
+              (row) => (
+                <ListRow
+                  key={row.id}
+                  row={row}
+                  sub={sub}
+                  {...says(row.id)}
+                  colour={colourOf(row.id)}
+                  isDragged={order.isDragged(row.id)}
+                  line={order.lineAt(row.id)}
+                  depth={order.depthAt(row.id)}
+                  {...order.source(row.id)}
+                  {...order.target(row.id)}
+                  onKeyDown={order.onKeyDown(row.id)}
+                >
+                  <RowButtons row={row} properties={properties} className="max-w-1/2 justify-end" />
+                  <RowMenu row={row} order={order} sub={subItemsOf(row)} />
+                </ListRow>
+              ),
+              drawnNew,
+            )}
+          </ul>
+        </GlidingItems>
+      )}
+      {addRows && <AddRows start={addRows} className="mt-1.5 -ml-2.5 self-start touch:-ml-3.5" />}
+    </>
   );
 }
 
-/** Its new row, while it gets its title: on top, or right under the row it is a sub-item of. */
-export const NewListRow = ({ naming, sub = null }: { naming: Naming; sub?: SubItems | null }) => (
+/** Its new row, while it gets its title. */
+const NewListRow = ({ naming, sub = null }: { naming: Naming; sub?: SubItems | null }) => (
   <li className="flex min-h-13 items-center border-b">
     {/* Its words start where the titles under it do. */}
     <div className="-mx-2 flex min-w-0 flex-1">

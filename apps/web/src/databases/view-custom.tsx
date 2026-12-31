@@ -16,7 +16,6 @@ import { pageLink } from "../shell/links.ts";
 import { restore, useRestoring } from "../trash/deleting.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import type { OpenDatabase } from "./database-query.ts";
-import { NewRowTitle } from "./new-row.tsx";
 import { useSetupStays } from "./only-to-read.ts";
 import { useOpenRow } from "./row-link.tsx";
 import { RowsOpen } from "./rows-beside.ts";
@@ -53,14 +52,9 @@ export function ViewCustom({
   /** Those it could have. */
   blocks: readonly Page[];
 }) {
-  const { view, change, naming } = shown;
+  const { view, change } = shown;
   return (
     <div className="flex flex-col gap-3">
-      {naming && (
-        <div className="flex min-h-11 items-center rounded-xl bg-popover px-1 shadow-card">
-          <NewRowTitle naming={naming} />
-        </div>
-      )}
       {block ? (
         <DrawnBy key={block.id} block={block} {...shown} />
       ) : (

@@ -18,6 +18,8 @@ import {
   titleIn,
   value,
   valueOf,
+  newPage,
+  closeOpen,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
@@ -1048,10 +1050,13 @@ export const NewRowThatFits = meta.story({
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    await userEvent.keyboard("Oil the gate{Enter}Mow the lawn{Enter}{Escape}");
+    const page = within(await newPage(canvas));
+    await userEvent.keyboard("Mow the lawn");
+    await waitFor(() => expect(rowTitles(canvas)[0]).toBe("Mow the lawn"));
+    await expect(await page.findByRole("button", { name: /^Size of/ })).toHaveTextContent("Small");
+    await closeOpen(canvas);
     await waitFor(() => expect(canvas.getByRole("link", { name: "Mow the lawn" })).toHaveFocus());
-    await expect(rowTitles(canvas).slice(0, 2)).toEqual(["Oil the gate", "Mow the lawn"]);
-    await expect(await value(canvas, "Size of Oil the gate")).toHaveTextContent("Small");
+    await expect(rowTitles(canvas)[0]).toBe("Mow the lawn");
     await userEvent.click(canvas.getByRole("button", { name: /^Sort/ }));
     // Without a day they are the last ones.
     await waitFor(() =>

@@ -9,7 +9,6 @@ import {
   cardSizes,
   chartKinds,
   groupSteps,
-  noValueColumn,
   pageTitle,
   rowsIn,
   templatesOf,
@@ -105,12 +104,13 @@ import { addProperty } from "./property-changes.ts";
 import { RenamesRows } from "./rename-row.tsx";
 import { OpeningSign } from "./opening-sign.tsx";
 import { usePropertyPanel } from "./property-panel.tsx";
+import { discardUnwritten } from "./new-rows.ts";
 import { useOpenRow } from "./row-link.tsx";
 import { RowsOpen, useTellOpening } from "./rows-beside.ts";
 import { SelectsRows } from "./selected-rows.tsx";
 import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
 import { OnPaper, useShownRows } from "./shown-rows.ts";
-import { useBoardColumns } from "./use-board-columns.ts";
+import { cardsOf, useBoardColumns } from "./use-board-columns.ts";
 import { ColoursPanel } from "./colours-panel.tsx";
 import { QuickEntryPanel } from "./quick-entry-panel.tsx";
 import { AddSprintsPanel } from "./add-sprints-panel.tsx";
@@ -199,8 +199,6 @@ export interface ShownRows {
   /** Which rows fit isn't known yet, so none show and none are counted. */
   unsure: boolean;
   today: Day;
-  /** The new row on top, while it gets its title. */
-  naming: Naming | null;
   order: RowOrder;
 }
 
@@ -234,6 +232,7 @@ export function ViewFrame({
   const thisPage = inPage?.page;
   // Each row of a feed has a text of its own to draw.
   const atOnce = inPage || tile || view.layout === "feed" ? rowsAtOnceInPage : rowsAtOnce;
+  const inGroupAtOnce = inPage || tile ? rowsAtOnceInPage : groupRowsAtOnce;
   const queryClient = useQueryClient();
   const router = useRouter();
   const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
@@ -299,7 +298,7 @@ export function ViewFrame({
   const slowDays = useAfter(daysWait, spinnerAfterMs);
   const {
     rows: listed,
-    stayOnTop,
+    stayNew,
     placed,
     stay,
     letGo,
@@ -315,8 +314,7 @@ export function ViewFrame({
   const lines = nesting && !groupedBy ? nesting.nest(listed) : null;
   /** Those that stand in no groups, as they are drawn. */
   const standing = lines ? lines.map(({ row }) => row) : listed;
-  // However many rows are typed one after the other, all of them show.
-  const most = Math.max(useMost(view.id, atOnce), typedRows.length);
+  const most = useMost(view.id, atOnce);
   const rows = standing.slice(0, most);
   const isSorted = sortsOf(setup, view).length > 0;
   const next = standing[most]?.id ?? null;
@@ -389,41 +387,66 @@ export function ViewFrame({
     const value = valueOfNew(groupedBy, groupNamed(groupedBy, id, {}), today);
     return value === undefined ? {} : { [groupedBy.by.id]: value };
   };
+  /** The person is at this new row, which stays where it was made: on top, or right after another. */
+  const cameToNew = (made: Page, column: string | undefined, after?: string) => {
+    if (groupedBy && column !== undefined) {
+      groups?.hold(made.id, heldIn(column)[groupedBy.by.id] ?? null);
+    }
+    stayNew(made.id, after);
+  };
+  const isOpening = useRef(false);
+  /** Makes a row and opens it, to be written there. It goes again if nothing is (new-rows.ts). */
+  const open = async (at: HTMLElement, { column, day, template = every ?? null }: Opened = {}) => {
+    // A second press on New means the same row.
+    if (isOpening.current) return;
+    isOpening.current = true;
+    const values = newValues(template);
+    if (on && day) values[on.id] = day;
+    const here = router.state.location.pathname;
+    const made = await makeRow(queryClient, page, "", {
+      template,
+      values: { ...values, ...(column === undefined ? {} : heldIn(column)) },
+      opensFrom: at,
+    });
+    isOpening.current = false;
+    if (!made) return;
+    // Whoever went on to something else meanwhile is at that.
+    if (router.state.location.pathname !== here)
+      return void discardUnwritten(queryClient, router, made.id);
+    cameToNew(made, column);
+    openRow(made);
+  };
   const { naming, start } = useNaming(
-    async (title, pressed, { column, day, parent, template = every ?? null, under }) => {
-      const values = newValues(template);
-      if (on && day) values[on.id] = day;
+    async (title, pressed, { column, parent, after, under }) => {
+      const template = every ?? null;
       const made = await makeRow(queryClient, page, title, {
         template,
         values: {
-          ...values,
+          ...newValues(template),
           ...(column === undefined ? {} : heldIn(column)),
           ...(nesting && parent !== undefined ? { [nesting.by.id]: [parent] } : {}),
         },
-        under,
+        under: under ?? after,
       });
-      // Whoever left it for something else is at that.
-      if (made && pressed) {
-        if (groupedBy && column !== undefined) {
-          groups?.hold(made.id, heldIn(column)[groupedBy.by.id] ?? null);
-        }
-        stayOnTop(made.id);
-        // Where a new one is made by itself, and not line by line, the rest of it comes next.
-        if (pressed === "enter" && (isGallery || hasDays(view.layout))) openRow(made);
+      if (made) {
+        // However many are typed one after the other, all of them show.
+        const { most: asked, show } = useShownRows.getState();
+        const of = column === undefined ? view.id : cardsOf(view.id, column);
+        show(of, (asked[of] ?? (column === undefined ? atOnce : inGroupAtOnce)) + 1);
       }
+      // Whoever left it for something else is at that.
+      if (made && pressed) cameToNew(made, column, after);
       return made;
     },
     // Only in a table a value is changed where it stands.
     isTable ? properties[0] : undefined,
     titleNameOf(setup),
-    inLines && !keepsDailyNotes,
   );
   const columns = useBoardColumns({
     view,
     by,
     rows: listed,
     valuesOf,
-    withNone: naming?.column === noValueColumn,
     staying,
   });
   const groups = useRowGroups({
@@ -434,10 +457,9 @@ export function ViewFrame({
     fitting,
     valuesOf,
     today,
-    atOnce: inPage || tile ? rowsAtOnceInPage : groupRowsAtOnce,
+    atOnce: inGroupAtOnce,
     staying,
     typed: typedRows,
-    newIn: naming?.column,
     nest: nesting?.nest ?? null,
   });
   const sub = useSubItems({
@@ -473,12 +495,14 @@ export function ViewFrame({
     letGo,
     sub: groups ? sub : null,
   });
-  /** Has a new card start in this column, which folds open for it; where one shows, none is folded. */
-  const startIn = (column: string, at: HTMLElement, template?: Page | null, parent?: string) => {
-    if (!(narrow && isBoard) && view.folded.some((id) => id === column)) {
-      change({ folded: view.folded.filter((id) => id !== column) });
-    }
-    start(at, { column, template, parent });
+  /** A column or a group folds open for a new row in it; where one column shows, none is folded. */
+  const unfold = (column: string) => {
+    if ((narrow && isBoard) || !view.folded.some((id) => id === column)) return;
+    change({ folded: view.folded.filter((id) => id !== column) });
+  };
+  const openIn = (column: string, at: HTMLElement, template?: Page | null) => {
+    unfold(column);
+    void open(at, { column, template });
   };
 
   const colourOf = useMemo(() => {
@@ -506,11 +530,21 @@ export function ViewFrame({
     colourOf,
     unsure,
     today,
-    naming,
     order,
   };
   const selects = { database, databaseId: page.id, viewId: view.id, rows: listed };
-  const mayStart = mayAdd && !keepsDailyNotes ? startIn : null;
+  const mayStart = mayAdd && !keepsDailyNotes ? openIn : null;
+  /** After the rows, or those of a group, new ones are typed one after the other. */
+  const addRows = (at: HTMLElement, group?: RowGroup) => {
+    const seen = group?.shown ?? rows;
+    const nested = group ? group.lines : (lines ?? []);
+    // Under the last one that is no sub-item, and has none that are still hidden.
+    const isCut = (nested[seen.length]?.depth ?? 0) > 0;
+    const tops = nested.slice(0, seen.length).filter(({ depth }) => depth === 0);
+    const last = nesting ? tops.at(isCut ? -2 : -1)?.row : seen.at(-1);
+    start(at, { atEnd: true, after: last?.id, column: group?.id });
+  };
+  const mayAddRows = mayStart && !unsure && !isNarrowed && !hidesControls && !onPaper;
   // Without rows there is nothing to add up.
   const shownTotals = fitting.length > 0 || unsure ? totals : { ...totals, all: [] };
   /** For a row's "…" where the View shows sub-items. A new one stands in the same group. */
@@ -519,8 +553,8 @@ export function ViewFrame({
     const mayHave = mayStart && (!group || (groups && canStartIn(groups, group)));
     const startUnder = (parent: string) => {
       const at = inView(`[data-row="${parent}"] [data-row-more]`)!;
-      if (group) startIn(group.id, at, undefined, parent);
-      else start(at, { parent });
+      if (group) unfold(group.id);
+      start(at, { parent, column: group?.id });
     };
     return sub.itemsOf(row, mayHave ? startUnder : null, !group);
   };
@@ -530,6 +564,8 @@ export function ViewFrame({
     groups,
     moves,
     startIn: mayStart,
+    addRows: mayAddRows ? addRows : null,
+    naming,
     totals: shownTotals,
     sub,
     subItemsOf,
@@ -738,17 +774,17 @@ export function ViewFrame({
       run: () => step !== view.calendar.step && change({ calendar: { step } }),
     })),
   };
-  /** Starts one where the View has its place for it; `template` as `NewRowButton` gives it. */
+  /** Opens one where the View has its place for it; `template` as `NewRowButton` gives it. */
   const startNew = (at: HTMLElement, template?: Page | null) => {
     // A day has at most one note.
     if (keepsDailyNotes && template === undefined) return void openToday(router);
     const used = template === undefined ? (every ?? null) : template;
     const values = { ...heldBy(used), ...newValues(used) };
     if (groupedBy) {
-      return startIn(groupOf(groupedBy, values[groupedBy.by.id]), at, template);
+      return openIn(groupOf(groupedBy, values[groupedBy.by.id]), at, template);
     }
     if (on) {
-      if (!isDaySettable(on)) return start(at, { day: null, template });
+      if (!isDaySettable(on)) return void open(at, { template });
       const held = values[on.id];
       const given = typeof held === "string" ? held : null;
       const shows = { at: dayAt(view.id, today), today };
@@ -756,11 +792,11 @@ export function ViewFrame({
         ? dayOfNewIn(given, { ...shows, step: timeline.step })
         : dayOfNew(given, { ...shows, narrow, step: view.calendar.step });
       useShownRows.getState().goTo(view.id, firstDay(day)!);
-      return start(at, { day, template });
+      return void open(at, { day, template });
     }
-    if (!by) return start(at, { template });
+    if (!by) return void open(at, { template });
     const column = narrow ? columns.picked?.id : undefined;
-    startIn(column ?? columnOfNew(by, values), at, template);
+    openIn(column ?? columnOfNew(by, values), at, template);
   };
   const drawnAsTable: TreeMenuItem[] = isChart
     ? [
@@ -1071,7 +1107,7 @@ export function ViewFrame({
                 unsure={unsure || daysWait}
                 startOn={
                   mayAdd && !keepsDailyNotes && isDaySettable(on)
-                    ? (day, at) => start(at, { day })
+                    ? (day, at) => void open(at, { day })
                     : null
                 }
               />
@@ -1145,7 +1181,6 @@ export function ViewFrame({
               </p>
             )}
             {listed.length === 0 &&
-              !naming &&
               noRows &&
               (isLaidOut || (isFigures && filtered) || (isChart && grouped.by)) && (
                 <p
@@ -1186,16 +1221,26 @@ export function ViewFrame({
   );
 }
 
-/** What a new row is started with. */
-interface Start {
+/** What a new row is opened with. */
+interface Opened {
   /** On a board the column, else the group, it is made in. */
   column?: string | undefined;
-  /** On a calendar: the day it is made on, or null where a Formula gives its day. */
-  day?: Day | null | undefined;
-  /** The row it is a sub-item of. */
-  parent?: string | undefined;
+  /** On a calendar and a timeline: the day it is made on. */
+  day?: Day | undefined;
   /** The Template it starts from, or null for none; else what every row starts from. */
   template?: Page | null | undefined;
+}
+
+/** What new rows are typed with. */
+interface Start {
+  /** The group they are made in. */
+  column?: string | undefined;
+  /** The row they are sub-items of. */
+  parent?: string | undefined;
+  /** They stand after all that show. */
+  atEnd?: true;
+  /** Then the row they come after, if there is any. */
+  after?: string | undefined;
 }
 
 /** Whether its values are typed where they stand (`TypedValue`). */
@@ -1206,7 +1251,6 @@ interface NewLine {
   line: number;
   title: string;
   making: boolean;
-  isNext: boolean;
   goesOn?: boolean;
 }
 /** New rows that are typed one after the other. */
@@ -1231,7 +1275,7 @@ interface Run {
 /**
  * The new row that gets its title: nothing is made before that is typed, so Esc
  * leaves nothing behind. `first` is the Property that Tab goes on to, `label` what titles
- * are called there. With `hasNext` Enter starts another one under it.
+ * are called there. Enter starts another one under it.
  */
 function useNaming(
   make: (
@@ -1241,7 +1285,6 @@ function useNaming(
   ) => Promise<Page | null>,
   first: Property | undefined,
   label: string,
-  hasNext: boolean,
 ): { naming: Naming | null; start: (from: HTMLElement, start?: Start) => void } {
   const [run, setRun] = useState<Run | null>(null);
   const nextLine = useRef(0);
@@ -1260,11 +1303,10 @@ function useNaming(
     }
     setMade(null);
   }, [made, first]);
-  const newLine = (isNext: boolean): NewLine => ({
+  const newLine = (): NewLine => ({
     line: (nextLine.current += 1),
     title: "",
     making: false,
-    isNext,
   });
   /** Another New may have been pressed meanwhile. */
   const changeRun = ({ now }: Run, change: (run: Run) => Run) =>
@@ -1276,7 +1318,7 @@ function useNaming(
 
   const keep = (of: Run, { line }: NewLine, title: string, by: "enter" | "tab" | null) => {
     already.current = null;
-    const startsNext = hasNext && by === "enter" && title !== "";
+    const startsNext = by === "enter";
     changeRun(of, (latest) => ({
       ...latest,
       lines: latest.lines.flatMap((each, index) => {
@@ -1285,7 +1327,7 @@ function useNaming(
         const kept = { ...each, title, making: true, goesOn };
         if (!startsNext || index < latest.lines.length - 1) return kept;
         of.now.typed = "";
-        return [kept, newLine(true)];
+        return [kept, newLine()];
       }),
     }));
     if (startsNext && line !== of.lines.at(-1)!.line) {
@@ -1323,7 +1365,6 @@ function useNaming(
     ...of.start,
     ...each,
     label,
-    hasNext,
     typed: (title) => {
       if (each.line === of.lines.at(-1)!.line) of.now.typed = title;
     },
@@ -1351,7 +1392,7 @@ function useNaming(
     start: (from, start = {}) => {
       startedFrom.current = from;
       const now = { turn: Promise.resolve(), waiting: 0, typed: "" };
-      setRun({ start, lines: [newLine(false)], now });
+      setRun({ start, lines: [newLine()], now });
     },
     naming: run && {
       ...asNaming(run, run.lines.at(-1)!),

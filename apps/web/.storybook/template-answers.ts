@@ -31,6 +31,8 @@ import { Transform } from "@tiptap/pm/transform";
 import { dailyNotesQuery } from "../src/daily-notes/daily-notes-query.ts";
 import { change, databaseQuery, withRow } from "../src/databases/database-query.ts";
 import { seedDatabase, seedNewDatabase, storyDay } from "../src/databases/database-samples.ts";
+import { glanceQuery } from "../src/pages/glance-query.ts";
+import { openingQuery } from "../src/pages/opening-query.ts";
 import {
   samplePage,
   SamplePageServer,
@@ -38,6 +40,7 @@ import {
   textAt,
 } from "../src/pages/page-samples.ts";
 import { pagesQuery } from "../src/pages/pages-query.ts";
+import { orpc } from "../src/rpc/client.ts";
 
 const pagesOf = (client: QueryClient): Page[] => client.getQueryData(pagesQuery.queryKey) ?? [];
 const pageOf = (client: QueryClient, id: string) => pagesOf(client).find((each) => each.id === id)!;
@@ -61,6 +64,7 @@ export function createPage(client: QueryClient, input: unknown): Page {
     under,
     // The window shows them by itself.
     values: _values,
+    draft: _draft,
     ...place
   } = input as PagePlace & {
     title?: string;
@@ -69,6 +73,7 @@ export function createPage(client: QueryClient, input: unknown): Page {
     from?: string | null;
     under?: string;
     values?: unknown;
+    draft?: true;
   };
   const there = pagesIn(pagesOf(client), place);
   const at = there.findIndex((each) => each.id === under);
@@ -94,7 +99,22 @@ export function createPage(client: QueryClient, input: unknown): Page {
     }
   }
   if (source) withTextOf(client, page, source);
+  client.setQueryData(orpc.database.madeBy.queryKey({ input: { pageId: id } }), null);
+  client.setQueryData(glanceQuery(page).queryKey, null);
+  client.setQueryData(openingQuery(page).queryKey, null);
   return page;
+}
+
+/** Lets go of a new row that says no more than its Template does. */
+export function discard(client: QueryClient, input: unknown): { discarded: boolean } {
+  const { pageId } = input as { pageId: string };
+  const page = pagesOf(client).find(({ id }) => id === pageId);
+  const { title, doc } = SamplePageServers.in(client).of(pageId);
+  if (!page || title !== "" || doc.textContent !== "") return { discarded: false };
+  client.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>
+    pages?.filter(({ id }) => id !== pageId),
+  );
+  return { discarded: true };
 }
 
 /** A copy without the row's Status and its dates. */

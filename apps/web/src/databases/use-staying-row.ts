@@ -30,8 +30,8 @@ export function useStayingRow(
   viewId: string,
 ): {
   rows: Page[];
-  /** The person is at this new row, which stands on top, under those they typed just before it. */
-  stayOnTop: (id: string) => void;
+  /** The person is at this new row, which stands on top or right after another, under those they typed just before it. */
+  stayNew: (id: string, after?: string) => void;
   /** The order was changed by hand. */
   placed: (id: string, before: string | null) => void;
   /** The person moved this one, in a sorted View too, and is at it now. */
@@ -89,12 +89,13 @@ export function useStayingRow(
   }, []);
   return {
     rows,
-    stayOnTop: (id) =>
+    stayNew: (id, after) =>
       setStaying((now) => {
         const above = now?.viewId === viewId ? (now.typed ?? []) : [];
         const newest = [...above, id];
         const others = ids.filter((each) => !newest.includes(each));
-        return { viewId, id, typed: newest, among: [...newest, ...others] };
+        const at = after === undefined ? 0 : others.indexOf(after) + 1;
+        return { viewId, id, typed: newest, among: others.toSpliced(at, 0, ...newest) };
       }),
     placed: (id, before) =>
       setStaying((now) => now && { ...now, among: inFrontOf(ids, id, before) }),

@@ -10,6 +10,8 @@ import {
   phone,
   value,
   valueOf,
+  newPage,
+  closeOpen,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
@@ -413,32 +415,35 @@ export const MoreCards = meta.story({
   },
 });
 
-/** New in a column starts the card there, with the caret in its title. */
+/** New in a column opens a card that stands there, with the caret in its title. */
 export const NewCard = meta.story({
   ...onBoard(),
   play: async ({ canvas, userEvent }) => {
-    const underWay = await column(canvas, "Under way");
+    await column(canvas, "Under way");
     await userEvent.click(canvas.getByRole("button", { name: "New in Under way" }));
-    const title = within(underWay).getByRole("textbox", { name: "Title" });
-    await waitFor(() => expect(title).toHaveFocus());
-    await expect(title).toHaveAttribute("placeholder", "Untitled");
+    await newPage(canvas);
+    await expect(cardsIn(canvas, "Under way")).toEqual(["Untitled", "Mend the fence"]);
   },
 });
 
-/** It stays in that column; Esc makes none and goes back to where it was started. */
+/** Closed as it was, it goes again; once it has a title it stays in that column. */
 export const NewCardKept = meta.story({
   ...onBoard(),
   play: async ({ canvas, userEvent, loaded }) => {
     await column(canvas, "Under way");
     const add = canvas.getByRole("button", { name: "New in Under way" });
     await userEvent.click(add);
-    await userEvent.keyboard("{Escape}");
+    await newPage(canvas);
+    await closeOpen(canvas);
     await waitFor(() => expect(add).toHaveFocus());
+    await expect(cardsIn(canvas, "Under way")).toEqual(["Mend the fence"]);
     await userEvent.click(add);
-    await userEvent.keyboard("Oil the gate{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Oil the gate");
     await waitFor(() =>
       expect(cardsIn(canvas, "Under way")).toEqual(["Oil the gate", "Mend the fence"]),
     );
+    await closeOpen(canvas);
     await waitFor(() => expect(canvas.getByRole("link", { name: "Oil the gate" })).toHaveFocus());
     const held = known(loaded).rows.at(-1)!.values;
     await expect(held[state.id]).toBe(idOf(state, "Under way"));
@@ -451,8 +456,8 @@ export const NewFromTheBar = meta.story({
   play: async ({ canvas, userEvent, loaded }) => {
     await canvas.findByRole("button", { name: "Not started 5 rows" });
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    const notStarted = within(await column(canvas, "Not started"));
-    await waitFor(() => expect(notStarted.getByRole("textbox", { name: "Title" })).toHaveFocus());
+    await newPage(canvas);
+    await expect(cardsIn(canvas, "Not started")).toContain("Untitled");
     await expect(viewNow(loaded).folded).toEqual([]);
   },
 });
@@ -643,7 +648,9 @@ export const NewOnAPhone = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Under way 1" }));
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    await userEvent.keyboard("Oil the gate{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Oil the gate");
+    await closeOpen(canvas);
     await waitFor(() =>
       expect(cardsIn(canvas, "Under way")).toEqual(["Oil the gate", "Mend the fence"]),
     );
@@ -697,7 +704,9 @@ export const NewInAFoldedColumnOnAPhone = meta.story({
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Under way 1" }));
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    await userEvent.keyboard("Oil the gate{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Oil the gate");
+    await closeOpen(canvas);
     await canvas.findByRole("button", { name: "Under way 2" });
     await expect(viewNow(loaded).folded).toEqual([idOf(state, "Under way")]);
   },

@@ -7,6 +7,7 @@ import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { seedQueryError } from "../../.storybook/story-data.ts";
+import type { PageCover } from "@loom/contract";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
 import { seedHistory, type SampleVersion } from "./history-samples.ts";
@@ -461,6 +462,41 @@ export const TheFirstIcon = meta.story({
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "Change the icon" })).toHaveTextContent("🌱"),
     );
+  },
+});
+
+const inColours = (...colours: [string, string]): PageCover => ({
+  of: { type: "gradient", colours, angle: 120 },
+  height: "low",
+  at: 50,
+});
+const covered: SampleVersion[] = [
+  { at: at(12, 9, 18, 40), content: { title: titled.now, doc: first } },
+  ...[inColours("#d9dee3", "#a9b4bf"), inColours("#2b2d42", "#8d6b94")].map((cover, index) => ({
+    at: at(12, 11 + index, 9, 5),
+    content: { title: titled.now, doc: first, style: { cover } },
+  })),
+  { at: at(12, 14, 21, 30), content: { title: titled.now, doc: first } },
+];
+
+/** It has the cover it had, and shows the one before. */
+export const AChangedCover = meta.story({
+  ...withHistory(covered, "?history=3"),
+  play: async ({ canvas }) => {
+    const version = within(await oldVersion(canvas));
+    await expect(await version.findByRole("img", { name: "Cover" })).toBeVisible();
+    await expect(version.getByText(/changed the cover/)).toBeVisible();
+    await expect(version.getByRole("img", { name: "A gradient" })).toBeVisible();
+  },
+});
+
+/** The Version that took it away has none, and shows what it was. */
+export const ACoverRemoved = meta.story({
+  ...withHistory(covered, "?history=4"),
+  play: async ({ canvas }) => {
+    const version = within(await oldVersion(canvas));
+    await expect(await version.findByText(/removed the cover/)).toBeVisible();
+    await expect(version.queryByRole("img", { name: "Cover" })).toBeNull();
   },
 });
 

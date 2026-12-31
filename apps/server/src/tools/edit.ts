@@ -1,7 +1,8 @@
-// Claude's Edit: passages, a title or an icon of Pages, never a whole Page. What
+// Claude's Edit: passages, a title, an icon or a cover of Pages, never a whole Page. What
 // was changed since the Session read it isn't written over: the call is refused,
 // and the agent reads again.
 
+import { isDeepStrictEqual } from "node:util";
 import {
   isTemplate,
   pagesAtOnce,
@@ -18,6 +19,7 @@ import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { TogetherPages } from "../pages/pages.ts";
 import { asContent, linkToPage, neverToTest } from "./content.ts";
+import { coverForAgent, coverFrom, coversBrought, type ReadyCover } from "./cover.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
@@ -47,13 +49,15 @@ import {
 import { titleTold } from "./template-titles.ts";
 import { aboutViews, areOfView, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
-type Asked = LoomToolInput<"edit">["edits"][number];
+type Asked = Omit<LoomToolInput<"edit">["edits"][number], "cover"> & {
+  cover?: ReadyCover | null | undefined;
+};
 type Edited = Extract<ToolPageChange, { type: "edited" }>;
 
 export function editTool(tools: SessionTools): AgentTool {
   const { sight, known, wroteOn } = tools;
   return loomTool("edit", {
-    description: `Changes Pages: passages of their text, their title, their icon, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
+    description: `Changes Pages: passages of their text, their title, their icon, their cover, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
     readOnly: false,
     run: async ({ edits: given }) => {
       const texts = await placed(
@@ -62,11 +66,15 @@ export function editTool(tools: SessionTools): AgentTool {
           passages.map((passage) => ({ about: `Page ${index + 1} of these`, text: passage.new })),
         ),
       );
-      const edits = given.map((each) =>
-        each.passages
-          ? { ...each, passages: each.passages.map((one) => ({ ...one, new: texts.shift()! })) }
-          : each,
+      const covers = await coversBrought(
+        tools,
+        given.map(({ cover }, index) => ({ about: `Page ${index + 1} of these`, cover })),
       );
+      const edits = given.map((each, index) => ({
+        ...each,
+        passages: each.passages?.map((one) => ({ ...one, new: texts.shift()! })),
+        cover: covers[index],
+      }));
       refuseUnread(tools, edits);
       const before = new Map<string, Node>();
       /** What the Session knows once all of this is done. */
@@ -96,7 +104,7 @@ export function editTool(tools: SessionTools): AgentTool {
 
 /**
  * Refuses a call about Pages the agent hasn't read, all of them at once. A row that only
- * gets values, and a Page that gets a title or an icon, is told right here as it is now,
+ * gets values, and a Page that gets a title, an icon or a cover, is told right here as it is now,
  * so that the same call can follow if it is still right.
  */
 function refuseUnread({ sight, known, databases }: SessionTools, edits: readonly Asked[]): void {
@@ -130,7 +138,8 @@ function refuseUnread({ sight, known, databases }: SessionTools, edits: readonly
     if (!setup || page.parentId === null) {
       known.saw(page);
       // Its title is all that this call may write over.
-      return `- ${linkToPage(page)}${page.icon === null ? "" : `, with the icon ${page.icon}`}`;
+      const cover = page.style?.cover ? `. ${coverForAgent(page.style.cover)}` : "";
+      return `- ${linkToPage(page)}${page.icon === null ? "" : `, with the icon ${page.icon}`}${cover}`;
     }
     const worked = databases.workedOut(page.parentId, { sees: sight.seeing() })!;
     const values = knownValues(setup, databases.values(page.id), { cut: true });
@@ -148,17 +157,18 @@ function edit(
   tools: SessionTools,
   pages: TogetherPages,
   page: Page,
-  { title: given, icon: givenIcon, values = {}, passages = [] }: Asked,
+  { title: given, icon: givenIcon, cover: givenCover, values = {}, passages = [] }: Asked,
   knows: KnownPage,
 ): { change: Edited; knows: KnownPage; days: string } {
   const { sight, pages: kept, databases, today } = tools;
   const names = Object.keys(values);
-  if (given === undefined && givenIcon === undefined && !passages.length && !names.length) {
-    throw new ToolRefusal("Say what to change: `passages`, `title`, `icon` or `values`.");
+  const isBeside = given !== undefined || givenIcon !== undefined || givenCover !== undefined;
+  if (!isBeside && !passages.length && !names.length) {
+    throw new ToolRefusal("Say what to change: `passages`, `title`, `icon`, `cover` or `values`.");
   }
   if (page.database && passages.length > 0) {
     throw new ToolRefusal(
-      "A Database has no text of its own. Its title and icon can be changed here, and each of its rows.",
+      "A Database has no text of its own. Its title, icon and cover can be changed here, and each of its rows.",
     );
   }
   const change: Edited = { type: "edited", passages: [], format: pageFormat };
@@ -178,6 +188,14 @@ function edit(
     if (icon !== page.icon) {
       pages.setIcon(page.id, icon);
       change.icon = { from: page.icon, to: icon };
+    }
+  }
+  if (givenCover !== undefined) {
+    const was = page.style?.cover ?? null;
+    const cover = givenCover && coverFrom(givenCover, was);
+    if (!isDeepStrictEqual(cover, was)) {
+      pages.setStyle(page.id, { part: "cover", to: cover });
+      change.cover = { from: was, to: cover };
     }
   }
   const valuesKnown = new Map(knows.values);

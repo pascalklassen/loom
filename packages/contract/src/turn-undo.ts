@@ -14,6 +14,8 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("text"), words: z.string() }),
   z.object({ what: z.literal("title") }),
   z.object({ what: z.literal("icon") }),
+  /** The picture or the colours across its top. */
+  z.object({ what: z.literal("cover") }),
   /** Where the Page is; also when the place it would go back to is gone. */
   z.object({ what: z.literal("place") }),
   /** A row's value, by its Property's name. */

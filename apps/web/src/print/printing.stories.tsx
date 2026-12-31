@@ -89,6 +89,27 @@ export const APage = meta.story({
   },
 });
 
+const covered = samplePage(pageIds.plan, "What a Page holds", 50, {
+  icon: "🌱",
+  style: {
+    cover: {
+      of: { type: "gradient", colours: ["#e4eaef", "#aebdca"], angle: 135 },
+      height: "medium",
+      at: 50,
+    },
+  },
+});
+
+/** Its cover is over it, without what changes it. */
+export const WithACover = meta.story({
+  ...writingOn(covered, everyBlock),
+  play: async ({ canvas }) => {
+    const paper = await printed(canvas);
+    await expect(paper.getByLabelText("Cover")).toBeVisible();
+    await expect(paper.queryByText("Change cover")).toBeNull();
+  },
+});
+
 /** Once the browser's dialog is closed, the Page is as it was. */
 export const Printed = meta.story({
   ...writingOn(page, everyBlock),

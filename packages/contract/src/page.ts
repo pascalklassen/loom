@@ -17,6 +17,7 @@ import {
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
+import { pageCover, pageStyle, stylePart } from "./page-style.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 import { leftAlone } from "./turn-undo.ts";
@@ -64,6 +65,8 @@ export const page = pageSpot.extend({
    * shown, no part of what it says, so no Version has it.
    */
   wide: z.boolean(),
+  /** How it looks, where that isn't as the Theme has it. */
+  style: pageStyle.optional(),
   /**
    * The Template it is, by its own id, or the one it is in: the nearest, where one is in
    * another. Absent for any other Page, and only those stand in lists (`outsideTemplates`).
@@ -105,6 +108,8 @@ export const pageContent = z.object({
   title: z.string(),
   /** Absent in what was kept before a Page could have one: it had none. */
   icon: pageIcon.nullable().optional(),
+  /** Absent where it looks as the Theme has it. */
+  style: pageStyle.optional(),
   doc: pageDoc,
   /** What a row holds, by Property. Absent when that is nothing, as in what was kept before Databases. */
   values: rowValues.optional(),
@@ -140,6 +145,13 @@ export const pageEdit = z.discriminatedUnion("type", [
     type: z.literal("icon"),
     icon: pageIcon.nullable(),
     before: pageIcon.nullable(),
+  }),
+  /** One part of how it looks; null where there is none. */
+  z.object({
+    type: z.literal("style"),
+    part: z.literal("cover"),
+    to: pageCover.nullable(),
+    before: pageCover.nullable(),
   }),
   /** What is inside it went along, without a change of its own. */
   z.object({ type: z.literal("moved"), to: pageSpot, before: pageSpot }),
@@ -190,7 +202,7 @@ export type PageSnapshot = z.infer<typeof pageSnapshot>;
 
 /** The most Pages whose glances or openings are asked for at once. */
 export const maxGlances = 100;
-/** What a card shows of a Page: the first picture in its text, and its first words. */
+/** What a card shows of a Page: its cover, or else the first picture in its text, and its first words. */
 export const pageGlance = z.object({
   id: pageId,
   picture: z.object({ id: z.string(), name: z.string() }).nullable(),
@@ -424,6 +436,10 @@ export const pageContract = defineContract({
         nth: nthChange,
       }),
     )
+    .output(page),
+  /** Gives it another look in one part, or takes that away. */
+  setStyle: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageId, change: stylePart }))
     .output(page),
   /** Shows it in all the width there is, or in a column again, on every device. */
   setWide: procedure({ permission: "operate", callers: ["person"] })

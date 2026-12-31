@@ -1,4 +1,4 @@
-// A Page as it goes on paper: its icon, its title, its Properties and its text or its
+// A Page as it goes on paper: its cover, its icon, its title, its Properties and its text or its
 // rows, without Loom around it and with nothing to press. It is drawn beside the Page that
 // shows, as wide as a sheet and out of sight, so what measures itself, a table or a chart,
 // has a sheet's width; on paper it is all there is (packages/ui/src/styles/print.css).
@@ -18,6 +18,7 @@ import { OnPaper } from "../databases/shown-rows.ts";
 import { RowValue } from "../databases/values/row-value.tsx";
 import { sayWithReason } from "../failure.ts";
 import { host } from "../host.ts";
+import { CoverStrip } from "../pages/cover-strip.tsx";
 import { PageOfTextContext } from "../pages/linked.ts";
 import { MarkedText } from "../pages/marked-text.tsx";
 import { usePages } from "../pages/pages-query.ts";
@@ -76,6 +77,11 @@ function Sheet({ page, title, icon, text, code, view, to }: Printed & { to: Prin
       <OnPaper value={true}>
         <OnlyToRead value={true}>
           <article className="flex flex-col gap-4">
+            {page.style?.cover && (
+              <div className="overflow-hidden rounded-lg">
+                <CoverStrip cover={page.style.cover} />
+              </div>
+            )}
             {icon && <p className="text-page-icon">{icon}</p>}
             <h1 className="font-page text-page-title wrap-break-word text-strong">{name}</h1>
             <Properties row={page} />

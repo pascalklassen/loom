@@ -3376,12 +3376,14 @@ export const de = {
       "Dieser Browser kann einen eigenen Block nicht vom Internet fernhalten, deshalb startet Loom ihn hier nicht. Er läuft in der Loom-App und in Chrome oder Edge ab Version 152.",
     starting: "Der eigene Block startet …",
     nothing: "Dieser eigene Block hat nichts gezeichnet.",
-    needed: "Diese Ansicht zeichnet ein eigener Block. Claude baut ihn: Sag, was er zeigen soll.",
+    needed:
+      "Diese Ansicht braucht einen eigenen Block, der sie zeichnet. Claude baut ihn: Sag, was er zeigen soll.",
     deleted: "{{block}} hat diese Ansicht gezeichnet und wurde gelöscht.",
     use: "{{block}} verwenden",
     drawnBy: "Gezeichnet von",
+    notLoaded: "{{block}} konnte nicht geladen werden",
     noView:
-      "Dieser eigene Block zeichnet die Zeilen einer Datenbank, aber noch keine Ansicht verwendet ihn.",
+      "Dieser eigene Block zeichnet die Zeilen einer Datenbank, aber noch keine Ansicht verwendet ihn. Wähle ihn im „…“ einer Ansicht unter „Gezeichnet von“.",
     rowsOf: "{{view}} in {{database}}",
     trouble: "In diesem Block ist etwas schiefgegangen:",
     atLine: "{{words}} (Zeile {{line}})",

@@ -3339,11 +3339,13 @@ export const en = {
       "This browser can't keep a Custom block off the internet, so Loom doesn't start it here. It runs in the Loom app, and in Chrome or Edge from version 152 on.",
     starting: "Starting the Custom block…",
     nothing: "This Custom block hasn't drawn anything.",
-    needed: "A Custom block draws this View. Claude makes one: say what it should show.",
+    needed: "This View needs a Custom block to draw it. Claude makes one: say what it should show.",
     deleted: "{{block}}, which drew this View, was deleted.",
     use: "Use {{block}}",
     drawnBy: "Drawn by",
-    noView: "This Custom block draws the rows of a Database, and no View uses it yet.",
+    notLoaded: "Couldn't load {{block}}",
+    noView:
+      "This Custom block draws the rows of a Database, and no View uses it yet. Pick it in the “…” of a View, under “Drawn by”.",
     /** Over a block on its own Page: leads to the View whose rows it shows. */
     rowsOf: "{{view}} in {{database}}",
     trouble: "Something in this block failed:",

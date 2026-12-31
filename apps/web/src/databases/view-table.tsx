@@ -55,9 +55,9 @@ import type { InGroups } from "./view-list.tsx";
 /** What stays at the left. A line sets it off once the table goes on under it. */
 const atLeft =
   "sticky left-0 z-10 bg-background after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border after:opacity-0 group-data-aside/table:after:opacity-100";
-/** What stays at the right. The table fades out under it while it goes on there. */
+/** What stays at the right, with the same line while the table goes on under it. */
 const atRight =
-  "sticky right-0 z-10 bg-background before:absolute before:inset-y-0 before:right-full before:w-3 before:bg-linear-to-l before:from-background before:to-transparent before:opacity-0 group-data-more/table:before:opacity-100";
+  "sticky right-0 z-10 bg-background before:absolute before:inset-y-0 before:left-0 before:w-px before:bg-border before:opacity-0 group-data-more/table:before:opacity-100";
 /**
  * The browser paints each row by itself. Without it, a cell that changes under the pointer,
  * as each one does while the table scrolls sideways, has every cell of the table painted

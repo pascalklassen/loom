@@ -3,7 +3,8 @@
 // gives back the first width.
 
 import { cn } from "@loom/ui/lib/class-names";
-import type { RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
+import type { HeldPage } from "./held-page.ts";
 
 /** How far an arrow key moves the edge. */
 const step = 16;
@@ -15,6 +16,7 @@ export function WidthEdge({
   range,
   setWidth,
   reset,
+  hold,
   className,
 }: {
   /** For a screen reader: "Width of the chat". */
@@ -25,8 +27,25 @@ export function WidthEdge({
   range: { least: number; most: number };
   setWidth: (width: number) => void;
   reset: () => void;
+  /** Holds what is beside it for a drag, which then sets the width once it ends. */
+  hold?: () => HeldPage | null;
   className?: string;
 }) {
+  const held = useRef<HeldPage | null>(null);
+  const letGo = () => {
+    if (!held.current) return;
+    const last = held.current.letGo();
+    held.current = null;
+    setWidth(last);
+  };
+  // Closed by a key while it is dragged.
+  useEffect(
+    () => () => {
+      held.current?.letGo();
+      held.current = null;
+    },
+    [],
+  );
   return (
     <div
       role="separator"
@@ -47,8 +66,14 @@ export function WidthEdge({
       onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
       onPointerMove={(event) => {
         if (event.buttons !== 1 || !of.current) return;
-        setWidth(of.current.getBoundingClientRect().right - event.clientX);
+        const dragged = of.current.getBoundingClientRect().right - event.clientX;
+        held.current ??= hold?.() ?? null;
+        if (held.current) held.current.resize(dragged);
+        else setWidth(dragged);
       }}
+      // Also where the pointer is taken away, by the window that loses the focus say.
+      onLostPointerCapture={letGo}
+      onPointerUp={letGo}
       onDoubleClick={reset}
       onKeyDown={(event) => {
         // As it shows, which a small window may hold below what was asked for.

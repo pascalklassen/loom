@@ -4,6 +4,7 @@
 // into sight by itself (`databases/use-room.ts`).
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { staysAsWide } from "../shell/held-page.ts";
 
 export function StaysPut({
   besides,
@@ -29,8 +30,9 @@ export function StaysPut({
       const alone = `(${both.clientWidth}px - var(--scrollbar))`;
       inner.width = `calc${alone}`;
       // The column has 3.5rem free at its sides (`Writing` in open-page.tsx), and 1.5rem of it
-      // come along, so that the text doesn't end at the panel's very edge.
-      outer.width = `calc(${alone} - (${alone} - min(${alone}, ${widest})) / 2 - 2rem)`;
+      // come along, so that the text doesn't end at the panel's very edge. A Page that is held
+      // (`shell/held-page.ts`) can be scrolled as far as before.
+      outer.width = `calc(${alone} - (${alone} - min(${alone}, ${widest})) / 2 - 2rem + var(--held))`;
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -41,7 +43,12 @@ export function StaysPut({
     };
   }, [besides, widest]);
   return (
-    <div ref={shown} className={besides ? "min-w-full overflow-x-clip" : undefined}>
+    <div
+      ref={shown}
+      data-stays-put={besides || undefined}
+      {...staysAsWide}
+      className={besides ? "min-w-full overflow-x-clip" : undefined}
+    >
       <div ref={laidOut}>{children}</div>
     </div>
   );

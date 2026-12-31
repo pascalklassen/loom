@@ -53,6 +53,17 @@ export const WaitingOnApproval = meta.story({
   },
 });
 
+/** The same, folded: the one line of the steps is the call that waits. */
+export const StepsThatWait = meta.story({
+  args: { sessionId: sampleSessions[0]!.id },
+  play: async ({ canvas }) => {
+    const transcript = await canvas.findByRole("log", { name: "Transcript" });
+    await expect(
+      await within(transcript).findByRole("button", { name: /Wants to edit README\.md/ }),
+    ).toHaveAttribute("aria-expanded", "false");
+  },
+});
+
 export const Idle = meta.story({ args: { sessionId: sampleSessions[1]!.id } });
 
 /** A thread cut off by a restart, offering Resume. */

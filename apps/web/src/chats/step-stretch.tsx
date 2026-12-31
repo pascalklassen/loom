@@ -51,21 +51,24 @@ function Stretch({
 }: StretchProps & { rows: readonly TranscriptRow[] }) {
   const fold = useFold(block.id, block.rows);
   const steps = stepsIn(rows);
-  const now = live && !fold.open ? currentStep(steps) : undefined;
+  const now = currentStep(steps);
+  const asks = now?.kind === "tool" && now.asks && !now.result;
+  /** Its own line says that it runs. */
+  const runs = now?.kind === "tool" ? !now.result : now?.streaming;
   return (
     <LineFrame
       fold={fold}
       folds
       line={
-        now ? (
+        now && (live || asks) && !fold.open ? (
           <>
             <StepSaid row={now} />
-            <span className="shrink-0 text-2xs">
+            <span className="ml-auto shrink-0 text-2xs">
               {t("chats.steps.soFar", { count: steps.length })}
             </span>
           </>
         ) : (
-          <StretchSaid rows={rows} live={live} />
+          <StretchSaid rows={rows} live={live && !runs} />
         )
       }
     >

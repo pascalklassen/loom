@@ -143,6 +143,8 @@ export const OpenAsTheNextStepStarts = meta.story({
     await expect(transcript.getByRole("region", { name: "Output" })).toHaveTextContent(
       "Done in 2s",
     );
+    // What is done so far; that the second runs, its own line says.
+    await expect(transcript.getByRole("button", { name: "Ran 1 command" })).toBeVisible();
   },
 });
 

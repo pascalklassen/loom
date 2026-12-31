@@ -64,8 +64,12 @@ export const stepsIn = (rows: readonly TranscriptRow[]): StepRow[] =>
 
 /** The step Claude is at: one that waits for the person, else one that runs, else the last. */
 export function currentStep(steps: readonly StepRow[]): StepRow | undefined {
-  const open = steps.filter((row) => row.kind === "tool" && !row.result && !row.cutOff);
-  return open.findLast((row) => row.kind === "tool" && row.asks) ?? open.at(-1) ?? steps.at(-1);
+  const open = steps.filter((row) => row.kind === "tool" && !row.result);
+  return (
+    open.findLast((row) => row.kind === "tool" && row.asks) ??
+    open.findLast((row) => row.kind === "tool" && !row.cutOff) ??
+    steps.at(-1)
+  );
 }
 
 /** The first words of a thought, to know it by. */
@@ -148,7 +152,8 @@ export function sayStretch(rows: readonly TranscriptRow[]): StretchSaid {
   for (const row of rows) {
     if (row.kind !== "tool" || row.parentId) continue;
     if (!row.result) {
-      if (row.cutOff) cutOff += 1;
+      // One still asked for is no more cut off than its own line says.
+      if (row.cutOff && !row.asks) cutOff += 1;
       continue;
     }
     if (row.result.isError) failed += 1;

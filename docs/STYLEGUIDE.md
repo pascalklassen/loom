@@ -404,7 +404,8 @@ message box, in `text-chat`.
 - The steps between two messages are one line (`StepStretch`): "Read 3 files and ran 2 commands",
   with "1 failed" after it. It folds open to a line for each step. While Claude is at them it is
   the step it is at, and how many there were: "Running pnpm test 8 steps". One step alone is its
-  own line. A question and a plan stand by themselves, since the person has a part in them.
+  own line. Open, it says what is done so far, and a step that runs says so itself. A question
+  and a plan stand by themselves, since the person has a part in them.
 - What Claude thinks is a step too: "Thought" and its first words, with all of it behind that.
 - An approval that was answered is among the steps, under the call it was about.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:

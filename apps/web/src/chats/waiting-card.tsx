@@ -57,18 +57,16 @@ export function WaitingCard({
   /** The person's answer here was taken: the card goes now, or has gone. */
   onAnswered?: (card: HTMLElement | null) => void;
   /**
-   * What tells its region apart where several cards show: the Session's title in the
-   * Inbox beside a chat, or what was asked where answered ones stand among other steps.
+   * The Session's title, where cards of several Sessions show together (the
+   * Inbox beside a chat): each card's region is then named apart.
    */
-  of?: string | undefined;
+  of?: string;
 }) {
   const { point } = row;
   const open = !row.answered && !row.withdrawn;
   const { kind } = point;
   const Icon = point.kind === "approval" ? Hand : MessageCircleQuestion;
-  // The edit it asks for is on the tool call's own row.
-  const call = useTranscriptRow(sessionId, point.toolCallId ?? "");
-  const edits = call?.kind === "tool" && call.edits?.length ? call.edits : null;
+  const { edits } = useCallOf(sessionId, row);
   const heading = useHeading(row, edits);
   const card = useRef<HTMLElement>(null);
   const answered = () => onAnswered?.(card.current);
@@ -104,6 +102,57 @@ export function WaitingCard({
         <QuestionBody sessionId={sessionId} point={point} open={open} onAnswered={answered} />
       )}
       <Outcome row={row} />
+    </section>
+  );
+}
+
+/** The tool call it is about, while the Transcript has it, and the edit it asks for. */
+function useCallOf(sessionId: string, { point }: WaitingRow) {
+  const call = useTranscriptRow(sessionId, point.toolCallId ?? "");
+  const edits = call?.kind === "tool" && call.edits?.length ? call.edits : null;
+  return { call, edits };
+}
+
+/**
+ * An approval that is over, in the Transcript: one quiet line with the answer it got. It
+ * stands under the call it was about, and names that only once the call is gone.
+ */
+export function SettledApproval({
+  sessionId,
+  row,
+  amongSteps = false,
+}: {
+  sessionId: string;
+  row: WaitingRow;
+  /** Others may stand beside it: its region is then named by what it was about. */
+  amongSteps?: boolean | undefined;
+}) {
+  const { call, edits } = useCallOf(sessionId, row);
+  const heading = useHeading(row, edits);
+  return (
+    <section
+      aria-label={
+        amongSteps
+          ? t("chats.answer.approvalFor", {
+              chat: row.point.kind === "approval" ? row.point.title : heading,
+            })
+          : t("chats.answer.approval")
+      }
+      className={cn(
+        "flex max-w-208 items-start gap-2 py-1 text-row text-muted-foreground",
+        call && "pl-6",
+      )}
+    >
+      <Hand aria-hidden className="mt-0.5 size-4 shrink-0" />
+      {!call && (
+        <span {...notText} title={heading} className="min-w-0 truncate text-foreground">
+          {heading}
+        </span>
+      )}
+      {/* The answer is there to be read whole, so what it was about gives way. */}
+      <div className={cn("wrap-anywhere", call ? "min-w-0" : "max-w-2/3 shrink-0")}>
+        <Outcome row={row} />
+      </div>
     </section>
   );
 }
@@ -216,9 +265,10 @@ function describeAnswer(row: WaitingRow): string {
       ? row.point.options.find((candidate) => candidate.id === answer.optionId)
       : undefined;
   const label = option ? nameOfOption(option) : answer.optionId;
-  return answer.feedback
-    ? `${label}: ${t("common.quoted", { title: answer.feedback })}.`
-    : `${label}.`;
+  if (!answer.feedback) return `${label}.`;
+  // A reason that is a sentence ends by itself.
+  const end = /[.!?…]\s*$/.test(answer.feedback) ? "" : ".";
+  return `${label}: ${t("common.quoted", { title: answer.feedback })}${end}`;
 }
 
 function ApprovalAnswers({

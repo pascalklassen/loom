@@ -1,5 +1,6 @@
 import { expect, waitFor, within } from "storybook/test";
 import type { Canvas } from "../../.storybook/page-story.ts";
+import { openSteps } from "../../.storybook/open-steps.ts";
 import preview from "../../.storybook/preview.tsx";
 import { loadHighlighter } from "../code/highlighter.ts";
 import { chatsInStates, tell } from "./chat-samples.ts";
@@ -7,7 +8,7 @@ import { ThreadView } from "./thread-view.tsx";
 
 // A turn with many steps, in a chat: tool calls and thinking, between two messages one line.
 
-const { manySteps, manyStepsSoFar, commandsAllowed } = chatsInStates;
+const { manySteps, manyStepsSoFar, commandsAllowed, approvalsOver } = chatsInStates;
 const german = { language: "de-DE" };
 const phone = { viewport: { value: "phone" } };
 
@@ -159,6 +160,37 @@ export const CommandsAllowed = meta.story({
     await expect(transcript.getAllByRole("region", { name: /^Approval for Bash: / })).toHaveLength(
       2,
     );
+  },
+});
+
+/** Each kind of answer, a line: allowed, denied with a reason, no longer waiting, and an edit that has gone into the summary. */
+export const ApprovalsThatAreOver = meta.story({
+  args: { sessionId: approvalsOver.session.id },
+  play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
+    const transcript = await transcriptOf(canvas);
+    const over = transcript.getAllByRole("region", { name: /^Approval for / });
+    await expect(over.map((line) => line.textContent)).toEqual([
+      "Edit: README.mdAllow. Answered in a browser.",
+      "Allow for this Session. Answered on the desktop.",
+      "Deny: “Leave the lockfile alone, the next release needs it as it is.” Answered on the desktop.",
+      "No longer waiting: the turn ended.",
+    ]);
+    // One line each, as low as a step's.
+    await expect(over[1]!.clientHeight).toBeLessThanOrEqual(28);
+  },
+});
+
+export const ApprovalsThatAreOverOnAPhone = meta.story({
+  args: { sessionId: approvalsOver.session.id },
+  globals: phone,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await openSteps(canvas, userEvent);
+    const over = canvas.getAllByRole("region", { name: /^Approval for / });
+    await expect(over).toHaveLength(4);
+    for (const line of over) await expect(line.scrollWidth).toBe(line.clientWidth);
+    const page = canvasElement.ownerDocument.documentElement;
+    await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
   },
 });
 

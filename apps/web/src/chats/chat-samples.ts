@@ -546,32 +546,57 @@ const askToRun = (command: string, allowing: string): TranscriptEvent[] => [
   },
 ];
 
-/** A command the person allowed, and what it printed. */
-const allowedToRun = (toolCallId: string, command: string): TranscriptEvent[] => [
+/** A command Claude asks to run. */
+const asksToRun = (toolCallId: string, command: string): TranscriptEvent[] => [
   { type: "tool-call", toolCallId, name: "Bash", input: { command } },
-  {
-    type: "waiting",
-    waitingPoint: {
-      kind: "approval",
-      id: `${toolCallId}-w`,
-      toolCallId,
-      toolName: "Bash",
-      title: `Bash: ${command}`,
-      input: { command },
-      options: [
-        { id: "allow", label: "Allow", intent: "allow_once" },
-        { id: "deny", label: "Deny", intent: "reject_once" },
-      ],
-    },
-  },
-  {
-    type: "waiting-answered",
-    waitingId: `${toolCallId}-w`,
-    answer: { kind: "option", optionId: "allow" },
-    by: "desktop",
-  },
-  { type: "tool-result", toolCallId, isError: false, output: "" },
+  asks(toolCallId, "Bash", command, { command }),
 ];
+const asks = (
+  toolCallId: string,
+  toolName: string,
+  about: string,
+  input: Record<string, unknown>,
+): TranscriptEvent => ({
+  type: "waiting",
+  waitingPoint: {
+    kind: "approval",
+    id: `${toolCallId}-w`,
+    toolCallId,
+    toolName,
+    title: `${toolName}: ${about}`,
+    input,
+    options: [
+      { id: "allow", label: "Allow", intent: "allow_once" },
+      { id: "allow-always", label: "Allow for this Session", intent: "allow_always" },
+      { id: "deny", label: "Deny", intent: "reject_once" },
+    ],
+  },
+});
+const answers = (
+  toolCallId: string,
+  optionId: string,
+  by: "desktop" | "browser",
+  feedback?: string,
+): TranscriptEvent => ({
+  type: "waiting-answered",
+  waitingId: `${toolCallId}-w`,
+  answer: { kind: "option", optionId, ...(feedback ? { feedback } : {}) },
+  by,
+});
+
+/** A command the person allowed, and what it printed. */
+const allowedToRun = (id: string, command: string, optionId = "allow"): TranscriptEvent[] => [
+  ...asksToRun(id, command),
+  answers(id, optionId, "desktop"),
+  { type: "tool-result", toolCallId: id, isError: false, output: "" },
+];
+const [editAsked, editDone] = edited(
+  "v-e1",
+  "README.md",
+  3,
+  "Loom is a factory.\n",
+  "Loom is a personal software factory.\n",
+) as [TranscriptEvent, TranscriptEvent];
 
 const plan = `## Try a failed request again
 
@@ -761,6 +786,30 @@ export const chatsInStates = {
     said("d1", "It is written down and committed."),
     { type: "turn-ended", verdict: "success" },
   ]),
+  approvalsOver: sampleChat(
+    "c0000000-0000-4000-8000-0000000000b5",
+    "Tidy the README",
+    [
+      ...asked("Tidy the README, and bring the packages up to date."),
+      editAsked,
+      asks("v-e1", "Edit", "README.md", {}),
+      answers("v-e1", "allow", "browser"),
+      editDone,
+      ...allowedToRun("v-b1", "pnpm outdated", "allow-always"),
+      ...asksToRun("v-b2", "pnpm update --latest"),
+      answers(
+        "v-b2",
+        "deny",
+        "desktop",
+        "Leave the lockfile alone, the next release needs it as it is.",
+      ),
+      { type: "tool-result", toolCallId: "v-b2", isError: true, output: "Denied." },
+      ...asksToRun("v-b3", "git commit -am 'Tidy the README'"),
+      { type: "waiting-withdrawn", waitingId: "v-b3-w", reason: "turn-ended" },
+      { type: "turn-ended", verdict: "cancelled" },
+    ],
+    { lastTurn: { verdict: "cancelled", at: 0 } },
+  ),
   sevenFiles: sampleChat("c0000000-0000-4000-8000-000000000003", "Try everywhere", [
     ...asked("Do the same wherever a request is made."),
     ...retryEdits,

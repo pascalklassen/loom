@@ -129,9 +129,9 @@ export class Trash {
   }
 
   /**
-   * The same for what an Undo takes away, where many rows of one Database are one entry:
-   * they came together, and thousands of entries would bury all others. Answers with
-   * the entries.
+   * The same for what goes together, as by an Undo or by hand from a View, where many rows
+   * of one Database are one entry: thousands of entries would bury all others. Answers
+   * with the entries.
    */
   removeMany(pageIds: readonly string[], deletion: Omit<Deletion, "at">): string[] {
     const { db, pages, now } = this.#options;

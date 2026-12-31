@@ -131,7 +131,7 @@ export default definePreview({
       useTreeStore.setState({ current: {}, dragging: null, dropAt: null });
       usePaletteStore.setState({ open: false });
       useNew.setState({ addingProject: false, workspaceIn: null, repositoryFor: null });
-      useMovePage.setState({ open: false, pageId: null, opener: null });
+      useMovePage.setState({ open: false, pageIds: [], opener: null });
       closeRepeat();
       useRemoveProject.setState({ open: false, project: null, opener: null });
       useSideWidth.setState({ width: null });

@@ -444,3 +444,13 @@ body:has([data-sheet]) [data-sonner-toaster] {
   top: calc(var(--front-toast-height) + 1rem);
   bottom: auto;
 }
+/*
+ * The same over the bar for picked rows (apps/web/src/databases/selection-bar.tsx), which
+ * only a wide window has room for beside them.
+ */
+@media (width < 80rem) {
+  body:has([data-selection-bar]) [data-sonner-toaster] {
+    top: calc(var(--front-toast-height) + 1rem);
+    bottom: auto;
+  }
+}

@@ -330,6 +330,8 @@ const answers = new Map<string, Answer>(
       [orpc.database.removeView.mutationKey(), () => ({ changes: [11] })],
       // What these change shows before they are answered.
       [orpc.page.move.mutationKey(), () => undefined],
+      [orpc.page.moveSeveral.mutationKey(), () => ({ left: [], changes: [17] })],
+      [orpc.page.removeSeveral.mutationKey(), () => ({ entries: ["several"] })],
       [orpc.page.setWide.mutationKey(), () => undefined],
       [orpc.page.setStyle.mutationKey(), () => undefined],
       [

@@ -1132,6 +1132,17 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   its end under the pointer in a table, with F2 on the title, or by "Rename" in the row's
   "…" (`RowTitleField`). Enter and leaving keep it, Tab keeps it and goes on, Esc doesn't.
   On a card there is no room for that, and its row opens beside it.
+- Several rows of a table or a list are picked to do one thing with all of them
+  (`SelectsRows`): with "Select" at a row, beside the pencil or in its "…", Space on its
+  title, or a press with Shift, which takes all up to there. While one is picked each row
+  starts with a tick, a press on a title picks too, and a bar floats at the foot of the
+  rows, at their start (`SelectionBar`): how many, "All 40", Change, "Move to…" and Delete.
+  Toasts have room beside it, and come at the top where the window is under `80rem`. The
+  tick alone marks a picked row: its fill is for the View's rules. Change opens a `Panel`
+  with the Property's own control, which says so where the rows differ. Only its button
+  changes the rows, once something is picked, and emptying them is a button of its own.
+  Each is one act with one Undo. A row that leaves
+  the View is no longer picked, and Esc ends it. A phone's bar shows the last two as icons.
 - A Web address shows without `https://` and opens on a click. The pencil beside it
   changes it; an empty one is typed in place.
 - Only a Status has colours: In progress `working`, Done `ready` (`StatusTag`). A

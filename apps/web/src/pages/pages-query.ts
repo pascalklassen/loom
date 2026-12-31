@@ -164,6 +164,45 @@ export async function renamePage(
   );
 }
 
+/** Moves several Pages of one place to another in one act, in the order they are in; a line says so and offers Undo. */
+export async function movePagesTo(
+  queryClient: QueryClient,
+  pages: readonly Page[],
+  to: PagePlace,
+): Promise<void> {
+  const known = pagesNow(queryClient);
+  const home = databaseOf(known, pages[0]!);
+  const moving = new MutationObserver(
+    queryClient,
+    orpc.page.moveSeveral.mutationOptions({ networkMode: "always" }),
+  );
+  // Each goes on top, so the last one goes first.
+  let after = known;
+  const ids = pages.map(({ id }) => id);
+  for (const id of ids.toReversed()) {
+    const moved = movePage(after, id, { in: to });
+    if (typeof moved === "string") continue;
+    const changed = new Map(moved.map((page) => [page.id, page]));
+    after = after.map((page) => changed.get(page.id) ?? page);
+  }
+  const call = () => {
+    const calling = moving.mutate({ pageIds: ids, to: { in: to } });
+    if (home) rememberChanges(queryClient, home.id, calling);
+    return calling;
+  };
+  const answer = await aheadOf(
+    queryClient,
+    after.filter((page, index) => page !== known[index]),
+    call,
+    t("pages.failed.moveSeveral", { count: ids.length }),
+  );
+  if (!answer) return;
+  const { left, changes } = answer;
+  did(queryClient, t("pages.movedSeveral", { count: ids.length }), changes, {
+    description: left.length > 0 ? t("pages.movedSeveralWithout", { names: listed(left) }) : "",
+  });
+}
+
 /** Shows a Page with this icon, before the server's own word of it. */
 export function showIcon(queryClient: QueryClient, pageId: string, icon: string | null): void {
   queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>

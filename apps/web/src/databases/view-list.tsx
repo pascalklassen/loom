@@ -18,6 +18,7 @@ import { colouredListRow } from "./row-colours.ts";
 import { useFactsAndBars, useRowFacts } from "./row-facts.ts";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
+import { RowTick } from "./selected-rows.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { AtItsPlace, FoldedAway, NewAtItsPlace, startOf } from "./sub-item-parts.tsx";
 import { cardsOf } from "./use-board-columns.ts";
@@ -253,6 +254,7 @@ export function ListRow({
       )}
     >
       <DropLine edge={line} start={startOf(depth)} />
+      <RowTick row={row} />
       <AtItsPlace row={row} sub={sub}>
         {isRenamed ? (
           <div

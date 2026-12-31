@@ -10,6 +10,7 @@ import { pageLink } from "../shell/links.ts";
 import { titleMark } from "./new-row.tsx";
 import { RowRenames } from "./rename-row.tsx";
 import { RowsBeside } from "./rows-beside.ts";
+import { usePicking } from "./selected-rows.tsx";
 
 /** How the row that shows beside its list is marked in it. */
 const shownAs = {
@@ -50,9 +51,15 @@ export function RowLink({
 }) {
   const isShown = use(RowsBeside)?.shown === row.id;
   const renames = use(RowRenames);
+  const picking = usePicking(row.id);
+  const { onClick, ...way } = useWayToRow(row);
   return (
     <Link
-      {...useWayToRow(row)}
+      {...way}
+      onClick={(event) => {
+        if (!picking?.press(event)) onClick(event);
+      }}
+      onMouseDown={picking?.onMouseDown}
       {...titleMark(row.id)}
       title={title}
       // The row is dragged, not the way to it.
@@ -60,6 +67,7 @@ export function RowLink({
       aria-current={isShown || undefined}
       onKeyDown={(event) => {
         if (event.key === "F2") renames?.start(row.id);
+        else picking?.key(event);
       }}
       className={cn("group/title", className, shownAs[as])}
     >

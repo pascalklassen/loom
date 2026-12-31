@@ -33,24 +33,21 @@ export function RenamesRows({ children }: { children: ReactNode }) {
 
 export const useIsRenamed = (rowId: string): boolean => use(RowRenames)?.row === rowId;
 
-/** Stands in a row (`group/row`), and shows while the pointer is on it. */
 export function RenamePencil({ row }: { row: Page }) {
   const renames = use(RowRenames);
   if (!renames) return null;
   return (
-    <span className="hidden group-hover/row:flex touch:hidden">
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        // Not one more stop in each row: F2 on the title does the same.
-        tabIndex={-1}
-        aria-label={t("databases.view.renameRow", { row: pageTitle(row) })}
-        title={t("databases.view.rename")}
-        onClick={() => renames.start(row.id)}
-      >
-        <Pencil />
-      </Button>
-    </span>
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      // Not one more stop in each row: F2 on the title does the same.
+      tabIndex={-1}
+      aria-label={t("databases.view.renameRow", { row: pageTitle(row) })}
+      title={t("databases.view.rename")}
+      onClick={() => renames.start(row.id)}
+    >
+      <Pencil />
+    </Button>
   );
 }
 

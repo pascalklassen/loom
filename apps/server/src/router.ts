@@ -411,6 +411,12 @@ export function createRouter({
       move: base.page.move.handler(({ input, context }) =>
         pages.move(input.pageId, input.to, personOf(context)),
       ),
+      moveSeveral: base.page.moveSeveral.handler(({ input, context }) =>
+        pages.moveSeveral(input.pageIds, input.to, personOf(context)),
+      ),
+      removeSeveral: base.page.removeSeveral.handler(({ input, context }) => ({
+        entries: trash.removeMany(input.pageIds, { by: personOf(context).by }),
+      })),
       remove: base.page.remove.handler(({ input, context }) => {
         trash.removePage(input.pageId, personOf(context).by);
         return { id: input.pageId };

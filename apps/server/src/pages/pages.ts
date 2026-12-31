@@ -1723,6 +1723,20 @@ export class Pages {
     });
   }
 
+  /** Moves several to one place, all or none: on top of what is there, in this order. */
+  moveSeveral(
+    pageIds: readonly string[],
+    to: PageTarget,
+    by: ChangedBy,
+  ): Pick<MovedPage, "left" | "changes"> {
+    return this.#change((change, _tx, _make, made) => {
+      const left = [...new Set(pageIds)]
+        .toReversed()
+        .flatMap((id) => this.#moveRow(id, to, (page, edit) => void change(page, edit, by)));
+      return { left: [...new Set(left)], changes: idsOfChanges(made) };
+    });
+  }
+
   /**
    * Puts Pages into the Trash, all or none, each with everything inside it.
    * Answers with those that are entries there now, without the ones that went

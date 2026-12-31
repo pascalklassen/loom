@@ -45,7 +45,7 @@ export const trashEntry = z.discriminatedUnion("kind", [
     /** None: its rows stay where they are. */
     pages: z.array(page).max(0),
   }),
-  /** Many rows of one Database that an Undo took away: they come back together. */
+  /** Many rows of one Database that were deleted, or taken away by an Undo, in one act: they come back together. */
   z.object({
     kind: z.literal("rows"),
     ...trashed,

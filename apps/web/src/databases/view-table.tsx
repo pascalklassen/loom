@@ -30,6 +30,7 @@ import { RenamePencil, RowTitleField, useIsRenamed } from "./rename-row.tsx";
 import { colouredRow } from "./row-colours.ts";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
+import { RowTick, SelectButton } from "./selected-rows.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { OnPaper, useShownRows } from "./shown-rows.ts";
 import { AtItsPlace, FoldedAway, NewAtItsPlace, startOf } from "./sub-item-parts.tsx";
@@ -177,9 +178,12 @@ export function ViewTable({
               )}
             />
           )}
-          <AtItsPlace row={row} sub={sub}>
-            <RowTitle row={row} sub={sub} />
-          </AtItsPlace>
+          <span className="flex min-w-0 items-center in-data-wraps:items-start">
+            <RowTick row={row} />
+            <AtItsPlace row={row} sub={sub}>
+              <RowTitle row={row} sub={sub} />
+            </AtItsPlace>
+          </span>
         </th>
         {properties.map((property) => (
           <td
@@ -465,7 +469,7 @@ type Moving = Pick<ComponentProps<"tr">, "onKeyDown" | "onPointerDown"> &
     menu: ReactNode;
   };
 
-/** The way to a row, and the pencil that changes its title. */
+/** The way to a row, and under the pointer what picks it and what changes its title. */
 function RowTitle({ row, sub }: { row: Page; sub: SubItems | null }) {
   if (useIsRenamed(row.id)) return <RowTitleField row={row} />;
   return (
@@ -480,7 +484,10 @@ function RowTitle({ row, sub }: { row: Page; sub: SubItems | null }) {
         <span className={cn("truncate", wrapping)}>{pageTitle(row)}</span>
         <FoldedAway row={row} sub={sub} />
       </RowLink>
-      <RenamePencil row={row} />
+      <span className="hidden group-hover/row:flex touch:hidden">
+        <SelectButton row={row} />
+        <RenamePencil row={row} />
+      </span>
     </span>
   );
 }

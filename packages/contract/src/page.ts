@@ -291,6 +291,10 @@ export const movedPage = page.extend({
 });
 export type MovedPage = z.infer<typeof movedPage>;
 
+/** The most Pages one act moves or deletes. */
+export const mostInOneAct = 1000;
+const severalPages = z.array(pageId).min(1).max(mostInOneAct);
+
 /** Why a Version was made, where who made it doesn't say enough. */
 export const versionReason = z.discriminatedUnion("type", [
   /** The person went back to the Version of `at`. */
@@ -494,10 +498,24 @@ export const pageContract = defineContract({
   move: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId, to: pageTarget }))
     .output(movedPage),
+  /**
+   * Moves several Pages into one place, all or none, on top of what is there and in this
+   * order. `left` has the names of the Properties that one or more of them held something for.
+   */
+  moveSeveral: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageIds: severalPages, to: z.object({ in: pagePlace }) }))
+    .output(movedPage.pick({ left: true, changes: true })),
   /** Puts it into the Trash, with everything inside it (`trash.restore` takes it out). */
   remove: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ pageId }))
     .output(z.object({ id: pageId })),
+  /**
+   * The same with several, all or none. Many rows of one Database are one entry there;
+   * answers with the entries, for `database.takeBack` to `restore`.
+   */
+  removeSeveral: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ pageIds: severalPages }))
+    .output(z.object({ entries: z.array(z.string()) })),
   /** A Page's Versions, the newest first. The newest is the Page as it is now. */
   versions: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageId }))

@@ -1014,6 +1014,7 @@ export const en = {
       gallery: "Gallery",
       board: "Board",
       calendar: "Calendar",
+      feed: "Feed",
       figures: "Figures",
       chart: "Chart",
     },
@@ -1251,6 +1252,7 @@ export const en = {
         gallery: "Made “{{view}}” a gallery",
         board: "Made “{{view}}” a board",
         calendar: "Made “{{view}}” a calendar",
+        feed: "Made “{{view}}” a feed",
         figures: "Made “{{view}}” figures",
         chart: "Made “{{view}}” a chart",
       },
@@ -1618,6 +1620,9 @@ export const en = {
       noGroups: "None",
       groupForEach: "One group for each",
       drawAs: "Draw as",
+      /** Under the beginning of a row's Page in a feed: leads to all of it. */
+      readOn: "Read on",
+      readOnIn: "Read on in {{title}}",
       cardSize: "Card size",
       cardSizes: { small: "Small", medium: "Medium", large: "Large" },
       /** Of a gallery's cards: the first picture or the first words of the row's Page. */
@@ -2996,6 +3001,7 @@ export const en = {
           gallery: "Make “{{view}}” a gallery",
           board: "Make “{{view}}” a board",
           calendar: "Make “{{view}}” a calendar",
+          feed: "Make “{{view}}” a feed",
           figures: "Make “{{view}}” figures",
           chart: "Make “{{view}}” a chart",
         },

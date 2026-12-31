@@ -281,6 +281,7 @@ export const viewLayouts = [
   "board",
   "gallery",
   "calendar",
+  "feed",
   "figures",
   "chart",
 ] as const;

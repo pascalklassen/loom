@@ -31,6 +31,7 @@ export function layoutSet(
     case "table":
     case "list":
     case "gallery":
+    case "feed":
     case "figures":
       return { layout };
     case "board": {

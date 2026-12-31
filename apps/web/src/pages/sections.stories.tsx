@@ -556,7 +556,7 @@ export const WideAndNarrowColumnsOnAPhone = meta.story({
   },
 });
 
-/** The edge between two is dragged from one fixed point to the next. Esc lets go of it, and a double-click makes them equal. */
+/** The edge between two goes along with the pointer, and stays at the nearest fixed point. Esc lets go of it, and a double-click makes them equal. */
 export const AColumnsEdgeIsDragged = meta.story({
   ...writing(threeParts),
   play: async ({ canvas, loaded, userEvent }) => {
@@ -577,9 +577,9 @@ export const AColumnsEdgeIsDragged = meta.story({
 
     await fireEvent.pointerDown(edge!, at(0));
     await fireEvent.pointerMove(edge!, at(0.4));
-    await expect(shares(text)).toEqual([6, 6]);
+    await expect(shares(text)).toEqual([6.4, 5.6]);
     await fireEvent.pointerMove(edge!, at(1.8));
-    await expect(shares(text)).toEqual([8, 4]);
+    await expect(shares(text)).toEqual([7.8, 4.2]);
     await fireEvent.pointerMove(edge!, at(9));
     await expect(shares(text)).toEqual([10, 2]);
     await userEvent.keyboard("{Escape}");
@@ -604,6 +604,47 @@ export const AColumnsEdgeIsDragged = meta.story({
     await fireEvent.dblClick(edge!);
     await waitFor(() => expect(widthsKept(loaded)).toBeNull());
     await expect(shares(text)).toEqual([6, 6]);
+  },
+});
+
+const dragged = writing(threeParts);
+
+/** Let go between two fixed points, the edge and the columns glide on to the nearest. The Page has it at once. */
+export const AColumnsEdgeGlidesOn = meta.story({
+  ...dragged,
+  parameters: { ...dragged.parameters, moves: true },
+  play: async ({ canvas, loaded }) => {
+    await words(canvas, "Beans");
+    const text = await textOf(canvas);
+    const [edge] = edgesOf(text);
+    edge!.setPointerCapture = () => {};
+    const [first] = text.querySelectorAll("[data-column]");
+    const part = first!.getBoundingClientRect().width / 6;
+    const { clientX: middle, clientY } = middleOf(edge!);
+    const at = (parts: number) => ({ ...mouse, clientX: middle + parts * part, clientY });
+    /** How far the edge stands from the end of the column before it: always as far. */
+    const off = () => middleOf(edge!).clientX - first!.getBoundingClientRect().right;
+    const apart = off();
+
+    await fireEvent.pointerDown(edge!, at(0));
+    await fireEvent.pointerMove(edge!, at(2.4));
+    await expect(shares(text)).toEqual([8.4, 3.6]);
+    // It is asked for in the same moment, before any of it has moved.
+    edge!.dispatchEvent(new PointerEvent("pointerup", { ...at(2.4), bubbles: true }));
+    const gliding = text.getAnimations({ subtree: true });
+    for (const each of gliding) each.pause();
+    await expect(gliding).toHaveLength(2);
+    await expect(shares(text)[0]).toBeCloseTo(8.4, 1);
+    await waitFor(() => expect(widthsKept(loaded)).toEqual([8, 4]));
+    for (const each of gliding) each.currentTime = 60;
+    const between = shares(text)[0]!;
+    await expect(between).toBeGreaterThan(8);
+    await expect(between).toBeLessThan(8.4);
+    await expect(off()).toBeCloseTo(apart, 0);
+    for (const each of gliding) each.play();
+    await settling(text);
+    await expect(shares(text)).toEqual([8, 4]);
+    await expect(off()).toBeCloseTo(apart, 0);
   },
 });
 

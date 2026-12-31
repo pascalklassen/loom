@@ -322,6 +322,11 @@
   pointer-events: auto;
 }
 
+/* Of these columns alone, and nothing in them is drawn anew as an edge is dragged. */
+@property --widths {
+  syntax: "*";
+  inherits: false;
+}
 /*
  * -- columns: side by side where each has room for words, and one under the other where
  * not, on a phone say. That goes by the room they have, not by the window. How wide each is,
@@ -329,8 +334,6 @@
  */
 .page-text [data-columns] {
   --column-gap: 2rem;
-  /* Not those of the columns that these stand in. */
-  --widths: initial;
   position: relative;
   container-type: inline-size;
   margin-bottom: 1.25rem;

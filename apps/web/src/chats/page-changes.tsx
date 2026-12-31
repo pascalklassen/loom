@@ -564,5 +564,5 @@ function Passage({
     }
   }, [before, after, format, marked]);
   if (!text) return <p className={quiet}>{t("chats.changed.newer")}</p>;
-  return <MarkedText text={text} label={t("chats.changed.passage")} inChat />;
+  return <MarkedText text={text} label={t("chats.changed.passage")} isCompact />;
 }

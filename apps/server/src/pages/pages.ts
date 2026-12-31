@@ -41,6 +41,7 @@ import {
   type PageChange,
   type PageEdit,
   type PageGlance,
+  type PageOpening,
   type PagePlace,
   type PageSnapshot,
   type PageTarget,
@@ -57,6 +58,7 @@ import {
   formatAfter,
   glanceAt,
   migratePage,
+  openingOf,
   pageMigrations,
   pageSchema,
   pagesLinkedIn,
@@ -444,11 +446,23 @@ export class Pages {
 
   /** What a card shows of each of these, but for one in the Trash or that this build can't read. */
   glances(pageIds: readonly string[]): PageGlance[] {
+    const nameOf = (to: LinkTarget) => this.#linkName(to);
+    return this.#textsOf(pageIds).map(({ id, doc }) => ({ id, ...glanceAt(doc, nameOf) }));
+  }
+
+  /** The same for what a feed shows. */
+  openings(pageIds: readonly string[]): PageOpening[] {
+    return this.#textsOf(pageIds).map(({ id, doc: whole }) => {
+      const { doc, goesOn } = openingOf(whole);
+      return { id, doc: doc && (doc.toJSON() as PageDoc), goesOn };
+    });
+  }
+
+  #textsOf(pageIds: readonly string[]): { id: string; doc: Node }[] {
     return pageIds.flatMap((id) => {
       if (this.#there(id).length === 0) return [];
       const row = this.#row(id);
-      if (row.format !== this.#format) return [];
-      return { id, ...glanceAt(this.#docOf(row), (to) => this.#linkName(to)) };
+      return row.format === this.#format ? { id, doc: this.#docOf(row) } : [];
     });
   }
 

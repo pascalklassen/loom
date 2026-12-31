@@ -628,7 +628,7 @@ test("a Page's icon is one emoji, or none, and is kept with who picked it", asyn
   await vi.waitFor(() => expect(iconInList()).toBeNull());
 });
 
-test("a glance at several Pages leaves out one in the Trash", async () => {
+test("what several Pages begin with leaves out one in the Trash", async () => {
   const desk = await connect();
   const { client } = desk;
   const [there, gone] = [await newPage(desk, "Fence"), await newPage(desk, "Shed")];
@@ -640,4 +640,7 @@ test("a glance at several Pages leaves out one in the Trash", async () => {
       { id: there.id, picture: null, words: "Two posts are rotten." },
     ]),
   );
+  const openings = await client.page.openings({ pageIds: [gone.id, there.id] });
+  expect(openings).toMatchObject([{ id: there.id, goesOn: false }]);
+  expect(JSON.stringify(openings[0]!.doc)).toContain("Two posts are rotten.");
 });

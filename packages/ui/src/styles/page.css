@@ -658,7 +658,7 @@
 .page-text > .database-block:first-child {
   margin-top: 0;
 }
-.page-text-in-chat .database-block {
+.page-text-compact .database-block {
   margin-block: 0.75rem;
 }
 
@@ -811,12 +811,12 @@
  * -- a Page's words in a chat (page-changes.tsx): in the size of a message, whose
  * headings are small, and as high as they are.
  */
-.page-text-in-chat {
+.page-text-compact {
   --text-document: var(--text-chat);
   min-height: 0;
   padding-bottom: 0;
 }
-.page-text-in-chat :is(h1, h2, h3) {
+.page-text-compact :is(h1, h2, h3) {
   margin-top: 1.25rem;
   font-size: inherit;
   line-height: inherit;

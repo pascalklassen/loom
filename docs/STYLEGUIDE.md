@@ -828,6 +828,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   secondary text on `sidebar`, or nothing. "Card size" and "Preview of the page" stand in
   the View's "…". A dragged card goes in front of another, with a line at its side. On a narrow
   screen two cards stand side by side, and of the large ones one.
+- A feed is its rows one under the other between hairlines, as wide as a Page's text: the title
+  in `text-workspace-title`, the values under it, then the beginning of the Page as that
+  draws it, in a message's size (`MarkedText` with `isCompact`). "Read on" stands there when the Page has more.
+  A View in a Page is no part of it. Ten show at first. It is dragged by its title.
 - "New Database" leads on to "Empty" and to Loom's own Templates by their icons
   (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command
   of its own, "New Database: Tasks". One from a Template has its name and icon already,

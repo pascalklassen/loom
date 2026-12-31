@@ -1,9 +1,20 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
-import { type Canvas, writingOn } from "../../.storybook/page-story.ts";
+import { type Canvas, type Loaded, writingOn } from "../../.storybook/page-story.ts";
+import { gardenJobs } from "../../.storybook/database-story.ts";
 import preview from "../../.storybook/preview.tsx";
-import { code, docOf, line, samplePage } from "../pages/page-samples.ts";
-import { faulty, habits } from "./block-samples.ts";
+import {
+  code,
+  docOf,
+  line,
+  samplePage,
+  SamplePageServer,
+  type SamplePageServers,
+} from "../pages/page-samples.ts";
+import { databasePage, picked, setupOf, tenTasks } from "../databases/database-samples.ts";
+import { drawsViewsQuery } from "./block-query.ts";
+import { faulty, habits, jobTiles } from "./block-samples.ts";
 
 // A Custom block on its own Page. What it draws is in a frame of its own that nothing here
 // can look into: its height says that it drew.
@@ -133,5 +144,45 @@ export const WhereItCantRun = meta.story({
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(/from version 152 on/)).toBeVisible();
     await expect(framesIn(canvas)).toHaveLength(0);
+  },
+});
+
+const garden = gardenJobs({
+  at: page,
+  others: [page],
+  rows: tenTasks,
+  properties: [picked.state],
+  views: [{ name: "Tiles", layout: "custom", block: page.id, shown: [] }],
+});
+/** On its own Page it draws the rows of the View that uses it, with the way there over them. */
+export const DrawingAView = meta.story({
+  ...garden,
+  beforeEach: (context) => {
+    const { loaded } = context as unknown as { loaded: Loaded };
+    const servers = loaded.pageServers as SamplePageServers;
+    servers.put(page.id, new SamplePageServer(page.title, docOf(code("html", jobTiles))));
+    const queryClient = loaded.queryClient as QueryClient;
+    const viewId = setupOf([], [{ name: "Tiles", shown: [] }]).views[0]!.id;
+    queryClient.setQueryData(drawsViewsQuery(page.id).queryKey, [
+      { databaseId: databasePage.id, viewId },
+    ]);
+    return garden.beforeEach({ loaded });
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("link", { name: /^Tiles in / })).toBeVisible();
+    await waitFor(async () => expect((await frameIn(canvas)).clientHeight).toBeGreaterThan(200));
+  },
+});
+
+/** Its code asks for rows, and no View has it draw any. */
+export const WithoutAView = meta.story({
+  ...withCode(jobTiles),
+  beforeEach: (context) => {
+    const { loaded } = context as unknown as { loaded: Loaded };
+    (loaded.queryClient as QueryClient).setQueryData(drawsViewsQuery(page.id).queryKey, []);
+    return withCode(jobTiles).beforeEach({ loaded });
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText(/no View uses it yet/)).toBeVisible();
   },
 });

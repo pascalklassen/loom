@@ -133,6 +133,9 @@ export const todayWhen = z.strictObject({
 });
 export type TodayWhen = z.infer<typeof todayWhen>;
 
+/** How many of its former names a Property keeps. */
+export const maxNamesKept = 20;
+
 export const property = z.object({
   id: propertyId,
   /** A lower one comes first, on a row's page and in lists of Properties. */
@@ -176,6 +179,8 @@ export const property = z.object({
    * doesn't show it. The Views there are go by their own choice.
    */
   hidden: z.boolean().optional(),
+  /** What it was called before, the last one first: the code of a Custom block may still say that. */
+  was: z.array(z.string()).max(maxNamesKept).optional(),
 });
 export type Property = z.infer<typeof property>;
 
@@ -260,8 +265,8 @@ export const plainTitleName = "Title";
 
 /**
  * A table; a list: each row a line, its values at the end of it; a board: a column for each value of a Status or a Choice, with the rows as cards;
- * a calendar: a month with the rows on their days; figures: its totals alone, large; or a
- * chart: its totals drawn, one group beside the other.
+ * a calendar: a month with the rows on their days; figures: its totals alone, large; a
+ * chart: its totals drawn, one group beside the other; or custom: its rows as a Custom block draws them.
  */
 export const viewLayouts = [
   "table",
@@ -274,6 +279,7 @@ export const viewLayouts = [
   "figures",
   "chart",
   "dashboard",
+  "custom",
 ] as const;
 export const viewLayout = z.enum(viewLayouts);
 export type ViewLayout = z.infer<typeof viewLayout>;
@@ -410,6 +416,11 @@ export const viewSettings = z.object({
   timeline: viewTimeline.default({ until: null, step: "month" }),
   /** Of a dashboard: the Views it shows, in order. One that is gone, or a dashboard too by now, is skipped. */
   tiles: z.array(viewTile).max(50).default([]),
+  /**
+   * Of a custom one: the Page of the Custom block that draws its rows. It may be in the
+   * Trash or gone by now.
+   */
+  block: z.uuid().nullable().default(null),
   /** What is worked out over the rows, in order, once for each Property. */
   totals: z.array(viewTotal).max(100).default([]),
   /** Which rows have a colour. The first rule that holds for a row counts. */
@@ -628,6 +639,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("gallery"),
     viewSetting("timeline"),
     viewSetting("tiles"),
+    viewSetting("block"),
     viewSetting("totals"),
     viewSetting("colours"),
   ]),

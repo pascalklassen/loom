@@ -47,20 +47,104 @@ test("a Custom block Claude makes runs, and starts anew once Claude changes it",
   await expect(block.getByRole("status")).toHaveText("5");
 });
 
+/** The app's server, asked as its window asks it. */
+async function clientOf(userData: string) {
+  const { port, secret } = serverFile.parse(
+    JSON.parse(readFileSync(join(userData, serverFileName), "utf8")),
+  );
+  return connectClient({
+    port,
+    origin: `http://127.0.0.1:${port}`,
+    cookie: `loom_session_${port}=${secret}`,
+  });
+}
+
+const boats = `<ul></ul><output></output>
+<script>
+  let first = true;
+  loom.onRows(({ rows, properties }) => {
+    // Before any press: this leads nowhere.
+    if (first) loom.open(rows[0].id);
+    first = false;
+    document.querySelector("output").textContent = properties.Wood.options.map(({ name }) => name).join("+");
+    document.querySelector("ul").replaceChildren(...rows.map((row) => {
+      const line = document.createElement("li");
+      const way = document.createElement("button");
+      way.textContent = row.title + ": " + row.values.Wood;
+      way.onclick = () => loom.open(row.id);
+      line.append(way);
+      return line;
+    }));
+  });
+</script>`;
+
+test("a Custom block draws a View's rows, follows what changes, and leads to a row", async ({
+  userData,
+  window,
+}) => {
+  await expect(window.getByRole("navigation").first()).toBeVisible();
+  const loom = await clientOf(userData);
+  try {
+    const { id } = await loom.client.project.add({ name: "Harbor" });
+    const chat = await AgentChat.start(loom, id, "full-access");
+    const wood = { name: "Wood", type: "choice", choices: ["Oak", "Ash"] };
+    const text = `\`\`\`html\n${boats}\n\`\`\``;
+    const made = await chat.calls("create", {
+      pages: [
+        { title: "Boats", database: { properties: [wood] } },
+        { title: "Fleet", block: true, text },
+      ],
+    });
+    const [database, block] = made.pages!.map((page) => `/pages/${page.id}`);
+    await chat.calls("create", {
+      pages: [
+        { title: "Gull", in: database, values: { Wood: "Oak" } },
+        { title: "Tern", in: database, values: { Wood: "Ash" } },
+      ],
+    });
+    await chat.calls("change_database", {
+      database,
+      views: [
+        {
+          name: "Fleet",
+          layout: "custom",
+          block,
+          before: "Table",
+          filters: [{ property: "Wood", test: "is", value: "Oak" }],
+        },
+      ],
+    });
+    await treeRow(await sidebar(window), "Boats").click();
+    const fleet = window.frameLocator('iframe[title="Fleet"]');
+    await expect(fleet.getByRole("button")).toHaveText(["Gull: Oak"]);
+    await expect(fleet.getByRole("status")).toHaveText("Oak+Ash");
+
+    // The code goes on under the name it was written for.
+    await chat.calls("read", { page: database });
+    await chat.calls("change_database", {
+      database,
+      change: [{ property: "Wood", name: "Timber" }],
+      views: [{ view: "Fleet", filters: [] }],
+    });
+    await expect(fleet.getByRole("button")).toHaveCount(2);
+    await expect(fleet.getByRole("button", { name: "Tern: Ash" })).toBeVisible();
+
+    // Nothing led away by itself.
+    await expect(window.getByRole("textbox", { name: "Page title" })).toHaveValue("Boats");
+    await fleet.getByRole("button", { name: "Tern: Ash" }).click();
+    await expect(window.getByRole("textbox", { name: "Page title" })).toHaveValue("Tern");
+  } finally {
+    loom.close();
+  }
+});
+
 test("Claude looks at a Custom block it made: pictures of it, and what failed in its code", async ({
   app,
   userData,
   window,
 }) => {
   await expect(window.getByRole("navigation").first()).toBeVisible();
-  const { port, secret } = serverFile.parse(
-    JSON.parse(readFileSync(join(userData, serverFileName), "utf8")),
-  );
-  const loom = await connectClient({
-    port,
-    origin: `http://127.0.0.1:${port}`,
-    cookie: `loom_session_${port}=${secret}`,
-  });
+  const loom = await clientOf(userData);
   try {
     const { id } = await loom.client.project.add({ name: "Garden" });
     const chat = await AgentChat.start(loom, id);

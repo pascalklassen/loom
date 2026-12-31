@@ -36,6 +36,7 @@ export function layoutSet(
     case "feed":
     case "figures":
     case "dashboard":
+    case "custom":
       return { layout };
     case "board": {
       const { by } = columnsFrom(setup, was);

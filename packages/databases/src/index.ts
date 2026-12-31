@@ -117,6 +117,7 @@ export {
   type ToWorkOut,
   type WorkedOut,
 } from "./formulas.ts";
+export { blockRows } from "./block-rows.ts";
 export { addsUp, hasDays, hasGroups, hasTotals, isInLines } from "./layout-kinds.ts";
 export { tilesOf, viewsForTiles } from "./dashboards.ts";
 export { layoutSet, rowsAsDrawn, toldIn } from "./layouts.ts";
@@ -125,6 +126,7 @@ export {
   freeName,
   isTitleNamed,
   kindOf,
+  namesKept,
   nameOfOld,
   nameTrouble,
   newProperty,

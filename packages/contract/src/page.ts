@@ -371,6 +371,14 @@ export const pageContract = defineContract({
   glances: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageIds: z.array(pageId).max(maxGlances) }))
     .output(z.array(pageGlance)),
+  /** The code of a Custom block; null for one without any, and for any other Page. */
+  blockCode: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(z.string().nullable()),
+  /** The Views a Custom block draws, of Databases that aren't in the Trash; those in a Page's text left out. */
+  drawsViews: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageId }))
+    .output(z.array(z.object({ databaseId: pageId, viewId: z.uuid() }))),
   /** The opening of each of these. One in the Trash, or that this Loom can't read, is left out. */
   openings: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ pageIds: z.array(pageId).max(maxGlances) }))

@@ -650,6 +650,7 @@ test("Which rows fit, and in which order, goes by the day it is", () => {
     gallery: { size: "medium", preview: true },
     timeline: { until: null, step: "month" },
     tiles: [],
+    block: null,
     colours: [],
     match: "all",
     filters: [{ property: "overdue", test: "unticked" }],

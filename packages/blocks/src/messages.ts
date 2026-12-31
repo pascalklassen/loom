@@ -3,6 +3,7 @@
 // stranger had sent it.
 
 import { z } from "zod";
+import type { BlockRows } from "./rows.ts";
 
 /** How Loom looks right now, for the block to draw itself alike. */
 export interface BlockLook {
@@ -14,7 +15,9 @@ export interface BlockLook {
 export type ToBlock =
   /** The first message, and the only one that isn't sent over the port: it brings that. */
   | { type: "start"; code: string; look: BlockLook; language: string }
-  | { type: "look"; look: BlockLook };
+  | { type: "look"; look: BlockLook }
+  /** What the View it draws shows now: once it started, and again whenever that changes. */
+  | { type: "rows"; rows: BlockRows };
 
 const maxTrouble = 2000;
 
@@ -31,6 +34,10 @@ export const fromBlock = z.discriminatedUnion("type", [
     ctrlKey: z.boolean(),
     metaKey: z.boolean(),
   }),
+  /** Its code asks for rows: a block that never does draws what is in it alone. */
+  z.object({ type: z.literal("wants-rows") }),
+  /** The person pressed something that leads to a row's page. */
+  z.object({ type: z.literal("open"), id: z.uuid() }),
   /** Something in its code failed, or was refused by the lock. */
   z.object({
     type: z.literal("trouble"),

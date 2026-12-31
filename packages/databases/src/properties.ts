@@ -1,6 +1,7 @@
 // A Database's Properties: which there are, and what they may be called.
 
 import {
+  maxNamesKept,
   maxPropertyName,
   plainTitleName,
   titleColumn,
@@ -29,6 +30,15 @@ function oldName(name: string, type: string): string {
 export const isNameOfOld = (kept: string, was: Pick<Property, "name" | "type">): boolean =>
   inEachLanguage(`databases.types.${was.type}`).some((type) => oldName(was.name, type) === kept);
 
+/** The names a Property had, once it is called `now`: the last one first, each once. */
+export function namesKept(
+  { name, was = [] }: Pick<Property, "name" | "was">,
+  now: string,
+): string[] | undefined {
+  const names = [...new Set([name, ...was])].filter((each) => !sameName(each, now));
+  return names.length > 0 ? names.slice(0, maxNamesKept) : undefined;
+}
+
 type Named = Pick<Property, "id" | "name" | "deleted">;
 
 /** Those of a Database that aren't in the Trash, in order. */
@@ -49,6 +59,7 @@ export function kindOf({
   name: _name,
   deleted: _deleted,
   hidden: _hidden,
+  was: _was,
   ...kind
 }: Property): PropertyKind {
   return kind;

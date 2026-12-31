@@ -123,6 +123,10 @@ export function setupInWords(
           return t("databases.did.timeline", { view });
         case "tiles":
           return t("databases.did.tiles", { view });
+        case "block":
+          return edit.to === null
+            ? t("databases.did.drawnByNothing", { view })
+            : t("databases.did.drawnBy", { view, block: titleOf(edit.to as string) });
         case "totals":
           return t("databases.did.totals", { view });
         case "colours":

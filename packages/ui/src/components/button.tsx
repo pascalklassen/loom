@@ -10,7 +10,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary-hover",
         outline:
-          "border-input hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
+          "border-field-line hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground",
         // One the person put there: a Button of a row (apps/web/src/databases/values/
         // button-value.tsx) and a New row button in a Page (apps/web/src/pages/new-row-block.tsx).
         // In the Theme's button colour, and paler than New, which stands near them.

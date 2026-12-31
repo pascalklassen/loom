@@ -14,7 +14,7 @@ export interface TextPair {
   text: string;
   /** What it is set on, or what lies under `row`. */
   on: string;
-  /** A translucent fill between the two: a row under the pointer, a chosen one, a chip. */
+  /** A translucent fill between the two: a row under the pointer, a chosen one, a chip, a field. */
   row?: string;
   ratio: number;
 }
@@ -53,6 +53,8 @@ export const tagFills = optionColours.map((colour) => `tag-${colour}`);
 const pressedText = ["foreground", "strong", "link"];
 /** What stands on a highlight; its captions step up to the body text as well (page.css). */
 export const highlightedText = ["foreground", "link"];
+/** What is typed in a field, and its placeholder. */
+export const fieldText = ["foreground", "muted-foreground"];
 
 /**
  * Every X / X-foreground pair, plus text tokens the kit puts on several
@@ -91,6 +93,7 @@ export function textPairs(tokens: ReadonlyMap<string, string>): TextPair[] {
   const onRows = rowSurfaces.flatMap((surface) => [
     ...surfaceText.flatMap((text) => onRow(text, "accent", surface)),
     ...onRow("foreground", "chip", surface),
+    ...(tokens.has("field") ? fieldText.flatMap((text) => onRow(text, "field", surface)) : []),
     ...surfaceText
       .filter((text) => text !== "muted-foreground")
       .flatMap((text) => [...onRow(text, "chosen", surface), ...onRow(text, "selected", surface)]),
@@ -180,6 +183,7 @@ const rowWords: Record<string, () => string> = {
   chosen: () => t("contrast.surfaces.chosenRow"),
   selected: () => t("contrast.surfaces.selected"),
   chip: () => t("contrast.surfaces.chip"),
+  field: () => t("contrast.surfaces.field"),
 };
 const roleWords: Record<(typeof textRoles)[number], () => string> = {
   foreground: () => t("contrast.words.code"),

@@ -200,8 +200,14 @@ function coloursOf(own: ThemeSide, side: Side): Required<ThemeSide> {
     button: own.button ?? own.link ?? theirs.button,
     code: { ...theirs.code, ...own.code },
   };
+  // A field looks as the rest of its theme does, never as Loom's own.
+  const withFields = () => ({
+    ...colours,
+    fieldLine: own.fieldLine ?? colours.outline,
+    fieldFocus: own.fieldFocus ?? colours.secondary,
+  });
   // With neither of the two there is nothing to mix from: Loom's look stands as it was picked.
-  if (own.page === undefined && own.text === undefined) return colours;
+  if (own.page === undefined && own.text === undefined) return withFields();
   const { page, text } = colours;
   for (const name of Object.keys(shares) as (keyof typeof shares)[]) {
     colours[name] = own[name] ?? mix(page, text, shares[name][side]);
@@ -209,7 +215,7 @@ function coloursOf(own: ThemeSide, side: Side): Required<ThemeSide> {
   for (const name of Object.keys(tints) as (keyof typeof tints)[]) {
     colours[name] = own[name] ?? translucent(text, tints[name][side]);
   }
-  return colours;
+  return withFields();
 }
 
 /**
@@ -261,6 +267,9 @@ function tokensOf(colours: Required<ThemeSide>, line: string, side: Side): Recor
     selected: colours.selected,
     border: line,
     input: colours.outline,
+    field: colours.field,
+    "field-line": colours.fieldLine,
+    "field-focus": colours.fieldFocus,
     link: colours.link,
     primary: colours.button,
     "primary-foreground": button.text,

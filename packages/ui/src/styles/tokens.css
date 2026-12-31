@@ -63,6 +63,10 @@
 
   --border: #ecebe8;
   --input: #bdbbb5;
+  /* A field: its fill, translucent and in Loom's own look none, and its line, also with the caret in it. */
+  --field: rgb(255 255 255 / 0%);
+  --field-line: #bdbbb5;
+  --field-focus: #6b6a66;
   /* Links and focus. */
   --link: #1f66b8;
   --ring: var(--link);
@@ -188,6 +192,8 @@
 
   --border: #2e2e2d;
   --input: #6a6966;
+  --field-line: #6a6966;
+  --field-focus: #a3a29e;
   --link: #7db4ee;
 
   --needs-you: #43301d;

@@ -84,6 +84,12 @@ const themeSide = z
     line: colour,
     /** A field's outline, which is no line: a field can always be found. */
     outline: colour,
+    /** What a field is filled with, over any surface: nothing unless set. */
+    field: tint,
+    /** The line around a field, and around a button that has one; the outline unless set. */
+    fieldLine: tint,
+    /** The same line while the caret is in the field; the secondary colour unless set. */
+    fieldFocus: colour,
 
     link: colour,
     /** The main button, a ticked box, a switch that is on, and paler a button in a Page; the link's colour unless set. */

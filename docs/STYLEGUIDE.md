@@ -43,7 +43,8 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Icons | `icon-red`, `icon-orange`, `icon-yellow`, `icon-green`, `icon-teal`, `icon-blue`, `icon-purple`, `icon-pink` | one of Loom's own icons, of a Page or a callout, that the person gave a colour (`iconColours`), and nothing else: never words. `tokens.test.ts` holds each at 3:1 on what it stands on |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
-| Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
+| Lines | `border`, `input` | dividers and group edges; the outline of a Checkbox, a RadioGroup's circle, and what else has to be found by its line alone |
+| Fields | `field`, `field-line`, `field-focus` | a field's fill, which only some Themes have; its line, and that of an `outline` button beside it; the line with the caret in the field |
 
 - Blue text is a link, a blue ring the focus, and a soft blue fill what is selected. A fill
   in `primary` is the main action. What is active or picked is marked in ink or by the
@@ -142,7 +143,7 @@ One. A side that sets its page or text has its other neutral colours mixed from
 the two (`packages/ui/src/lib/theme.ts`). Its `button` is `primary`: Loom's is the blue of
 its icon, GitHub's a green. A Theme without one has its link's colour there, and what is
 written on it is white or black, whichever meets AA. Every story is in Loom's own;
-`theme-overview.stories.tsx` has one picture of each of the others, and Pages
+`theme-overview.stories.tsx` has one picture of each of the others and one of Notion's fields, and Pages
 have one in a theme that names Literata for them.
 
 The person's own are files in `<home>/loom/themes`, which the server reads as
@@ -182,7 +183,7 @@ second at most. A card, a notice or a mark that comes by itself doesn't move. Lo
   one of Loom's `Alt` shortcuts until the next press of a mouse or a finger
   (`packages/ui/src/lib/keyboard-focus.ts`). `focus-visible:` asks for that by itself; a
   ring around what holds the focus takes `keys:has-[a:focus-visible]:`.
-- A text field takes no ring. Its line darkens (`focus:border-muted-foreground`), and
+- A text field takes no ring. Its line changes to `field-focus`, darker or in the Theme's own colour, and
   the caret says the rest. In the message box the line goes from hardly there to `input`.
 - Where a scrollbar takes room, as on Windows, it is Loom's own: 8 px, no arrows, no
   track, a translucent grey (`globals.css`). Where the system lays it over the content,

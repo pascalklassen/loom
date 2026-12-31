@@ -150,6 +150,9 @@ details[open]::details-content {
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-field: var(--field);
+  --color-field-line: var(--field-line);
+  --color-field-focus: var(--field-focus);
   --color-ring: var(--ring);
   --color-link: var(--link);
   --color-sidebar: var(--sidebar);

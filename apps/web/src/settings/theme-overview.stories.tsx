@@ -7,11 +7,13 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { Input } from "@loom/ui/components/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/components/input-group";
 import { StatusTag } from "@loom/ui/components/status";
+import { Textarea } from "@loom/ui/components/textarea";
 import { toHex } from "@loom/ui/lib/colour";
 import { applyTheme, shownSide } from "@loom/ui/lib/document-theme";
 import { loomTheme, shippedThemes } from "@loom/ui/lib/theme";
-import { Ellipsis } from "lucide-react";
+import { ChevronDown, Ellipsis, Search } from "lucide-react";
 import { expect, screen, waitFor } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -159,6 +161,57 @@ const wearing = (id: string) => ({
 });
 
 export const Notion = meta.story(wearing("notion"));
+
+/** Any colour, translucent ones too, as the browser says it. */
+function asDrawn(colour: string) {
+  const probe = document.createElement("i");
+  probe.style.color = colour;
+  document.body.append(probe);
+  const { color } = getComputedStyle(probe);
+  probe.remove();
+  return color;
+}
+
+/** Fields as Notion has them: a soft fill, a faint line, and a blue one around the caret. */
+export const NotionFields = meta.story({
+  parameters: { layout: "centered" },
+  beforeEach: () => {
+    applyTheme(shippedThemes["notion"]!);
+    return () => applyTheme(loomTheme);
+  },
+  render: () => (
+    <div className="flex w-80 flex-col gap-2 rounded-xl bg-popover p-3 shadow-float">
+      <Input aria-label="Amount" placeholder="0.00 €" />
+      <Input aria-label="What for" defaultValue="Market" />
+      <div>
+        <Button variant="outline">
+          Food
+          <ChevronDown data-icon="inline-end" />
+        </Button>
+      </div>
+      <InputGroup>
+        <InputGroupAddon>
+          <Search />
+        </InputGroupAddon>
+        <InputGroupInput aria-label="Find rows" placeholder="Find rows" />
+      </InputGroup>
+      <Textarea aria-label="Note" placeholder="Note" />
+      <Input aria-label="Hours" aria-invalid defaultValue="twelve" />
+      <Input aria-label="Account" disabled placeholder="Account" />
+    </div>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const { tokens } = shippedThemes["notion"]![shownSide()];
+    const amount = canvas.getByRole("textbox", { name: "Amount" });
+    const filled = getComputedStyle(canvas.getByRole("textbox", { name: "What for" }));
+    await expect(filled.backgroundColor).toBe(asDrawn(tokens["field"]!));
+    await expect(filled.borderColor).toBe(asDrawn(tokens["field-line"]!));
+    await userEvent.click(amount);
+    await waitFor(() =>
+      expect(getComputedStyle(amount).borderColor).toBe(asDrawn(tokens["field-focus"]!)),
+    );
+  },
+});
 
 export const GitHub = meta.story(wearing("github"));
 

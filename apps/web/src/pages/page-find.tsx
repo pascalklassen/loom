@@ -41,7 +41,10 @@ function pageToFind(page: HTMLElement): TextToFind {
     const title = page.querySelector("[data-title-copy]");
     const name = title && drawnText(title);
     // A row's values or a Database's rows, and the text.
-    const text = [...page.querySelectorAll("[data-values], .page-text")];
+    // Not the code of a Custom block while that shows what it draws.
+    const text = [...page.querySelectorAll("[data-values], .page-text")].filter(
+      (each) => each.closest("[hidden]") === null,
+    );
     return [...(name?.text ? [name] : []), ...text.flatMap(drawnBlocks)];
   };
   let shown = drawn();

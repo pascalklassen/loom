@@ -21,6 +21,16 @@ const maxTrouble = 2000;
 export const fromBlock = z.discriminatedUnion("type", [
   /** How tall what it draws is, in pixels. */
   z.object({ type: z.literal("height"), height: z.number().nonnegative() }),
+  /**
+   * The person pressed one of Loom's keys while in the block: Esc, Search or Find. These
+   * alone, as a block could say it of any: they change nothing.
+   */
+  z.object({
+    type: z.literal("key"),
+    key: z.enum(["Escape", "f", "k"]),
+    ctrlKey: z.boolean(),
+    metaKey: z.boolean(),
+  }),
   /** Something in its code failed, or was refused by the lock. */
   z.object({
     type: z.literal("trouble"),

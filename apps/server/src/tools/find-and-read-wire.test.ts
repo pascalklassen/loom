@@ -309,6 +309,13 @@ test("Read gives every kind of block as Markdown", async () => {
         { type: "column", content: [line("Sun")] },
       ],
     },
+    {
+      type: "tabs",
+      content: [
+        { type: "tab", attrs: { title: "Spring", icon: "🌱" }, content: [line("Sow.")] },
+        { type: "tab", attrs: { title: "Autumn", icon: null }, content: [line("Dig.")] },
+      ],
+    },
     lineOf(
       styled("It costs $5, for "),
       { type: "equation", attrs: { tex: "\\pi r^2" } },
@@ -422,6 +429,19 @@ Sun
 
 </column>
 </columns>
+
+<tabs>
+<tab title="Spring" icon="🌱">
+
+Sow.
+
+</tab>
+<tab title="Autumn">
+
+Dig.
+
+</tab>
+</tabs>
 
 It costs $5, for $\\pi r^2$.
 

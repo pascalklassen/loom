@@ -23,16 +23,16 @@ import {
   turnInto,
 } from "./blocks.ts";
 
-// Blocks in a section and in columns: each text is written in short, "Title{a b}" a section
+// Blocks in a section, in columns and in tabs: each text is written in short, "Title{a b}" a section
 // "#Title{a b}" one as large as a heading, "##a" a heading,
-// "[a|b c]" columns and "<a b>" blocks with a look, "-a" an item, "_" an empty line; "^" is where the caret stands.
+// "[a|b c]" columns, "(a|b c)" tabs and "<a b>" blocks with a look, "-a" an item, "_" an empty line; "^" is where the caret stands.
 
 const { nodes } = pageSchema;
 const line = (words: string) =>
   nodes["paragraph"]!.create(null, words === "_" ? null : pageSchema.text(words));
 
 function parsed(short: string): Node {
-  const tokens = short.match(/[^\s{}[\]|<>]+|[{}[\]|<>]/g) ?? [];
+  const tokens = short.match(/[^\s{}[\]()|<>]+|[{}[\]()|<>]/g) ?? [];
   let at = 0;
   const blocks = (...until: string[]): Node[] => {
     const found: Node[] = [];
@@ -43,6 +43,11 @@ function parsed(short: string): Node {
         do columns.push(nodes["column"]!.create(null, blocks("|", "]")));
         while (tokens[at++] === "|");
         found.push(nodes["columns"]!.create(null, columns));
+      } else if (token === "(") {
+        const tabs: Node[] = [];
+        do tabs.push(nodes["tab"]!.create({ title: "Tab" }, blocks("|", ")")));
+        while (tokens[at++] === "|");
+        found.push(nodes["tabs"]!.create(null, tabs));
       } else if (token === "<") {
         found.push(nodes["styled"]!.create({ look: "Warning" }, blocks(">")));
         at += 1;
@@ -86,6 +91,8 @@ function inShort(node: Node): string {
       return signs + node.textContent;
     case "columns":
       return `[${node.children.map((column) => inside(column.children)).join("|")}]`;
+    case "tabs":
+      return `(${node.children.map((tab) => inside(tab.children)).join("|")})`;
     case "styled":
       return `<${inside(node.children)}>`;
     case "listItem":
@@ -267,6 +274,21 @@ test("the mark goes on into columns, and takes them whole from one column to the
   markNext(tr, -1, false);
   markNext(tr, -1, true);
   expect(marked()).toBe("[b|c]");
+});
+
+const throughTabs = ["x (a|b) c", "(x a|b) c", "(a x|b) c", "(a|x b) c", "(a|b x) c", "(a|b) x c"];
+
+test("tabs hold blocks as columns do, and are gone through as those are", () => {
+  const down = throughTabs.slice(0, -1).map((now) => after(now, "x", move(1)));
+  expect(down).toEqual(throughTabs.slice(1));
+  const up = throughTabs.slice(1).map((now) => after(now, "x", move(-1)));
+  expect(up).toEqual(throughTabs.slice(0, -1));
+  expect(after("(x|a) b", "x", (tr) => remove(tr, held(tr)!))).toBe("(_|a) b");
+  expect(after("a (b x|c)", "x", into("fold"))).toBe("a (b x{_}|c)");
+  const doc = parsed("a (b|c) d");
+  const second = placeOf(doc, "c") - 2;
+  const shown = blocksOf(doc, (at) => at === second).map((pos) => inShort(doc.nodeAt(pos)!));
+  expect(shown).toEqual(["a", "(b|c)", "b", "d"]);
 });
 
 test("a Page of them is said in Markdown and read again", () => {

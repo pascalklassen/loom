@@ -18,6 +18,7 @@ import { pageBlocks } from "./blocks.ts";
 import { embedIn } from "./embed-block.ts";
 import { leafWords } from "./leaf-words.ts";
 import type { NameOf } from "./links.ts";
+import { withTabNames } from "./tab-blocks.ts";
 
 /** A Page's document as it is kept and sent. */
 export type PageDoc = JSONContent & { type: string };
@@ -40,12 +41,14 @@ export const emptyPage = (): PageDoc => ({ type: "doc", content: [{ type: "parag
 
 /**
  * What a Page, or a block of it, says, a line for each block with text; a picture or a
- * file by its caption and name, a website by its address. `nameOf` says what a link shows.
+ * file by its caption and name, a website by its address, a tab by its name over what is in it.
+ * `nameOf` says what a link shows.
  */
 export function pageText(doc: Node, nameOf: NameOf): string {
-  return doc.textBetween(
+  const named = withTabNames(doc);
+  return named.textBetween(
     0,
-    doc.content.size,
+    named.content.size,
     "\n",
     (node) => wordsOfAttachment(node) || embedIn(node)?.address || leafWords(node, nameOf),
   );

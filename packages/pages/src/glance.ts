@@ -6,6 +6,7 @@ import type { Node } from "@tiptap/pm/model";
 import { attachmentOf } from "./attachment-blocks.ts";
 import { leafWords } from "./leaf-words.ts";
 import type { NameOf } from "./links.ts";
+import { withTabNames } from "./tab-blocks.ts";
 
 /** More than any card has room for. */
 const mostLetters = 400;
@@ -20,8 +21,9 @@ export function glanceAt(doc: Node, nameOf: NameOf): Omit<PageGlance, "id"> {
     return picture === null;
   });
   // A file's name says little about the Page it is in.
-  const words = doc
-    .textBetween(0, doc.content.size, "\n", (node) => leafWords(node, nameOf))
+  const named = withTabNames(doc);
+  const words = named
+    .textBetween(0, named.content.size, "\n", (node) => leafWords(node, nameOf))
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "")

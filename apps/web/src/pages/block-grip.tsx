@@ -20,14 +20,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { act, addAt, closeMenu, follow, grip, grippedIn } from "./block-editing.ts";
 import { BlockMenuItems } from "./block-menu.tsx";
 import { glideBlocks, liftBlocks } from "./block-motion.ts";
-import { columnAt, columnOf, rectAt } from "./drawn-blocks.ts";
+import { columnAt, columnOf, rectAt, tabUnder } from "./drawn-blocks.ts";
 import { scrollerOf, scrollNearEdges } from "./edge-scroll.ts";
 import { blocksOf, held, landings, markAround, markTo, moveTo } from "./blocks.ts";
+import { caretIntoSight, showTab } from "./shown-tabs.ts";
 
 /** How far a press may stray and still be a click. */
 const click = 5;
 /** How far from a block the pointer can be to mean it, in the room between two. */
 const near = 24;
+/** How long a drag rests on the name of a tab before that one shows, in ms. */
+const rest = 500;
 
 /** How far left of a card the pointer can be to mean the card: as far as its "+" and its grip go. */
 const besideCard = { inText: 56, inColumn: 32 };
@@ -156,6 +159,8 @@ export function BlockGrip({
   const press = useRef<Press | null>(null);
   /** What follows the pointer in a drag. */
   const copy = useRef<Lifted | null>(null);
+  /** The tab the drag is over the name of, which shows in a moment. */
+  const overTab = useRef<{ at: number; shows: number } | null>(null);
   /** What had the focus before the menu took it. */
   const focused = useRef<Element | null>(null);
 
@@ -216,8 +221,12 @@ export function BlockGrip({
     press.current = null;
     copy.current?.putBack();
     copy.current = null;
+    clearTimeout(overTab.current?.shows);
+    overTab.current = null;
     setLanding(null);
-    if (grippedIn(view.state)?.by === "drag") grip(view, null);
+    if (grippedIn(view.state)?.by !== "drag") return;
+    grip(view, null);
+    caretIntoSight(view);
   }, [view]);
 
   const isDragged = gripped?.by === "drag";
@@ -226,6 +235,12 @@ export function BlockGrip({
     const block = grippedIn(view.state);
     if (!now || !block) return;
     const { pointerX: x, pointerY: y } = now;
+    const tab = tabUnder(view, x, y);
+    if (tab !== (overTab.current?.at ?? null)) {
+      clearTimeout(overTab.current?.shows);
+      const show = () => showTab(view, tab!, { inDrag: true });
+      overTab.current = tab === null ? null : { at: tab, shows: window.setTimeout(show, rest) };
+    }
     setLanding(landingAt(view, block.at, { x, y, left: now.left + x - now.x }));
   }, [view]);
   useEffect(() => {

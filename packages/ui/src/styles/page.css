@@ -448,6 +448,75 @@
   margin-top: 0;
 }
 
+/*
+ * -- tabs (tabs-view.tsx): the names in a row, and what is in the one that shows, in a frame
+ * around both. It looks as a card does, and a frame in another would be a box in a box.
+ */
+.page-text .tabs-block {
+  margin-block: 1.25rem;
+  padding: var(--card-room, 1rem);
+  /* A pill has room of its own around its name. */
+  padding-top: calc(var(--card-room, 1rem) - 0.25rem);
+  border: var(--card-edge, 1px) solid var(--border);
+  border-radius: var(--card-corners, var(--radius-lg));
+}
+.page-text .tabs-block:first-child {
+  margin-top: 0;
+}
+.page-text .tabs-block .tabs-block {
+  padding: 0;
+  border: 0;
+}
+.page-text .tab-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline: -0.25rem;
+  margin-bottom: 0.75rem;
+  user-select: none;
+}
+.page-text [data-in-turn] .tab:not([data-shown]) {
+  display: none;
+}
+.page-text :where(.tab > * > [data-node-view-content] > *) > * + * {
+  margin-top: 0.75rem;
+}
+.page-text .tab > * > [data-node-view-content] > * > :first-child {
+  margin-top: 0;
+}
+.page-text .tab > * > [data-node-view-content] > * > :last-child {
+  margin-bottom: 0;
+}
+/* Nothing is in it yet, and the caret isn't either. */
+.page-text[contenteditable="true"]
+  .tab
+  > *
+  > [data-node-view-content]
+  > *
+  > p:only-child:has(> .ProseMirror-trailingBreak:only-child)::before {
+  float: left;
+  height: 0;
+  color: var(--muted-foreground);
+  content: var(--empty);
+  pointer-events: none;
+}
+/* Where all of them show, one under the other. */
+.page-text .tab + .tab {
+  margin-top: 1.25rem;
+}
+.page-text [data-in-turn] .tab {
+  margin-top: 0;
+}
+.page-text .tab-name {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.5rem;
+  color: var(--strong);
+  font-weight: 600;
+}
+
 /* -- a table, in a box that scrolls sideways (table-editing.ts) */
 .page-text .table-scroll {
   overflow-x: auto;
@@ -1146,7 +1215,8 @@
   overflow: visible;
 }
 /* These have a fill or a line of their own up to their edge. */
-.page-text :is(.callout, .code-block, .card-block, .database-block)[data-marked]::after {
+.page-text
+  :is(.callout, .code-block, .card-block, .tabs-block, .database-block)[data-marked]::after {
   border-radius: var(--radius-lg);
 }
 /* Its box scrolls, so the fill goes with the table in it. */
@@ -1344,6 +1414,28 @@ del.page-change + ins.page-change {
 }
 [data-cards~="columns"] .page-text [data-column] > .database-block:last-child {
   margin-bottom: 0;
+}
+/* Tabs are in one wherever a Page has them, unless they stand in another, and all in them is within theirs. */
+[data-cards] .page-text .tabs-block:not(.card-block *) {
+  --background: var(--card-fill);
+  background-color: var(--card-fill);
+}
+[data-cards~="columns"] .page-text [data-column] .tabs-block,
+[data-cards~="folds"] .page-text .fold .tabs-block,
+.page-text .card-block .tabs-block {
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+}
+[data-cards] .page-text .tabs-block.tabs-block :is([data-column], .fold, .database-block) {
+  --fold-room: 0px;
+  padding-block: 0;
+  padding-inline-end: 0;
+  border: 0;
+  background-color: transparent;
+}
+[data-cards] .page-text .tabs-block.tabs-block :is([data-column], .database-block) {
+  padding-inline-start: 0;
 }
 
 /*

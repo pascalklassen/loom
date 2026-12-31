@@ -123,6 +123,15 @@ export const columns = (...all: Block[][]): Block => ({
   type: "columns",
   content: all.map((content) => ({ type: "column", content })),
 });
+/** Tabs by their names, each with what is in it. */
+export const tabs = (...all: [title: string, content: Block[], icon?: string][]): Block => ({
+  type: "tabs",
+  content: all.map(([title, content, icon]) => ({
+    type: "tab",
+    attrs: { title, icon: icon ?? null },
+    content,
+  })),
+});
 /** Blocks in a box with this look of their Page's. */
 export const inLook = (look: string, ...content: Block[]): Block => ({
   type: "styled",

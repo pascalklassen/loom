@@ -41,6 +41,7 @@ import { linesIn, pictureLinesIn } from "./picture-lines.ts";
 import type { CustomBlockAttrs } from "./custom-block-in-text.ts";
 import type { NewRowAttrs } from "./new-row-block.ts";
 import { aboutIn } from "./set-up-steps.ts";
+import { tabIn } from "./tab-blocks.ts";
 import type { ViewAttrs } from "./view-block.ts";
 
 /** Between two blocks; a paragraph without words is nothing between two of these. */
@@ -534,6 +535,8 @@ function asLines(node: Node): Node[] {
   const database = aboutIn(node);
   // Where only lines can be, a link to its Page is what is left of a View, a button or a Custom block.
   if (database !== null) return [paragraph(linkNode(pageSchema, { kind: "page", id: database }))];
+  const name = tabIn(node)?.title;
+  if (name) return [paragraph(pageSchema.text(name)), ...node.children.flatMap(asLines)];
   if (!node.isTextblock) return node.children.flatMap(asLines);
   if (!node.type.spec.code) return [paragraph(...node.children)];
   return node.textContent

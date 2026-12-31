@@ -32,6 +32,7 @@ import {
   ListCollapse,
   ListOrdered,
   Minus,
+  PanelTop,
   Paperclip,
   Radical,
   Sigma,
@@ -78,6 +79,7 @@ type KindId =
   | "page"
   | "columns-2"
   | "columns-3"
+  | "tabs"
   | "synced"
   | "card"
   | "table"
@@ -311,6 +313,13 @@ const newColumns =
       Array.from({ length: count }, () => nodes["column"]!.createAndFill()!),
     );
 
+/** Three of them, as a row of one or two says little of what it is for. */
+const newTabs = ({ nodes }: Schema): Node =>
+  nodes["tabs"]!.create(
+    null,
+    [1, 2, 3].map((nth) => nodes["tab"]!.createAndFill({ title: t("pages.tabs.nth", { nth }) })!),
+  );
+
 const ownKinds: readonly OwnKind[] = [
   {
     id: "columns-2",
@@ -329,6 +338,8 @@ const ownKinds: readonly OwnKind[] = [
   },
   { id: "card", sign: Square, put: ({ nodes }) => nodes["card"]!.createAndFill()! },
   { id: "table", sign: Table, put: newTable },
+  // Behind the table, so that "/tab" and Enter make that as before.
+  { id: "tabs", sign: PanelTop, put: newTabs },
   {
     id: "divider",
     sign: Minus,

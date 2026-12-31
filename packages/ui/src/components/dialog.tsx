@@ -2,12 +2,18 @@ import { t } from "@loom/language";
 import * as React from "react";
 import { cn } from "@loom/ui/lib/class-names";
 import { Dialog as DialogPrimitive } from "radix-ui";
+import { useComposedRefs } from "radix-ui/internal";
 
 import { Button } from "@loom/ui/components/button";
+import { Leaving, OpenContext } from "@loom/ui/components/leaving";
 import { XIcon } from "lucide-react";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  return (
+    <OpenContext value={props.open}>
+      <DialogPrimitive.Root data-slot="dialog" {...props} />
+    </OpenContext>
+  );
 }
 
 function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
@@ -24,23 +30,29 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
 
 function DialogOverlay({
   className,
+  ref,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Overlay>, "children">) {
+  const own = React.useRef<HTMLDivElement>(null);
   return (
     <DialogPrimitive.Overlay
+      ref={useComposedRefs(own, ref)}
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-black/10 duration-150 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0",
         className,
       )}
       {...props}
-    />
+    >
+      <Leaving of={own} />
+    </DialogPrimitive.Overlay>
   );
 }
 
 function DialogContent({
   className,
   children,
+  ref,
   showCloseButton = true,
   variant = "default",
   ...props
@@ -52,22 +64,25 @@ function DialogContent({
    */
   variant?: "default" | "picture";
 }) {
+  const own = React.useRef<HTMLDivElement>(null);
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
+        ref={useComposedRefs(own, ref)}
         data-slot="dialog-content"
         // Centred by its margins, not by translating half its size: a dialog
         // an odd number of pixels tall would land on half a pixel, and its
         // lines, such as the footer's, would blur across two.
         className={cn(
-          "fixed inset-0 z-50 m-auto grid h-fit w-full max-w-[calc(100%-2rem)] gap-4 rounded-xl bg-popover p-4 text-row text-popover-foreground shadow-float duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed inset-0 z-50 m-auto grid h-fit w-full max-w-[calc(100%-2rem)] gap-4 rounded-xl bg-popover p-4 text-row text-popover-foreground shadow-float duration-150 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
           variant === "picture" &&
             "w-fit max-w-[calc(100vw-0.5rem)] p-1 sm:max-w-[calc(100vw-2rem)] sm:p-4",
           className,
         )}
         {...props}
       >
+        <Leaving of={own} to={{ transform: "scale(0.95)" }} />
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>

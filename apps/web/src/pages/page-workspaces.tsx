@@ -12,6 +12,7 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { t } from "@loom/language";
+import { Fold } from "@loom/ui/components/fold";
 import { useQuery } from "@tanstack/react-query";
 import { GitPullRequestArrow } from "lucide-react";
 import { useState } from "react";
@@ -85,7 +86,13 @@ function WorkspaceLine({
         )
       }
       {...(!landing && { at: ended ? workspace.updatedAt : lastMoved(workspace, session) })}
-      under={landing && open && <WorkspaceResult workspace={workspace} result={result} />}
+      under={
+        landing && (
+          <Fold open={open}>
+            <WorkspaceResult workspace={workspace} result={result} />
+          </Fold>
+        )
+      }
     />
   );
 }

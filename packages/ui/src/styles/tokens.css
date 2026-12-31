@@ -43,6 +43,10 @@
   --primary: #1369cb;
   --primary-foreground: #ffffff;
   --primary-hover: #115cb3;
+  /* A button the person put on a Page: the same colour, mixed into the page (`paleButton`). */
+  --primary-pale: #deeaf8;
+  --primary-pale-foreground: #005dbe;
+  --primary-pale-hover: #cbdef4;
 
   /* A row under the pointer, and a chosen one. Translucent: they tint any surface. */
   --accent: rgb(55 53 47 / 6%);
@@ -161,6 +165,10 @@
   --muted: #272726;
   --popover: #252525;
   --sidebar: #202020;
+
+  --primary-pale: #17314e;
+  --primary-pale-foreground: #5cacff;
+  --primary-pale-hover: #163d69;
 
   --accent: rgb(255 255 255 / 5%);
   --chosen: rgb(255 255 255 / 9%);

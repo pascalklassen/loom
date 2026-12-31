@@ -72,6 +72,7 @@ function Overview() {
           <div className="flex flex-wrap gap-2">
             <Button>Land</Button>
             <Button variant="outline">Open file</Button>
+            <Button variant="own">Add an expense</Button>
             <Button variant="choice" aria-pressed="true">
               Side by side
             </Button>

@@ -10,7 +10,7 @@ import atomOne from "../themes/atom-one.json";
 import github from "../themes/github.json";
 import loom from "../themes/loom.json";
 import notion from "../themes/notion.json";
-import { atStrength, contrastRatio, linearSrgbOf, mix, translucent } from "./colour.ts";
+import { atStrength, contrastRatio, linearSrgbOf, mix, readableOn, translucent } from "./colour.ts";
 
 export type Side = "light" | "dark";
 const sides = ["light", "dark"] as const;
@@ -153,7 +153,7 @@ export function resolveTheme(file: ThemeFile): Theme {
     const colours = coloursOf(file[side] ?? {}, side);
     const line = atStrength(colours.page, colours.line, file.lines ?? base.lines);
     const tokens = {
-      ...tokensOf(colours, line),
+      ...tokensOf(colours, line, side),
       ...shadowsOf(file, side, colours, line),
       ...alike,
     };
@@ -222,8 +222,30 @@ export function onButton(button: string): { text: string; hover: string } {
   return { text: isWhite ? white : black, hover: mix(button, isWhite ? black : white, 0.12) };
 }
 
+/** How much of the button's colour is in the pale one, and in that under the pointer. */
+const pale = {
+  light: { fill: 0.14, hover: 0.22 },
+  dark: { fill: 0.3, hover: 0.45 },
+} as const;
+
+/**
+ * The pale button on this page, as tokens: its words are in the button's colour, lighter or
+ * darker until they read well (WCAG AA), under the pointer too.
+ */
+export function paleButton(button: string, page: string, side: Side): Record<string, string> {
+  const [fill, hover] = [pale[side].fill, pale[side].hover].map((share) =>
+    mix(page, button, share),
+  ) as [string, string];
+  const words = readableOn(button, [fill, hover].map(linearSrgbOf), 4.5);
+  return {
+    "primary-pale": fill,
+    "primary-pale-foreground": words ?? onButton(fill).text,
+    "primary-pale-hover": hover,
+  };
+}
+
 /** The colours under the names tokens.css gives them. */
-function tokensOf(colours: Required<ThemeSide>, line: string): Record<string, string> {
+function tokensOf(colours: Required<ThemeSide>, line: string, side: Side): Record<string, string> {
   const button = onButton(colours.button);
   return {
     background: colours.page,
@@ -243,6 +265,7 @@ function tokensOf(colours: Required<ThemeSide>, line: string): Record<string, st
     primary: colours.button,
     "primary-foreground": button.text,
     "primary-hover": button.hover,
+    ...paleButton(colours.button, colours.page, side),
     "needs-you": colours.needsYou,
     "needs-you-foreground": colours.needsYouText,
     working: colours.working,

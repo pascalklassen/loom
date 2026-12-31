@@ -42,7 +42,10 @@ export function GroupName({
     >
       <ChevronRight
         aria-hidden
-        className={cn("size-4 shrink-0 text-muted-foreground", !isFolded && "rotate-90")}
+        className={cn(
+          "size-4 shrink-0 text-muted-foreground transition-transform",
+          !isFolded && "rotate-90",
+        )}
       />
       {option ? <OptionTag option={option} /> : <span className="truncate">{name}</span>}
       <span {...notText} className="text-xs font-normal text-muted-foreground tabular-nums">

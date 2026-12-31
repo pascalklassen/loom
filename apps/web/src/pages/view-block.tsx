@@ -6,6 +6,7 @@
 import { maxViewName, maxViewsInBlock, pageTitle, type Page, type ViewPatch } from "@loom/contract";
 import {
   freeViewName,
+  isInLines,
   layoutName,
   layoutSet,
   newView,
@@ -55,6 +56,8 @@ export function ViewBlockView(block: ReactNodeViewProps) {
     <DatabaseBlock
       block={block}
       what="view"
+      // Of any of its tabs, so that the columns stay as they are when it turns to another.
+      hasRowsBeside={viewsOfBlock(views).some(({ layout }) => isInLines(layout))}
       inWords={(database) => <InWords database={database} block={views} />}
     >
       {(database) => <Shown editor={editor} getPos={getPos} database={database} block={views} />}

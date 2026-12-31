@@ -177,10 +177,10 @@ const Tick = ({ picked, row }: { picked: RowSelection; row: Page }) => (
 );
 
 /**
- * In the room at the left of the rows, right beside them, so that nothing in them moves. It is
- * as wide as that room, and a press beside the box counts as one on it.
+ * In the room at the left of the rows, so that nothing in them moves. It is as far from their
+ * fill as that is from their words.
  */
-const besideRows = "flex w-5 items-center justify-center";
+const besideRows = "flex w-6 items-center";
 
 /** A row's tick in the room beside its table, which places it. */
 export function TickBeside({ row }: { row: Page }) {
@@ -240,7 +240,7 @@ export function ListTick({ row }: { row: Page }) {
       <span
         className={cn(
           besideRows,
-          "absolute inset-y-0 -left-7 z-10 group-data-filled/row:-left-5 touch:hidden",
+          "absolute inset-y-0 -left-8 z-10 group-data-filled/row:-left-6 touch:hidden",
           !picked.isOn && underPointer("row"),
         )}
         onClickCapture={upToHere(picked, row.id)}

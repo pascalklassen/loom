@@ -54,7 +54,7 @@ import {
 import { useShownRows } from "../databases/shown-rows.ts";
 import { trashQuery } from "../trash/trash-query.ts";
 import { seedHistory } from "./history-samples.ts";
-import { docOf, heading, line, pageIds, samplePage } from "./page-samples.ts";
+import { columns, docOf, heading, line, pageIds, samplePage, wideColumns } from "./page-samples.ts";
 import { pagesQuery } from "./pages-query.ts";
 
 // A View of a Database in a Page's text: the two lists it starts from, its rows among
@@ -131,9 +131,14 @@ function planning(
   {
     databases = [garden],
     more,
-  }: { databases?: Page[]; more?: (queryClient: QueryClient, loaded: Loaded) => void } = {},
+    on = plan,
+  }: {
+    on?: Page;
+    databases?: Page[];
+    more?: (queryClient: QueryClient, loaded: Loaded) => void;
+  } = {},
 ) {
-  const story = writingOn(plan, doc);
+  const story = writingOn(on, doc);
   return {
     ...story,
     beforeEach: ({ loaded }: { loaded: Loaded }) => {
@@ -141,7 +146,7 @@ function planning(
       const queryClient = loaded.queryClient as QueryClient;
       useShownRows.setState({ most: {}, aside: {}, column: {}, tab: {} });
       queryClient.setQueryData(pagesQuery.queryKey, [
-        plan,
+        on,
         ...databases,
         ...rows.map(({ page }) => page),
       ]);
@@ -850,6 +855,86 @@ export const ControlsHiddenInALockedPage = meta.story({
     await openMore(canvas, userEvent);
     await expect(await item("New row")).toBeVisible();
     await expect(body().queryByRole("menuitem", { name: "Show controls" })).toBeNull();
+  },
+});
+
+/** The row's dots and tick, and the line between the columns: where each stands. */
+const besideRow = (row: HTMLElement) => {
+  const text = row.closest<HTMLElement>(".page-text")!;
+  const [left, right] = [...text.querySelectorAll("[data-column]:has(> *)")]
+    .filter((each) => each.parentElement!.parentElement!.matches("[data-columns]"))
+    .map((each) => each.getBoundingClientRect());
+  const edge = text.querySelector(".column-edge")!;
+  const drawn = getComputedStyle(edge, "::after");
+  const lineEnd =
+    edge.getBoundingClientRect().left +
+    Number.parseFloat(drawn.left) +
+    Number.parseFloat(drawn.width);
+  const beside = row.matches("tr")
+    ? document.querySelector<HTMLElement>(`[data-beside-row="${row.dataset["row"]}"]`)!
+    : row;
+  const boxOf = (what: string) => beside.querySelector(what)!.getBoundingClientRect();
+  return {
+    left: left!,
+    right: right!,
+    lineEnd,
+    edge: edge.getBoundingClientRect(),
+    dots: boxOf("[data-row-handle]"),
+    tick: boxOf("[role=checkbox]"),
+  };
+};
+
+/** In a column, the dots and ticks of its rows stand clear of the line that is dragged to size it. */
+export const InAColumn = meta.story({
+  ...planning(
+    docOf(
+      line(before),
+      wideColumns(
+        [3, 9],
+        [heading(1, "Before the frost"), line("The gate first, then what is left of the beds.")],
+        [heading(1, "Jobs"), viewOf({ shown: [state.id] }), line(after)],
+      ),
+    ),
+    { on: { ...plan, wide: true } },
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const row = (await canvas.findByRole("rowheader", { name: mended })).closest<HTMLElement>(
+      "tr",
+    )!;
+    await userEvent.hover(row);
+    const tick = await canvas.findByRole("checkbox", { name: `Select ${mended}` });
+    await userEvent.click(tick);
+    await expect(row).toHaveClass("picked-row");
+    const at = besideRow(row);
+    await expect(at.lineEnd).toBeGreaterThan(at.left.right);
+    await expect(at.dots.left).toBeGreaterThanOrEqual(at.edge.right);
+    await expect(at.tick.left).toBeGreaterThanOrEqual(at.dots.right);
+    // As far from the fill as that is from the words.
+    await expect(at.right.left - at.tick.right).toBeCloseTo(8, 0);
+  },
+});
+
+/** A list's rows are filled a little past their words, and what is beside them is as far from that. */
+export const AListInAColumn = meta.story({
+  ...planning(
+    docOf(
+      line(before),
+      columns(
+        [heading(1, "Before the frost"), line("The gate first, then what is left of the beds.")],
+        [heading(1, "Jobs"), viewOf({ layout: "list", shown: [state.id] }), line(after)],
+      ),
+    ),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const title = await canvas.findByRole("link", { name: new RegExp(`^${mended}`) });
+    const row = title.closest<HTMLElement>("li")!;
+    title.focus();
+    await userEvent.keyboard(" ");
+    await expect(row).toHaveClass("picked-row");
+    const at = besideRow(row);
+    await expect(at.dots.left).toBeGreaterThan(at.lineEnd);
+    await expect(at.tick.left).toBeGreaterThanOrEqual(at.dots.right);
+    await expect(row.getBoundingClientRect().left - at.tick.right).toBeCloseTo(8, 0);
   },
 });
 

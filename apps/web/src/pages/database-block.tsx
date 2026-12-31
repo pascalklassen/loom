@@ -67,11 +67,14 @@ function databaseOfBlock(
 export function DatabaseBlock({
   block: { editor, node, getPos, decorations },
   what,
+  hasRowsBeside = false,
   inWords,
   children,
 }: {
   block: ReactNodeViewProps;
   what: What;
+  /** Dots and ticks come at the left of its rows, for which page.css leaves room in columns. */
+  hasRowsBeside?: boolean;
   inWords: (database: Page) => ReactNode;
   children: (database: Page) => ReactNode;
 }) {
@@ -96,6 +99,7 @@ export function DatabaseBlock({
       // Takes what a press gives to the nearest that can have it, or that would be the text.
       tabIndex={-1}
       contentEditable={false}
+      data-rows-beside={hasRowsBeside || undefined}
       // Whoever writes goes on writing after a press where there is nothing to press.
       onMouseDown={(event: React.MouseEvent<HTMLElement>) => {
         const isPressed = (event.target as Element).closest("a, button, input, textarea") !== null;

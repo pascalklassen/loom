@@ -296,6 +296,11 @@ test("Read gives every kind of block as Markdown", async () => {
     },
     { type: "styled", attrs: { look: "Warning" }, content: [line("Mind the wasps.")] },
     {
+      type: "synced",
+      attrs: { id: "5d0a3c1e-7b44-4f0e-9a51-2f6c8e1b7d90" },
+      content: [line("Water early.")],
+    },
+    {
       type: "columns",
       content: [
         { type: "column", content: [line("Shade")] },
@@ -382,6 +387,12 @@ Two trays.
 Mind the wasps.
 
 </styled>
+
+<synced id="5d0a3c1e-7b44-4f0e-9a51-2f6c8e1b7d90">
+
+Water early.
+
+</synced>
 
 <columns>
 <column>

@@ -1,26 +1,12 @@
-// What the sidebar's trees know only while they are used: the drag under way, the
-// row that holds each one's Tab stop, and which rows the keyboard can move.
+// What the sidebar's trees know only while they are used: the row that
+// holds each one's Tab stop, and which rows the keyboard can move.
 
 import { create } from "zustand";
 
 /** Where a drop would put the dragged row: just before or after another, or into what that is. */
 export type DropSpot = "before" | "after" | "into";
-export interface TreeDropAt {
-  key: string;
-  spot: DropSpot;
-}
-
-/** The row being dragged, and what kind of row it is. */
-export interface TreeDrag {
-  key: string;
-  group: string;
-}
 
 interface TreeState {
-  dragging: TreeDrag | null;
-  dropAt: TreeDropAt | null;
-  setDrag: (dragging: TreeDrag | null) => void;
-  setDropAt: (dropAt: TreeDropAt | null) => void;
   /** The key of the row Tab lands on, by the tree's label. */
   current: Readonly<Record<string, string>>;
   setCurrent: (tree: string, key: string) => void;
@@ -37,10 +23,6 @@ export interface RowOrder {
 }
 
 export const useTreeStore = create<TreeState>()((set) => ({
-  dragging: null,
-  dropAt: null,
-  setDrag: (dragging) => set({ dragging, dropAt: null }),
-  setDropAt: (dropAt) => set({ dropAt }),
   current: {},
   setCurrent: (tree, key) => set((state) => ({ current: { ...state.current, [tree]: key } })),
   orders: {},

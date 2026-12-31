@@ -1,4 +1,4 @@
-// What Claude fills in by itself, over the wire (docs/adr/0022): when it reads a row, what
+// What Claude fills in by itself, over the wire (docs/adr/0024): when it reads a row, what
 // stays, and what happens when it can't. The fake agent puts in the word after "say" in what
 // is asked for (agents/fake/scenarios.ts).
 

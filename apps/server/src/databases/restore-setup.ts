@@ -225,6 +225,11 @@ function kindSteps(
       left: left as LeftAlone,
     }));
   }
+  if (then.type === "id") {
+    const { prefix = null } = then;
+    const bring = () => changeSettings(pages, databaseId, id, { prefix });
+    return [{ bring, left: { what: "look", property: name } }];
+  }
   if (then.type === "button") {
     // What is gone for good is named by nothing any more.
     const bring = () => {
@@ -416,6 +421,8 @@ export function restoreValues(
       );
     if (!was) continue;
     left.delete(was.id);
+    // The number of a row stays, whatever it was in another Database.
+    if (property.type === "id") continue;
     const value = held[was.id] ?? null;
     // A Task always has a status, but a Template may be without one.
     if (value === null && property.type === "status" && !isTemplate(page)) continue;

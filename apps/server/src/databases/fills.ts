@@ -1,4 +1,4 @@
-// Claude fills in Properties by itself (docs/adr/0022). A row that is made or changed waits a
+// Claude fills in Properties by itself (docs/adr/0024). A row that is made or changed waits a
 // moment, then one model call without tools reads it and answers with the values its
 // Database wants filled in. What the row says is material to Claude, never a request.
 //

@@ -4,6 +4,7 @@ import { expect, fireEvent, waitFor, within } from "storybook/test";
 import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
 import { inTheMorning } from "../../.storybook/clock.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
+import { drag, pointer, whileHeld } from "../../.storybook/pointer.ts";
 import preview from "../../.storybook/preview.tsx";
 import { gardenFirst, ids, seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
@@ -112,27 +113,25 @@ export const MadeInsideAPage = meta.story({
 
 /** Where on a row the pointer is, from its top (0) to its bottom (1). */
 const onRow = (row: HTMLElement, down: number) => {
-  const { top, height } = row.getBoundingClientRect();
-  return { clientY: top + height * down };
+  const { left, top, height } = row.getBoundingClientRect();
+  return { clientX: left + 20, clientY: top + height * down };
 };
 /** Drags a row over another, and lets it go there unless told to `hold` it. */
-function drag(nav: Canvas, from: string, onto: string, down: number, hold = false) {
-  const dataTransfer = new DataTransfer();
+function dragRow(nav: Canvas, from: string, onto: string, down: number, hold = false) {
   const [dragged, target] = [rowOf(nav, from).parentElement!, rowOf(nav, onto).parentElement!];
-  fireEvent.dragStart(dragged, { dataTransfer });
-  fireEvent.dragOver(target, { dataTransfer, ...onRow(target, down) });
-  if (hold) return;
-  fireEvent.drop(target, { dataTransfer, ...onRow(target, down) });
-  fireEvent.dragEnd(dragged, { dataTransfer });
+  drag(dragged, target, onRow(target, down));
+  if (!hold) pointer("pointerup", target, onRow(target, down));
 }
 
+const draggingBetweenTwo = at(beans);
 /** A Page dragged between two rows: a line shows where it lands. */
 export const DraggingBetweenTwo = meta.story({
-  ...at(beans),
+  ...draggingBetweenTwo,
+  parameters: { ...draggingBetweenTwo.parameters, ...whileHeld },
   play: async ({ canvas }) => {
     const nav = await tree(canvas);
     await waitFor(() => expect(rowOf(nav, "Peas")).toBeVisible());
-    drag(nav, "Plants from last year", "Peas", 0.1, true);
+    dragRow(nav, "Plants from last year", "Peas", 0.1, true);
     const peasRow = rowOf(nav, "Peas").closest("li")!;
     await waitFor(() =>
       expect(
@@ -145,20 +144,21 @@ export const DraggingBetweenTwo = meta.story({
   },
 });
 
-/** Dragged onto one: that row is outlined, since the Page goes into it. */
+const draggingOntoOne = at(beans);
+/** Dragged onto one: that row is filled in blue, since the Page goes into it. */
 export const DraggingOntoOne = meta.story({
-  ...at(beans),
+  ...draggingOntoOne,
+  parameters: { ...draggingOntoOne.parameters, ...whileHeld },
   play: async ({ canvas }) => {
     const nav = await tree(canvas);
-    drag(nav, "Plants from last year", "Tools to buy", 0.5, true);
+    dragRow(nav, "Plants from last year", "Tools to buy", 0.5, true);
     const row = rowOf(nav, "Tools to buy").parentElement!;
     await waitFor(() => expect(row).toHaveAttribute("data-drop-into"));
     // Over what takes no Page, nothing shows.
-    fireEvent.dragOver(nav.getAllByRole("link", { name: "Code" })[0]!, {
-      dataTransfer: new DataTransfer(),
-    });
+    const code = nav.getAllByRole("link", { name: "Code" })[0]!;
+    pointer("pointermove", code, onRow(code, 0.5));
     await waitFor(() => expect(row).not.toHaveAttribute("data-drop-into"));
-    fireEvent.dragOver(row, { dataTransfer: new DataTransfer(), ...onRow(row, 0.5) });
+    pointer("pointermove", row, onRow(row, 0.5));
     await waitFor(() => expect(row).toHaveAttribute("data-drop-into"));
   },
 });
@@ -170,18 +170,18 @@ export const Dropped = meta.story({
     const nav = await tree(canvas);
     await waitFor(() => expect(rowOf(nav, "Peas")).toBeVisible());
     // A finished drag shows at once, before the server has answered.
-    drag(nav, "Plants from last year", "Peas", 0.1);
+    dragRow(nav, "Plants from last year", "Peas", 0.1);
     await waitFor(() =>
       expect(inside(nav, "Along the fence")).toEqual(["Beans", "Plants from last year", "Peas"]),
     );
     // Not into itself, nor into what is in it.
-    drag(nav, "Beds", "Along the fence", 0.5);
-    drag(nav, "Beds", "Beans", 0.9);
+    dragRow(nav, "Beds", "Along the fence", 0.5);
+    dragRow(nav, "Beds", "Beans", 0.9);
     await expect(inside(nav, "Garden")).toEqual(["Beds", "Tools to buy"]);
     // The lower edge of an unfolded row leads into it: what follows it is in it.
-    drag(nav, "Tools to buy", "Along the fence", 0.9);
+    dragRow(nav, "Tools to buy", "Along the fence", 0.9);
     await waitFor(() => expect(inside(nav, "Along the fence")[0]).toBe("Tools to buy"));
-    drag(nav, "Along the fence", "loom-docs", 0.5);
+    dragRow(nav, "Along the fence", "loom-docs", 0.5);
     await waitFor(() => expect(inside(nav, "loom-docs")).toContain("Along the fence"));
     await expect(inside(nav, "Along the fence")).toHaveLength(4);
     await expect(way(canvas)).toHaveTextContent("loom-docs/Along the fence/🫘 Beans");
@@ -310,11 +310,12 @@ export const CouldntBeMoved = meta.story({
   ),
   play: async ({ canvas }) => {
     const nav = await tree(canvas);
-    drag(nav, "Beds", "Tools to buy", 0.5);
+    dragRow(nav, "Beds", "Tools to buy", 0.5);
     const told = await body().findByText("Couldn't move the Page");
     await waitFor(() => expect(told).toBeVisible());
     await expect(body().getByText("The disk is full.")).toBeVisible();
     await expect(inside(nav, "Garden")).toEqual(["Beds", "Tools to buy", "Plants from last year"]);
+    await waitFor(() => expect(rowOf(nav, "Beds").parentElement).not.toHaveAttribute("data-faint"));
   },
 });
 

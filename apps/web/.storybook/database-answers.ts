@@ -81,6 +81,16 @@ export function seedTypeBefore(
   }
 }
 
+/** Gives each row its number for a new ID, the last one made at the end. */
+export const countRows = (client: QueryClient, databaseId: string, propertyId: string) =>
+  setIn(client, databaseId, (known) => ({
+    ...known,
+    rows: known.rows.map((row, index, { length }) => ({
+      ...row,
+      values: { ...row.values, [propertyId]: length - index },
+    })),
+  }));
+
 /** Puts a Property into the Trash, as the list of it says it. */
 export function intoTheTrash(
   client: QueryClient,

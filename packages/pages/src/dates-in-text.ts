@@ -5,6 +5,7 @@ import { dateOf, spanOf } from "@loom/contract";
 import { dateInWords } from "@loom/databases";
 import { Node as Block } from "@tiptap/core";
 import type { Node, Schema } from "@tiptap/pm/model";
+import { syncedAround } from "./section-blocks.ts";
 
 const name = "date";
 
@@ -63,6 +64,8 @@ export interface ReminderInText {
   value: string;
   /** The line without it. */
   line: Node;
+  /** The id of the synced block it is in; null in none. */
+  synced: string | null;
 }
 
 /**
@@ -71,12 +74,13 @@ export interface ReminderInText {
  */
 export function remindersIn(doc: Node): ReminderInText[] {
   const found: ReminderInText[] = [];
-  doc.descendants((node, _pos, parent) => {
+  doc.descendants((node, pos, parent) => {
     if (node.type.name === "taskItem" && node.attrs["checked"] === true) return false;
     const value = dateValueIn(node);
     if (value !== null && spanOf(value)?.remind && parent) {
       const others = parent.children.filter((each) => each !== node);
-      found.push({ value, line: parent.type.create(parent.attrs, others) });
+      const line = parent.type.create(parent.attrs, others);
+      found.push({ value, line, synced: syncedAround(doc, pos) });
     }
     return true;
   });

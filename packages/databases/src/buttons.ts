@@ -28,11 +28,14 @@ type Button = Pick<Property, "sets">;
 export type HomeOf = (pageId: string) => string | null | undefined;
 
 /**
- * Whether a row can be given values for it: not what Loom works out or notes, nor a Button,
+ * Whether a row can be given values for it: not what Loom works out, notes or counts, nor a Button,
  * nor the other side of a link, which is kept in other rows.
  */
 export const isSettable = (property: Pick<Property, "type" | "mirrors">): boolean =>
-  !isReckoned(property) && property.type !== "button" && !isStamp(property);
+  !isReckoned(property) &&
+  property.type !== "button" &&
+  property.type !== "id" &&
+  !isStamp(property);
 
 /** Whether a row has something to say for it: a Button only does something. */
 export const holdsValues = ({ type }: Pick<Property, "type">): boolean => type !== "button";

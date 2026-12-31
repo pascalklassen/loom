@@ -276,6 +276,53 @@
 }
 
 /*
+ * -- a synced block (synced-view.tsx): its blocks as any others, with a thin line around them
+ * and the button for its other Pages only while the pointer or the caret is in there.
+ */
+.page-text .synced {
+  position: relative;
+  outline: 1px solid transparent;
+  outline-offset: 0.5rem;
+  border-radius: 1px;
+}
+/* Clear of the line around it, also of the title over the text. */
+.page-text > .synced:first-child {
+  margin-top: 0.5rem;
+}
+.page-text .synced + *,
+.page-text * + .synced {
+  margin-top: 1.25rem;
+}
+.page-text .synced > * > [data-node-view-content] > * > * + * {
+  margin-top: 0.75rem;
+}
+.page-text
+  .synced:is(
+    :has(.synced-where):hover,
+    [data-caret-in],
+    :has(.synced-where :focus-visible, .synced-where [data-state="open"])
+  ) {
+  outline-color: var(--input);
+}
+/* On the line, at its end. Only the block's own: a click beside it is the text's. */
+.synced-where {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: -0.5rem;
+  inset-inline-end: 0.25rem;
+  translate: 0 -50%;
+  background-color: var(--background);
+  border-radius: var(--radius-lg);
+  opacity: 0;
+  pointer-events: none;
+}
+.synced:is(:hover, [data-caret-in]) .synced-where,
+.synced-where:has(:focus-visible, [data-state="open"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/*
  * -- columns: side by side where each has room for words, and one under the other where
  * not, on a phone say. That goes by the room they have, not by the window. How wide each is,
  * and where the edges between them are, columns-view.ts says.

@@ -53,6 +53,7 @@ import {
   repeatOf,
   repeatTrouble,
   shownAtFirst,
+  tidyPrefix,
   tidyRepeat,
   typeName,
   viewPlaced,
@@ -667,6 +668,7 @@ export function changeSettings(
     look,
     decimals,
     bar,
+    prefix,
     formula,
     sets,
     remind,
@@ -681,6 +683,7 @@ export function changeSettings(
     | "look"
     | "decimals"
     | "bar"
+    | "prefix"
     | "formula"
     | "sets"
     | "remind"
@@ -706,6 +709,10 @@ export function changeSettings(
   }
   if (bar !== undefined && bar !== (was.bar ?? null)) {
     pages.setUp(databaseId, { ...setting, field: "bar", to: bar });
+  }
+  const before = prefix && tidyPrefix(prefix);
+  if (before !== undefined && before !== (was.prefix ?? null)) {
+    pages.setUp(databaseId, { ...setting, field: "prefix", to: before });
   }
   if (formula !== undefined && formula !== was.formula) {
     if (was.type !== "formula")

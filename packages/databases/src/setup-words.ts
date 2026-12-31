@@ -23,6 +23,7 @@ import { filterInWords } from "./filters.ts";
 import { lineOf } from "./formulas.ts";
 import { groupsFrom } from "./groups.ts";
 import { addsUp, hasDays, hasGroups, hasTotals } from "./layout-kinds.ts";
+import { idInWords } from "./numbers.ts";
 import { hasOptions, optionsOf, partName } from "./options.ts";
 import { isMirror, isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts";
 import { remindersInWords } from "./reminder-words.ts";
@@ -169,6 +170,7 @@ export function setupInWords(
         case "look":
         case "decimals":
         case "bar":
+        case "prefix":
           return t("databases.did.looks", { property });
         case "formula":
           return t("databases.did.formula", { property });
@@ -375,6 +377,8 @@ export function heldInWords(
       ? t("databases.holds.sets", { sets: setsInWords(sets) })
       : t("databases.holds.setsNothing");
   }
+  // As the first one looks.
+  if (type === "id") return idInWords(1, property);
   if (type === "date") {
     const when = todayWhenInWords(property, properties);
     const today = when && t("databases.holds.today", { when });

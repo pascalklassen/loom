@@ -61,7 +61,7 @@ export type DatabaseSnapshot = z.infer<typeof databaseSnapshot>;
 export const databaseDelta = databaseSnapshot.partial();
 export type DatabaseDelta = z.infer<typeof databaseDelta>;
 
-/** What Claude is filling in for the rows of a Database (docs/adr/0022), all of it each time. */
+/** What Claude is filling in for the rows of a Database (docs/adr/0024), all of it each time. */
 export const fillsNow = z.object({
   /** The rows it is at right now. */
   rows: z.array(pageId),
@@ -264,7 +264,7 @@ export const databaseContract = defineContract({
    * Changes what is given. `linksTo` and `single` are for Pages, and are refused
    * while a row has a link that doesn't fit; null lets it link to any Page again.
    * `look`, `decimals` and `bar` are a Number's or a Formula's; null for a plain one, all
-   * decimals or no bar. `formula` is a Formula's line as it is kept, with ids for names: one
+   * decimals or no bar. `prefix` is what an ID has before its number, null for nothing. `formula` is a Formula's line as it is kept, with ids for names: one
    * that doesn't work is refused. `sets` is all that a Button sets, and `remind` are all the
    * reminders of a Date. `todayWhen` says when Loom puts today into one, null for never.
    * `rules` are all that a Status, a Choice or a Checkbox sets as it becomes a value.
@@ -281,6 +281,7 @@ export const databaseContract = defineContract({
         look: property.shape.look.unwrap().nullable().optional(),
         decimals: property.shape.decimals.unwrap().nullable().optional(),
         bar: property.shape.bar.unwrap().nullable().optional(),
+        prefix: property.shape.prefix.unwrap().nullable().optional(),
         formula: formulaLine.optional(),
         sets: sets.optional(),
         remind: reminders.optional(),

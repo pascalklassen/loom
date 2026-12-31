@@ -1,4 +1,4 @@
-// What Claude fills in for each row by itself (docs/adr/0022): which Properties it can, and
+// What Claude fills in for each row by itself (docs/adr/0024): which Properties it can, and
 // how what it answers becomes a value.
 
 import type { Day, Property, PropertyType, StoredValue } from "@loom/contract";

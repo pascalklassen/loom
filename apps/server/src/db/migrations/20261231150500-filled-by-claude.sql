@@ -1,5 +1,5 @@
 -- raises-write-floor
--- Claude can fill in a Property for each row (docs/adr/0022). That it does is in
+-- Claude can fill in a Property for each row (docs/adr/0024). That it does is in
 -- `properties.setup`, and an older build doesn't know a change to it, so it may no longer
 -- write to this file.
 

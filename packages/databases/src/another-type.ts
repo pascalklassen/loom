@@ -51,7 +51,8 @@ export function kindTrouble(
 /**
  * What no Property becomes, nor stops being. What a link leads to is no word, and no word
  * says which Page it means, or which file; what a Formula gives was never kept, nor when a
- * row was made or changed; a Button has no values.
+ * row was made or changed; a Button has no values, and an ID is a number
+ * that Loom gave.
  */
 export const staysAsItIs = (type: PropertyType): boolean =>
   type === "pages" || type === "files" || !isSettable({ type });
@@ -162,6 +163,7 @@ export function converted(
     case "files":
     case "formula":
     case "button":
+    case "id":
     case "created":
     case "edited":
       return undefined;

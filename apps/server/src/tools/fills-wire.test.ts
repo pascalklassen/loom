@@ -1,4 +1,4 @@
-// What Claude fills in by itself, set up over Loom's own tools (docs/adr/0022).
+// What Claude fills in by itself, set up over Loom's own tools (docs/adr/0024).
 
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import type { Page } from "@loom/contract";

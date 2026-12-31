@@ -85,6 +85,8 @@ export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
   // One that works is asked as what it gives (`shownType`).
   formula: [],
   button: [],
+  // Every row has one.
+  id: ["exactly", "less-than", "more-than"],
   // Asked as the Date they are shown as.
   created: [],
   edited: [],
@@ -480,6 +482,7 @@ export function sortWays(property: Pick<Property, "type"> & Gives): readonly [st
     case "date":
       return [t("databases.sortWays.earliest"), t("databases.sortWays.latest")];
     case "number":
+    case "id":
       return [t("databases.sortWays.smallest"), t("databases.sortWays.largest")];
     case "checkbox":
       return [t("databases.sortWays.tickedFirst"), t("databases.sortWays.tickedLast")];

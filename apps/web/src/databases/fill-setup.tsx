@@ -1,4 +1,4 @@
-// What Claude fills in by itself (docs/adr/0022), in the panel of a Property that it can: a
+// What Claude fills in by itself (docs/adr/0024), in the panel of a Property that it can: a
 // switch, what to put there, and a press for the rows there are. What Claude is at stands
 // there with a way to stop it, and why it couldn't.
 

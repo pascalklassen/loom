@@ -69,8 +69,12 @@ Something written in Loom: a title, an icon and a body. It has exactly one place
 _Avoid_: document, note, page (for any other place in Loom, such as a chat or Settings)
 
 **Block**:
-One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View, a New row button. A folding section and columns hold Blocks themselves.
+One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View, a New row button. A folding section, columns and a Synced block hold Blocks themselves.
 _Avoid_: element, section, line
+
+**Synced block**:
+Blocks that stand in several Pages, or several times in one, and say the same everywhere: written in one place, they change in all. No place is the original.
+_Avoid_: mirror, embed, transclusion, copy (that is one that goes its own way)
 
 **Attachment**:
 A picture or another file in a Page's body, on its cover or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.
@@ -93,12 +97,16 @@ A Page whose Pages share Properties. The Pages directly in it are its rows, in o
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. Files holds Attachments, one or several. Claude can fill one in by itself for each row, from what else that row says; what anyone gives there stays. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, an ID, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. Files holds Attachments, one or several. Claude can fill one in by itself for each row, from what else that row says; what anyone gives there stays. A Page outside a Database has none.
 _Avoid_: field, column, attribute
 
 **Formula**:
 A Property that Loom works out for each row, from the row's other Properties, those of the Pages it links to or that link to it, and all the rows of any Database. It always gives one kind of value, such as a number or a date.
 _Avoid_: rollup, calculated field
+
+**ID**:
+A Property that gives each row of its Database a number of its own, the next one as a row is made or comes in, such as TASK-12 with the prefix TASK. Loom counts; nobody changes one, and no other row gets it again, not even once the first is deleted for good. A Database that is given one counts its rows by their age. Templates have none.
+_Avoid_: key, row number
 
 **Other side**:
 A Property that shows which rows of a Database link to its own row by one Property of theirs. It holds nothing itself: a link that is added or taken away there is changed in the row that links. The person switches it on at the link, with "Show in Topics too".
@@ -288,6 +296,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Row           | die Zeile                  |                                                       |
 | Property      | die Eigenschaft            | never Spalte, which is what a Table View shows one in |
 | Formula       | die Formel                 | its functions keep their English names                |
+| ID            | die ID                     |                                                       |
 | Other side    | die Gegenseite             | of a link; "Auch in Themen anzeigen" switches it on   |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
 | Rule          | die Regel                  |                                                       |

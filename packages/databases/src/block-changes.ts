@@ -4,11 +4,11 @@
 import type { BlockRows, BlockValues } from "@loom/blocks";
 import type { DatabaseSetup, Day, RowValues } from "@loom/contract";
 import { oneCalled, typeName } from "@loom/formula";
+import { isSettable } from "./buttons.ts";
 import { keepingReminder } from "./dates.ts";
 import type { WorkedOut } from "./formulas.ts";
 import { hasOptions } from "./options.ts";
 import { isMirror, propertiesOf } from "./properties.ts";
-import { isSettable } from "./buttons.ts";
 import { fittingValue, listIn, readValue, shownType, type ReadValue } from "./values.ts";
 import type { GivenValues } from "./views.ts";
 

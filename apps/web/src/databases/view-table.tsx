@@ -26,6 +26,7 @@ import { useNamesOverTable } from "./names-over-table.ts";
 import { FirstValue, isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
+import { RenamePencil, RowTitleField, useIsRenamed } from "./rename-row.tsx";
 import { colouredRow } from "./row-colours.ts";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
@@ -154,15 +155,7 @@ export function ViewTable({
         )}
       >
         <th scope="row" className={cn(cell, atLeft, "max-w-0")}>
-          <RowLink
-            row={row}
-            as="line"
-            title={pageTitle(row)}
-            className="flex min-h-7.5 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
-          >
-            {row.icon && <Emoji>{row.icon}</Emoji>}
-            <span className="truncate">{pageTitle(row)}</span>
-          </RowLink>
+          <RowTitle row={row} />
         </th>
         {properties.map((property) => (
           <td
@@ -427,6 +420,25 @@ type Moving = Pick<ComponentProps<"tr">, "onKeyDown" | "onPointerDown"> &
     isDragged: boolean;
     menu: ReactNode;
   };
+
+/** The way to a row, and the pencil that changes its title. */
+function RowTitle({ row }: { row: Page }) {
+  if (useIsRenamed(row.id)) return <RowTitleField row={row} />;
+  return (
+    <span className="flex items-center rounded-md hover:bg-accent">
+      <RowLink
+        row={row}
+        as="line"
+        title={pageTitle(row)}
+        className="flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
+      >
+        {row.icon && <Emoji>{row.icon}</Emoji>}
+        <span className="truncate">{pageTitle(row)}</span>
+      </RowLink>
+      <RenamePencil row={row} />
+    </span>
+  );
+}
 
 /** The new row, while it gets its title. */
 const NewRow = ({ naming, properties }: { naming: Naming; properties: readonly Property[] }) => (

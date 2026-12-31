@@ -139,6 +139,31 @@ export async function movePageTo(
   return true;
 }
 
+/** Gives a row of a Database another title, and shows that before the server has answered. */
+export async function renamePage(
+  queryClient: QueryClient,
+  page: Page,
+  title: string,
+): Promise<void> {
+  const update = orpc.page.update.mutationOptions({ networkMode: "always" });
+  const renaming = new MutationObserver(queryClient, update);
+  const home = databaseOf(pagesNow(queryClient), page);
+  const call = () => {
+    // A copy of the Page that is open here too hears of it as of anyone's change.
+    const input = { pageId: page.id, client: crypto.randomUUID(), title };
+    const calling = renaming.mutate(input).then(({ changeId }) => ({ changes: [changeId] }));
+    if (home) rememberChanges(queryClient, home.id, calling);
+    return calling;
+  };
+  await aheadOf(
+    queryClient,
+    [{ ...page, title }],
+    call,
+    t("pages.failed.rename", { title: pageTitle(page) }),
+    title && t("databases.failed.notKept", { value: title }),
+  );
+}
+
 /** Shows a Page with this icon, before the server's own word of it. */
 export function showIcon(queryClient: QueryClient, pageId: string, icon: string | null): void {
   queryClient.setQueryData<Page[]>(pagesQuery.queryKey, (pages) =>
@@ -183,15 +208,16 @@ async function aheadOf<Answer>(
   queryClient: QueryClient,
   changed: readonly Page[],
   call: () => Promise<Answer>,
-  /** What is said if it is refused. */
+  /** What is said if it is refused, and what is `left` then. */
   failed: string,
+  left = "",
 ): Promise<Answer | null> {
   const putBack = showAhead(queryClient, changed);
   try {
     return await call();
   } catch (error) {
     putBack();
-    sayWithReason(failed, error);
+    sayWithReason(failed, error, left ? { after: left } : {});
     return null;
   }
 }

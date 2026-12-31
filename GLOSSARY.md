@@ -213,6 +213,10 @@ _Avoid_: theme, design, layout
 The part of a Page's style that stands across the top, over the title: a picture or a gradient, with its height and the part of the picture that shows.
 _Avoid_: banner, header, heading picture
 
+**Look**:
+A way to draw blocks that Claude makes for one Page, under a name that says what it is for, such as "Warning". It is a part of the Page's style. Blocks that have it stand in a box together.
+_Avoid_: style (of a block), class, variant, callout type
+
 ## Workspace lifecycle
 
 **Workspace lifecycle**:
@@ -290,3 +294,4 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Appearance    | die Darstellung            | Hell, Dunkel, System                                  |
 | Page style    | der Stil der Seite         | "Stil" in its menu; never Design, which is the Theme  |
 | Cover         | das Titelbild              | also when it is a gradient                            |
+| Look          | der Look                   | of single blocks                                      |

@@ -117,6 +117,12 @@ export const columns = (...all: Block[][]): Block => ({
   type: "columns",
   content: all.map((content) => ({ type: "column", content })),
 });
+/** Blocks in a box with this look of their Page's. */
+export const inLook = (look: string, ...content: Block[]): Block => ({
+  type: "styled",
+  attrs: { look },
+  content,
+});
 /** Columns of these widths, in twelfths. */
 export const wideColumns = (widths: number[], ...all: Block[][]): Block => ({
   ...columns(...all),

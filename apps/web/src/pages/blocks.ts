@@ -5,7 +5,14 @@
 // on the words it was on.
 
 import { columnParts, ownWidths, saysBreak, widthsLike } from "@loom/pages";
-import { Fragment, Slice, type Node, type ResolvedPos, type Schema } from "@tiptap/pm/model";
+import {
+  Fragment,
+  NodeRange,
+  Slice,
+  type Node,
+  type ResolvedPos,
+  type Schema,
+} from "@tiptap/pm/model";
 import {
   NodeSelection,
   Selection,
@@ -28,7 +35,7 @@ type Text = Pick<EditorState, "doc" | "selection">;
 const isList = (node: Node): boolean => node.type.isInGroup("list");
 
 /** What holds blocks as the text itself does. */
-const holders = new Set(["doc", "fold", "column"]);
+const holders = new Set(["doc", "fold", "column", "styled"]);
 export const holdsBlocks = (node: Node): boolean => holders.has(node.type.name);
 /** Holds lines and lists, and is one block with its lines; an item in it is a block of its own. */
 export const isBox = ({ type }: Node): boolean =>
@@ -36,6 +43,8 @@ export const isBox = ({ type }: Node): boolean =>
 export const fitsInBox = (block: Node): boolean => isList(block) || block.type.name === "paragraph";
 const isColumn = ({ type }: Node): boolean => type.name === "column";
 const isColumns = ({ type }: Node): boolean => type.name === "columns";
+/** Blocks in a box that a look of the Page draws. */
+const isStyled = ({ type }: Node): boolean => type.name === "styled";
 const isTitle = ({ type }: Node): boolean => type.name === "foldTitle";
 /** How many of its children come before the blocks: a section's title does. */
 const beforeBlocks = ({ type }: Node): number => (type.name === "fold" ? 1 : 0);
@@ -43,9 +52,12 @@ const beforeBlocks = ({ type }: Node): number => (type.name === "fold" ? 1 : 0);
 /** A block without words that the caret can't stand in, such as a divider. */
 export const isSolid = (node: Node): boolean => node.isAtom && !node.isText;
 
-/** Whether a block is made of lines, so that it can be turned into another kind. A table isn't, nor are columns. */
+/** Whether a block is made of lines, so that it can be turned into another kind. A table isn't, nor are columns, or a box around blocks. */
 export const hasLines = (node: Node): boolean =>
-  !isSolid(node) && node.type.spec["tableRole"] === undefined && !isColumns(node);
+  !isSolid(node) &&
+  node.type.spec["tableRole"] === undefined &&
+  !isColumns(node) &&
+  !isStyled(node);
 
 // ---------------------------------------------------------------- finding blocks
 
@@ -80,7 +92,7 @@ export function blocksOf(doc: Node, shut: (fold: number) => boolean = () => fals
     const isBlock = parent !== null && !isTitle(node) && (holdsBlocks(parent) || isList(parent));
     if (isBlock) found.push(pos);
     if (node.type.name === "fold") return isBlock && !shut(pos);
-    return isBlock && (isColumns(node) || isBox(node) || isList(parent));
+    return isBlock && (isColumns(node) || isStyled(node) || isBox(node) || isList(parent));
   });
   return found;
 }
@@ -362,6 +374,7 @@ export function moveTo(tr: Transaction, { from, to }: Held, at: number): boolean
 
 /** Past a block that starts or ends at `edge`; into it, if it holds blocks itself. */
 function past(edge: number, next: Node, by: -1 | 1): number {
+  if (isStyled(next)) return edge + by;
   const fold = next.type.name === "fold";
   if (!fold && !isColumns(next)) return edge + by * next.nodeSize;
   if (by < 0) return edge - (fold ? 1 : 2);
@@ -758,6 +771,39 @@ export function kindsIn(doc: Node, { from, to }: Held): { block: Node; list: Nod
   for (const block of doc.slice(from, to).content.content)
     add(block, isList(parent) ? parent : null);
   return found;
+}
+
+// ---------------------------------------------------------------- looks
+
+/** The box that the blocks are in, or are, by where it starts. */
+export function styledAround(doc: Node, { from, to }: Held): number | null {
+  const node = doc.nodeAt(from);
+  return node && isStyled(node) && from + node.nodeSize === to ? from : around(doc, from, "styled");
+}
+
+/** Gives the blocks a look of the Page's, by its name, or none. In a box already, it is all of that. */
+export function giveLook(tr: Transaction, blocks: Held, look: string | null): void {
+  const { doc } = tr;
+  const box = styledAround(doc, blocks);
+  if (box !== null) {
+    if (look !== null) {
+      tr.setNodeAttribute(box, "look", look);
+      return;
+    }
+    const $in = doc.resolve(box + 1);
+    const range = new NodeRange($in, doc.resolve($in.end()), $in.depth);
+    tr.lift(range, $in.depth - 1);
+    return;
+  }
+  if (look === null) return;
+  // An item goes with its list, a line with its callout.
+  let [$from, $to] = [doc.resolve(blocks.from), doc.resolve(blocks.to)];
+  while (!holdsBlocks($from.parent)) {
+    $to = doc.resolve($from.after());
+    $from = doc.resolve($from.before());
+  }
+  const type = doc.type.schema.nodes["styled"]!;
+  tr.wrap(new NodeRange($from, $to, $from.depth), [{ type, attrs: { look } }]);
 }
 
 // ---------------------------------------------------------------- columns

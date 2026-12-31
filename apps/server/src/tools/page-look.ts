@@ -5,11 +5,17 @@ import {
   plainParts,
   withStylePart,
   wordedParts,
+  maxLooks,
+  plainLook,
+  type BoxLook,
   type LoomToolInput,
+  type NamedLook,
   type PageCover,
   type PageStyle,
   type StylePart,
 } from "@loom/contract";
+import { looksIn } from "@loom/pages";
+import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 
 export type AskedStyle = NonNullable<LoomToolInput<"edit">["edits"][number]["style"]>;
@@ -17,7 +23,7 @@ export type AskedStyle = NonNullable<LoomToolInput<"edit">["edits"][number]["sty
 /** The parts that this sets, on top of how the Page looks. Null for all of them as the Theme has them. */
 export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined): StylePart[] {
   if (asked === null) return wordedParts.map((part) => ({ part, to: null }));
-  const { color, tint, font, textSize, headings, cards } = asked;
+  const { color, tint, font, textSize, headings, cards, callouts, looks } = asked;
   const parts: StylePart[] = [];
   if (color === null) {
     if (tint) throw new ToolRefusal("`tint` is a tint of the `color`: leave it out without one.");
@@ -44,8 +50,64 @@ export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined):
     const { on, ...others } = { ...(was?.cards ?? plainParts.cards), ...given(cards) };
     parts.push({ part: "cards", to: { on: [...new Set(on)], ...others } });
   }
+  if (callouts !== undefined) {
+    const before = was?.callouts ?? plainParts.callouts;
+    parts.push({ part: "callouts", to: callouts && boxFrom(callouts, before) });
+  }
+  // A color is a color in all of these.
+  for (const part of ["dividers", "tables", "figures"] as const) {
+    const its = asked[part];
+    if (its === undefined) continue;
+    const { color: colour, ...others } = given(its ?? {});
+    const to = {
+      ...(was?.[part] ?? plainParts[part]),
+      ...others,
+      ...(colour === undefined ? {} : { colour }),
+    };
+    const isNone = its === null || (part !== "tables" && isPlain(to, plainParts[part]));
+    parts.push({ part, to: isNone ? null : to } as StylePart);
+  }
+  if (looks !== undefined) {
+    const to = looks && looksFrom(looks, was?.looks ?? []);
+    parts.push({ part: "looks", to: to?.length ? to : null });
+  }
   return parts;
 }
+
+type AskedBox = NonNullable<AskedStyle["callouts"]>;
+
+function boxFrom(asked: AskedBox, before: BoxLook): BoxLook {
+  const { color: colour, words, ...others } = given(asked);
+  return {
+    ...before,
+    ...others,
+    ...(colour === undefined ? {} : { colour }),
+    ...(words === undefined ? {} : { words: words === "colored" ? "coloured" : "theme" }),
+  };
+}
+
+/** The looks of a Page with these changed, added or, by null, taken away. */
+function looksFrom(
+  asked: NonNullable<AskedStyle["looks"]>,
+  was: readonly NamedLook[],
+): NamedLook[] {
+  const looks = new Map(was.map(({ name, ...look }): [string, BoxLook] => [name, look]));
+  for (const [name, look] of Object.entries(asked)) {
+    if (look === null) looks.delete(name);
+    else looks.set(name, boxFrom(look, looks.get(name) ?? plainLook));
+  }
+  if (looks.size > maxLooks) {
+    throw new ToolRefusal(`A Page has at most ${maxLooks} looks: take one away with null first.`);
+  }
+  return [...looks].map(([name, look]) => ({ name, ...look }));
+}
+
+const boxForAgent = ({ colour, fill, edge, words }: BoxLook) => ({
+  color: colour,
+  fill,
+  edge,
+  words: words === "coloured" ? "colored" : words,
+});
 
 /** The look of a new Page; undefined for none of its own. */
 export function newStyle(
@@ -66,9 +128,19 @@ const given = <Asked extends object>(asked: Asked) =>
 const isPlain = <Part extends object>(part: Part, plain: Part) =>
   (Object.keys(plain) as (keyof Part)[]).every((key) => part[key] === plain[key]);
 
+/** The looks that a text asks for and its Page doesn't have, in a sentence; empty when there are none. */
+export function looksMissing(doc: Node, style: PageStyle | undefined): string {
+  const has = new Set(style?.looks?.map(({ name }) => name));
+  const missing = [...looksIn(doc)].filter((name) => !has.has(name));
+  return missing.length === 0
+    ? ""
+    : `It has no look called ${missing.map((name) => JSON.stringify(name)).join(" or ")}, so those blocks look like any others until \`style\` has one`;
+}
+
 /** The same as it would give it, in a sentence; empty when nothing is set. */
 export function styleForAgent(style: PageStyle | undefined): string {
-  const { colour, letters, headings, cards } = style ?? {};
+  const { colour, letters, headings, cards, callouts, dividers, tables, figures, looks } =
+    style ?? {};
   const said = {
     ...(colour && { color: colour.main, tint: colour.tint }),
     ...(letters && { font: letters.font, textSize: letters.size }),
@@ -81,6 +153,13 @@ export function styleForAgent(style: PageStyle | undefined): string {
       },
     }),
     ...(cards && { cards }),
+    ...(callouts && { callouts: boxForAgent(callouts) }),
+    ...(dividers && { dividers: { color: dividers.colour, line: dividers.line } }),
+    ...(tables && { tables: { color: tables.colour, fill: tables.fill, line: tables.line } }),
+    ...(figures && { figures: { color: figures.colour, standsOut: figures.standsOut } }),
+    ...(looks && {
+      looks: Object.fromEntries(looks.map((look) => [look.name, boxForAgent(look)])),
+    }),
   };
   return Object.keys(said).length === 0 ? "" : `Its style is ${JSON.stringify(said)}.`;
 }

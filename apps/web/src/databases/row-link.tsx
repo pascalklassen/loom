@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { use, type MouseEvent, type ReactNode } from "react";
 import { pageLink } from "../shell/links.ts";
 import { titleMark } from "./new-row.tsx";
+import { RowRenames } from "./rename-row.tsx";
 import { RowsBeside } from "./rows-beside.ts";
 
 /** How the row that shows beside its list is marked in it. */
@@ -48,6 +49,7 @@ export function RowLink({
   children: ReactNode;
 }) {
   const isShown = use(RowsBeside)?.shown === row.id;
+  const renames = use(RowRenames);
   return (
     <Link
       {...useWayToRow(row)}
@@ -56,6 +58,9 @@ export function RowLink({
       // The row is dragged, not the way to it.
       draggable={false}
       aria-current={isShown || undefined}
+      onKeyDown={(event) => {
+        if (event.key === "F2") renames?.start(row.id);
+      }}
       className={cn("group/title", className, shownAs[as])}
     >
       {children}

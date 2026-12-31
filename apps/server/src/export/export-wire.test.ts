@@ -203,6 +203,8 @@ test("a section goes out as one that folds, and columns one under the other", as
         { type: "foldTitle", content: [styled("Oven", "bold"), styled(" & a <hob> *")] },
         lineOf(styled("Two *rings*")),
         { type: "columns", content: [column("Left"), column("Right")] },
+        // How it looks stays in Loom.
+        { type: "styled", attrs: { look: "Warning" }, content: [lineOf(styled("Hot"))] },
       ],
     },
   ]);
@@ -214,6 +216,7 @@ test("a section goes out as one that folds, and columns one under the other", as
       "Two \\*rings\\*",
       "Left",
       "Right",
+      "Hot",
       "</details>\n",
     ].join("\n\n"),
   );

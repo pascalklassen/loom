@@ -24,7 +24,7 @@ export * from "./marked-changes.ts";
 export * from "./picture-lines.ts";
 export * from "./plain-words.ts";
 export * from "./schema-kept.ts";
-export { mostColumns } from "./section-blocks.ts";
+export { lookOf, looksIn, mostColumns } from "./section-blocks.ts";
 export * from "./steps-between.ts";
 export * from "./sync.ts";
 export * from "./taken-back.ts";

@@ -1,10 +1,12 @@
 // A View as figures: its totals alone, each a large number with its name under it. A press
 // leads to the rows it is made of. Without totals of its own it counts its rows.
 
-import type { Day, Page } from "@loom/contract";
+import { fold, type Day, type Page } from "@loom/contract";
 import { figureName, rowsBehind, totalsIn } from "@loom/databases";
 import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
+import { boxStyle } from "@loom/ui/lib/page-look";
+import { StyleAround } from "../pages/page-look.tsx";
 import { use, useState } from "react";
 import type { OpenDatabase } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
@@ -86,6 +88,9 @@ function Figure({
 }) {
   const { words, why, colour, came } = figure;
   const name = figureName(figure);
+  const standsOut = use(StyleAround)?.figures?.standsOut;
+  // A rule of the View says more than how the Page looks.
+  const isOut = !colour && standsOut != null && fold(standsOut) === fold(name);
   const says = words || "–";
   return (
     <li className="@container max-w-96 min-w-0">
@@ -98,13 +103,15 @@ function Figure({
         className={cn(
           "flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
           colour && colouredFigure[colour],
+          isOut && "figure-out",
         )}
+        style={isOut ? outStyle : undefined}
         onClick={({ currentTarget }) => open(currentTarget, `${name}: ${says}`)}
       >
         <span
           className={cn(
             "max-w-full truncate text-figure",
-            why === undefined && words ? "text-strong" : "text-muted-foreground",
+            why === undefined && words ? "figure-number" : "text-muted-foreground",
           )}
           // The names under them stand in one line, however small a number is.
           style={{ fontSize: fitting(says), lineHeight: "calc(var(--text-figure) * 1.2)" }}
@@ -117,6 +124,8 @@ function Figure({
     </li>
   );
 }
+
+const outStyle = boxStyle("figure");
 
 /** The size at which it fits its place, down to that of the text: a digit is wider than a comma. */
 const fitting = (words: string): string => {

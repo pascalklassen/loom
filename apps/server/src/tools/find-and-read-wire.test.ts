@@ -290,6 +290,7 @@ test("Read gives every kind of block as Markdown", async () => {
         line("Two trays."),
       ],
     },
+    { type: "styled", attrs: { look: "Warning" }, content: [line("Mind the wasps.")] },
     {
       type: "columns",
       content: [
@@ -371,6 +372,12 @@ See [the seeds](https://example.com/seeds_\\(old\\)).
 Two trays.
 
 </details>
+
+<styled look="Warning">
+
+Mind the wasps.
+
+</styled>
 
 <columns>
 <column>

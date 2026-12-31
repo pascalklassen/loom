@@ -103,6 +103,29 @@ test("a Page can be made with its title", async () => {
   });
 });
 
+test("a Page can be made right under another, also where no number is left between two", async () => {
+  const connected = await connect();
+  const { client } = connected;
+  const { id: projectId } = await client.project.add({ name: "In order" });
+  const place = { projectId, workspaceId: null, parentId: null };
+  const last = await client.page.create({ ...place, title: "last" });
+  const made = [await client.page.create({ ...place, title: "0" })];
+  // More than a number halves before two are the same.
+  for (let nth = 1; nth < 70; nth += 1) {
+    made.push(await client.page.create({ ...place, title: `${nth}`, under: made.at(-1)!.id }));
+  }
+  const list = await followList(connected);
+  const here = () => list.pages.filter((page) => page.projectId === projectId);
+  await vi.waitFor(() => expect(here()).toHaveLength(71));
+  const inOrder = here().toSorted((a, b) => a.position - b.position);
+  expect(inOrder.map(({ id }) => id)).toEqual([...made.map(({ id }) => id), last.id]);
+
+  // One that isn't there has it on top.
+  const top = await client.page.create({ ...place, under: crypto.randomUUID() });
+  await vi.waitFor(() => expect(here()).toHaveLength(72));
+  expect(Math.min(...here().map(({ position }) => position))).toBe(top.position);
+});
+
 test("a Page needs a place that is there", async () => {
   const { client } = await connect();
   const { id: projectId } = await client.project.add({ name: "Somewhere" });

@@ -215,6 +215,8 @@ test("a Database is seen in several Views, which the person and Claude make", as
     await main.getByRole("button", { name: "New row" }).click();
     await window.keyboard.type(title);
     await window.keyboard.press("Enter");
+    // The next one waits for its title; without one it is over.
+    await window.keyboard.press("Enter");
     await expect(main.getByRole("link", { name: title })).toBeFocused();
   }
   await expect(titles).toHaveText(["Mend the fence", "Water the beans", "Lay the path"]);
@@ -541,7 +543,7 @@ test("a board's cards go from column to column, by the person and by Claude", as
 
   // A board without a Status or a Choice offers to add one.
   await main.getByRole("button", { name: "Add a View" }).click();
-  await window.getByRole("menuitem", { name: "Board" }).click();
+  await window.getByRole("menuitem", { name: "Board", exact: true }).click();
   await expect(window.getByRole("textbox", { name: "Name" })).toBeFocused();
   await window.keyboard.press("Enter");
   await main.getByRole("button", { name: "Add a Status" }).click();
@@ -689,7 +691,7 @@ test("a View in a Page is set up from two windows, and each takes back its own",
     const setTo = async (menu: string, choice: string) => {
       await text.getByRole("button", { name: "More for the View Jobs" }).click();
       await page.getByRole("menuitem", { name: menu }).hover();
-      await page.getByRole("menuitem", { name: choice }).click();
+      await page.getByRole("menuitem", { name: choice, exact: true }).click();
     };
     return { text, setTo, board: text.getByText("A board needs a Status or a Choice") };
   };
@@ -827,6 +829,7 @@ test("what is due shows on Home and in All tasks until it is done", async ({ win
   for (const title of ["Mend the fence", "Lay the path"]) {
     await main.getByRole("button", { name: "New row" }).click();
     await window.keyboard.type(title);
+    await window.keyboard.press("Enter");
     await window.keyboard.press("Enter");
     await expect(main.getByRole("link", { name: title })).toBeFocused();
   }

@@ -2,6 +2,7 @@
 // Template, and what makes a Template of one.
 
 import {
+  between,
   databaseOf,
   directlyIn,
   insideOf,
@@ -46,6 +47,7 @@ export function createPage(client: QueryClient, input: unknown): Page {
     title = typeof database === "string" ? loomTemplates[database].name() : "",
     template,
     from,
+    under,
     // The window shows them by itself.
     values: _values,
     ...place
@@ -54,9 +56,13 @@ export function createPage(client: QueryClient, input: unknown): Page {
     database?: true | LoomTemplate;
     template?: true;
     from?: string | null;
+    under?: string;
     values?: unknown;
   };
-  const position = positionOnTop(pagesIn(pagesOf(client), place));
+  const there = pagesIn(pagesOf(client), place);
+  const at = there.findIndex((each) => each.id === under);
+  const position =
+    at === -1 ? positionOnTop(there) : between(there[at]!.position, there[at + 1]?.position)!;
   const id = crypto.randomUUID();
   const source = from ? pageOf(client, from) : undefined;
   const page = samplePage(id, title, 0, {

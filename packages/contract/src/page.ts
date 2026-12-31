@@ -260,6 +260,8 @@ export const pageCreateInput = pagePlace.extend({
   from: pageId.nullable().optional(),
   /** For a row: what it holds from the start, whatever a Template says; null for nothing. */
   values: z.record(propertyId, storedValue.nullable()).optional(),
+  /** The Page there that it goes right under; on top of what is there where that has gone. */
+  under: pageId.optional(),
 });
 
 /** Just beside another Page, among its like. */

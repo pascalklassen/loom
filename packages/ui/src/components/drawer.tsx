@@ -1,11 +1,16 @@
 import * as React from "react";
 import { Dialog as DrawerPrimitive } from "radix-ui";
 import { DialogOverlay } from "@loom/ui/components/dialog";
+import { Leaving, OpenContext } from "@loom/ui/components/leaving";
 import { cn } from "@loom/ui/lib/class-names";
 
 /** A side of the window that slides in over the page: a modal, shut by Esc or a press beside it. */
 function Drawer(props: React.ComponentProps<typeof DrawerPrimitive.Root>) {
-  return <DrawerPrimitive.Root data-slot="drawer" {...props} />;
+  return (
+    <OpenContext value={props.open}>
+      <DrawerPrimitive.Root data-slot="drawer" {...props} />
+    </OpenContext>
+  );
 }
 
 function DrawerContent({
@@ -42,13 +47,14 @@ function DrawerContent({
         }}
         // As wide as a phone leaves room to press beside it.
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-[min(19rem,86vw)] flex-col bg-sidebar text-sidebar-foreground shadow-float duration-150 outline-none data-open:animate-in data-open:slide-in-from-left data-closed:animate-out data-closed:slide-out-to-left",
+          "fixed inset-y-0 left-0 z-50 flex w-[min(19rem,86vw)] flex-col bg-sidebar text-sidebar-foreground shadow-float duration-150 outline-none data-open:animate-in data-open:slide-in-from-left",
           className,
         )}
         {...props}
       >
         <DrawerPrimitive.Title className="sr-only">{label}</DrawerPrimitive.Title>
         {children}
+        <Leaving of={content} to={{ transform: "translateX(-100%)" }} />
       </DrawerPrimitive.Content>
     </DrawerPrimitive.Portal>
   );

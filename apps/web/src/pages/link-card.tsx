@@ -62,7 +62,7 @@ export function LinkCard({
       role="group"
       aria-label={t("pages.link.name")}
       style={place}
-      className="absolute z-30 flex w-max flex-wrap justify-end max-w-[min(100%,28rem)] items-center gap-1 rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float"
+      className="absolute z-30 flex w-max flex-wrap justify-end max-w-[min(100%,28rem)] items-center gap-1 rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float animate-in duration-150 fade-in-0"
       onPointerEnter={stay}
       onPointerLeave={() => {
         if (!typing) leave();

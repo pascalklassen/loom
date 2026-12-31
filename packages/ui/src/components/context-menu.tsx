@@ -3,13 +3,20 @@
 // Loom uses it for the workbench's tab menu (apps/web/src/workbench).
 
 import * as React from "react";
+import { Leaving, OpenContext } from "@loom/ui/components/leaving";
 import { cn } from "@loom/ui/lib/class-names";
 import { keepFocusTaken } from "@loom/ui/lib/focus";
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui";
+import { useComposedRefs } from "radix-ui/internal";
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
 
 function ContextMenu({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
-  return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
+  return (
+    // A menu in a dialog is open or shut by itself.
+    <OpenContext value={undefined}>
+      <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
+    </OpenContext>
+  );
 }
 
 function ContextMenuTrigger({
@@ -46,21 +53,28 @@ function ContextMenuRadioGroup({
 function ContextMenuContent({
   className,
   onCloseAutoFocus = keepFocusTaken,
+  ref,
+  children,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left";
 }) {
+  const own = React.useRef<HTMLDivElement>(null);
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
+        ref={useComposedRefs(own, ref)}
         data-slot="context-menu-content"
         onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
-          "z-50 max-h-(--radix-context-menu-content-available-height) min-w-36 origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-1 text-popover-foreground shadow-float duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-50 max-h-(--radix-context-menu-content-available-height) min-w-36 origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-1 text-popover-foreground shadow-float duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
           className,
         )}
         {...props}
-      />
+      >
+        <Leaving of={own} to={{ transform: "scale(0.95)" }} />
+        {children}
+      </ContextMenuPrimitive.Content>
     </ContextMenuPrimitive.Portal>
   );
 }
@@ -114,19 +128,26 @@ function ContextMenuSubTrigger({
 
 function ContextMenuSubContent({
   className,
+  ref,
+  children,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
+  const own = React.useRef<HTMLDivElement>(null);
   return (
     // In a portal, or the menu it comes from would cut it off.
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.SubContent
+        ref={useComposedRefs(own, ref)}
         data-slot="context-menu-sub-content"
         className={cn(
-          "z-50 min-w-32 origin-(--radix-context-menu-content-transform-origin) overflow-hidden rounded-xl bg-popover p-1 text-popover-foreground shadow-float duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-50 min-w-32 origin-(--radix-context-menu-content-transform-origin) overflow-hidden rounded-xl bg-popover p-1 text-popover-foreground shadow-float duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
           className,
         )}
         {...props}
-      />
+      >
+        <Leaving of={own} to={{ transform: "scale(0.95)" }} />
+        {children}
+      </ContextMenuPrimitive.SubContent>
     </ContextMenuPrimitive.Portal>
   );
 }

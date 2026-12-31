@@ -5,6 +5,8 @@
 
 import { pageTitle, type Page, type RowColour } from "@loom/contract";
 import { t } from "@loom/language";
+import { Fold } from "@loom/ui/components/fold";
+import { GlidingItems } from "@loom/ui/components/gliding";
 import { cn } from "@loom/ui/lib/class-names";
 import type { ComponentProps, ReactNode } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
@@ -124,50 +126,48 @@ export function ViewList({
                     </p>
                   ),
               )}
-              {!group.isFolded && (
-                <>
-                  <ul aria-label={group.name} className="flex flex-col border-t">
-                    {withNew(
-                      group.shown,
-                      newRow,
-                      (row) => (
-                        <ListRow
-                          key={row.id}
+              <Fold open={!group.isFolded}>
+                <ul aria-label={group.name} className="flex flex-col border-t">
+                  {withNew(
+                    group.shown,
+                    newRow,
+                    (row) => (
+                      <ListRow
+                        key={row.id}
+                        row={row}
+                        sub={sub}
+                        {...says(row.id)}
+                        colour={colourOf(row.id)}
+                        isDragged={moves.isDragged(row.id)}
+                        line={moves.lineAt(row.id)}
+                        depth={moves.depthAt(row.id)}
+                        {...moves.source(row.id)}
+                        onKeyDown={moves.onKeyDown(row.id)}
+                      >
+                        <RowButtons
                           row={row}
-                          sub={sub}
-                          {...says(row.id)}
-                          colour={colourOf(row.id)}
-                          isDragged={moves.isDragged(row.id)}
-                          line={moves.lineAt(row.id)}
-                          depth={moves.depthAt(row.id)}
-                          {...moves.source(row.id)}
-                          onKeyDown={moves.onKeyDown(row.id)}
-                        >
-                          <RowButtons
-                            row={row}
-                            properties={properties}
-                            className="max-w-1/2 justify-end"
-                          />
-                          <RowMenu
-                            row={row}
-                            order={moves}
-                            into={moves.into(row.id)}
-                            sub={subItemsOf(row, group)}
-                          />
-                        </ListRow>
-                      ),
-                      drawnNew,
-                    )}
-                  </ul>
-                  <ShowMoreRows
-                    of={cardsOf(view.id, group.id)}
-                    hidden={group.hidden}
-                    atOnce={groupRowsAtOnce}
-                    label={t("databases.view.in", { group: group.name })}
-                    inLine
-                  />
-                </>
-              )}
+                          properties={properties}
+                          className="max-w-1/2 justify-end"
+                        />
+                        <RowMenu
+                          row={row}
+                          order={moves}
+                          into={moves.into(row.id)}
+                          sub={subItemsOf(row, group)}
+                        />
+                      </ListRow>
+                    ),
+                    drawnNew,
+                  )}
+                </ul>
+                <ShowMoreRows
+                  of={cardsOf(view.id, group.id)}
+                  hidden={group.hidden}
+                  atOnce={groupRowsAtOnce}
+                  label={t("databases.view.in", { group: group.name })}
+                  inLine
+                />
+              </Fold>
             </section>
           );
         })}
@@ -175,31 +175,33 @@ export function ViewList({
     );
   }
   return (
-    <ul aria-label={label} className="flex flex-col border-t">
-      {withNew(
-        rows,
-        naming,
-        (row) => (
-          <ListRow
-            key={row.id}
-            row={row}
-            sub={sub}
-            {...says(row.id)}
-            colour={colourOf(row.id)}
-            isDragged={order.isDragged(row.id)}
-            line={order.lineAt(row.id)}
-            depth={order.depthAt(row.id)}
-            {...order.source(row.id)}
-            {...order.target(row.id)}
-            onKeyDown={order.onKeyDown(row.id)}
-          >
-            <RowButtons row={row} properties={properties} className="max-w-1/2 justify-end" />
-            <RowMenu row={row} order={order} sub={subItemsOf(row)} />
-          </ListRow>
-        ),
-        drawnNew,
-      )}
-    </ul>
+    <GlidingItems>
+      <ul aria-label={label} className="flex flex-col border-t">
+        {withNew(
+          rows,
+          naming,
+          (row) => (
+            <ListRow
+              key={row.id}
+              row={row}
+              sub={sub}
+              {...says(row.id)}
+              colour={colourOf(row.id)}
+              isDragged={order.isDragged(row.id)}
+              line={order.lineAt(row.id)}
+              depth={order.depthAt(row.id)}
+              {...order.source(row.id)}
+              {...order.target(row.id)}
+              onKeyDown={order.onKeyDown(row.id)}
+            >
+              <RowButtons row={row} properties={properties} className="max-w-1/2 justify-end" />
+              <RowMenu row={row} order={order} sub={subItemsOf(row)} />
+            </ListRow>
+          ),
+          drawnNew,
+        )}
+      </ul>
+    </GlidingItems>
   );
 }
 

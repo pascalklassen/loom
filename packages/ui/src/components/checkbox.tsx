@@ -52,7 +52,10 @@ function Checkbox({
       onCheckedChange={(state) => onCheckedChange?.(state === true)}
       {...props}
     >
-      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator">
+      <CheckboxPrimitive.Indicator
+        data-slot="checkbox-indicator"
+        className="animate-in duration-150 zoom-in-50"
+      >
         <CheckIcon className="size-3" strokeWidth={3} aria-hidden />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>

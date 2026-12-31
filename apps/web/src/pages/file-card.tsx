@@ -98,7 +98,7 @@ function AboutFile({
       data-link-card
       role={rested.pressed ? "status" : "tooltip"}
       style={place}
-      className="absolute z-30 flex w-max max-w-[min(100%,28rem)] flex-col gap-0.5 rounded-xl bg-popover px-3 py-2 text-popover-foreground shadow-float"
+      className="absolute z-30 flex w-max max-w-[min(100%,28rem)] flex-col gap-0.5 rounded-xl bg-popover px-3 py-2 text-popover-foreground shadow-float animate-in duration-150 fade-in-0"
       onPointerEnter={stay}
       onPointerLeave={leave}
       onMouseDown={(event) => event.preventDefault()}

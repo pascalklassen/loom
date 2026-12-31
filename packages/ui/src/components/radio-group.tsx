@@ -76,7 +76,7 @@ function RadioGroupItem<T extends string>({
       >
         <RadioGroupPrimitive.Indicator
           data-slot="radio-group-indicator"
-          className="size-2 rounded-full bg-primary"
+          className="size-2 animate-in rounded-full bg-primary duration-150 zoom-in-50"
         />
       </RadioGroupPrimitive.Item>
       <span id={labelId}>{children}</span>

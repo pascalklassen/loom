@@ -11,6 +11,7 @@
 import type { DiffSide, GitFile, GitStatus, Workspace } from "@loom/contract";
 import { workspaceActions } from "@loom/contract";
 import { t } from "@loom/language";
+import { GlidingItems } from "@loom/ui/components/gliding";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { Minus, Plus } from "lucide-react";
@@ -207,20 +208,22 @@ function Section({
           </Button>
         )}
       </div>
-      <ul aria-labelledby={id}>
-        {files.map((file) => (
-          <ChangeRow
-            key={file.path}
-            file={file}
-            side={side}
-            badge={gitBadgeOf(status, file.path)}
-            workspaceId={workspaceId}
-            action={rowAction(file)}
-            busy={busy}
-            why={why}
-          />
-        ))}
-      </ul>
+      <GlidingItems>
+        <ul aria-labelledby={id}>
+          {files.map((file) => (
+            <ChangeRow
+              key={file.path}
+              file={file}
+              side={side}
+              badge={gitBadgeOf(status, file.path)}
+              workspaceId={workspaceId}
+              action={rowAction(file)}
+              busy={busy}
+              why={why}
+            />
+          ))}
+        </ul>
+      </GlidingItems>
     </div>
   );
 }

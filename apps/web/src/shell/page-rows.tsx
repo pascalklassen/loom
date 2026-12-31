@@ -1,15 +1,18 @@
 // A list on a page, such as a Project's Chats: a row for each thing, with an
 // icon, its name, and quiet facts at its end. The whole row opens the thing.
 
+import { GlidingItems } from "@loom/ui/components/gliding";
 import { Link, type NavigateOptions } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { longAge, shortAge, useNow } from "../workspaces/workspace-age.ts";
 
 export function PageRows({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <ul aria-label={label} className="-mx-2 flex flex-col">
-      {children}
-    </ul>
+    <GlidingItems>
+      <ul aria-label={label} className="-mx-2 flex flex-col">
+        {children}
+      </ul>
+    </GlidingItems>
   );
 }
 

@@ -9,6 +9,7 @@ import { type CheckoutRef, type FoundInCode, type FoundLine } from "@loom/contra
 import { inFigures, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@loom/ui/components/input-group";
+import { Fold } from "@loom/ui/components/fold";
 import { cn } from "@loom/ui/lib/class-names";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight, LoaderCircle, Search } from "lucide-react";
@@ -225,7 +226,7 @@ function FoundFile({
           {lines.length}
         </span>
       </button>
-      {open && (
+      <Fold open={open}>
         <ul id={listId}>
           {lines.map((line) => (
             <li key={line.line}>
@@ -246,7 +247,7 @@ function FoundFile({
             </li>
           ))}
         </ul>
-      )}
+      </Fold>
     </li>
   );
 }

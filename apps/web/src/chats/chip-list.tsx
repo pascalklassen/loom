@@ -5,6 +5,7 @@
 
 import { inPercent, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { GlidingItems } from "@loom/ui/components/gliding";
 import { cn } from "@loom/ui/lib/class-names";
 import { FileDiff, FileText, Image as ImageIcon, Paperclip, TextSelect, X } from "lucide-react";
 import { useRef } from "react";
@@ -49,11 +50,13 @@ export function ChipList({
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {chips.length > 0 && (
-        <ul aria-label={label} className="flex flex-wrap gap-1">
-          {chips.map((chip) => (
-            <Chip key={chipKey(chip)} composerKey={composerKey} chip={chip} />
-          ))}
-        </ul>
+        <GlidingItems>
+          <ul aria-label={label} className="flex flex-wrap gap-1">
+            {chips.map((chip) => (
+              <Chip key={chipKey(chip)} composerKey={composerKey} chip={chip} />
+            ))}
+          </ul>
+        </GlidingItems>
       )}
       {attachmentsOf(chips).map(({ id, name }) => (
         <NotSent key={id} id={id} name={name} />

@@ -8,6 +8,7 @@
 
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { Leaving } from "@loom/ui/components/leaving";
 import { X } from "lucide-react";
 import { cn } from "@loom/ui/lib/class-names";
 import { useRef, type CSSProperties, type ReactNode } from "react";
@@ -54,7 +55,7 @@ export function SidePlace({
       data-floats={floats || undefined}
       style={{ "--card-width": width } as CSSProperties}
       className={cn(
-        "below-notice flex min-h-0 flex-col bg-background max-md:absolute max-md:inset-0 md:w-(--card-width) md:rounded-xl",
+        "below-notice flex min-h-0 animate-in flex-col bg-background duration-200 fade-in-0 slide-in-from-right-4 max-md:absolute max-md:inset-0 md:w-(--card-width) md:rounded-xl",
         floats
           ? "md:absolute md:top-1 md:right-3 md:bottom-3 md:z-10 md:shadow-float"
           : "md:relative md:mt-1 md:mr-3 md:mb-3 md:ml-1 md:shrink-0 md:shadow-card",
@@ -68,6 +69,7 @@ export function SidePlace({
         close();
       }}
     >
+      <Leaving of={card} to={{ transform: "translateX(1rem)" }} />
       <WidthEdge
         label={t(`shell.${of}.width`)}
         of={card}

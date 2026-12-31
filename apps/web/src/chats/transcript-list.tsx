@@ -6,6 +6,7 @@
 
 import { passageIn } from "@loom/contract";
 import { t } from "@loom/language";
+import { appear, settling } from "@loom/ui/lib/motion";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { LoaderCircle } from "lucide-react";
 import { use, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
@@ -61,7 +62,12 @@ export function TranscriptList({
       open: new Set(),
       onFold: (opens) => {
         atBottom.current = false;
-        if (!opens) requestAnimationFrame(() => (atBottom.current = isAtBottom(scrollRef.current)));
+        // Once it is shut.
+        if (opens) return;
+        requestAnimationFrame(async () => {
+          await (scrollRef.current && settling(scrollRef.current));
+          atBottom.current = isAtBottom(scrollRef.current);
+        });
       },
     }),
     [],
@@ -134,11 +140,18 @@ export function TranscriptList({
 
   // What the person just sent shows, wherever they had scrolled to.
   const lastRowId = order.at(-1) ?? "";
+  const lastSeen = useRef<string | null>(null);
   useEffect(() => {
+    const isNew = lastSeen.current !== null && lastSeen.current !== lastRowId;
+    lastSeen.current = lastRowId;
     const scroller = scrollRef.current;
     if (!scroller || !lastRowId.startsWith("user:")) return;
     atBottom.current = true;
     scroller.scrollTop = scroller.scrollHeight;
+    if (!isNew) return;
+    // It rises from the message box. Its row's own place is a transform, so what is in it moves.
+    const sent = scroller.querySelector(`[data-row="${CSS.escape(lastRowId)}"]`)?.firstElementChild;
+    if (sent) appear(sent, { x: 0, y: 16 });
   }, [lastRowId]);
 
   // A match opened from Search. Its row stays drawn, so its marks last as the person scrolls.

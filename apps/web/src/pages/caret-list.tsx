@@ -100,7 +100,7 @@ export function CaretList({
       ref={box}
       data-slot="caret-list"
       style={place?.box}
-      className="absolute z-30 w-72 max-w-full rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float"
+      className="absolute z-30 w-72 max-w-full rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float animate-in duration-150 fade-in-0"
       // Keeps the caret, and a phone's keyboard, where they are.
       onMouseDown={(event) => event.preventDefault()}
     >

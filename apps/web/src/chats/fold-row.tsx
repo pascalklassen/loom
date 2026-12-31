@@ -1,8 +1,9 @@
 // A row in a list that folds open under itself: a changed file, a changed Page.
 
+import { Fold } from "@loom/ui/components/fold";
 import { cn } from "@loom/ui/lib/class-names";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 /** The arrow of what folds open: it points down while it is open. */
 export function FoldArrow({ open }: { open: boolean }) {
@@ -15,16 +16,20 @@ export function FoldArrow({ open }: { open: boolean }) {
   );
 }
 
-/** What a line folded open under itself; just opened, it comes into view. */
-export function Unfolded({ fresh, children }: { fresh: boolean; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (fresh) ref.current?.scrollIntoView({ block: "nearest" });
-  }, [fresh]);
+/** What a line folds open under itself; just opened, it comes into view. */
+export function Unfolds({
+  open,
+  fresh,
+  children,
+}: {
+  open: boolean;
+  fresh: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div ref={ref} className="flex w-full scroll-mt-8 flex-col items-start gap-1 pt-1 pb-2">
-      {children}
-    </div>
+    <Fold open={open} comesIntoView={fresh} className="w-full scroll-mt-8">
+      <div className="flex w-full flex-col items-start gap-1 pt-1 pb-2">{children}</div>
+    </Fold>
   );
 }
 
@@ -68,7 +73,9 @@ export function FoldRow({
         {end}
         <FoldArrow open={open} />
       </button>
-      {open && <Unfolded fresh={fresh}>{children}</Unfolded>}
+      <Unfolds open={open} fresh={fresh}>
+        {children}
+      </Unfolds>
     </li>
   );
 }

@@ -112,7 +112,7 @@ function LostConnection() {
         <span
           data-notice={trouble ? undefined : ""}
           className={cn(
-            "flex items-center gap-1.5 rounded-full bg-popover px-3 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-float @2xl/bar:bg-transparent @2xl/bar:shadow-none",
+            "flex items-center gap-1.5 rounded-full bg-popover px-3 py-1 text-xs whitespace-nowrap text-popover-foreground shadow-float animate-in duration-200 fade-in-0 @2xl/bar:bg-transparent @2xl/bar:shadow-none",
             // The note of the trouble says it there already (keeping-trouble.tsx).
             trouble && "@max-2xl/bar:hidden",
           )}
@@ -145,7 +145,7 @@ function FavouriteStar() {
       aria-pressed={favourite.is}
       onClick={favourite.toggle}
     >
-      <Star className={cn(favourite.is && "fill-current")} />
+      <Star className={cn("transition-[fill]", favourite.is && "fill-current")} />
     </Button>
   );
 }

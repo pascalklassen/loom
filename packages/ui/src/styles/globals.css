@@ -78,6 +78,45 @@
 /* On the sheet that a Page is printed as (print.css), also while it is drawn and measured. */
 @custom-variant paper (&:is([data-print-sheet] *));
 
+/* What Radix marks as open: menus, dialogs, and the row that opened a menu beside it. */
+@custom-variant data-open (&:is([data-state="open"], [data-open]));
+/*
+ * Nothing moves: the person asked their system for less motion, or a story is tested, which
+ * looks at what comes next at once (.storybook/still.ts). lib/motion.ts goes by the same.
+ */
+@custom-variant still {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+  :root[data-still] & {
+    @slot;
+  }
+}
+/* What comes is there. A spinner still turns: it says that something is at work. */
+[class*="animate-in"] {
+  @variant still {
+    animation: none !important;
+  }
+}
+*,
+*::before,
+*::after {
+  @variant still {
+    transition-duration: 0s !important;
+  }
+}
+/* A list that the browser folds by itself (`details`); one that can't grow to its own height is open at once. */
+details::details-content {
+  interpolate-size: allow-keywords;
+  height: 0;
+  overflow-y: clip;
+  transition:
+    height 200ms cubic-bezier(0.2, 0, 0, 1),
+    content-visibility 200ms allow-discrete;
+}
+details[open]::details-content {
+  height: auto;
+}
 /* Layer 2: the raw tokens as utilities. */
 @theme inline {
   --font-sans: var(--interface-font);

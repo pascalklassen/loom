@@ -10,6 +10,7 @@ import {
   blockAt,
   blocksOf,
   canMove,
+  giveLook,
   held,
   landings,
   mark,
@@ -23,14 +24,14 @@ import {
 } from "./blocks.ts";
 
 // Blocks in a section and in columns: each text is written in short, "Title{a b}" a section
-// and "[a|b c]" columns, "-a" an item, "_" an empty line; "^" is where the caret stands.
+// "[a|b c]" columns and "<a b>" blocks with a look, "-a" an item, "_" an empty line; "^" is where the caret stands.
 
 const { nodes } = pageSchema;
 const line = (words: string) =>
   nodes["paragraph"]!.create(null, words === "_" ? null : pageSchema.text(words));
 
 function parsed(short: string): Node {
-  const tokens = short.match(/[^\s{}[\]|]+|[{}[\]|]/g) ?? [];
+  const tokens = short.match(/[^\s{}[\]|<>]+|[{}[\]|<>]/g) ?? [];
   let at = 0;
   const blocks = (...until: string[]): Node[] => {
     const found: Node[] = [];
@@ -41,6 +42,9 @@ function parsed(short: string): Node {
         do columns.push(nodes["column"]!.create(null, blocks("|", "]")));
         while (tokens[at++] === "|");
         found.push(nodes["columns"]!.create(null, columns));
+      } else if (token === "<") {
+        found.push(nodes["styled"]!.create({ look: "Warning" }, blocks(">")));
+        at += 1;
       } else if (tokens[at] === "{") {
         at += 1;
         const title = token === "_" ? null : pageSchema.text(token);
@@ -69,6 +73,8 @@ function inShort(node: Node): string {
       return `${inShort(first!)}{${inside(others)}}`;
     case "columns":
       return `[${node.children.map((column) => inside(column.children)).join("|")}]`;
+    case "styled":
+      return `<${inside(node.children)}>`;
     case "listItem":
       return `-${inside(node.children)}`;
     default:
@@ -106,6 +112,25 @@ test("a block is what stands in a section or a column, and a section by its titl
   expect(all()).toEqual(["a", "T{b -c}", "b", "-c", "[d|e]", "d", "e"]);
   // What doesn't show isn't gone through.
   expect(all(() => true)).toEqual(["a", "T{b -c}", "[d|e]", "d", "e"]);
+});
+
+const look = (name: string | null) => (tr: Transaction) => giveLook(tr, held(tr)!, name);
+
+test("a look goes around a block, an item with its list, and is taken off all of its box", () => {
+  expect(after("a x b", "x", look("Income"))).toBe("a <x> b");
+  expect(after("a -x -b", "x", look("Income"))).toBe("a <-x -b>");
+  expect(after("T{a x} [x2|b]", "b", look("Income"))).toBe("T{a x} [x2|<b>]");
+  expect(after("a <x b> c", "b", look("Income"))).toBe("a <x b> c");
+  expect(after("a <x b> c", "b", look(null))).toBe("a x b c");
+  expect(after("a x", "x", look(null))).toBe("a x");
+});
+
+test("blocks are moved into a box with a look, through it and out of it", () => {
+  const steps = ["x <a b> c", "<x a b> c", "<a x b> c", "<a b x> c", "<a b> x c"];
+  expect(steps.slice(0, -1).map((now) => after(now, "x", move(1)))).toEqual(steps.slice(1));
+  expect(steps.slice(1).map((now) => after(now, "x", move(-1)))).toEqual(steps.slice(0, -1));
+  const doc = parsed("a <b -c>");
+  expect(blocksOf(doc).map((pos) => inShort(doc.nodeAt(pos)!))).toEqual(["a", "<b -c>", "b", "-c"]);
 });
 
 const oneByOne = [

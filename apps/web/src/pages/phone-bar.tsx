@@ -446,13 +446,13 @@ function ThisBlock({
   const [picking, setPicking] = useState<string | null>(null);
   const actions = useBlockActions(editor, "tap");
   if (!actions) return null;
-  const { own, columns, turnInto, duplicate, moveTo, moves, ask, remove } = actions;
+  const { own, columns, look, turnInto, duplicate, moveTo, moves, ask, remove } = actions;
   const pick = (from: string | null) => {
     // The row that was pressed goes, and would take the focus along.
     document.getElementById(panelId)!.focus({ preventScroll: true });
     setPicking(from);
   };
-  const picked = [...own, turnInto, ...columns].find((action) => action?.name === picking);
+  const picked = [...own, turnInto, look, ...columns].find((action) => action?.name === picking);
   if (picked && "choices" in picked) {
     return (
       <>
@@ -520,7 +520,7 @@ function ThisBlock({
           </Row>
         </>
       )}
-      {[turnInto, ...columns, duplicate, moveTo, ask, remove].map(
+      {[turnInto, look, ...columns, duplicate, moveTo, ask, remove].map(
         (action) => action && rowOf(action),
       )}
     </>

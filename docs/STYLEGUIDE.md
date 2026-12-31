@@ -785,6 +785,11 @@ no Save button and nothing that says "saved".
   Headings and cards are drawn in `page.css`; a card in another is not drawn.
 - "Style" in its "…" opens `StylePanel`: the color, its tint, the font, the size of the text
   and one switch for cards. What else a style has is Claude's to set, and a line there says so.
+- Blocks in a box (`styled-view.ts`) are drawn by a look that Claude made for the Page, by its
+  name alone: `boxStyle` asks for the values that `pageLook` sets on the Page's element. A
+  callout and the figure that stands out are such boxes too. In a box all tokens are its own,
+  so nothing that can stand in one needs to know of it. "Look" in a block's menu gives one of
+  the Page's looks or takes it away; without looks it isn't there.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".

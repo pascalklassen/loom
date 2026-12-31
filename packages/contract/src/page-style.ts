@@ -78,6 +78,57 @@ export const pageCards = z.object({
 });
 export type PageCards = z.infer<typeof pageCards>;
 
+/** How much of its colour a box is filled with. */
+export const boxFill = z.enum(["none", "soft", "strong"]);
+
+/** How a box around words is drawn. */
+export const boxLook = z.object({
+  /** The Page's main colour, a grey of the Theme's, or one of its own. */
+  colour: z.union([z.enum(["main", "quiet"]), styleColour]),
+  fill: boxFill,
+  /** A line around it, or a thick one down its side. */
+  edge: z.enum(["none", "thin", "strong", "side"]),
+  /** Whether its words and headings are in its colour too. */
+  words: z.enum(["theme", "coloured"]),
+});
+export type BoxLook = z.infer<typeof boxLook>;
+
+export const maxLookName = 40;
+/** What a look is called that Claude makes for a Page, such as "Warning". */
+export const lookName = z.string().trim().min(1).max(maxLookName);
+export const namedLook = boxLook.extend({ name: lookName });
+export type NamedLook = z.infer<typeof namedLook>;
+export const maxLooks = 12;
+/** In the order they were made. */
+export const pageLooks = z
+  .array(namedLook)
+  .min(1)
+  .max(maxLooks)
+  .refine((looks) => new Set(looks.map(({ name }) => name)).size === looks.length);
+
+export const pageDividers = z.object({
+  colour: z.union([z.enum(["theme", "main"]), styleColour]),
+  line: z.enum(["thin", "thick", "dashed", "dotted"]),
+});
+export type PageDividers = z.infer<typeof pageDividers>;
+
+/** The first row of a table, where it has headings. */
+export const pageTables = z.object({
+  colour: z.union([z.enum(["theme", "main"]), styleColour]),
+  fill: boxFill,
+  /** Under it. */
+  line: z.enum(["none", "thin", "strong"]),
+});
+export type PageTables = z.infer<typeof pageTables>;
+
+/** The large numbers of the Views in its text. */
+export const pageFigures = z.object({
+  colour: z.union([z.enum(["theme", "main"]), styleColour]),
+  /** What the one is called that is set off from the others. */
+  standsOut: z.string().trim().min(1).max(200).nullable(),
+});
+export type PageFigures = z.infer<typeof pageFigures>;
+
 /** Every part of a Page's look. Each is changed on its own. */
 const parts = {
   cover: pageCover,
@@ -85,6 +136,11 @@ const parts = {
   letters: pageLetters,
   headings: pageHeadings,
   cards: pageCards,
+  callouts: boxLook,
+  dividers: pageDividers,
+  tables: pageTables,
+  figures: pageFigures,
+  looks: pageLooks,
 };
 
 /** Everything a Page's look sets; what isn't there is as the Theme has it. */
@@ -93,7 +149,17 @@ export type PageStyle = z.infer<typeof pageStyle>;
 export type StylePartName = keyof typeof parts;
 export const stylePartNames = Object.keys(parts) as StylePartName[];
 /** All of them but the cover, which is drawn where the others are told in words. */
-export const wordedParts = ["colour", "letters", "headings", "cards"] as const;
+export const wordedParts = [
+  "colour",
+  "letters",
+  "headings",
+  "cards",
+  "callouts",
+  "dividers",
+  "tables",
+  "figures",
+  "looks",
+] as const;
 export type WordedPart = (typeof wordedParts)[number];
 
 /** One part of a Page's look, on its own in the history and for an Undo; null for none. */
@@ -103,6 +169,11 @@ export const stylePart = z.discriminatedUnion("part", [
   z.object({ part: z.literal("letters"), to: pageLetters.nullable() }),
   z.object({ part: z.literal("headings"), to: pageHeadings.nullable() }),
   z.object({ part: z.literal("cards"), to: pageCards.nullable() }),
+  z.object({ part: z.literal("callouts"), to: boxLook.nullable() }),
+  z.object({ part: z.literal("dividers"), to: pageDividers.nullable() }),
+  z.object({ part: z.literal("tables"), to: pageTables.nullable() }),
+  z.object({ part: z.literal("figures"), to: pageFigures.nullable() }),
+  z.object({ part: z.literal("looks"), to: pageLooks.nullable() }),
 ]);
 export type StylePart = z.infer<typeof stylePart>;
 
@@ -123,6 +194,11 @@ export const styleEdit = z.discriminatedUnion("part", [
   beforeAndAfter("letters", pageLetters),
   beforeAndAfter("headings", pageHeadings),
   beforeAndAfter("cards", pageCards),
+  beforeAndAfter("callouts", boxLook),
+  beforeAndAfter("dividers", pageDividers),
+  beforeAndAfter("tables", pageTables),
+  beforeAndAfter("figures", pageFigures),
+  beforeAndAfter("looks", pageLooks),
 ]);
 export type StyleEdit = z.infer<typeof styleEdit>;
 
@@ -131,7 +207,15 @@ export const plainParts = {
   letters: { font: "theme", size: "normal" },
   headings: { colour: "theme", size: "normal", weight: "normal", mark: "none" },
   cards: { on: ["columns", "views"], fill: "plain", edge: "thin", corners: 12, spacing: "normal" },
-} as const satisfies { [Part in "letters" | "headings" | "cards"]: PageStyle[Part] };
+  callouts: { colour: "main", fill: "soft", edge: "none", words: "theme" },
+  dividers: { colour: "theme", line: "thin" },
+  tables: { colour: "main", fill: "soft", line: "none" },
+  figures: { colour: "theme", standsOut: null },
+} as const satisfies {
+  [Part in Exclude<StylePartName, "cover" | "colour" | "looks">]: PageStyle[Part];
+};
+/** What a new look has that isn't said. */
+export const plainLook = plainParts.callouts;
 
 /** One part of a look, on its own. */
 export const partOf = (style: PageStyle | undefined, part: StylePartName): StylePart =>

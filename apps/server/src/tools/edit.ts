@@ -12,6 +12,7 @@ import {
   type StoredValue,
   type StyleEdit,
   type ToolPageChange,
+  withStylePart,
 } from "@loom/contract";
 import { oneCalled, propertiesOf, sameValue } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
@@ -48,7 +49,7 @@ import {
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
-import { partsFrom, styleForAgent } from "./page-look.ts";
+import { looksMissing, partsFrom, styleForAgent } from "./page-look.ts";
 import { titleTold } from "./template-titles.ts";
 import { aboutViews, areOfView, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
@@ -207,11 +208,13 @@ function edit(
       change.cover = { from: was, to: cover };
     }
   }
+  let looks = page.style;
   if (style !== undefined) {
     const changed = partsFrom(style, page.style).flatMap((to) => {
       const before = partOf(page.style, to.part);
       if (isDeepStrictEqual(to, before)) return [];
       pages.setStyle(page.id, to);
+      looks = withStylePart(looks, to);
       return { type: "style", ...to, before: before.to } as StyleEdit;
     });
     if (changed.length > 0) change.style = changed;
@@ -269,6 +272,7 @@ function edit(
     text = did.text;
     if (did.steps.length > 0) change.passages.push({ before: did.before, after: did.came });
   }
+  days = [days, looksMissing(now, looks)].filter(Boolean).join(". ");
   return { change, knows: { ...knows, title, text, values: valuesKnown }, days };
 }
 

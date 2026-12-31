@@ -721,6 +721,14 @@ Inside words
 
 </details>
 
+<styled look="Warning">
+
+### Boxed words
+
+- Kept words
+
+</styled>
+
 <columns>
 <column>
 

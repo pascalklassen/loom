@@ -1,12 +1,12 @@
 // Whatever colour a Page is given, every word on it can be read: for each Theme Loom ships,
 // on both sides, with every tint and fill.
 
-import { cardsOn, styleTint, type PageStyle } from "@loom/contract";
+import { boxFill, cardsOn, plainLook, styleTint, type PageStyle } from "@loom/contract";
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { contrastRatio, linearSrgbOf } from "./colour.ts";
+import { contrastRatio, linearSrgbOf, over } from "./colour.ts";
 import { readable, surfaceText, textPairs } from "./contrast.ts";
-import { pageLook, pageTokens, standFor } from "./page-look.ts";
+import { boxStyle, boxTokens, pageLook, pageTokens, standFor } from "./page-look.ts";
 import { loomTheme, shippedThemes } from "./theme.ts";
 
 const byte = (value: number) => value.toString(16).padStart(2, "0");
@@ -49,6 +49,64 @@ test.each(
     }
   }
   expect(missed.slice(0, 5)).toEqual([]);
+});
+
+test.each(
+  Object.entries(shippedThemes).flatMap(([name, theme]) =>
+    (["light", "dark"] as const).map((side) => ({ name, theme, side })),
+  ),
+)("every color reads well in a box on a Page in $name, $side", ({ theme, side }) => {
+  const missed: string[] = [];
+  const pages: PageStyle[] = [
+    {},
+    { colour: { main: "#3d7ea6", tint: "strong" }, headings: looks[0]!.headings },
+    { headings: { colour: "#ffe600", size: "normal", weight: "normal", mark: "band" } },
+  ];
+  for (const page of pages) {
+    const paper = { ...theme[side].tokens, ...pageTokens(page, theme, side).tokens };
+    for (const colour of [...colours, "main", "quiet"] as const) {
+      for (const fill of boxFill.options) {
+        for (const words of ["theme", "coloured"] as const) {
+          const look = { colour, fill, edge: "side", words } as const;
+          const { tokens, band, heading, card, words: said } = boxTokens(look, page, theme, side);
+          const all = { ...paper, ...tokens };
+          const what = JSON.stringify([page.colour, look]);
+          if (ratio(heading, band) < readable) missed.push(`heading on its band: ${what}`);
+          for (const background of [all["background"]!, card]) {
+            if (ratio(heading, background) < readable) missed.push(`heading: ${what}`);
+            const chip = over(all["chip"]!, linearSrgbOf(background));
+            for (const on of [linearSrgbOf(background), chip]) {
+              if (said === null || contrastRatio(linearSrgbOf(said), on) >= readable) continue;
+              missed.push(`words: ${what}`);
+            }
+            for (const pair of textPairs(new Map(Object.entries({ ...all, background })))) {
+              if (pair.ratio >= readable) continue;
+              missed.push(`${pair.text} on ${pair.row ?? pair.on}, ${pair.ratio}: ${what}`);
+            }
+          }
+        }
+      }
+    }
+  }
+  expect(missed.slice(0, 5)).toEqual([]);
+});
+
+test("a box asks for the look by its name, and takes nothing from the box around it", () => {
+  const warning = { name: "Warning ⚠️", colour: "#b3541e", fill: "none", edge: "side" } as const;
+  const { style } = pageLook(
+    { looks: [{ ...warning, words: "theme" }], callouts: { ...plainLook, colour: "quiet" } },
+    loomTheme,
+    "light",
+  )!;
+  const asked = boxStyle({ look: warning.name });
+  const slot = /var\((--[^,]+)-fill, initial\)/.exec(asked["--box-fill"]!)![1];
+  expect(style[`${slot}-fill` as "--"]).toBe("transparent");
+  expect(style[`${slot}-side-width` as "--"]).toBe("4px");
+  // Without a fill it stands on what is around it.
+  expect(style[`${slot}-background` as "--"]).toBeUndefined();
+  expect(asked["--background"]).toBe(`var(${slot}-background, inherit)`);
+  expect(style["--callouts-fill" as "--"]).toMatch(/^#/);
+  expect(boxStyle({ look: "Income" })["--box-fill"]).not.toBe(asked["--box-fill"]);
 });
 
 const linkOf = (main: string, side: "light" | "dark") =>

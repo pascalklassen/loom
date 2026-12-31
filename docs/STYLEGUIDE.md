@@ -530,8 +530,8 @@ status on top. Its further chats are pages of their own, without the bar.
 
 ## Search
 
-`apps/web/src/palette`: one box and one list (`CommandPalette`), with no
-headings and no filters.
+`apps/web/src/palette`: one box, a line of three menus under it and one list
+(`CommandPalette`), with no headings.
 
 - A line has an icon, the name, and at its end in secondary text the Project,
   then "Closed" for what a closed Workspace holds. A match in the text adds a
@@ -541,6 +541,13 @@ headings and no filters.
 - What was found comes first, commands below it after a hairline. A command that
   can't run now stays in the list and says why, below its name where both don't
   fit on one line.
+- The menus narrow it to a Project, a kind (Pages, chats, Workspaces or files) and to
+  what was changed lately (`NarrowSearch`). They are quiet while they take in everything and
+  filled once one narrows. The box has the focus again after a pick, and closing Search
+  forgets it. Narrowed, there are no commands and no line about the Trash, and before
+  anything is typed the list has all that is left, what was changed last first.
+- Nothing found while it is narrowed offers only to search everything for the same words,
+  and Search stays open for that.
 - Nothing found offers a new Page of that name, then "Ask Claude", which puts the
   words in Home's message box with All Projects picked.
 - What the Trash holds is one quiet last line, "2 more in the Trash", which opens

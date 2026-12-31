@@ -94,6 +94,37 @@ test("a Page is found by its name and by what it says, as soon as that is kept",
   expect(named((await find("kisten")).results, names)).toEqual(["diary"]);
 });
 
+test("words in quotes are found where they stand together", async () => {
+  const { id: projectId } = await loom.client.project.add({ name: "Workshop" });
+  const near = await writePage(projectId, "Lathe", ["Order the spare belt for the lathe"]);
+  const far = await writePage(projectId, "Saw", ["The belt is worn, so order a spare"]);
+  const names = { near: near.id, far: far.id };
+  await vi.waitFor(async () =>
+    expect(named((await find("spare belt")).results, names).toSorted()).toEqual(["far", "near"]),
+  );
+  const { results } = await find("„Spare Belt“ order");
+  expect(named(results, names)).toEqual(["near"]);
+  expect(results[0]!.passage).toBe("Order the spare belt for the lathe");
+});
+
+test("it can be narrowed to a Project, a kind and what was changed lately, also without words", async () => {
+  const { id: projectId } = await loom.client.project.add({ name: "Orchard" });
+  const { id: other } = await loom.client.project.add({ name: "Meadow" });
+  const trees = await writePage(projectId, "Medlar trees");
+  const hay = await writePage(other, "Medlar hay");
+  const asked = await chat(projectId, "How old does a medlar get?");
+  const names = { trees: trees.id, hay: hay.id, asked, orchard: projectId };
+  await vi.waitFor(async () => expect((await find("medlar")).results).toHaveLength(3));
+
+  const left = async (text: string, only: SearchInput["only"]) =>
+    named((await find(text, { only })).results, names);
+  expect(await left("medlar", { projectId, kind: "page" })).toEqual(["trees"]);
+  expect(await left("medlar", { kind: "chat" })).toEqual(["asked"]);
+  expect((await left("", { projectId })).toSorted()).toEqual(["asked", "orchard", "trees"]);
+  expect(await left("medlar", { changedSince: Date.now() + 60_000 })).toEqual([]);
+  expect(await left("", {})).toEqual([]);
+});
+
 /** Sends a chat's first message and waits for the fake agent's answer. */
 async function chat(projectId: string, text: string, { client } = loom) {
   const { id } = await client.session.create({ projectId, text });

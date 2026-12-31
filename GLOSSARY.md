@@ -162,7 +162,7 @@ What the person puts into Loom in a few seconds, without opening a Page first. I
 _Avoid_: capture, memo, draft
 
 **Search**:
-The one place the person looks for anything in Loom, by its name or its text: Projects, Workspaces, Pages, chats, and a repository's files by name only. It leaves out Templates and old Versions, and only counts what is in the Trash.
+The one place the person looks for anything in Loom, by its name or its text: Projects, Workspaces, Pages, chats, and a repository's files by name only. It leaves out Templates and old Versions, and only counts what is in the Trash. Words in quotes are found only as they stand together. It can be narrowed to one Project, one kind of thing or what was changed lately, until it is closed.
 _Avoid_: palette, find (that is inside one open Page or chat)
 
 **Find in Page**:

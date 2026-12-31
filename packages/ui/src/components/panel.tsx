@@ -9,6 +9,7 @@ import { cva } from "class-variance-authority";
 import { ArrowLeft, X } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import { Button } from "@loom/ui/components/button";
+import { Dims } from "@loom/ui/components/dims";
 import { Leaving, OpenContext } from "@loom/ui/components/leaving";
 import { Popover, PopoverAnchor, PopoverContent } from "@loom/ui/components/popover";
 import { cn } from "@loom/ui/lib/class-names";
@@ -187,6 +188,7 @@ function OpenPanel({
               ref={under}
               className="fixed inset-0 z-50 bg-black/20 animate-in duration-150 fade-in-0"
             >
+              <Dims of={under} />
               <Leaving of={under} />
             </SheetPrimitive.Overlay>
             <SheetPrimitive.Content

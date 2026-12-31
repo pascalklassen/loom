@@ -2,10 +2,16 @@ import type { PageGlance } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, mocked, screen, spyOn, waitFor, within } from "storybook/test";
 import { gardenJobs, known, openFromTable, phone, table } from "../../.storybook/database-story.ts";
+import {
+  areDimmedBy,
+  asTheDesktopWindow,
+  withWindowsButtons,
+} from "../../.storybook/desktop-window.tsx";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
+import { withTabs } from "../../.storybook/window-tabs.ts";
 import { glanceQuery } from "../pages/glance-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { useSideWidth } from "../shell/side-width-store.ts";
@@ -68,7 +74,9 @@ export const OverACalendar = meta.story({
   ...onCalendar,
   play: async ({ canvas, userEvent, step }) => {
     const panel = await canvas.findByRole("tabpanel", { name: "Jobs" });
-    const link = await within(panel).findByRole("link", { name: new RegExp(mended) });
+    const link = await within(panel).findByRole("link", {
+      name: new RegExp(mended),
+    });
     await userEvent.click(link);
     const place = await center(canvas);
     await shows(place, mended);
@@ -90,6 +98,27 @@ export const OverACalendar = meta.story({
     });
     await userEvent.click(link);
     await shows(await center(canvas), mended);
+  },
+});
+
+/** On Windows the window's own buttons, which it can't cover, are dimmed with the page. */
+export const InTheDesktopWindow = meta.story({
+  ...inCenter,
+  decorators: withWindowsButtons,
+  beforeEach: (context: { loaded: Loaded }) => {
+    const undo = [inCenter.beforeEach(context), withTabs()(context), asTheDesktopWindow()];
+    return () => undo.forEach((each) => each?.());
+  },
+  play: async ({ canvas, userEvent }) => {
+    await openFromTable(canvas, userEvent, mended);
+    await shows(await center(canvas), mended);
+    await areDimmedBy(0.3);
+    await pressEsc();
+    await isClosed(canvas);
+    await areDimmedBy(0);
+    await openFromTable(canvas, userEvent, mended);
+    await shows(await center(canvas), mended);
+    await areDimmedBy(0.3);
   },
 });
 
@@ -215,7 +244,10 @@ export const PressedBeside = meta.story({
     const under = place.parentElement!;
     await step("Words are selected as far as beside it", async () => {
       await userEvent.pointer([
-        { keys: "[MouseLeft>]", target: within(place).getByRole("heading", { name: "2 of 10" }) },
+        {
+          keys: "[MouseLeft>]",
+          target: within(place).getByRole("heading", { name: "2 of 10" }),
+        },
         { target: under },
         { keys: "[/MouseLeft]", target: under },
       ]);

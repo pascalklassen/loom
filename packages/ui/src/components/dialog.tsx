@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { useComposedRefs } from "radix-ui/internal";
 
 import { Button } from "@loom/ui/components/button";
+import { Dims } from "@loom/ui/components/dims";
 import { Leaving, OpenContext } from "@loom/ui/components/leaving";
 import { XIcon } from "lucide-react";
 
@@ -44,6 +45,7 @@ function DialogOverlay({
       )}
       {...props}
     >
+      <Dims of={own} />
       <Leaving of={own} />
     </DialogPrimitive.Overlay>
   );

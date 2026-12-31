@@ -1,8 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { Minus, Square, X } from "lucide-react";
-import type { ComponentType } from "react";
-import { expect, fn, screen, waitFor, within } from "storybook/test";
+import { expect, screen, waitFor, within } from "storybook/test";
 import { appAt, seeded } from "../../.storybook/app-at.ts";
+import { asTheDesktopWindow, withWindowsButtons } from "../../.storybook/desktop-window.tsx";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { textOf, writingOn, type Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -189,40 +188,6 @@ export const ManyTabs = meta.story({
   },
 });
 
-/** How wide Windows' own three buttons are. */
-const windowButtons = 138;
-
-/** Stands in for the buttons Windows draws over the line's right end. */
-const withWindowsButtons = (Story: ComponentType) => (
-  <>
-    <Story />
-    <div
-      aria-hidden
-      style={{ width: windowButtons }}
-      className="pointer-events-none fixed top-0 right-0 z-10 flex h-10 items-center justify-around text-foreground"
-    >
-      <Minus className="size-4" />
-      <Square className="size-3.5" />
-      <X className="size-4" />
-    </div>
-  </>
-);
-
-/** As the desktop window on Windows hosts it; returns what undoes it. */
-function onWindows(): () => void {
-  const root = document.documentElement;
-  root.style.setProperty("--window-buttons", `${windowButtons}px`);
-  const { titleBar } = host;
-  host.titleBar = {
-    showAppMenu: fn(async () => {}).mockName("showAppMenu"),
-    setLook: fn(async () => {}).mockName("setLook"),
-  };
-  return () => {
-    root.style.removeProperty("--window-buttons");
-    host.titleBar = titleBar;
-  };
-}
-
 const onThePlan = writingOn(specPage);
 
 /**
@@ -231,13 +196,13 @@ const onThePlan = writingOn(specPage);
  */
 export const OnWindowsBesideAChat = meta.story({
   ...onThePlan,
-  decorators: [withWindowsButtons],
+  decorators: withWindowsButtons,
   beforeEach: (context: { loaded: Loaded }) => {
     const undo = [
       onThePlan.beforeEach(context),
       seeded(seedPages)(context),
       withTabs(`/pages/${compost.id}`)(context),
-      onWindows(),
+      asTheDesktopWindow(),
     ];
     return () => undo.toReversed().forEach((each) => each?.());
   },

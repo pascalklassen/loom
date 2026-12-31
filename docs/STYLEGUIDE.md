@@ -390,6 +390,8 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   section leads to the same note, once a Project was picked.
 - On Windows the line of tabs is the window's title bar: it drags the window, its tabs and
   controls don't, and Windows' buttons cover its right end, which stays clear.
+  Nothing on the page can cover those: what dims the window has `Dims` in it, and they
+  are painted dimmed too.
 - In the desktop app "Open in new tab" and "Open in new window" stand before "Copy link" in the
   "…" of whatever opens as a page, and after "Open", or "Open as a page", in a row's
   (`elsewhereItems`). A browser has no such lines: it opens a link in a tab by itself.

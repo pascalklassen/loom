@@ -38,6 +38,7 @@ import {
   mark,
   MarkedBlocks,
   markNext,
+  markTo,
   moveBy,
   put,
   remove,
@@ -595,6 +596,18 @@ export const BlockEditing = Extension.create<{ around: AroundBlocks }>({
           },
           handleTextInput: (view) => isHeld(view.state),
           handleDOMEvents: {
+            // With Shift a click marks on to the block under it, once one is marked.
+            mousedown(view, event) {
+              const { tr, selection } = view.state;
+              if (!event.shiftKey || event.button !== 0) return false;
+              if (!(selection instanceof MarkedBlocks)) return false;
+              const there = view.posAtCoords({ left: event.clientX, top: event.clientY });
+              const block = there && blockAt(tr.doc, Math.max(there.inside, 0) || there.pos);
+              if (block === null) return false;
+              event.preventDefault();
+              if (markTo(tr, block)) view.dispatch(tr);
+              return true;
+            },
             beforeinput(view, event) {
               if (!isHeld(view.state)) return false;
               event.preventDefault();

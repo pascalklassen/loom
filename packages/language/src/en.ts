@@ -1082,6 +1082,8 @@ export const en = {
       pages: "Pages",
       formula: "Formula",
       button: "Button",
+      created: "Created",
+      edited: "Last edited",
     },
     /** The parts of a Status, and what each one's first status is called. */
     parts: { todo: "To do", doing: "In progress", done: "Done" },
@@ -1206,6 +1208,7 @@ export const en = {
       notAPage: "This isn't a Page.",
       workedOut: "Loom works this out itself.",
       buttonHoldsNothing: "A Button holds no value.",
+      loomNotes: "Loom notes this by itself.",
       nameSigns: "A name can't hold [ ] or \".",
       nameTooLong: "A name has at most {{most}} characters.",
       propertyThere: "There is already a Property called “{{name}}”.",
@@ -1730,6 +1733,8 @@ export const en = {
           pages: "{{name}} is Pages now.",
           formula: "{{name}} is a Formula now.",
           button: "{{name}} is a Button now.",
+          created: "{{name}} says when a row was created now.",
+          edited: "{{name}} says when a row was last edited now.",
         },
         backTo: {
           text: "Make {{name}} a Text again",
@@ -1743,6 +1748,8 @@ export const en = {
           pages: "Make {{name}} Pages again",
           formula: "Make {{name}} a Formula again",
           button: "Make {{name}} a Button again",
+          created: "Have {{name}} say when a row was created again",
+          edited: "Have {{name}} say when a row was last edited again",
         },
         of: "{{name}} of {{database}}",
         atFault: "{{name}} doesn't work: {{why}}",
@@ -4245,6 +4252,7 @@ export const en = {
       forgotKind: "Loom doesn't know anymore how {{name}} was set up.",
       formulaValue: "Loom works out what a Formula gives. Change its line instead.",
       buttonValue: "A Button holds no value. Press it, or set what it sets.",
+      stampValue: "Loom notes by itself when a row was created and last edited.",
       onePage: "This Property links to one Page at most.",
       notOfType: "This doesn't fit a Property of the type {{type}}.",
       otherType: "Its Property is of another type.",
@@ -4253,6 +4261,8 @@ export const en = {
       pagesStay: "Pages can't become another type, nor the other way around.",
       formulaStays: "A Formula can't become another type, nor the other way around.",
       buttonStays: "A Button can't become another type, nor the other way around.",
+      stampStays:
+        "What says when a row was created or last edited can't become another type, nor the other way around.",
     },
     projects: {
       none: "There's no Project {{id}}",

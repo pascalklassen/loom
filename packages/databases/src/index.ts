@@ -146,6 +146,7 @@ export {
   type KindBefore,
   type LinePutRight,
   type NamedDatabase,
+  type PageLooked,
   type ToWorkOut,
   type WorkedOut,
 } from "./formulas.ts";
@@ -277,6 +278,8 @@ export {
 export {
   fittingValue,
   givesDays,
+  isStamp,
+  plansDays,
   listIn,
   lookName,
   readTyped,

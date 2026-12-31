@@ -1098,6 +1098,8 @@ export const de = {
       pages: "Seiten",
       formula: "Formel",
       button: "Button",
+      created: "Erstellt",
+      edited: "Zuletzt bearbeitet",
     },
     parts: { todo: "Zu erledigen", doing: "In Arbeit", done: "Erledigt" },
     looks: { percent: "Prozent", euro: "Euro", dollar: "Dollar", pound: "Pfund" },
@@ -1218,6 +1220,7 @@ export const de = {
       notAPage: "Das ist keine Seite.",
       workedOut: "Das rechnet Loom selbst aus.",
       buttonHoldsNothing: "Ein Button hat keinen Wert.",
+      loomNotes: "Das hält Loom selbst fest.",
       nameSigns: 'In einem Namen gehen [ ] und " nicht.',
       nameTooLong: "Ein Name hat höchstens {{most}} Zeichen.",
       propertyThere: "Es gibt schon eine Eigenschaft namens „{{name}}“.",
@@ -1739,6 +1742,8 @@ export const de = {
           pages: "{{name}} enthält jetzt Seiten.",
           formula: "{{name}} ist jetzt eine Formel.",
           button: "{{name}} ist jetzt ein Button.",
+          created: "{{name}} sagt jetzt, wann eine Zeile erstellt wurde.",
+          edited: "{{name}} sagt jetzt, wann eine Zeile zuletzt bearbeitet wurde.",
         },
         backTo: {
           text: "{{name}} wieder zum Text machen",
@@ -1752,6 +1757,8 @@ export const de = {
           pages: "{{name}} wieder zu Seiten machen",
           formula: "{{name}} wieder zur Formel machen",
           button: "{{name}} wieder zum Button machen",
+          created: "{{name}} wieder sagen lassen, wann eine Zeile erstellt wurde",
+          edited: "{{name}} wieder sagen lassen, wann eine Zeile zuletzt bearbeitet wurde",
         },
         of: "{{name}} aus {{database}}",
         atFault: "{{name}} funktioniert nicht: {{why}}",
@@ -4279,6 +4286,7 @@ export const de = {
       formulaValue:
         "Was eine Formel ergibt, rechnet Loom aus. Ändere stattdessen ihre Formelzeile.",
       buttonValue: "Ein Button hat keinen Wert. Drück ihn, oder leg fest, was er setzt.",
+      stampValue: "Wann eine Zeile erstellt und zuletzt bearbeitet wurde, hält Loom selbst fest.",
       onePage: "Diese Eigenschaft verlinkt höchstens eine Seite.",
       notOfType: "Das passt nicht zu einer Eigenschaft vom Typ {{type}}.",
       otherType: "Die Eigenschaft hat einen anderen Typ.",
@@ -4287,6 +4295,8 @@ export const de = {
       pagesStay: "Aus Seiten kann kein anderer Typ werden und umgekehrt auch nicht.",
       formulaStays: "Aus einer Formel kann kein anderer Typ werden und umgekehrt auch nicht.",
       buttonStays: "Aus einem Button kann kein anderer Typ werden und umgekehrt auch nicht.",
+      stampStays:
+        "Was sagt, wann eine Zeile erstellt oder zuletzt bearbeitet wurde, kann kein anderer Typ werden und umgekehrt auch nicht.",
     },
     projects: {
       none: "Es gibt kein Projekt {{id}}",

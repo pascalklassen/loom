@@ -391,6 +391,7 @@ test("a new Database has one table that shows its Properties", () => {
         chart: { kind: "bars", running: false },
         gallery: { size: "medium", preview: true },
         timeline: { until: null, step: "month" },
+        tiles: [],
         colours: [],
       },
     ],

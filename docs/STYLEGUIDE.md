@@ -854,6 +854,13 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   in `text-workspace-title`, the values under it, then the beginning of the Page as that
   draws it, in a message's size (`MarkedText` with `isCompact`). "Read on" stands there when the Page has more.
   A View in a Page is no part of it. Ten show at first. It is dragged by its title.
+- A dashboard is other Views of its Database, each in a tile with a hairline around it, over half of
+  the width or all of it ("Full width"); on a narrow screen they stand one under the other. A
+  tile has the View's sign and name, which leads to that View, "+" for a new row and "…" for
+  what the tile is. It is drawn as the View is on its own, by the tile's own width, and is set up in
+  that View alone. The dashboard's own filter counts in every tile. A tile is dragged by its
+  head, or moved with `Alt` and an arrow or from its "…". "Add a View" stands under them, with
+  the Views it doesn't show yet and new ones.
 - "New Database" leads on to "Empty" and to Loom's own Templates by their icons
   (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command
   of its own, "New Database: Tasks". One from a Template has its name and icon already,

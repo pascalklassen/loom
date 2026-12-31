@@ -1018,6 +1018,7 @@ export const en = {
       feed: "Feed",
       figures: "Figures",
       chart: "Chart",
+      dashboard: "Dashboard",
     },
     charts: { bars: "Bars", line: "Line", parts: "Parts of a whole" },
     chartsWithin: { bars: "bars", line: "line", parts: "parts of a whole" },
@@ -1137,6 +1138,7 @@ export const en = {
       total: "{{property}} has no such total.",
       totalOfTitles: "Rows can only be counted.",
       totalTwice: "A View has one total for each Property.",
+      tiles: "A dashboard shows Views of its own Database, each of them once.",
     },
     /** Why a line counts for nothing now, as it stands after the name of its Property. */
     skipped: {
@@ -1165,6 +1167,7 @@ export const en = {
       columns: "has no columns from {{property}} anymore",
       days: "has no days from {{property}} anymore",
       until: "no longer ends its rows on {{property}}",
+      tile: "no longer shows the View “{{view}}”",
       total: "has no total “{{total}}” anymore",
     },
     buttons: {
@@ -1255,6 +1258,7 @@ export const en = {
         feed: "Made “{{view}}” a feed",
         figures: "Made “{{view}}” figures",
         chart: "Made “{{view}}” a chart",
+        dashboard: "Made “{{view}}” a dashboard",
       },
       columnsFrom: "“{{view}}” takes its columns from {{property}}",
       columnsFromNothing: "“{{view}}” takes its columns from nothing",
@@ -1276,6 +1280,7 @@ export const en = {
       colors: "Changed the colors of “{{view}}”",
       gallery: "Changed the cards of “{{view}}”",
       timeline: "Changed what the timeline of “{{view}}” shows",
+      tiles: "Changed the Views on “{{view}}”",
       keptOld: "Kept the old values in the Trash, as {{property}}",
       added: "Added {{property}}",
       deleted: "Deleted {{property}}",
@@ -1330,6 +1335,7 @@ export const en = {
       sortedBy: "sorted by {{properties}}",
       layoutBy: "{{layout}} by {{property}}",
       groupedBy: "{{layout}} grouped by {{groups}}",
+      dashboardOf: "{{layout}} of {{views}}",
       stepOf: "the {{step}} of {{property}}",
       chart: "Chart: {{chart}}",
       chartBy: "Chart: {{chart}} by {{groups}}",
@@ -1631,6 +1637,20 @@ export const en = {
       addedUp: "Added up from one to the next",
       columnsFrom: "Columns from",
       daysFrom: "Days from",
+      tiles: {
+        /** On a dashboard that has none yet. */
+        none: "A dashboard shows other Views of this Database side by side.",
+        noneToRead: "This dashboard shows no Views.",
+        /** Leads to the choice of a layout for one that is made here. */
+        new: "New View",
+        list: "Views on {{view}}",
+        /** From the dashboard to that View alone. */
+        open: "Open the View",
+        /** Over all of the dashboard, not half of it. */
+        wide: "Full width",
+        remove: "Remove from the dashboard",
+        newRow: "New in {{view}}",
+      },
       startsOn: "Starts on",
       endsOn: "Ends on",
       noEnd: "No end",
@@ -3018,6 +3038,7 @@ export const en = {
           feed: "Make “{{view}}” a feed",
           figures: "Make “{{view}}” figures",
           chart: "Make “{{view}}” a chart",
+          dashboard: "Make “{{view}}” a dashboard",
         },
         columnsFrom: "“{{view}}”: columns from {{property}}",
         daysFrom: "“{{view}}”: days from {{property}}",

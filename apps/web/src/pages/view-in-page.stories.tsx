@@ -404,6 +404,28 @@ export const GroupsInAPage = meta.story({
   },
 });
 
+/** It shows the Views its Database has, which are the same there and here. */
+export const ADashboardInAPage = meta.story({
+  ...planning(
+    around(
+      viewOf({
+        layout: "dashboard",
+        filters: [{ property: plans.id, test: "this-page" }],
+        tiles: [
+          { view: setup.views[2]!.id, wide: true },
+          { view: setup.views[1]!.id, wide: true },
+        ],
+      }),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    const board = (await canvas.findByRole("link", { name: "Board" })).closest("li")!;
+    // The dashboard asks for links to this Page, and each View for what it asks for itself.
+    await expect(within(board).getAllByRole("listitem")).toHaveLength(2);
+    await expect(canvas.getByRole("link", { name: "Still to do" })).toBeVisible();
+  },
+});
+
 /** Its totals as figures, over the text like a headline. */
 export const FiguresInAPage = meta.story({
   ...planning(

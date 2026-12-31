@@ -273,6 +273,7 @@ export const viewLayouts = [
   "feed",
   "figures",
   "chart",
+  "dashboard",
 ] as const;
 export const viewLayout = z.enum(viewLayouts);
 export type ViewLayout = z.infer<typeof viewLayout>;
@@ -331,6 +332,14 @@ export const viewTimeline = z.object({
   step: timelineStep,
 });
 export type ViewTimeline = z.infer<typeof viewTimeline>;
+
+/** One View on a dashboard, which is another one of the same Database. */
+export const viewTile = z.object({
+  view: viewId,
+  /** Over the whole width, not half of it. */
+  wide: z.boolean(),
+});
+export type ViewTile = z.infer<typeof viewTile>;
 
 /**
  * One group: the id of an option or of a Page, "true" or "false", the first day of the
@@ -399,6 +408,8 @@ export const viewSettings = z.object({
   gallery: viewGallery.default({ size: "medium", preview: true }),
   /** Of a timeline: until when its rows go on, and how much of it shows. */
   timeline: viewTimeline.default({ until: null, step: "month" }),
+  /** Of a dashboard: the Views it shows, in order. One that is gone, or a dashboard too by now, is skipped. */
+  tiles: z.array(viewTile).max(50).default([]),
   /** What is worked out over the rows, in order, once for each Property. */
   totals: z.array(viewTotal).max(100).default([]),
   /** Which rows have a colour. The first rule that holds for a row counts. */
@@ -616,6 +627,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("chart"),
     viewSetting("gallery"),
     viewSetting("timeline"),
+    viewSetting("tiles"),
     viewSetting("totals"),
     viewSetting("colours"),
   ]),

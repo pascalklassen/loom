@@ -6,6 +6,7 @@ import type { DatabaseSetup, ViewSettings } from "@loom/contract";
 import { t } from "@loom/language";
 import { columnsFrom } from "./boards.ts";
 import { daysFrom } from "./calendars.ts";
+import { tilesOf } from "./dashboards.ts";
 import { groupsFrom } from "./groups.ts";
 import { hasDays, hasGroups } from "./layout-kinds.ts";
 import { totalInFull, totalsShown } from "./setup-words.ts";
@@ -51,6 +52,12 @@ export function lostFrom(
   if (hasDays(view.layout)) {
     const { on } = daysFrom(before, view);
     if (on && !daysFrom(after, view).on) lost.push(t("databases.lost.days", { property: on.name }));
+  }
+  if (view.layout === "dashboard") {
+    const still = new Set(tilesOf(after, view).map((each) => each.view.id));
+    for (const { view: tile } of tilesOf(before, view)) {
+      if (!still.has(tile.id)) lost.push(t("databases.lost.tile", { view: tile.name }));
+    }
   }
   const left = new Set(totalsShown(after, view).map(({ property }) => property?.id));
   for (const total of totalsShown(before, view)) {

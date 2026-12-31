@@ -267,6 +267,23 @@ describe("a View Claude sees the Database of", () => {
     expect(told).not.toContain("| --- |");
   });
 
+  test("is a dashboard of its Database's own Views, by their names", async () => {
+    await did(chat, "read", { page: plan.id });
+    const placed = written(
+      `database: ${address(own.database)}`,
+      'layout: "dashboard"',
+      'tiles: [{"view":"Table","wide":true}]',
+      "shown: []",
+    );
+    await did(chat, "edit", { edits: [{ page: plan.id, passages: [{ new: placed }] }] });
+    expect((await viewsOn(plan)).at(-1)).toMatchObject({
+      layout: "dashboard",
+      tiles: [{ wide: true }],
+    });
+    const { text } = await did(chat, "read", { page: plan.id });
+    for (const line of placed.split("\n").slice(1, -1)) expect(text).toContain(line);
+  });
+
   test("is a chart, which Read says as its numbers", async () => {
     await did(chat, "read", { page: plan.id });
     const placed = written(

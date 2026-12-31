@@ -53,6 +53,10 @@
   /* A chip. Translucent, so it shows on what floats too; on the page it looks as `muted` does. */
   --chip: rgb(55 53 47 / 7%);
 
+  /* What is selected to be moved or changed, over all of it; and where a dragged thing lands. */
+  --selected: rgb(35 131 226 / 14%);
+  --landing: color-mix(in srgb, var(--link) 55%, transparent);
+
   --border: #ecebe8;
   --input: #bdbbb5;
   /* Links and focus. */
@@ -85,6 +89,9 @@
   --row-red: #fcece9;
   --row-amber: #faf0da;
   --row-green: #e6f3e8;
+
+  /* Under highlighted words in a Page, as a marker leaves it. */
+  --highlight: #fbe9a0;
 
   /* A value of a Choice or of Tags that the person gave a colour, in --foreground. */
   --tag-red: oklch(0.925 0.038 22);
@@ -159,6 +166,7 @@
   --chosen: rgb(255 255 255 / 9%);
 
   --chip: rgb(255 255 255 / 6%);
+  --selected: rgb(35 131 226 / 18%);
 
   --border: #2e2e2d;
   --input: #6a6966;
@@ -181,6 +189,8 @@
   --row-red: #372321;
   --row-amber: #31271a;
   --row-green: #1c2d22;
+
+  --highlight: #4c4014;
 
   --tag-red: oklch(0.37 0.055 22);
   --tag-orange: oklch(0.37 0.055 52);

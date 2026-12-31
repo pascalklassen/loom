@@ -11,7 +11,7 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { propertiesOf, repeatOf, statusOf, valueInWords } from "@loom/databases";
+import { filesHeld, propertiesOf, repeatOf, statusOf, valueInWords } from "@loom/databases";
 import { fileLinksIn, linksIn } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
@@ -62,7 +62,7 @@ export function readTool(
   const { sight, pages, databases, places, known } = tools;
   return loomTool("read", {
     description:
-      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. The Tasks that link to a Page come after its text. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
+      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. The Tasks that link to a Page come after its text. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, and those a row holds for a Property links, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
     run: async ({ page: address, attachment, look, part = 1 }) => {
       if (address === undefined) {
@@ -75,7 +75,8 @@ export function readTool(
       if (look) return asked.block ? lookAtBlock(asked, tools) : lookAtPage(asked, tools, part);
       const before = textOf(pages, asked.id);
       if (attachment !== undefined) {
-        return readAttachment(tools, { of: { page: asked, doc: before }, attachment, part });
+        const held = Object.values(databases.values(asked.id)).flatMap(filesHeld);
+        return readAttachment(tools, { of: { page: asked, doc: before, held }, attachment, part });
       }
       const files = await sight.filesNow(fileLinksIn(before));
       // From here on it is as it stands at this moment.

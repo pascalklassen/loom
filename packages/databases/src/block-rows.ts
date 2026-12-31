@@ -16,7 +16,7 @@ import type { Gives } from "./formulas.ts";
 import { heldValue, optionOf, optionsOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
 import { withoutReminder } from "./dates.ts";
-import { listIn, shownType, valueInWords } from "./values.ts";
+import { filesHeld, listIn, shownType, valueInWords } from "./values.ts";
 
 export function blockRows({
   setup,
@@ -105,6 +105,8 @@ function valueByName(
       return listIn(value).flatMap((id) => optionOf(property, id)?.name ?? []);
     case "pages":
       return listIn(value).map(titleOf);
+    case "files":
+      return filesHeld(value).map(({ name }) => name);
     case "date":
       return withoutReminder(String(value));
     default:

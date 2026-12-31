@@ -171,7 +171,7 @@ export function MarkByMouse({
       <div
         aria-hidden
         data-slot="marking"
-        className="pointer-events-none absolute z-20 rounded-sm border border-muted-foreground bg-accent"
+        className="pointer-events-none absolute z-20 rounded-sm bg-selected"
         style={drawn}
       />
     )

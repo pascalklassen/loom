@@ -20,6 +20,7 @@ import {
   deletedName,
   directlyIn,
   everyTemplateOf,
+  imageTypeOf,
   insideOf,
   isTemplate,
   movePage,
@@ -111,6 +112,7 @@ import type { Database, WriteTransaction } from "../db/database.ts";
 import {
   changeSetup,
   everyDatabase,
+  filesOfRow,
   forgetProperty,
   linksWithin,
   linkTrouble,
@@ -509,8 +511,12 @@ export class Pages {
     return this.#textsOf(pageIds).map(({ id, doc, style }) => {
       const glance = { id, ...glanceAt(doc, nameOf) };
       const cover = style?.cover?.of;
-      if (cover?.type !== "picture") return glance;
-      return { ...glance, picture: { id: cover.id, name: cover.name } };
+      if (cover?.type === "picture") {
+        return { ...glance, picture: { id: cover.id, name: cover.name } };
+      }
+      if (glance.picture) return glance;
+      const held = filesOfRow(this.#db, id).find(({ name }) => imageTypeOf(name) !== null);
+      return { ...glance, picture: held ?? null };
     });
   }
 

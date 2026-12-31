@@ -13,12 +13,13 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { Panel } from "@loom/ui/components/panel";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, FolderInput, Trash2, X } from "lucide-react";
+import { ChevronDown, FolderInput, Trash2 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { askWhereToWithAll } from "../pages/move-page-store.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { did, setRows, useToday, type OpenDatabase } from "./database-query.ts";
+import { BarLine, FloatingBar } from "./floating-bar.tsx";
 import { titleIn } from "./new-row.tsx";
 import { TypeSign } from "./property-types.tsx";
 import { openValue, valueSpot, valuesTogether } from "./values/from-value-to-value.ts";
@@ -53,26 +54,12 @@ export function SelectionBar({
   const properties = propertiesOf(database.setup).filter(isSettable);
   const count = picked.length;
   return (
-    <div
+    <FloatingBar
       ref={bar}
-      role="group"
-      data-selection-bar=""
-      tabIndex={-1}
-      aria-label={t("databases.selected.bar")}
-      className="outline-none sticky bottom-4 left-0 z-30 mt-4 flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float animate-in duration-150 fade-in-0 slide-in-from-bottom-2"
+      label={t("databases.selected.bar")}
+      count={t("databases.selected.count", { count })}
+      clear={clear}
     >
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={t("databases.selected.none")}
-        title={t("databases.selected.none")}
-        onClick={clear}
-      >
-        <X />
-      </Button>
-      <span role="status" className="px-1 font-medium whitespace-nowrap text-strong tabular-nums">
-        {t("databases.selected.count", { count })}
-      </span>
       {count < most && (
         <Button
           variant="ghost"
@@ -86,7 +73,7 @@ export function SelectionBar({
           {t("databases.selected.all", { count: most })}
         </Button>
       )}
-      <span aria-hidden className="mx-1 h-4 w-px bg-border max-sm:hidden" />
+      <BarLine />
       {properties.length > 0 && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
@@ -144,7 +131,7 @@ export function SelectionBar({
           close={() => flushSync(() => setChanged(null))}
         />
       )}
-    </div>
+    </FloatingBar>
   );
 }
 
@@ -193,7 +180,7 @@ function ChangeInAll({
   const now = useRef(value);
   const go = useRef<HTMLButtonElement>(null);
   const spot = valueSpot("all", property.id);
-  const takesOne = property.type !== "tags" && property.type !== "pages";
+  const takesOne = !["tags", "pages", "files"].includes(property.type);
   if (!database || !today) return null;
   const Way = ways[property.type];
   const count = rows.length;

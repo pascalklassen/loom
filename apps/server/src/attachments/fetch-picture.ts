@@ -36,7 +36,7 @@ export class PictureFetcher {
     try {
       const url = new URL(address);
       const over = AbortSignal.any([AbortSignal.timeout(allMs), ...(signal ? [signal] : [])]);
-      const answer = await answerFrom(this.#web, url, over);
+      const { answer } = await answerFrom(this.#web, url, over);
       try {
         return await this.#keep(answer, url);
       } finally {

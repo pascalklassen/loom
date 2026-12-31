@@ -25,6 +25,8 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Main action | `primary` | the one main action of a view, in the Theme's own button colour; a ticked box, a switch that is on, the picked day, how far something is |
 | Hover | `accent` | the row or button under the pointer |
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
+| Selected | `selected` | what is selected to be moved or changed, over all of it: blocks of a Page and cells of a table |
+| Landing | `landing` | the line where a dragged block goes |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, for the keyboard, and nothing else |
 | Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late; the sign at a Formula that stopped working, and at what a Custom block says went wrong in it |
@@ -35,14 +37,15 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
+| Highlight | `highlight` | under words the person highlights in a Page, and nothing else; there is one, so a Page stays calm. What is written on it is `foreground`, captions too, and a link keeps its colour |
 | Coloured values | `tag-red`, `tag-orange`, `tag-yellow`, `tag-green`, `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | the tag of a Choice's or a Tag's value that the person gave a colour (`OptionTag`), with `foreground` on it, and nothing else. In a `row-faint` they are all `chip` |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
 
-- Blue text is a link, and a blue ring the focus. A fill in `primary` is the main
-  action. What is active, picked or about to take a drop is marked in ink or by the
-  chosen fill.
+- Blue text is a link, a blue ring the focus, and a soft blue fill what is selected. A fill
+  in `primary` is the main action. What is active or picked is marked in ink or by the
+  chosen fill, which says where the person is; the blue one says what an action is about.
 - A few choices side by side are `choice` buttons with `aria-pressed`.
 - A status is `StatusTag` (in words, beside a title) or `StatusMark` (at a
   row's end). Each mark has its own shape: a dot, a ring, a check, and for what
@@ -635,13 +638,18 @@ no Save button and nothing that says "saved".
   what the Page says, so no Version has it, and an old Version shows in it too. A phone
   has no such line.
 - "Lock" in its "…" has a Page stay as it is, on every device: title, icon, cover, style and
-  text. While it is locked the top bar says "Locked", with the sign alone where the bar is
-  short (`LockedSign`), and a press there unlocks it, with "Lock again" in the line that says so.
+  text. While it is locked the top bar says "Locked" (`LockedSign`), and a press there unlocks
+  it, with "Lock again" in the line that says so. On a phone, and in the card of a row, the sign
+  stands beside the icon, so that the bar keeps its room for the name.
   Nothing that would change it is offered, but for "Style" and a row's "Rename", which are
   withheld with the reason. What isn't the Page's own can still change: the values of a
   row, the rows a View in its text shows, and what a button there adds; how those are set up
   stays (`useSetupStays`). Claude is refused too, and is told why. A copy isn't locked, and a
   Database can't be.
+- The last line of its "…" says how many words and characters its text has, counted as the menu
+  opens (`WordCount`), and the one over it those of the
+  selected words or the marked blocks. A Database, a
+  Custom block and a Page without a word have no such line.
 - "Duplicate" stands after "Move to…" in the "…" of a Page and of a row, and in the
   sidebar's (`duplicatePage`). The copy stands right under it with all that is in it, and is
   called "Plan (2)". From the Page itself, or the card of a row, the copy opens in its
@@ -682,7 +690,7 @@ no Save button and nothing that says "saved".
   "Copy and sync" in a block's menu makes one of it and puts that on the clipboard; pasted, it
   is the same block. `Enter` in its empty last line goes on below it.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
-  block, bold, italic, strikethrough, code and link, each with its shortcut in
+  block, bold, italic, strikethrough, highlight, code and link, each with its shortcut in
   its tooltip, and last Ask Claude. It waits until the pointer lets go, goes below
   where there is no room above, and at the top of what is seen of words that go on
   past both edges. It never shows over code.
@@ -738,8 +746,9 @@ no Save button and nothing that says "saved".
 - A press beside the text that is dragged marks every block its box touches (`mark-by-mouse.tsx`).
   Shift and a click mark on to that block, and with words selected in several blocks the grip of
   any of them is about all of them.
-- Marked blocks have the chosen fill, and what is marked is what an action is
-  about. A drag shows where it lands as a line in ink, as far in as the list.
+- Marked blocks are under the `selected` fill, all of each and whatever it has of its own:
+  pictures, code and Views too. What is marked is what an action is about. A drag shows
+  where it lands as a line in `landing`, as far in as the list.
 - A section that folds is its title in the text's size, `font-semibold`, with a chevron before
   it, and what is in it one step in, whichever block that is (`section-blocks.ts`,
   `fold-view.ts`). Which are open is each device's own (`open-sections.ts`) and no change to
@@ -789,6 +798,11 @@ no Save button and nothing that says "saved".
   pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,
   and a link to it if there is none. What is copied out of Loom, a picture in a
   cell, a quote or a callout, and one in Markdown stay links.
+- An address that is pasted alone, or a few with one in each line, is a link at once and
+  says the website's title as soon as Loom has it (`naming-links.ts`), without a sign that
+  it is on its way. Ctrl+Z brings the address back. One that is copied out of Loom, and one
+  that is typed, stay the address; typed, it is a link from the space or `Enter` after it
+  (`linking-addresses.ts`), and Ctrl+Z takes the link alone away.
 - A Page without a text offers "Ask Claude to write it" and "Make it a Database" beside
   each other under its first line, until something is written.
 - A menu gives the caret back where it was.
@@ -798,7 +812,8 @@ no Save button and nothing that says "saved".
   takes its room from the page. "+" and "⠿" open a panel where the keyboard was, as high
   as that was, with rows as high as the bar (`panel-row`); a panel stays while what it does can be done again.
   The list for "@" stands over the bar, and the field for an address in its place, each
-  with a Close. What a panel is about is drawn in the text: the block, and the selected
+  with a Close. Over selected words the bar is full on a narrow phone, so the button that
+  puts the keyboard away is there only without any. What a panel is about is drawn in the text: the block, and the selected
   words.
 - Whatever takes room from a Page, the caret or the marked block stays in sight
   (`showCaret`), and so does a caption that is written. A tap on the bar never takes the
@@ -994,6 +1009,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   what is asked of it in outlined menus (`Picker`), and an X. Each change counts at once.
   A line whose Property or value was deleted says so as a sentence and is skipped. While
   that Property is in the Trash, the line has its Restore.
+- A condition group in a filter is a line that has lines: a step further in along a rule at
+  its left, with its own "any of these" on top and "Add to the group" under them. It starts
+  with one condition, and goes with its last. In a sentence it stands in brackets: "Size is
+  Small and (Due is today or Due is empty)".
 - "Find rows" is a magnifier before Filter, which makes room for a field in its place; on a
   narrow screen it is in the View's "…", and the field has a line of its own under the bar. It
   leaves the rows that have all the words in their title or in a value that shows, counts
@@ -1106,10 +1125,21 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   week, and so do its "…" and the day picked there. Its end alone goes to another day by the
   row's right edge, with `Shift` as well, or by "+ End" where its day is picked. A calendar by a Formula, or by when a
   row was made, moves nothing and has no "+".
+- A View's "…" has a calendar show a week instead, under "Time shown": the same line of days
+  with what is for whole days, and under it their hours (`HoursOfDays`). A row that has a time
+  and takes less than a day stands there in `chosen`, as long as it takes; one of half an hour or less has one
+  line, and those at the same time share the width. The hours from 8 to 20 show, or as far as
+  the week's rows go, and "Earlier hours" and "Later hours" show the others: the Page scrolls,
+  never the hours by themselves. A line in `primary` goes over today at the time it is.
+- A press on a free hour starts a row of an hour there. A dragged row goes a quarter of an hour
+  at a time, with a line around where it would stand, and its lower edge ends it at another
+  time. On the days over the hours it loses its time, and a whole day dropped on the hours gets
+  one. `Alt` with up and down moves a row there a quarter of an hour, and its end with `Shift`.
 - Rows without a day are counted under the month, "2 rows without a day", and a press
   lists them there; one dragged off the month loses its day.
 - Under `narrowUnder` a calendar is the kit's `Calendar` with a dot under each day that has
-  rows, and the picked day's rows as a list under it.
+  rows, and the picked day's rows as a list under it. A week is one line of it, with the picked
+  day's hours under the list.
 - A calendar without a Date says why, and offers each Property it could go by, or "Add a
   Date". One whose Date is in the Trash has Restore first. Like a board, it never picks
   another one by itself.
@@ -1167,6 +1197,12 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   A name that isn't there can be made in the list, but a status only in its Property's
   `Panel`, to which the last line leads. In Pages, "New Page" is last and the linked
   ones stand on top, in ink, where Shift+Tab reaches them from the field.
+- Files stand side by side in a value (`HeldFiles`): a picture small, without its name, any
+  other as a sign and its name. The value opens a `Panel` that lists each with its whole name,
+  a press on which opens it, and an X; "Add files" is below. Files are also dropped on the
+  value, which has a ring meanwhile, or pasted while its `Panel` is open. One on its way says
+  how far it is, and one that failed has "Try again" there. In a gallery the first picture
+  is a row's, if it has no cover and none in its text.
 - A row's title is changed where it stands in a table or a list: by the pencil that comes at
   its end under the pointer in a table, with F2 on the title, or by "Rename" in the row's
   "…" (`RowTitleField`). Enter and leaving keep it, Tab keeps it and goes on, Esc doesn't.
@@ -1182,6 +1218,18 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   changes the rows, once something is picked, and emptying them is a button of its own.
   Each is one act with one Undo. A row that leaves
   the View is no longer picked, and Esc ends it. A phone's bar shows the last two as icons.
+- In a table the arrow keys go from cell to cell, with `Mod` to the end of the row or column, and
+  typing at a Text, a Number or a Web address writes over what is there (`useCells`). `Shift`
+  with an arrow or a press, `Mod+A`, or dragging with the mouse from a value picks a range,
+  filled in `chosen` with one line in ink around it (`picked-cell`), and a bar like that of the picked rows has Copy, Fill
+  down, Fill right and Empty (`FloatingBar`). So a row is dragged by its title there. Either
+  cells or rows are picked, never both, and Esc ends it.
+- Cells are copied as a table that a spreadsheet reads, and as their exact values for Loom. What is
+  pasted goes on from the first cell, over the columns that show, into the rows under "Show 50
+  more", and past the last one into new rows. A name that a Choice or Tags don't have is made; a
+  Status isn't. What doesn't fit leaves its cell as it was, and a toast says how many, with
+  one of them; so with the title of a locked row. A title is never filled down or emptied. Each is one act with one Undo, and at a
+  cell `Ctrl+Z` is the Database's, also in a Page's text.
 - A Web address shows without `https://` and opens on a click. The pencil beside it
   changes it; an empty one is typed in place.
 - A Status has its colours by its parts: In progress `working`, Done `ready` (`StatusTag`). A
@@ -1376,6 +1424,12 @@ so its keys show in Settings and in the row's menu.
   half it would split into, its centre lights the whole group, and a gap
   between tabs shows a line, all in ink. In the tree a line shows the place
   between two rows, and an outline the row the Page goes into.
+- What is put in another order is taken hold of by its six dots, `DragHandle` in the kit, at
+  its left.
+- In a Page the block stays where it is while a faint copy of it follows the pointer
+  (`lift` in `packages/ui/src/lib/motion.ts`). Let go, it glides from there to its place, and
+  what makes room for it glides too (`glide`); so it does when a key moves it. Esc sends the
+  copy back. For someone who asked for less motion all of it is there at once.
 - Every drag has a menu entry and a keyboard action that does the same.
 - A drop that Loom doesn't accept (bare text, say) does nothing, and says
   nothing.

@@ -17,6 +17,7 @@ import {
 } from "@loom/contract";
 import {
   dayInWords,
+  filterInWords,
   lookName,
   optionColourName,
   partName,
@@ -487,9 +488,10 @@ function viewInWords(asked: GivenView): string[] {
         ? t("chats.asked.view.everyRow", { view })
         : t("chats.asked.view.rowsWhere", {
             view,
-            conditions: filters
-              .map(conditionInWords)
-              .join(t(match === "any" ? "databases.holds.or" : "databases.holds.and")),
+            conditions: filterInWords<GivenCondition>(
+              { match: match ?? "all", filters },
+              conditionInWords,
+            ),
           })
       : match && t(`chats.asked.view.${match}`, { view }),
     sorts &&
@@ -517,6 +519,7 @@ function viewInWords(asked: GivenView): string[] {
   return lines.filter((line) => typeof line === "string");
 }
 
+type GivenCondition = Exclude<NonNullable<GivenView["filters"]>[number], { filters: unknown }>;
 const conditionInWords = ({
   property,
   test,
@@ -525,7 +528,7 @@ const conditionInWords = ({
   number,
   words,
   day,
-}: NonNullable<GivenView["filters"]>[number]): string =>
+}: GivenCondition): string =>
   [
     property,
     testInWords(test),

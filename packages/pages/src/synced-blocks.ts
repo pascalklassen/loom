@@ -1,5 +1,5 @@
 // Synced blocks: the same blocks standing in several Pages, or several times in one
-// (docs/adr/0021-a-synced-block-stands-in-full-in-every-page.md). Each place holds them in
+// (docs/adr/0022-a-synced-block-stands-in-full-in-every-page.md). Each place holds them in
 // full, under one id. Here is what a change to a text does to them: which of them it
 // changed, and what the text has to say so that all with one id say the same.
 

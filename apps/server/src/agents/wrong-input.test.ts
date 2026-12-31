@@ -21,6 +21,19 @@ test("a parameter that isn't there is answered with those that are", () => {
   expect(others).toEqual([]);
 });
 
+const wrongInFilter = (filter: object) =>
+  wrongWith("change_database", { database: "/pages/1", views: [{ filters: [filter] }] });
+
+test("what is wrong in a filter is said of the condition or the group it is in", () => {
+  expect(wrongInFilter({ match: "any", filters: [{ property: "Due", test: "someday" }] })).toEqual([
+    expect.stringMatching(/^- views\[0\]\.filters\[0\]\.filters\[0\]\.test: .*"today"/),
+  ]);
+  expect(wrongInFilter({ match: "either", filters: [{ property: "Due", test: "today" }] })).toEqual(
+    [expect.stringMatching(/^- views\[0\]\.filters\[0\]\.match: .*"any"/)],
+  );
+  expect(wrongInFilter({ property: "Due", test: "today", wrod: 1 })[0]).toContain("`wrod` here.");
+});
+
 test("one that belongs elsewhere is told where", () => {
   expect(wrongWith("change_database", { database: "/pages/1", layout: "board" })[0]).toMatch(
     /^- There is no parameter `layout` here, but there is one in `views` of change_database\./,

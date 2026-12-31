@@ -22,6 +22,7 @@ import {
   type View,
   type ViewSettings,
   type Day,
+  type HeldFile,
   type Rule,
 } from "@loom/contract";
 import {
@@ -38,6 +39,7 @@ import {
   kindTrouble,
   namesKept,
   limitTrouble,
+  filesHeld,
   listIn,
   nameTrouble,
   optionTrouble,
@@ -455,6 +457,17 @@ export function pagesHeld(db: Reader, pageId: string): string[] {
   return [...new Set(lists.flatMap(({ value }) => listIn(JSON.parse(value) as StoredValue)))];
 }
 
+/** The files a row holds by its Properties, each once. */
+export function filesOfRow(db: Reader, pageId: string): HeldFile[] {
+  const lists = db.all<{ value: string }>(
+    `SELECT value FROM ${held} WHERE property_values.page_id = ? AND type = 'files'
+     ORDER BY properties.position, properties.id`,
+    pageId,
+  );
+  const files = lists.flatMap(({ value }) => filesHeld(JSON.parse(value) as StoredValue));
+  return [...new Map(files.map((file) => [file.id, file])).values()];
+}
+
 /**
  * Whether a row can link to Pages by a Property: they are there, in the Database it is
  * limited to, and in no Template but the one the row is in or is itself.
@@ -737,6 +750,7 @@ export function staysAsItWas(from: PropertyType, to: PropertyType): (() => strin
   const stays = [from, to].find(staysAsItIs);
   if (!stays) return undefined;
   if (stays === "pages") return () => t("refused.databases.pagesStay");
+  if (stays === "files") return () => t("refused.databases.filesStay");
   if (stays === "formula") return () => t("refused.databases.formulaStays");
   return isStamp({ type: stays })
     ? () => t("refused.databases.stampStays")

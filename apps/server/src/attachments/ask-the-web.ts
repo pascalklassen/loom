@@ -10,20 +10,21 @@ import type { Web } from "./web.ts";
 /** A website may send on to another place this often. */
 const mostRedirects = 5;
 
-/** The answer of the website at `first`, wherever that sends on to. Throws when there is none. */
+/** The answer of the website at `first`, and where that sent on to. Throws when there is none. */
 export async function answerFrom(
   web: Web,
   first: URL,
   signal: AbortSignal,
-): Promise<IncomingMessage> {
+  headers?: Record<string, string>,
+): Promise<{ answer: IncomingMessage; at: URL }> {
   let url = first;
   for (let redirects = 0; redirects <= mostRedirects; redirects += 1) {
-    const answer = await askAt(web, url, signal);
-    const { statusCode = 0, headers } = answer;
-    if (statusCode === 200) return answer;
+    const answer = await askAt(web, url, signal, headers);
+    const { statusCode = 0 } = answer;
+    if (statusCode === 200) return { answer, at: url };
     answer.destroy();
-    if (statusCode < 300 || statusCode >= 400 || !headers.location) break;
-    url = new URL(headers.location, url);
+    if (statusCode < 300 || statusCode >= 400 || !answer.headers.location) break;
+    url = new URL(answer.headers.location, url);
   }
   throw new Error("There is nothing there");
 }

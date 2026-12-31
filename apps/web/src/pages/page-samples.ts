@@ -139,7 +139,7 @@ export const wideColumns = (widths: number[], ...all: Block[][]): Block => ({
   ...columns(...all),
   attrs: { widths },
 });
-type Look = "bold" | "italic" | "strike" | "code";
+type Look = "bold" | "italic" | "strike" | "code" | "highlight";
 export const looking = (words: string, ...looks: Look[]): Block => ({
   type: "text",
   text: words,

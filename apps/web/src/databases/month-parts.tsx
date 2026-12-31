@@ -1,12 +1,12 @@
 // What a calendar has with and without room for rows on its days: the button back to today,
 // and under the month the rows without a day.
 
-import { type Day, type Page, type Property } from "@loom/contract";
+import { type CalendarStep, type Day, type Page, type Property } from "@loom/contract";
 import { isDaySettable, type RowsByDay } from "@loom/databases";
 import { inFigures, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
@@ -30,14 +30,18 @@ export interface CalendarProps
   /** Starts a new row on this day; null where none can be made on one. */
   startOn: ((day: Day, from: HTMLElement) => void) | null;
   narrow: boolean;
+  /** How much of it shows. */
+  step: CalendarStep;
 }
 
-/** What either month draws. */
+/** What a month and a week draw. */
 export interface MonthProps extends CalendarProps {
-  /** The day it is at: its month shows, and in a narrow one its rows. */
+  /** The day it is at: its month or its week shows, and where that is narrow its rows. */
   at: Day;
   goTo: (day: Day) => void;
   byDay: RowsByDay<Page>;
+  /** Those of them that aren't at their hours in a week: in a month that is all of them. */
+  whole: RowsByDay<Page>;
   moves: DayMoves;
 }
 
@@ -45,6 +49,39 @@ export const TodayButton = ({ onClick }: { onClick: () => void }) => (
   <Button variant="ghost" size="sm" onClick={onClick}>
     {t("databases.view.today")}
   </Button>
+);
+
+interface Way {
+  label: string;
+  run: () => void;
+}
+/** What shows, by its name, with the ways to what is before and after it and back to today. */
+export const StretchShown = ({
+  name,
+  before,
+  after,
+  goToToday,
+  className,
+}: {
+  name: string;
+  before: Way;
+  after: Way;
+  goToToday: () => void;
+  /** Layout classes only. */
+  className?: string | undefined;
+}) => (
+  <div className={cn("flex items-center gap-0.5 pb-1.5", className)}>
+    <span aria-live="polite" className="mr-1.5 font-medium text-strong">
+      {name}
+    </span>
+    <Button variant="ghost" size="icon-sm" aria-label={before.label} onClick={before.run}>
+      <ChevronLeft />
+    </Button>
+    <Button variant="ghost" size="icon-sm" aria-label={after.label} onClick={after.run}>
+      <ChevronRight />
+    </Button>
+    <TodayButton onClick={goToToday} />
+  </div>
 );
 
 /** How many rows have no day, and on a press which. Dropped on it, a row has none any more. */
@@ -57,7 +94,7 @@ export function WithoutDay({
   staying,
   narrow,
   ...shown
-}: MonthProps) {
+}: Omit<MonthProps, "whole" | "step">) {
   const factsOf = useRowFacts(shown);
   const key = `${viewId}:none`;
   const most = useAskedRows()(key);

@@ -44,6 +44,7 @@ import { StylePanel } from "./style-panel.tsx";
 import { saveAsTemplate } from "./template-changes.ts";
 import { useEveryRowItem } from "./templates.tsx";
 import { Covered } from "./with-side.tsx";
+import { WordCount } from "./word-count.tsx";
 
 /** The Workspace a Page is in, if that is closed: it takes no more Pages. */
 export function useClosedWorkspaceOf(page: Page) {
@@ -95,6 +96,7 @@ export function PageMenu({
           </Button>
         </DropdownMenuTrigger>
         <TreeDropdownItems
+          foot={!covered && !page.database && !page.block && <WordCount pageId={page.id} />}
           items={[
             ...(covered ? [] : [find]),
             ...((isPhone || coversEnd) && !covered && outline ? [outlineItem(outline)] : []),

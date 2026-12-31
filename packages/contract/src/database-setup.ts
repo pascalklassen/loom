@@ -4,6 +4,7 @@
 // in page.ts (`pageEdit`).
 
 import { z } from "zod";
+import { heldFileText } from "./attachment.ts";
 import { clockTime, longestBefore, mostMinutesBefore } from "./date-value.ts";
 
 /** A day, without a time, as "2026-12-28". */
@@ -20,6 +21,7 @@ export const propertyTypes = [
   "tags",
   "status",
   "pages",
+  "files",
   "formula",
   "button",
   "created",
@@ -36,7 +38,8 @@ export const maxInValue = 1000;
  * A row's value for a Property: a text in one line, a number, `true` for a
  * ticked Checkbox, a day with what else a Date says (date-value.ts), or a web address. Of a Choice and a Status it is the id
  * of one of their options, of Tags a list of those, and of Pages a list of the ids of
- * Pages, some of which may be in the Trash or gone for good. An empty one is
+ * Pages, some of which may be in the Trash or gone for good. Of files it is a list too, each
+ * an Attachment with its name (`heldFile`). An empty one is
  * null, or not there at all; so are an unticked Checkbox and a list of nothing.
  * What a Formula gives is worked out by whoever looks (`@loom/databases`) and is
  * never a value that is kept or sent, nor is when a row was made or last changed: its Page
@@ -46,7 +49,7 @@ export const storedValue = z.union([
   z.number(),
   z.string().max(maxTextValue),
   z.boolean(),
-  z.array(z.uuid()).max(maxInValue),
+  z.array(z.union([z.uuid(), heldFileText])).max(maxInValue),
 ]);
 export type StoredValue = z.infer<typeof storedValue>;
 
@@ -317,6 +320,23 @@ export const viewCondition = z.object({
 });
 export type ViewCondition = z.infer<typeof viewCondition>;
 
+/** Whether all of some conditions have to be true, or any of them. */
+export const filterMatch = z.enum(["all", "any"]);
+
+/** Conditions of a View's filter that count as one of its lines: "due today or without a day". */
+export const conditionGroup = z.object({
+  match: filterMatch,
+  filters: z.array(viewCondition).min(1).max(100),
+});
+export type ConditionGroup = z.infer<typeof conditionGroup>;
+
+/**
+ * A line of a View's filter. No group is in another one: with the View's own `match` around
+ * them, one step in says whatever "and" and "or" can.
+ */
+export const viewFilter = z.union([viewCondition, conditionGroup]);
+export type ViewFilter = z.infer<typeof viewFilter>;
+
 /** What a rule can give a row: a fill, or for "faint" a text that steps back. */
 export const rowColours = ["red", "amber", "green", "faint"] as const;
 export const rowColour = z.enum(rowColours);
@@ -401,6 +421,14 @@ export const viewGallery = z.object({
 });
 export type ViewGallery = z.infer<typeof viewGallery>;
 
+/** How much time a calendar shows at once: a week has the hours of its days. */
+export const calendarSteps = ["month", "week"] as const;
+export const calendarStep = z.enum(calendarSteps);
+export type CalendarStep = z.infer<typeof calendarStep>;
+
+/** How a calendar draws its days. */
+export const viewCalendar = z.object({ step: calendarStep });
+
 /** How much time a timeline shows at once. */
 export const timelineSteps = ["week", "month", "quarter", "year"] as const;
 export const timelineStep = z.enum(timelineSteps);
@@ -467,9 +495,9 @@ export const viewSettings = z.object({
     .array(groupKey)
     .max(maxOptions + 1)
     .default([]),
-  /** Whether a row has to fit all of the conditions, or any of them. */
-  match: z.enum(["all", "any"]).default("all"),
-  filters: z.array(viewCondition).max(100).default([]),
+  /** Whether a row has to fit all of the filter's lines, or any of them. */
+  match: filterMatch.default("all"),
+  filters: z.array(viewFilter).max(100).default([]),
   /** The first one counts, the next where rows tie. None: the order by hand. */
   sorts: z.array(viewSort).max(100).default([]),
   /** The Properties it shows beside the title, in order. */
@@ -494,6 +522,8 @@ export const viewSettings = z.object({
   chart: viewChart.default({ kind: "bars", running: false }),
   /** Of a gallery: how it draws its cards. */
   gallery: viewGallery.default({ size: "medium", preview: true }),
+  /** Of a calendar: how much of it shows. */
+  calendar: viewCalendar.default({ step: "month" }),
   /** Of a timeline: until when its rows go on, and how much of it shows. */
   timeline: viewTimeline.default({ until: null, step: "month" }),
   /** Of a dashboard: the Views it shows, in order. One that is gone, or a dashboard too by now, is skipped. */
@@ -719,6 +749,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("under"),
     viewSetting("chart"),
     viewSetting("gallery"),
+    viewSetting("calendar"),
     viewSetting("timeline"),
     viewSetting("tiles"),
     viewSetting("block"),

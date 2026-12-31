@@ -2,7 +2,8 @@
 // aside or a week up and down as the days stand in the month, or from its "…", where any
 // day can be picked. Each is one act, so one Undo takes it back. A row whose day a Formula
 // gives stays where that puts it. A row takes its time and its end along, and on a timeline
-// the end goes elsewhere by itself with Shift, by its edge or from the "…".
+// the end goes elsewhere by itself with Shift, by its edge or from the "…". Where the hours
+// of the days show, it goes to another time the same ways.
 
 import {
   firstDay,
@@ -16,10 +17,17 @@ import {
 } from "@loom/contract";
 import {
   addDays,
+  atMinute,
   daysIn,
+  endingAtMinute,
   endingOn,
+  hasHours,
   isDaySettable,
+  laterByMinutes,
+  minutesAtOnce,
   movedTo,
+  nearestStep,
+  withoutHours,
   type RowsByDay,
   type Span,
 } from "@loom/databases";
@@ -54,18 +62,42 @@ const steps = [
   { key: "ArrowDown", days: 7, way: "weekLater" },
 ] as const;
 
+/** The same up and down for a row that stands at its hours. */
+const hourSteps = [
+  { key: "ArrowUp", minutes: -minutesAtOnce, way: "minutesEarlier" },
+  { key: "ArrowDown", minutes: minutesAtOnce, way: "minutesLater" },
+] as const;
+
+/** A time in the hours of a day, in minutes from its start. */
+export interface Moment {
+  day: Day;
+  minute: number;
+}
+
 export interface DayMoves {
   isDragged: (id: string) => boolean;
   /** `grabbedAt` says at which of its days a row over several was taken. */
   source: (id: string, grabbedAt?: (event: DragEvent) => Day) => ReturnType<DragOrder["source"]>;
   /** For the end of a row, which goes to another day by itself. */
   endSource: (id: string) => ReturnType<DragOrder["source"]>;
+  /** The same for a row at its hours, or for its end there; `grabbedAt` says at which time it was taken. */
+  hourSource: (
+    id: string,
+    part: "all" | "end",
+    grabbedAt: (event: DragEvent) => Moment,
+  ) => ReturnType<DragOrder["source"]>;
+  /** For the hours of the days. */
+  hourTarget: (momentAt: (event: DragEvent) => Moment) => ReturnType<DragOrder["target"]>;
+  /** What a dragged row would hold now, where it is over the hours. */
+  aimedHours: string | undefined;
   /** For all that takes a row for a day, or with null for none. */
   target: (
     day: Day | null,
     /** The day right under the pointer, where something lies over this one. */
     dayUnder?: (event: DragEvent) => Day,
   ) => ReturnType<DragOrder["target"]> & { "data-over"?: true | undefined };
+  /** The same where the hours of the days show beside it: a row from there loses its time. */
+  wholeDayTarget: DayMoves["target"];
   onKeyDown: (id: string) => (event: KeyboardEvent) => void;
   /** What a Button gave this row: another day may be among it. */
   onPressed: (id: string) => (values: Record<string, StoredValue | null>) => void;
@@ -87,12 +119,17 @@ interface Aim {
   to: Day | null;
   /** It is the end alone that goes there. */
   end?: true;
+  /** What it would hold, where its time changes too. */
+  value?: string;
 }
 
 /** What of a row is dragged. */
 interface Taken {
   end: boolean;
+  /** At a day so many after its first one. */
   after: number;
+  /** At this time, where it stands at its hours. */
+  at?: Moment;
 }
 const asAWhole: Taken = { end: false, after: 0 };
 
@@ -111,6 +148,7 @@ export function useDayMoves({
   stay,
   letGo,
   follow,
+  inHours = false,
 }: {
   /** Where the days come from. */
   on: Property;
@@ -124,6 +162,8 @@ export function useDayMoves({
   letGo: (id: string) => void;
   /** The person sent a row to this day, so it is to show. */
   follow: (day: Day) => void;
+  /** Rows that have a time stand at their hours. */
+  inHours?: boolean;
 }): DayMoves {
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
@@ -136,13 +176,13 @@ export function useDayMoves({
     ...[...days].flatMap(([day, rows]) => rows.map((row) => [row.id, { row, day }] as const)),
     ...none.map((row) => [row.id, { row, day: null }] as const),
   ]);
-  const focusAfter = useFocusAfter([...places].map(([id, { day }]) => `${id}:${day}`));
-
   /** What a row holds there, with its time and its end. */
   const heldBy = (id: string, { id: property }: Property): string | null => {
     const held = valuesOf(id)[property];
     return typeof held === "string" ? held : null;
   };
+  const focusAfter = useFocusAfter([...places.keys()].map((id) => `${id}:${heldBy(id, on)}`));
+  const isAtHours = (id: string) => inHours && hasHours(heldBy(id, on));
   const set = async (id: string, property: Property, values: Record<string, string | null>) => {
     const place = places.get(id);
     if (!place) return;
@@ -186,12 +226,19 @@ export function useDayMoves({
     goes(id, day, had);
     move(id, day);
   };
-  const drag = useRowDrag<Aim>((id, { day, to, end }) => {
+  /** By a key or its menu, to another time. */
+  const goByMinutes = (id: string, minutes: number, part: "all" | "end", had?: string) => {
+    const value = laterByMinutes(heldBy(id, on)!, minutes, part);
+    if (value === heldBy(id, on)) return;
+    goes(id, firstDay(value), had);
+    put(id, value);
+  };
+  const drag = useRowDrag<Aim>((id, { day, to, end, value }) => {
+    if (value !== undefined) return put(id, value);
     if (day === null) return put(id, null);
     if (end && to) return putEnd(id, to);
     move(id, day);
   });
-  /** What of a row was taken: its end, or a day so many after its first one. */
   const taken = useRef(asAWhole);
   const taking = (source: ReturnType<DragOrder["source"]>, how: (event: DragEvent) => Taken) => ({
     ...source,
@@ -215,8 +262,28 @@ export function useDayMoves({
       to: was && last ? addDays(next, daysIn({ from: was, to: last }) - 1) : next,
     };
   };
+  const aimAtTime = (id: string, { day, minute }: Moment): Aim | undefined => {
+    const { end, at } = taken.current;
+    const held = heldBy(id, on);
+    if (!isSettable || (end && !at)) return undefined;
+    const by = at && (daysIn({ from: at.day, to: day }) - 1) * 24 * 60 + minute - at.minute;
+    const value =
+      held === null || by === undefined
+        ? atMinute(held, day, nearestStep(minute))
+        : end
+          ? endingAtMinute(held, at!.day, nearestStep(minute))
+          : laterByMinutes(held, nearestStep(by), "all");
+    if (value === held) return undefined;
+    return { day: firstDay(value), to: lastDay(value), value };
+  };
+  const aimAtWholeDay = (id: string, day: Day): Aim | undefined => {
+    if (!taken.current.at) return aimAt(id, day);
+    if (taken.current.end) return undefined;
+    return { day, to: day, value: withoutHours(heldBy(id, on)!, day) };
+  };
+  const aimedHours = hasHours(drag.aim?.value) ? drag.aim?.value : undefined;
   const isOver = (day: Day | null) => {
-    if (!drag.aim) return false;
+    if (!drag.aim || aimedHours !== undefined) return false;
     const { day: from, to } = drag.aim;
     return day === null || from === null || to === null ? day === from : day >= from && day <= to;
   };
@@ -239,6 +306,24 @@ export function useDayMoves({
       const of = taking(source, () => ({ end: true, after: 0 }));
       return { ...of, draggable: source.draggable && endsSettable };
     },
+    hourSource: (id, part, grabbedAt) => {
+      const source = drag.source(id);
+      const of = taking(source, (event) => ({
+        end: part === "end",
+        after: 0,
+        at: grabbedAt(event),
+      }));
+      return { ...of, draggable: source.draggable && isSettable };
+    },
+    hourTarget: (momentAt) => drag.target((id, event) => aimAtTime(id, momentAt(event))),
+    aimedHours,
+    wholeDayTarget: (day, dayUnder) => ({
+      ...drag.target((id, event) => {
+        const under = dayUnder ? dayUnder(event) : day;
+        return under === null ? aimAt(id, null) : aimAtWholeDay(id, under);
+      }),
+      "data-over": isOver(day) || undefined,
+    }),
     target: (day, dayUnder) => ({
       ...drag.target((id, event) => aimAt(id, dayUnder ? dayUnder(event) : day)),
       "data-over": isOver(day) || undefined,
@@ -262,6 +347,12 @@ export function useDayMoves({
     onKeyDown: (id) => (event) => {
       if (onlyToRead || !event.altKey) return;
       if (event.target instanceof HTMLInputElement) return;
+      const byMinutes = isAtHours(id) && hourSteps.find(({ key }) => key === event.key);
+      if (byMinutes) {
+        if (!isSettable) return;
+        event.preventDefault();
+        return goByMinutes(id, byMinutes.minutes, event.shiftKey ? "end" : "all");
+      }
       const step = steps.find(({ key }) => key === event.key);
       if (!step) return;
       const day = places.get(id)?.day;
@@ -298,11 +389,20 @@ export function useDayMoves({
         ...(until ? [change(until, true, endsSettable)] : []),
       ];
       if (!isSettable) return changes;
+      const byMinutes = isAtHours(row.id) ? hourSteps : [];
       return [
         ...changes,
+        ...byMinutes.map(({ key, minutes, way }) => ({
+          label: t(`databases.view.days.${way}`, { count: minutesAtOnce }),
+          keys: formatChord(`Alt+${key}`, platform),
+          run: () => goByMinutes(row.id, minutes, "all", rowMenu),
+        })),
         ...steps.map(({ key, days: by, way }) => ({
           label: t(`databases.view.days.${way}`),
-          keys: formatChord(`Alt+${key}`, platform),
+          // These keys go by the hours there.
+          ...(byMinutes.some((each) => each.key === key)
+            ? {}
+            : { keys: formatChord(`Alt+${key}`, platform) }),
           withheld: day ? null : t("databases.view.noDayYet"),
           run: () => day && go(row.id, addDays(day, by), rowMenu),
         })),

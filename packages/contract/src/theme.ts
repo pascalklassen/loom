@@ -79,6 +79,8 @@ const themeSide = z
     hover: tint,
     chosen: tint,
     chip: tint,
+    /** What is selected to be moved or changed, such as a block of a Page: over all of it. */
+    selected: tint,
     line: colour,
     /** A field's outline, which is no line: a field can always be found. */
     outline: colour,
@@ -102,6 +104,8 @@ const themeSide = z
     rowRed: colour,
     rowAmber: colour,
     rowGreen: colour,
+    /** What lies under highlighted words in a Page. */
+    highlight: colour,
     /** A value of a Choice or of Tags that the person gave this colour. */
     tagRed: colour,
     tagOrange: colour,

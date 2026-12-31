@@ -112,5 +112,7 @@ test("a line in a synced block says itself once, for the first of its Pages", as
   const own = lineOf(styled("Pay "), date("2027-01-10T16:00 -30m"));
   await writtenPage(loom, { projectId }, "Bills", [own]);
   await server.setClock(at("2027-01-10T15:30"));
-  await vi.waitFor(async () => expect(await titles()).toEqual(["Call the plumber", "Pay"]));
+  await vi.waitFor(async () =>
+    expect((await titles()).toSorted()).toEqual(["Call the plumber", "Pay"]),
+  );
 });

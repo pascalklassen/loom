@@ -101,6 +101,27 @@ export const Filter = meta.story({
   },
 });
 
+/** A group says how many of its own lines must be true, a step further in. */
+export const FilterWithAGroup = meta.story({
+  ...inViews({
+    name: "Klein oder bald",
+    filters: [
+      isOpen,
+      { match: "any", filters: [isSmall, { property: due.id, test: "next-7-days" }] },
+    ],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await button(canvas, "Filter 3"));
+    const panel = await panelCalled("Filter");
+    await expect(
+      panel.getByRole("button", {
+        name: "Wie viel aus der Gruppe zutreffen muss: irgendetwas",
+      }),
+    ).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Zur Gruppe hinzufügen" })).toBeVisible();
+  },
+});
+
 /** A day a Date is compared with. */
 export const FilterByADay = meta.story({
   ...inViews({

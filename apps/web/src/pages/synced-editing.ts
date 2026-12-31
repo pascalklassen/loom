@@ -1,4 +1,4 @@
-// Synced blocks in the editor (docs/adr/0021-a-synced-block-stands-in-full-in-every-page.md):
+// Synced blocks in the editor (docs/adr/0022-a-synced-block-stands-in-full-in-every-page.md):
 // making one, copying it for another Page, and ending that. The server carries what is written
 // in one to the other Pages; here the same block standing twice in this text is kept the same
 // with each letter, so that it is so without a connection too.

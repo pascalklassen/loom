@@ -31,6 +31,7 @@
     "rowRed": "#ffebe9",
     "rowAmber": "#fff8c5",
     "rowGreen": "#dafbe1",
+    "highlight": "#fff0a0",
     "code": {
       "text": "#1f2328",
       "comment": "#56606b",
@@ -59,6 +60,7 @@
     "hover": "#656c7626",
     "chosen": "#656c7633",
     "chip": "#656c7633",
+    "selected": "#2383e224",
     "line": "#3d444d",
     "outline": "#656c76",
     "link": "#6aa9fe",
@@ -77,6 +79,7 @@
     "rowRed": "#3b1e1b",
     "rowAmber": "#37301c",
     "rowGreen": "#1e2f1e",
+    "highlight": "#48390c",
     "code": {
       "text": "#d1d7e0",
       "comment": "#989fa8",

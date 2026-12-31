@@ -3,8 +3,8 @@
 // text here. A Formula is one more value, worked out on the day of the export; one that
 // gives none for a row says so with Excel's code.
 
-import type { Property } from "@loom/contract";
-import { listIn, shownType, valueInWords, type WorkedOut } from "@loom/databases";
+import type { HeldFile, Property } from "@loom/contract";
+import { filesHeld, listIn, shownType, valueInWords, type WorkedOut } from "@loom/databases";
 import { words, type Leading } from "@loom/pages/written-out";
 
 /** What a Page is called, and where its file is. */
@@ -18,12 +18,20 @@ export function valueToRead(
   { valuesOf, failureOf }: Database,
   rowId: string,
   pageOf: PageOf,
+  /** Where a file is, null for one that is missing; without it files are only named. */
+  fileAt: (file: HeldFile) => string | null = () => null,
 ): Leading[] {
   const failure = failureOf(rowId, property.id);
   if (failure) return [words(failure.error)];
   const value = valuesOf(rowId)[property.id] ?? null;
   if (shownType(property) === "pages") {
     return listIn(value).flatMap((id, index) => [...(index > 0 ? [words(", ")] : []), pageOf(id)]);
+  }
+  if (property.type === "files") {
+    return filesHeld(value).flatMap((file, index) => [
+      ...(index > 0 ? [words(", ")] : []),
+      { text: file.name, address: fileAt(file) },
+    ]);
   }
   const text = valueInWords(property, value);
   if (text === "") return [];

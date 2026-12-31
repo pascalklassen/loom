@@ -4,18 +4,21 @@
 
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { DragHandle } from "@loom/ui/components/drag-handle";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
+import { settling, type Lifted } from "@loom/ui/lib/motion";
 import { Selection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { GripVertical, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { act, addAt, closeMenu, follow, grip, grippedIn } from "./block-editing.ts";
 import { BlockMenuItems } from "./block-menu.tsx";
+import { glideBlocks, liftBlocks } from "./block-motion.ts";
 import { columnAt, columnOf, rectAt } from "./drawn-blocks.ts";
 import { scrollerOf, scrollNearEdges } from "./edge-scroll.ts";
 import { blocksOf, held, landings, markAround, markTo, moveTo } from "./blocks.ts";
@@ -131,6 +134,8 @@ export function BlockGrip({
   const [landing, setLanding] = useState<Landing | null>(null);
   const buttons = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
+  /** What follows the pointer in a drag. */
+  const copy = useRef<Lifted | null>(null);
   /** What had the focus before the menu took it. */
   const focused = useRef<Element | null>(null);
 
@@ -174,11 +179,23 @@ export function BlockGrip({
   }, [editor]);
 
   useLayoutEffect(() => {
-    if (isThere) setPlace(placeBeside(view, at, frame.current!));
+    if (!isThere) return;
+    let isOver = false;
+    const put = () => {
+      if (!isOver) setPlace(placeBeside(view, at, frame.current!));
+    };
+    put();
+    // A block that glides there is measured on its way.
+    void settling(view.dom)?.then(put);
+    return () => {
+      isOver = true;
+    };
   }, [view, frame, at, isThere, doc]);
 
   const letGo = useCallback(() => {
     press.current = null;
+    copy.current?.putBack();
+    copy.current = null;
     setLanding(null);
     if (grippedIn(view.state)?.by === "drag") grip(view, null);
   }, [view]);
@@ -220,6 +237,20 @@ export function BlockGrip({
   const takeAll = (block: number) => {
     const { tr } = view.state;
     if (markAround(tr, block)) view.dispatch(tr);
+  };
+  const startDrag = ({ x, y, at: block }: Press) => {
+    takeAll(block);
+    copy.current = liftBlocks(view, held(view.state, block)!, { x, y });
+    grip(view, { at: block, by: "drag" });
+  };
+  const drop = ({ pos }: Landing) => {
+    const lifted = copy.current;
+    copy.current = null;
+    const blocks = held(view.state, grippedIn(view.state)?.at);
+    if (!blocks) return lifted?.putBack();
+    const move = () => act(view, (tr, each) => moveTo(tr, each, pos));
+    glideBlocks(view, move, lifted ? { blocks, copy: lifted } : undefined);
+    lifted?.drop();
   };
   const markUpTo = (block: number) => {
     const { tr } = view.state;
@@ -286,11 +317,7 @@ export function BlockGrip({
           }}
         >
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              tabIndex={-1}
-              className="cursor-grab touch-none active:cursor-grabbing"
+            <DragHandle
               aria-label={t("pages.block.moveOrChange")}
               title={t("pages.block.gripHelp")}
               onPointerDown={(event) => {
@@ -312,9 +339,9 @@ export function BlockGrip({
                 now.pointerY = clientY;
                 if (!isDragged) {
                   if (Math.hypot(clientX - now.x, clientY - now.y) < click) return;
-                  takeAll(now.at);
-                  grip(view, { at: now.at, by: "drag" });
+                  startDrag(now);
                 }
+                copy.current?.follow({ x: clientX, y: clientY });
                 showLanding();
               }}
               onPointerUp={({ shiftKey }) => {
@@ -322,13 +349,11 @@ export function BlockGrip({
                 const lands = landing;
                 if (now && !isDragged && shiftKey) markUpTo(now.at);
                 else if (now && !isDragged) openMenu(now.at);
-                else if (now && lands) act(view, (tr, blocks) => moveTo(tr, blocks, lands.pos));
+                else if (now && lands) drop(lands);
                 letGo();
               }}
               onPointerCancel={letGo}
-            >
-              <GripVertical />
-            </Button>
+            />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
@@ -347,7 +372,7 @@ export function BlockGrip({
         <div
           aria-hidden
           data-slot="landing"
-          className="pointer-events-none absolute z-20 h-0.5 -translate-y-1/2 rounded-full bg-strong"
+          className="pointer-events-none absolute z-20 h-1 -translate-y-1/2 rounded-full bg-landing"
           style={{
             top: landing.y - frameRect.top,
             left: landing.left - frameRect.left,

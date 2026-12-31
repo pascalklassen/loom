@@ -85,6 +85,34 @@ export const attachmentIdFrom = (address: string): string | null =>
   /^(?:https?:\/\/[^/\s]+)?\/attachments\/([0-9a-f]{64})(?:[/?#]\S*)?$/.exec(address.trim())?.[1] ??
   null;
 
+/** The most letters of a name that a value of a Property keeps. */
+const longestHeldName = 255;
+
+/**
+ * An Attachment as a row holds it for a Property of files: its id, "/" and its name, in one
+ * text (docs/adr/0021). `heldFile` makes one, and `fileHeld` reads it.
+ */
+export const heldFileText = z
+  .string()
+  .regex(/^[0-9a-f]{64}\/[^\n\r]+$/)
+  .max(65 + longestHeldName);
+
+export interface HeldFile {
+  id: string;
+  /** With the ending that says what it is. */
+  name: string;
+}
+
+export function heldFile({ id, name }: HeldFile): string {
+  // Of one that is too long the end stays, which says what kind of file it is.
+  const said = name.replaceAll(/\s+/g, " ").trim().slice(-longestHeldName).toWellFormed();
+  return `${id}/${said || "File"}`;
+}
+
+/** Null for a text that is no file. */
+export const fileHeld = (text: string): HeldFile | null =>
+  heldFileText.safeParse(text).success ? { id: text.slice(0, 64), name: text.slice(65) } : null;
+
 /** The name in such an address; null when it has none. */
 export function attachmentNameFrom(address: string): string | null {
   const [, name] = /\/attachments\/[0-9a-f]{64}\/([^/?#\s]+)/.exec(address) ?? [];

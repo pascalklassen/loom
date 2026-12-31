@@ -2,7 +2,15 @@
 // beside it: in the order they stand there, without those that are folded away. The one
 // that is open is drawn too, however many stand before it.
 
-import type { Day, Page, Property, RowValues, View, ViewLayout } from "@loom/contract";
+import {
+  firstDay,
+  type Day,
+  type Page,
+  type Property,
+  type RowValues,
+  type View,
+  type ViewLayout,
+} from "@loom/contract";
 import { use, useEffect, useEffectEvent } from "react";
 import { titleIn } from "./new-row.tsx";
 import { RowsBeside, useTellOrder } from "./rows-beside.ts";
@@ -44,8 +52,7 @@ const ids = (rows: readonly Page[]) => rows.map(({ id }) => id);
 
 /** The day a row stands on, if any. */
 function dayOf({ id }: Page, { on, valuesOf }: Pick<InView, "on" | "valuesOf">): Day | null {
-  const day = on && valuesOf(id)[on.id];
-  return typeof day === "string" && day !== "" ? day : null;
+  return on && firstDay(valuesOf(id)[on.id]);
 }
 
 function rowsInOrder(of: InView): string[] {

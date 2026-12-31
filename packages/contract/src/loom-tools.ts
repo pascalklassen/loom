@@ -25,6 +25,7 @@ import {
   maxFollowed,
   maxNewRowAsks,
   newRowSettings,
+  calendarStep,
   cardSize,
   chartKind,
   groupStep,
@@ -35,6 +36,7 @@ import {
   totalLabel,
   rowColour,
   viewColour,
+  filterMatch,
   viewCondition,
   viewLayout,
 } from "./database-setup.ts";
@@ -216,12 +218,12 @@ const givenValue = z.union([
   z.string().max(maxTextValue),
   z.number(),
   z.boolean(),
-  z.array(z.string().max(500)).max(100),
+  z.array(z.string().max(1000)).max(100),
 ]);
 const saysWhenDue =
   "says when each row is due. The person sees every row with a Status that isn't done under All tasks, by that day.";
 const howValues =
-  "A Date is a day such as 2026-12-28, with a time where there is one, 2026-12-28T14:30, and with its end after a slash, 2026-12-28/2026-12-30 or 2026-12-28T14:30/2026-12-28T15:30; a reminder of this one Date's own follows it after a space, 2026-12-28T14:30 -30m for 30 minutes before its time or 2026-12-28 -1dT18:00 for 18:00 the day before, only if the person asked for one, and a new value without it takes it away; a Checkbox true or false, a Number a number, a Web address the address; a Choice or a Status is the name of one of its values, Tags a list of such names, Pages a list of addresses such as /pages/<id>; null for empty.";
+  "A Date is a day such as 2026-12-28, with a time where there is one, 2026-12-28T14:30, and with its end after a slash, 2026-12-28/2026-12-30 or 2026-12-28T14:30/2026-12-28T15:30; a reminder of this one Date's own follows it after a space, 2026-12-28T14:30 -30m for 30 minutes before its time or 2026-12-28 -1dT18:00 for 18:00 the day before, only if the person asked for one, and a new value without it takes it away; a Checkbox true or false, a Number a number, a Web address the address; a Choice or a Status is the name of one of its values, Tags a list of such names, Pages a list of addresses such as /pages/<id>; files a list of all that the row is to hold, each by its address as read gives it, /attachments/…, or a new one by its path, as in a text; null for empty.";
 const values = z.record(propertyName, givenValue.nullable());
 
 const optionName = z.string().max(maxOptionName);
@@ -305,7 +307,7 @@ const hidden = z
 const newProperty = z.strictObject({
   name: propertyName,
   type: propertyType.describe(
-    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value. “created” and “edited” say when each row was made and last changed, day and time, for the rows that are there too: Loom notes that itself, and it is there to show, filter and sort by.",
+    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. “files” holds pictures and other files, any number of them. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value. “created” and “edited” say when each row was made and last changed, day and time, for the rows that are there too: Loom notes that itself, and it is there to show, filter and sort by.",
   ),
   choices: z
     .array(z.union([optionName, z.strictObject({ name: optionName, colour: colourOfOption })]))
@@ -368,6 +370,10 @@ const askedCondition = z.strictObject({
     .optional()
     .describe("What a Date is compared with, such as 2027-01-05, for “on”, “before” and “after”."),
 });
+/** One of those that count as one line of a filter. */
+const groupedCondition = askedCondition.extend({
+  test: askedCondition.shape.test.describe("As in a condition by itself."),
+});
 const changedView = z.strictObject({
   view: viewName
     .optional()
@@ -376,7 +382,7 @@ const changedView = z.strictObject({
   layout: viewLayout
     .optional()
     .describe(
-      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month with the rows on their days, “timeline”: a bar for each row from the day it begins to the day it ends, “feed”: one row under the other, each with what it shows and the beginning of its Page to read, “figures”: its `totals` alone as large numbers, each with its name under it, “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says, “dashboard”: other Views of this Database side by side, those in its `tiles`, each with the rows that fit both its own filters and the dashboard's, or “custom”: the rows as the Custom block in `block` draws them, for what no other layout can show. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it other days.",
+      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month, or a week with its hours, with the rows on their days, “timeline”: a bar for each row from the day it begins to the day it ends, “feed”: one row under the other, each with what it shows and the beginning of its Page to read, “figures”: its `totals` alone as large numbers, each with its name under it, “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says, “dashboard”: other Views of this Database side by side, those in its `tiles`, each with the rows that fit both its own filters and the dashboard's, or “custom”: the rows as the Custom block in `block` draws them, for what no other layout can show. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it other days.",
     ),
   columnsFrom: propertyName
     .optional()
@@ -438,6 +444,14 @@ const changedView = z.strictObject({
     })
     .optional()
     .describe("Of a gallery: how its cards are drawn."),
+  calendar: z
+    .strictObject({
+      step: calendarStep.describe(
+        "How much of it shows at once: a “month”, as in a new one, or a “week”, where each row with a time stands at its hours.",
+      ),
+    })
+    .optional()
+    .describe("Of a calendar, beside `on`."),
   timeline: z
     .strictObject({
       until: propertyName
@@ -502,15 +516,24 @@ const changedView = z.strictObject({
     .literal(true)
     .optional()
     .describe("Deletes the View and no row. A Database keeps at least one."),
-  match: z
-    .enum(["all", "any"])
+  match: filterMatch
     .optional()
     .describe("Whether a row has to fit all of `filters`, or any of them."),
   filters: z
-    .array(askedCondition)
+    .array(
+      z.union([
+        askedCondition,
+        z.strictObject({
+          match: filterMatch,
+          filters: z.array(groupedCondition).min(1).max(100),
+        }),
+      ]),
+    )
     .max(100)
     .optional()
-    .describe("Which rows it shows, in place of all the conditions it has; [] for every row."),
+    .describe(
+      'Which rows it shows, in place of all the conditions it has; [] for every row. Each is a condition, or a group of conditions with a `match` of its own that counts as one: with `match` “all”, {match: "any", filters: [two on a Date]} and one on a Status show what is due today or has no day, and is open. A group has no groups in it.',
+    ),
   sorts: z
     .array(
       z.strictObject({
@@ -554,6 +577,8 @@ const changedView = z.strictObject({
 });
 
 const pageCondition = askedCondition.extend({ test: conditionTest });
+/** One that counts for nothing now, by the ids it was kept with. */
+const skippedCondition = z.strictObject({ skipped: viewCondition });
 /**
  * A View in a Page's text as an agent reads and writes it: a line for each of these,
  * its value as JSON, under the Database's address.
@@ -573,6 +598,7 @@ export const viewInText = changedView
     under: true,
     chart: true,
     gallery: true,
+    calendar: true,
     timeline: true,
     tiles: true,
     block: true,
@@ -583,8 +609,14 @@ export const viewInText = changedView
       .array(
         z.union([
           pageCondition,
-          /** One that counts for nothing now, by the ids it was kept with. */
-          z.strictObject({ skipped: viewCondition }),
+          skippedCondition,
+          z.strictObject({
+            match: filterMatch,
+            filters: z
+              .array(z.union([pageCondition, skippedCondition]))
+              .min(1)
+              .max(100),
+          }),
         ]),
       )
       .max(100)

@@ -56,6 +56,16 @@ export {
   type Press,
   type SetNow,
 } from "./buttons.ts";
+export {
+  cellsAsText,
+  cellsFromText,
+  copiedCells,
+  emptiedCells,
+  givenCells,
+  type CellWords,
+  type CopiedCells,
+  type GivenCells,
+} from "./cells.ts";
 export { csvText, readCsv, titleForCsv, type CsvLine, type CsvTable } from "./csv.ts";
 export { dayIn, lookOf, plainNumber } from "./csv-cells.ts";
 export { inLook } from "./numbers.ts";
@@ -95,6 +105,20 @@ export {
   restInWords,
   startingAt,
 } from "./dates.ts";
+export {
+  anHourAt,
+  atMinute,
+  blocksIn,
+  endingAtMinute,
+  hasHours,
+  hoursOf,
+  hoursShown,
+  laterByMinutes,
+  minutesAtOnce,
+  nearestStep,
+  withoutHours,
+  type HourBlock,
+} from "./hours.ts";
 export { addDays, dayInWords, longDay, readDay, weekdayNames } from "./days.ts";
 export {
   groupNamed,
@@ -280,6 +304,7 @@ export {
   givesDays,
   isStamp,
   plansDays,
+  filesHeld,
   listIn,
   lookName,
   readTyped,
@@ -379,6 +404,7 @@ export {
 } from "./new-row-button.ts";
 export { hasTyped, textOfRow } from "./finding-rows.ts";
 export { lostFrom, viewsThatLost } from "./lost.ts";
+export { conditionsIn, filterInWords, filtersWhere, isGroup } from "./filters.ts";
 export { neededBy, withoutGone } from "./view-names.ts";
 export {
   blankFor,

@@ -483,7 +483,7 @@ export const ForTheDailyNotes = meta.story({
   },
 });
 
-/** Esc from the button holds it: a line in ink goes around it, as around a View. */
+/** Esc from the button holds it: all of it is under a blue, as a View is. */
 export const HeldByTheKeyboard = meta.story({
   ...household(around(anExpense)),
   play: async ({ canvas, loaded }) => {
@@ -492,7 +492,9 @@ export const HeldByTheKeyboard = meta.story({
     const text = await textOf(canvas);
     await expect(text).toHaveFocus();
     const block = text.querySelector(".new-row-block")!;
-    await waitFor(() => expect(getComputedStyle(block).outlineStyle).toBe("solid"));
+    await waitFor(() =>
+      expect(getComputedStyle(block, "::after").backgroundColor).toMatch(/^rgba\(35, 131, 226/),
+    );
     await expect(buttonsNow(loaded)).toEqual([anExpense.attrs]);
   },
 });

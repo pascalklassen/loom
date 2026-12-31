@@ -99,7 +99,7 @@ export class Photos {
     if (!photo) return null;
     try {
       const over = AbortSignal.any([AbortSignal.timeout(smallMs), ...(signal ? [signal] : [])]);
-      const answer = await answerFrom(this.#web, new URL(smallOf(photo)), over);
+      const { answer } = await answerFrom(this.#web, new URL(smallOf(photo)), over);
       try {
         const chunks: Buffer[] = [];
         let have = 0;

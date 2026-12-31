@@ -39,6 +39,7 @@ import { dateValue } from "./date-value.ts";
 import { csvHeader, csvImport, csvPicks } from "./csv-import.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
+import { maxPageTitle } from "./page-limits.ts";
 import { besidePage, page, pageCreateInput, pageId, pageRestoredAt } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { leftAlone } from "./turn-undo.ts";
@@ -152,6 +153,7 @@ export const viewPatch = z.object({
   under: viewSettings.shape.under.unwrap().optional(),
   chart: viewSettings.shape.chart.unwrap().optional(),
   gallery: viewSettings.shape.gallery.unwrap().optional(),
+  calendar: viewSettings.shape.calendar.unwrap().optional(),
   timeline: viewSettings.shape.timeline.unwrap().optional(),
   tiles: viewSettings.shape.tiles.unwrap().optional(),
   block: viewSettings.shape.block.unwrap().optional(),
@@ -420,6 +422,38 @@ export const databaseContract = defineContract({
           )
           .min(1)
           .max(rowsAtOnce),
+      }),
+    )
+    .output(did),
+  /**
+   * Fills cells of a table, as they are pasted: titles too, rows for what goes on under the
+   * last one, and values that a Choice or Tags lack. A cell that gets such a value has its
+   * name in place of an id. All of it or nothing.
+   */
+  giveCells: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      z.object({
+        databaseId: pageId,
+        options: z.array(z.object({ propertyId, name: optionName })).max(rowsAtOnce),
+        rows: z
+          .array(
+            z.object({
+              page: pageId,
+              title: z.string().max(maxPageTitle).optional(),
+              values: z.record(propertyId, storedValue.nullable()),
+            }),
+          )
+          .max(rowsAtOnce),
+        /** In their order, right under the row `under`, or else on top. */
+        added: z
+          .array(
+            z.object({
+              title: z.string().max(maxPageTitle),
+              values: z.record(propertyId, storedValue.nullable()),
+            }),
+          )
+          .max(rowsAtOnce),
+        under: pageId.optional(),
       }),
     )
     .output(did),

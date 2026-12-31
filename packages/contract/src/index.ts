@@ -21,6 +21,7 @@ import { sessionContract } from "./session.ts";
 import { settingsContract } from "./settings.ts";
 import { themeContract } from "./theme.ts";
 import { trashContract } from "./trash.ts";
+import { websiteContract } from "./website.ts";
 import { workspaceContract } from "./workspace.ts";
 import { system } from "./system.ts";
 
@@ -51,6 +52,7 @@ export const contract = defineContract({
   settings: settingsContract,
   theme: themeContract,
   trash: trashContract,
+  website: websiteContract,
   workspace: workspaceContract,
 });
 export type Contract = typeof contract;
@@ -104,6 +106,7 @@ export * from "./title.ts";
 export * from "./trash.ts";
 export * from "./turn-undo.ts";
 export * from "./web-address.ts";
+export * from "./website.ts";
 export * from "./words.ts";
 export * from "./workspace.ts";
 export * from "./workspace-lifecycle.ts";

@@ -54,6 +54,7 @@ import type { Repeats } from "./repeats/repeats.ts";
 import type { Today } from "./today.ts";
 import type { Trash } from "./trash/trash.ts";
 import type { TurnUndo } from "./undo/turn-undo.ts";
+import type { WebsiteTitles } from "./websites/website-titles.ts";
 import type { Reader } from "./databases/database-table.ts";
 
 /** Who is calling. Set from the credential, never from params. */
@@ -101,6 +102,7 @@ export interface RouterDeps {
   crashes: CrashReports;
   attachments: Attachments;
   pictures: PictureFetcher;
+  websiteTitles: WebsiteTitles;
   photos: Photos;
   backups: BackupDesk;
   exports: Exports;
@@ -196,6 +198,7 @@ export function createRouter({
   crashes,
   attachments,
   pictures,
+  websiteTitles,
   photos,
   backups,
   exports,
@@ -240,6 +243,11 @@ export function createRouter({
       begin: base.attachment.begin.handler(({ input }) => attachments.begin(input.id, input.size)),
       fetchPicture: base.attachment.fetchPicture.handler(async ({ input, signal }) => ({
         picture: await pictures.fetch(input.address, signal),
+      })),
+    },
+    website: {
+      title: base.website.title.handler(async ({ input, signal }) => ({
+        title: await websiteTitles.of(input.address, signal),
       })),
     },
     photo: {
@@ -504,6 +512,9 @@ export function createRouter({
       ),
       setValues: base.database.setValues.handler(({ input, context }) =>
         databases.setValues(input.rows, personOf(context)),
+      ),
+      giveCells: base.database.giveCells.handler(({ input, context }) =>
+        databases.giveCells(input, personOf(context)),
       ),
       press: base.database.press.handler(({ input, context }) =>
         databases.press(input, personOf(context)),

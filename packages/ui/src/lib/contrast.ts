@@ -51,6 +51,8 @@ export const rowFills = ["row-red", "row-amber", "row-green"];
 export const tagFills = optionColours.map((colour) => `tag-${colour}`);
 /** What is pressed in such a row, under the pointer. */
 const pressedText = ["foreground", "strong", "link"];
+/** What stands on a highlight; its captions step up to the body text as well (page.css). */
+export const highlightedText = ["foreground", "link"];
 
 /**
  * Every X / X-foreground pair, plus text tokens the kit puts on several
@@ -84,14 +86,14 @@ export function textPairs(tokens: ReadonlyMap<string, string>): TextPair[] {
   const onSurfaces = surfaceText.flatMap((text) =>
     textSurfaces.flatMap((surface) => pair(text, surface)),
   );
-  // A chosen row's captions step up to the body text (the `chosen-row` utility):
+  // The captions of a chosen row, and of a selected block, step up to the body text (`chosen-row`):
   // secondary text would miss AA on its fill.
   const onRows = rowSurfaces.flatMap((surface) => [
     ...surfaceText.flatMap((text) => onRow(text, "accent", surface)),
     ...onRow("foreground", "chip", surface),
     ...surfaceText
       .filter((text) => text !== "muted-foreground")
-      .flatMap((text) => onRow(text, "chosen", surface)),
+      .flatMap((text) => [...onRow(text, "chosen", surface), ...onRow(text, "selected", surface)]),
   ]);
   // A Project's initial on its mark's swatch.
   const marks = names
@@ -106,7 +108,17 @@ export function textPairs(tokens: ReadonlyMap<string, string>): TextPair[] {
     ...(tokens.has(fill) ? pressedText.flatMap((text) => onRow(text, "accent", fill)) : []),
   ]);
   const onTags = tagFills.flatMap((fill) => pair("foreground", fill));
-  return [...partnered, ...onSurfaces, ...onRows, ...marks, ...numbers, ...onRowFills, ...onTags];
+  const onHighlight = highlightedText.flatMap((text) => pair(text, "highlight"));
+  return [
+    ...partnered,
+    ...onSurfaces,
+    ...onRows,
+    ...marks,
+    ...numbers,
+    ...onRowFills,
+    ...onHighlight,
+    ...onTags,
+  ];
 }
 
 type CodeSurface = "page" | "block" | `${"inserted" | "deleted"}${"Line" | "Word"}`;
@@ -161,10 +173,12 @@ const surfaceWords: Record<string, () => string> = {
   "row-red": () => t("contrast.surfaces.redRow"),
   "row-amber": () => t("contrast.surfaces.amberRow"),
   "row-green": () => t("contrast.surfaces.greenRow"),
+  highlight: () => t("contrast.surfaces.highlight"),
 };
 const rowWords: Record<string, () => string> = {
   accent: () => t("contrast.surfaces.rowUnderPointer"),
   chosen: () => t("contrast.surfaces.chosenRow"),
+  selected: () => t("contrast.surfaces.selected"),
   chip: () => t("contrast.surfaces.chip"),
 };
 const roleWords: Record<(typeof textRoles)[number], () => string> = {

@@ -1,5 +1,5 @@
 // A synced block says the same in every Page that has it
-// (docs/adr/0021-a-synced-block-stands-in-full-in-every-page.md).
+// (docs/adr/0022-a-synced-block-stands-in-full-in-every-page.md).
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

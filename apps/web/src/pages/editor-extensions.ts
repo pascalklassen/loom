@@ -49,6 +49,7 @@ import { fetchingPictures } from "./fetching-pictures.ts";
 import { linesSaid } from "./lines-said.ts";
 import { LineBreaks } from "./line-breaks.ts";
 import { LinkEditing } from "./link-editing.ts";
+import { LinkingAddresses } from "./linking-addresses.ts";
 import { Folds } from "./folds.ts";
 import { foldTitleView, foldView } from "./fold-view.ts";
 import type { PagesAround } from "./linked-pages.ts";
@@ -64,6 +65,7 @@ import { PictureView } from "./picture-view.tsx";
 import { TableEditing, tableView } from "./table-editing.ts";
 import type { DatabasesAround } from "./view-choices.ts";
 import { CustomBlockInTextView } from "./custom-block-in-text.tsx";
+import { namingLinks } from "./naming-links.ts";
 import { NewRowBlockView } from "./new-row-block.tsx";
 import { ViewBlockView } from "./view-block.tsx";
 
@@ -283,10 +285,12 @@ export function editorExtensions(
     BlockEditing.configure({ around: { pages: around, databases } }),
     SentBlocks.configure({ queryClient, pageId }),
     LinkEditing.configure({ around }),
+    LinkingAddresses.configure({ around }),
     PhonePanel,
     Clipboard.configure({ around }),
     addingFiles(attachments, pageId),
     fetchingPictures(attachments, sync),
+    namingLinks(attachments, sync),
     LineBreaks,
     CodeEditing,
     TableEditing,

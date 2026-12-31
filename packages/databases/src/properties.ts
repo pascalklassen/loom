@@ -156,12 +156,13 @@ export const askedTitle = (setup: Pick<DatabaseSetup, "titleName">): Property =>
 
 /**
  * A new Database's setup: these Properties, and one table that shows them all.
- * `dueDate` is the name of the Date that is marked as the due date.
+ * `dueDate` is the name of the Date that is marked as the due date, and `titleName` what the
+ * column of the rows' titles is called.
  */
 export function newSetup(
   properties: readonly NewProperty[],
   newId: () => string,
-  { dueDate }: { dueDate?: string | undefined } = {},
+  { dueDate, titleName }: { dueDate?: string | undefined; titleName?: string | undefined } = {},
 ): DatabaseSetup {
   const made = properties.map((property, position) => newProperty(property, position, newId));
   const shown = shownAtFirst({ properties: made });
@@ -170,5 +171,6 @@ export function newSetup(
     properties: made,
     views: [newView({ name: t("databases.starts.table"), shown }, 0, newId())],
     ...(due ? { dueDate: due.id } : {}),
+    ...(titleName !== undefined && titleName !== plainTitleName ? { titleName } : {}),
   };
 }

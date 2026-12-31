@@ -301,6 +301,56 @@ export function csvPlan(
   };
 }
 
+/**
+ * What a new Database made of a plain table has in it. Nobody is asked anything: a column that
+ * isn't all of one type, or that can be read in two ways, stays the text it is.
+ */
+export function planForTable(
+  { names, rows }: { names: readonly string[]; rows: readonly string[][] },
+  today: Day,
+): CsvPlan & { titleName: string | undefined } {
+  const isUsed = (index: number) => names[index] !== "" || rows.some((row) => row[index] !== "");
+  const used = names.flatMap((_, index) => (isUsed(index) ? index : []));
+  const taken = new Set<string>();
+  const called = used.map((index) => {
+    const name = names[index]!.replaceAll(/[[\]"]/g, "").trim() || nameOfColumn(index);
+    let free = name;
+    for (let count = 2; taken.has(plainName(free)); count += 1) free = `${name} ${count}`;
+    taken.add(plainName(free));
+    return free;
+  });
+  const table: CsvTable = {
+    delimiter: ",",
+    namesIn: 1,
+    names: called,
+    rows: rows.flatMap((row, index) => {
+      const cells = used.map((column) => row[column]!);
+      return cells.some((cell) => cell !== "") ? [{ line: index + 2, cells }] : [];
+    }),
+    start: [],
+  };
+  const none: Setup = { properties: [] };
+  // The first column says what a row is about, but where it only counts or dates them.
+  const typeAt = (index: number) => typeFor(columnOf(table, index));
+  const isAbout = !["number", "date", "checkbox"].includes(typeAt(0));
+  const titleAt = isAbout ? 0 : Math.max(0, titleAmong(table, Array(called.length).fill(null)));
+  const titleName = names[used[titleAt] ?? 0] === "" ? undefined : called[titleAt];
+  const setup: Setup = { ...none, titleName: titleName?.slice(0, maxPropertyName) };
+  const planned = (asText: ReadonlySet<number>) => {
+    const columns = called.map((_, index): CsvTarget => {
+      if (index === titleAt) return "title";
+      const property = newForColumn(table, index, setup);
+      return { new: asText.has(index) ? { name: property.name, type: "text" } : property };
+    });
+    return csvPlan(table, { columns, misfits: "empty" }, { setup, there: [], today });
+  };
+  const plan = planned(new Set());
+  const unfit = new Set(plan.misfits.map(({ column }) => column));
+  return { ...(unfit.size > 0 ? planned(unfit) : plan), titleName: setup.titleName };
+}
+
+const nameOfColumn = (index: number): string => t("databases.csv.column", { nth: index + 1 });
+
 /** The columns by which a row is there already: those marked, as far as they go somewhere. */
 export const comparedIn = (targets: readonly CsvTarget[], sameBy?: readonly number[]): number[] =>
   targets.flatMap((to, index) => (to && (sameBy?.includes(index) ?? true) ? [index] : []));

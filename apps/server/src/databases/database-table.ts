@@ -31,6 +31,7 @@ import {
   freeViewName,
   givesDays,
   hasOptions,
+  takesColours,
   isLastOfPart,
   kindOf,
   kindTrouble,
@@ -971,6 +972,11 @@ function changeOption(
     case "position":
       put({ ...before, position: change.to });
       return { ...change, before: before.position };
+    case "colour":
+      if (!takesColours(property))
+        throw new PageError("invalid", () => t("refused.databases.colorType"));
+      put({ ...before, colour: change.to ?? undefined });
+      return { ...change, before: before.colour ?? null };
   }
 }
 

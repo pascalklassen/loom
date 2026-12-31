@@ -1,6 +1,7 @@
+import { optionColours } from "@loom/contract";
 import { expect } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
-import { StatusMark, StatusTag } from "./status.tsx";
+import { ColourSwatch, StatusMark, StatusTag } from "./status.tsx";
 
 // The three statuses, each with a colour of its own, and the quiet rest: in words as a tag, and as
 // the mark at the end of a Workspace's row, where Loom's own work and its
@@ -37,6 +38,26 @@ export const Other = meta.story({
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Landed")).toBeVisible();
     await expect(canvas.getByText("Setup failed")).toBeVisible();
+  },
+});
+
+/** The eight that the person can give a value of a Choice or of Tags, each with its sign. */
+export const Colours = meta.story({
+  render: () => (
+    <ul aria-label="Colors" className="flex flex-col gap-2">
+      {optionColours.map((colour) => (
+        <li key={colour} className="flex items-center gap-2">
+          <ColourSwatch colour={colour} />
+          <StatusTag status={colour}>{colour}</StatusTag>
+        </li>
+      ))}
+    </ul>
+  ),
+  play: async ({ canvas }) => {
+    const fills = canvas
+      .getAllByRole("listitem")
+      .map((each) => getComputedStyle(each.lastElementChild!).backgroundColor);
+    await expect(new Set(fills).size).toBe(optionColours.length);
   },
 });
 

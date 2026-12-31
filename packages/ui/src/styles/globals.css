@@ -113,6 +113,14 @@
   --color-modified: var(--modified);
   --color-added: var(--added);
   --color-ok: var(--ok);
+  --color-tag-red: var(--tag-red);
+  --color-tag-orange: var(--tag-orange);
+  --color-tag-yellow: var(--tag-yellow);
+  --color-tag-green: var(--tag-green);
+  --color-tag-teal: var(--tag-teal);
+  --color-tag-blue: var(--tag-blue);
+  --color-tag-purple: var(--tag-purple);
+  --color-tag-pink: var(--tag-pink);
   --color-project-1: var(--project-1);
   --color-project-2: var(--project-2);
   --color-project-3: var(--project-3);
@@ -220,7 +228,8 @@
 /*
  * A row of a Database in the colour a rule of its View gives it (row-colours.ts). What the
  * row and its fixed ends are set on takes the fill, whether that is the page or a card, and
- * a caption steps up as on a chosen row. A faint one has no fill: its text steps back.
+ * a caption steps up as on a chosen row. A faint one has no fill: its text steps back, and
+ * its tags lose their colours.
  */
 @utility row-red {
   --background: var(--row-red);
@@ -240,6 +249,14 @@
 @utility row-faint {
   --foreground: var(--muted-foreground);
   --strong: var(--muted-foreground);
+  --tag-red: var(--chip);
+  --tag-orange: var(--chip);
+  --tag-yellow: var(--chip);
+  --tag-green: var(--chip);
+  --tag-teal: var(--chip);
+  --tag-blue: var(--chip);
+  --tag-purple: var(--chip);
+  --tag-pink: var(--chip);
   color: var(--foreground);
 }
 

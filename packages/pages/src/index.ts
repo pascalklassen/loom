@@ -29,6 +29,7 @@ export * from "./schema-kept.ts";
 export { headingLevelOf, lookOf, looksIn, mostColumns, type FoldLevel } from "./section-blocks.ts";
 export * from "./steps-between.ts";
 export * from "./sync.ts";
+export { rowsInTable, type TableRows } from "./table-rows.ts";
 export * from "./taken-back.ts";
 export { changesToName, wordsToCopy, type NamedChange, type Unsent } from "./unsent.ts";
 export {

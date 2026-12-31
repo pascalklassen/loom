@@ -129,6 +129,7 @@ function optionChanges(was: Property, now: Property): SetupEdit[] {
         ...change(id, "name", to.name, before.name),
         ...change(id, "part", to.part, before.part),
         ...change(id, "position", to.position, before.position),
+        ...change(id, "colour", to.colour ?? null, before.colour ?? null),
       ];
     }),
     ...[...had].flatMap(([id, before]) => (has.has(id) ? [] : change(id, "there", null, before))),

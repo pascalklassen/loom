@@ -90,6 +90,16 @@
   --row-amber: #faf0da;
   --row-green: #e6f3e8;
 
+  /* A value of a Choice or of Tags that the person gave a colour, in --foreground. */
+  --tag-red: oklch(0.925 0.038 22);
+  --tag-orange: oklch(0.925 0.038 52);
+  --tag-yellow: oklch(0.93 0.06 92);
+  --tag-green: oklch(0.925 0.038 150);
+  --tag-teal: oklch(0.925 0.035 195);
+  --tag-blue: oklch(0.925 0.038 250);
+  --tag-purple: oklch(0.925 0.038 300);
+  --tag-pink: oklch(0.925 0.038 350);
+
   /* Project marks: the swatch behind a Project's initial, in --strong. One
      of six, picked by the Project's id; periwinkle, coral, amber, sage, teal,
      orchid. */
@@ -176,6 +186,15 @@
   --row-red: #372321;
   --row-amber: #31271a;
   --row-green: #1c2d22;
+
+  --tag-red: oklch(0.37 0.055 22);
+  --tag-orange: oklch(0.37 0.055 52);
+  --tag-yellow: oklch(0.38 0.055 92);
+  --tag-green: oklch(0.37 0.055 150);
+  --tag-teal: oklch(0.37 0.045 200);
+  --tag-blue: oklch(0.37 0.055 250);
+  --tag-purple: oklch(0.37 0.055 300);
+  --tag-pink: oklch(0.37 0.055 350);
 
   --project-1: oklch(0.42 0.08 266);
   --project-2: oklch(0.42 0.08 30);

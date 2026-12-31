@@ -37,6 +37,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
+| Coloured values | `tag-red`, `tag-orange`, `tag-yellow`, `tag-green`, `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | the tag of a Choice's or a Tag's value that the person gave a colour (`OptionTag`), with `foreground` on it, and nothing else. In a `row-faint` they are all `chip` |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
@@ -756,6 +757,10 @@ no Save button and nothing that says "saved".
   an arrow moves it too. The table's menu moves the row and column of the marked cell. The
   first row's names stay names by their place: what comes there has them. A merged cell holds
   its rows and columns together.
+- "Turn into a Database" in a table's menu makes it one inside the Page, called what the
+  heading over it says, with a View of it in its place. Nobody is asked anything: the first
+  column is the rows' titles, a column of numbers, days or ticks alone gets that type, and
+  whatever can be read in two ways stays text. "Undo" brings the table back.
 - A picture is a third of the text wide, two thirds, or all of it, and never
   larger than it is. Its edges snap to these under a mouse; the menu has the
   same three. Its one caption stands under it in secondary text and is its `alt`.
@@ -1084,9 +1089,12 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   is a card as on a board, clear of the next one, and its "…" stands clear of the card's
   edges. Its second line begins with its time or its last day (`useFactsOfADay`), and unless the
   View sorts them, those for the whole day come first and the others by their time. Three show, then "2 more" opens that day in place, and "Show
-  fewer" closes it. "+" comes under the pointer and makes a row of that day.
-- A dragged row fills the day that would take it. `Alt` and an arrow moves it a day or a
-  week, and so do its "…" and the day picked there. A calendar by a Formula, or by when a
+  fewer" closes it. A row over several days is a bar in `chosen` across them (`BarRow`), one for each
+  week and cut straight where it goes on in another; it stands above the others, and counts as
+  one of the three on each of its days. "+" comes under the pointer and makes a row of that day.
+- A dragged row fills the days that it would be on. `Alt` and an arrow moves it a day or a
+  week, and so do its "…" and the day picked there. Its end alone goes to another day by the
+  row's right edge, with `Shift` as well, or by "+ End" where its day is picked. A calendar by a Formula, or by when a
   row was made, moves nothing and has no "+".
 - Rows without a day are counted under the month, "2 rows without a day", and a press
   lists them there; one dragged off the month loses its day.
@@ -1166,8 +1174,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   the View is no longer picked, and Esc ends it. A phone's bar shows the last two as icons.
 - A Web address shows without `https://` and opens on a click. The pencil beside it
   changes it; an empty one is typed in place.
-- Only a Status has colours: In progress `working`, Done `ready` (`StatusTag`). A
-  Choice and Tags are plain tags (`OptionTag`), Tags in their Property's order.
+- A Status has its colours by its parts: In progress `working`, Done `ready` (`StatusTag`). A
+  value of a Choice or of Tags is a grey tag (`OptionTag`), Tags in their Property's order,
+  until the person gives it one of eight colours, by the swatch beside its name in the
+  Property's `Panel`. A column of a board and a Group have it too; on a card values are words.
+  A new value is grey: Loom gives none a colour by itself.
 - A Property has one small `Panel` wherever its name shows: a name, then a type, what
   that type has to set up, and "Delete" at the foot.
   It keeps each change at once and has no Save but a Formula's. Each type has a sign (`TypeSign`),

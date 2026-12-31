@@ -104,6 +104,15 @@ const themeSide = z
     rowRed: colour,
     rowAmber: colour,
     rowGreen: colour,
+    /** A value of a Choice or of Tags that the person gave this colour. */
+    tagRed: colour,
+    tagOrange: colour,
+    tagYellow: colour,
+    tagGreen: colour,
+    tagTeal: colour,
+    tagBlue: colour,
+    tagPurple: colour,
+    tagPink: colour,
     /** The Projects' marks. */
     project1: colour,
     project2: colour,

@@ -45,6 +45,8 @@ import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
 import { columnsView } from "./columns-view.ts";
 import { DateInTextView } from "./date-in-text.tsx";
+import { EquationTyping } from "./equation-typing.ts";
+import { EquationView } from "./equation-view.tsx";
 import { EmbedView } from "./embed-view.tsx";
 import { fetchingPictures } from "./fetching-pictures.ts";
 import { linesSaid } from "./lines-said.ts";
@@ -137,6 +139,10 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   codeBlock: viewed(ReactNodeViewRenderer(CodeView, { className: "code-block" })),
   table: viewed(tableView),
   date: viewed(ReactNodeViewRenderer(DateInTextView, { as: "span", stopEvent: stopsKeys })),
+  equation: viewed(ReactNodeViewRenderer(EquationView, { as: "span", stopEvent: stopsKeys })),
+  equationBlock: viewed(
+    ReactNodeViewRenderer(EquationView, { className: "equation-block", stopEvent: stopsKeys }),
+  ),
   fold: viewed(foldView),
   foldTitle: viewed(foldTitleView),
   columns: viewed(columnsView),
@@ -294,6 +300,7 @@ export function editorExtensions(
     fetchingPictures(attachments, sync),
     namingLinks(attachments, sync),
     LineBreaks,
+    EquationTyping,
     CodeEditing,
     TableEditing,
     StillUnderPointer,

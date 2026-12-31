@@ -712,6 +712,13 @@ no Save button and nothing that says "saved".
   Jan", "@remind me tomorrow at 9:00". One that is said in full stands first; what may be the
   beginning of a name comes after the Pages. "/" has "Date" and "Reminder", which open their
   panel at once.
+- An equation is drawn from its TeX, in ink: among the words of a line, or as a block in the
+  middle of the column, which scrolls by itself where it is wider (`EquationView`). "/" has
+  both, `$x^2$` makes one as it is typed, and `$$` and a space a block. A press opens its TeX in
+  a `Panel`: what is typed is drawn in the text at once, Enter or leaving keeps it, and Esc
+  leaves it as it was. Without any TeX it goes. TeX that can't be drawn yet is no error: what
+  could be drawn last stays, and the panel says so in secondary text. Kept like that, it is its
+  TeX in the code's look. "$5 and $6" are prices, and stay words.
 - A link to a Page, a Workspace, a chat or a file is its sign and its name, in ink
   over a quiet line; lines of a file follow its name, as "landing.ts:40–52". A link to
   a website has the link colour. One to something deleted is in secondary text, with

@@ -153,6 +153,9 @@ export const website = (words: string, href: string): Block => ({
 export const linkTo = (pageId: string): Block => ({ type: "pageLink", attrs: { id: pageId } });
 /** A Date in a line, by its value. */
 export const dated = (value: string): Block => ({ type: "date", attrs: { value } });
+/** An equation in a line, and one as a block. */
+export const equation = (tex: string): Block => ({ type: "equation", attrs: { tex } });
+export const equationBlock = (tex: string): Block => ({ type: "equationBlock", attrs: { tex } });
 /** A line of words that look different, and of links. */
 export const lineWith = (...parts: (string | Block)[]): Block => ({
   type: "paragraph",

@@ -3,7 +3,7 @@
 // is drawn for it is in add-list.tsx and block-grip.tsx.
 
 import type { DatabaseSetup, Page, View } from "@loom/contract";
-import { aboutIn, dateNode, linkNode, type TextRange } from "@loom/pages";
+import { aboutIn, linkNode, type TextRange } from "@loom/pages";
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node, Schema } from "@tiptap/pm/model";
@@ -50,7 +50,7 @@ import { glideBlocks } from "./block-motion.ts";
 import { caretIn, listHeld, signTyped, typedSince, type CaretTyping } from "./caret-typing.ts";
 import { isOpen } from "./folds.ts";
 import { putInLine, takesLink } from "./link-editing.ts";
-import { openingItself } from "./date-in-text.tsx";
+import { openingItself } from "./opening-itself.ts";
 import type { PagesAround } from "./linked-pages.ts";
 import { useShownWebsites } from "./shown-websites.ts";
 import { cellIn, moveLine, selectedLine } from "./table-editing.ts";
@@ -181,11 +181,11 @@ export function pick(view: EditorView, choice: AddChoice, around: AroundBlocks):
 function pickKind(view: EditorView, adding: Adding, kind: BlockKind, pages: PagesAround): void {
   if ("leadsTo" in kind) return goTo(view, adding, kind.leadsTo);
   const { tr } = view.state;
-  if ("dated" in kind) {
-    const today = pages.today();
-    if (today === undefined) return;
-    const date = openingItself(dateNode(tr.doc.type.schema, kind.dated(today)));
-    view.dispatch(set(closeHistory(putInLine(tr, adding, date)), { adding: null }));
+  if ("inLine" in kind) {
+    const node = kind.inLine(tr.doc.type.schema, pages.today());
+    if (!node) return;
+    const there = putInLine(tr, adding, openingItself(node));
+    view.dispatch(set(closeHistory(there), { adding: null }));
     return;
   }
   tr.delete(adding.from, adding.to);
@@ -347,11 +347,10 @@ export function addHere(view: EditorView, kind: BlockKind, pages: PagesAround): 
   }
   const { tr } = view.state;
   const { from, to } = tr.selection;
-  if ("dated" in kind) {
-    const today = pages.today();
-    if (today === undefined || !takesLink(view.state, to)) return;
-    const date = dateNode(tr.doc.type.schema, kind.dated(today));
-    view.dispatch(closeHistory(putInLine(tr, { from: to, to }, date)).scrollIntoView());
+  if ("inLine" in kind) {
+    const node = kind.inLine(tr.doc.type.schema, pages.today());
+    if (!node || !takesLink(view.state, to)) return;
+    view.dispatch(closeHistory(putInLine(tr, { from: to, to }, node)).scrollIntoView());
     return;
   }
   const at = blockAt(tr.doc, Math.max(from, to - 1));

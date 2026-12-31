@@ -25,6 +25,13 @@ import {
 } from "./attachment-blocks.ts";
 import { pageBlocks } from "./blocks.ts";
 import { dateNode, dateValueIn, dateValueOf } from "./dates-in-text.ts";
+import {
+  equationIn,
+  equationMarkdown,
+  equationNode,
+  equationOf,
+  signsToEscape,
+} from "./equations.ts";
 import { embedIn } from "./embed-block.ts";
 import { pageSchema } from "./format.ts";
 import { Highlight, withSignsAsWords } from "./highlight.ts";
@@ -72,6 +79,7 @@ const asParagraph = (text: string): string =>
     .replace(startsBlock, (_all, space, sign, rule, number, dot) =>
       number === undefined ? `${space}\\${sign ?? rule}` : `${space}${number}\\${dot}`,
     )
+    .replaceAll(/^( {0,3})\$(?=\$)/gm, "$1\\$")
     .replace(/^(?: (?= {3})|\t)/, "&nbsp;");
 
 /** How some blocks are written and read differs from how Tiptap has it. */
@@ -292,22 +300,90 @@ function withNames(node: JSONContent, nameOf: NameOf, views: Writes): JSONConten
  * text has it: it is no character.
  */
 const escaping = "\ufdd0";
+/** Around the number of an equation until then, for the same reason. */
+const equationSign = "\ufdd1";
 
-/** The block with its words so put that Markdown takes none of them for a highlight. */
-function withoutSigns(node: JSONContent): JSONContent {
-  if (node.type === "codeBlock") return node;
-  if (node.content) return { ...node, content: node.content.map(withoutSigns) };
-  const has = (type: string) => node.marks?.some((mark) => mark.type === type) ?? false;
-  return node.text === undefined || has("code")
-    ? node
-    : { ...node, text: withSignsAsWords(node.text, has(Highlight.name), escaping) };
+const hasMark = ({ marks = [] }: JSONContent, type: string) =>
+  marks.some((mark) => mark.type === type);
+
+/**
+ * The block with its words so put that Markdown takes none of them for a highlight or an
+ * equation. Its own equations are words as well, each of which stands for one of `equations`.
+ */
+function withoutSigns(node: JSONContent, equations: string[], inCell = false): JSONContent {
+  const { type, content } = node;
+  if (type === "codeBlock" || !content) return node;
+  const isIn = inCell || type === "table";
+  const isLine = content.some((each) => each.text !== undefined || equationOf(each.type) !== null);
+  if (!isLine) {
+    return { ...node, content: content.map((each) => withoutSigns(each, equations, isIn)) };
+  }
+  const written = content.map(({ type: kind, attrs }, at) => {
+    const tex = equationOf(kind, attrs);
+    return tex === null
+      ? null
+      : equationWritten(tex, wordsBeside(content[at - 1]), wordsBeside(content[at + 1]), isIn);
+  });
+  const said = content.map((each, at) => written[at] ?? wordsWritten(each));
+  const isWords = said.flatMap((words, at) =>
+    Array<boolean>(words.length).fill(
+      content[at]!.text !== undefined && !hasMark(content[at]!, "code"),
+    ),
+  );
+  const escaped = signsToEscape(said.join(""), (at) => isWords[at]!);
+  let end = 0;
+  return {
+    ...node,
+    content: content.map((each, at) => {
+      const from = end;
+      end += said[at]!.length;
+      if (written[at] != null) {
+        equations.push(written[at]);
+        const text = `${equationSign}${equations.length - 1}${equationSign}`;
+        return { type: "text", text, ...(each.marks ? { marks: each.marks } : {}) };
+      }
+      if (each.text === undefined || hasMark(each, "code")) return each;
+      const signs = [...said[at]!.matchAll(/\$/g)].map(({ index }) => escaped.has(from + index));
+      let nth = 0;
+      const text = withSignsAsWords(each.text, hasMark(each, Highlight.name), escaping).replaceAll(
+        "$",
+        () => (signs[nth++] ? `${escaping}$` : "$"),
+      );
+      return { ...each, text };
+    }),
+  };
 }
 
-const blockMarkdown = (block: JSONContent): string =>
-  markdown
-    .serialize({ type: "doc", content: [withoutSigns(block)] })
+/** What stands beside an equation, as far as it counts for that. */
+const wordsBeside = (node: JSONContent | undefined): string =>
+  node?.text ?? (equationOf(node?.type) === null ? "" : "$");
+
+/** In a cell, which ends at any "|" that isn't escaped, "\|" has to be said in another way. */
+function equationWritten(tex: string, before: string, after: string, inCell: boolean): string {
+  if (!inCell) return equationMarkdown(tex, before, after);
+  const said = tex.replaceAll(/\\\|\s*/g, "\\Vert ");
+  return equationMarkdown(said, before, after).replaceAll("|", "\\|");
+}
+
+/** About how Markdown has these words, for what comes before and after a "$". */
+function wordsWritten(node: JSONContent): string {
+  const { text, marks = [] } = node;
+  if (text === undefined) return "\n";
+  if (hasMark(node, "code")) return `\`${text}\``;
+  const words = text.replaceAll(/[\\`*_[\]~]/g, "\\$&");
+  const link = marks.find(({ type }) => type === "link");
+  if (link) return `[${words}](${link.attrs?.["href"]})`;
+  return marks.length > 0 ? `*${words}*` : words;
+}
+
+function blockMarkdown(block: JSONContent): string {
+  const equations: string[] = [];
+  return markdown
+    .serialize({ type: "doc", content: [withoutSigns(block, equations)] })
     .replaceAll(/^\n+|\n+$/g, "")
-    .replaceAll(escaping, "\\");
+    .replaceAll(escaping, "\\")
+    .replaceAll(/\ufdd1(\d+)\ufdd1/g, (_all, at: string) => equations[Number(at)] ?? "");
+}
 
 /** Words as they stand in Markdown: none of their signs means anything there. */
 const wordsMarkdown = (text: string): string => blockMarkdown(line(text));
@@ -410,6 +486,11 @@ function read({ type = "", text, attrs, marks = [], content = [] }: JSONContent,
     const looks = marks.filter((mark) => mark !== link).flatMap(readMark);
     const own = ownAt(link?.attrs?.["href"], looks);
     if (own) return [own];
+    const equation = marks.find((mark) => equationOf(mark.type) !== null);
+    if (equation) {
+      const tex = equationOf(equation.type, equation.attrs)!;
+      return [equationNode(pageSchema, tex).mark(looks.concat(link ? readMark(link) : []))];
+    }
     // A line of Markdown that goes on in the next one is one line of text.
     const words = inCode ? text : text?.replaceAll(/ *\n */g, " ");
     // Code takes no other look: added one by one, those that don't go together aren't.
@@ -444,6 +525,8 @@ function made(kind: NodeType, attrs: JSONContent["attrs"], content: Node[]): Nod
 function asLines(node: Node): Node[] {
   const attachment = wordsOfAttachment(node);
   if (attachment) return attachment.split("\n").map((words) => paragraph(pageSchema.text(words)));
+  const equation = equationIn(node);
+  if (equation !== null) return [paragraph(equationNode(pageSchema, equation))];
   const website = embedIn(node)?.address;
   if (website) {
     return [paragraph(pageSchema.text(website, [pageSchema.mark("link", { href: website })]))];

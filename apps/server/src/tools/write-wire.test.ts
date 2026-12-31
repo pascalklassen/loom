@@ -646,6 +646,12 @@ Dated words: [5 Jan 2027](/dates/2027-01-05), **by [5 Jan 2027, 14:30](/dates/20
 
 Broken words<br>**in** two lines
 
+Equated words $x_1^2$, **or $\`n\`$th of \\$5$**
+
+$$
+\\sum_{i=1}^n i
+$$
+
 ## Middle words \\#
 
 - Bullet words

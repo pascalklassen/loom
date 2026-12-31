@@ -7,7 +7,6 @@ import { t } from "@loom/language";
 import { dateNode, dateValueIn } from "@loom/pages";
 import { touchSized } from "@loom/ui/lib/touch";
 import { closeHistory } from "@tiptap/pm/history";
-import type { Node } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { Bell } from "lucide-react";
@@ -16,13 +15,7 @@ import { flushSync } from "react-dom";
 import { useToday } from "../databases/database-query.ts";
 import { DayPanel } from "../databases/values/date-value.tsx";
 import { notText } from "../find/drawn-text.ts";
-
-/** Those just put in, which open their panel as they are drawn. */
-const toOpen = new WeakSet<Node>();
-export function openingItself(date: Node): Node {
-  toOpen.add(date);
-  return date;
-}
+import { opensItself } from "./opening-itself.ts";
 
 const property = (): Property => ({
   id: "date-in-text",
@@ -35,7 +28,7 @@ const property = (): Property => ({
 export function DateInTextView({ node, editor: { view }, getPos }: ReactNodeViewProps) {
   const value = dateValueIn(node)!;
   const today = useToday();
-  const [isOpen, setIsOpen] = useState(() => toOpen.delete(node));
+  const [isOpen, setIsOpen] = useState(() => opensItself(node));
   const shown = useRef<HTMLSpanElement>(null);
   /** What opened the panel: it is drawn before its panel has a place. */
   const [at, setAt] = useState<HTMLElement | null>(null);

@@ -936,6 +936,51 @@
   outline: 2px solid var(--ring);
 }
 
+/*
+ * -- an equation, in a line or as a block (equation-view.tsx). KaTeX draws it, a little larger
+ * than the words, whose letters are taller. Under the pointer a fill says that a press opens it.
+ */
+.equation .katex {
+  font-size: 1.1em;
+}
+.equation [role="button"] {
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.equation [role="button"]:is(:hover, [aria-expanded="true"]) {
+  background-color: var(--accent);
+}
+.equation [role="button"]:focus-visible {
+  outline: none;
+}
+:root[data-keyboard] .equation [role="button"]:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.equation .new {
+  padding: 0.0625rem 0.3125rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--chip);
+  color: var(--muted-foreground);
+}
+.equation-block .equation > *,
+.equation-block .equation > [role="button"] > * {
+  display: block;
+}
+.equation-block .equation > * {
+  overflow: auto hidden;
+  padding: 0.25rem 0.5rem;
+  text-align: center;
+}
+.equation-block .katex-display {
+  margin: 0.25rem 0;
+}
+/* TeX that can't be drawn keeps its lines. */
+.equation-block code {
+  display: inline-block;
+  text-align: start;
+  white-space: pre-wrap;
+}
+
 /* One that asks first has no address of its own, which would show the hand. */
 .page-text a[data-asks-first] {
   cursor: pointer;

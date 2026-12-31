@@ -7,11 +7,12 @@ import type { Node } from "@tiptap/pm/model";
 import type { Mappable } from "@tiptap/pm/transform";
 import { wordsOfAttachment } from "./attachment-blocks.ts";
 import { pageText } from "./format.ts";
+import { equationIn } from "./equations.ts";
 import type { NameOf } from "./links.ts";
 
 /** What a link to this block says: its first line that says something, cut where that is long. */
 export function wordsOfPart(block: Node, nameOf: NameOf): string {
-  const text = wordsOfAttachment(block) || pageText(block, nameOf);
+  const text = wordsOfAttachment(block) || equationIn(block) || pageText(block, nameOf);
   const lines = text.split("\n");
   const line = lines.map((each) => each.replaceAll(/\s+/g, " ").trim()).find((each) => each !== "");
   const letters = [...(line ?? "")];

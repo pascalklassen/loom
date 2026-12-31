@@ -6,7 +6,15 @@
 
 import type { LinkTarget } from "@loom/contract";
 import { t } from "@loom/language";
-import { lineBreakAttribute, linkAttributes, loomAddressed, webAddress } from "@loom/pages";
+import {
+  equationAttribute,
+  equationsIn,
+  lineBreakAttribute,
+  linkAttributes,
+  loomAddressed,
+  webAddress,
+  type EquationInText,
+} from "@loom/pages";
 import { isValidElement, type ReactNode } from "react";
 import markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -46,6 +54,9 @@ export function cleanedToLines(html: string, has: Has, { lists }: { lists: boole
   // No picture stands in a line, so its name does.
   for (const own of body.querySelectorAll("[data-attachment]")) {
     renamed(own, "p").textContent = own.getAttribute("alt") || own.getAttribute("data-name");
+  }
+  for (const own of body.querySelectorAll(`div[${equationAttribute}]`)) {
+    own.replaceWith(equationOf(body.ownerDocument, own.getAttribute(equationAttribute)!, false));
   }
   body.replaceChildren(...linesIn(body, lists));
   return body.innerHTML;
@@ -95,18 +106,58 @@ const markdownSigns = [
   /(\*\*|~~|==)(?=[^\s=])[^\n]*?\S\1/,
   /(?<!`)`[^`\n]+`(?!`)/,
 ];
-export const isMarkdown = (text: string): boolean =>
-  markdownSigns.some((sign) => sign.test(text.replaceAll("\r\n", "\n")));
+/** What is surely no price and no name of a variable: "$n$", "$x^2$". */
+const isSurely = ({ tex, inBlock }: EquationInText): boolean =>
+  inBlock || /^\p{L}$|[\\^_=+*{}<>]/u.test(tex);
+export function isMarkdown(text: string): boolean {
+  const lines = text.replaceAll("\r\n", "\n");
+  return markdownSigns.some((sign) => sign.test(lines)) || [...equationsIn(lines)].some(isSurely);
+}
 
 /** Stands for "\\=", which is no sign of a highlight. No text has it: it is no character. */
 const plainSign = "\ufdd0";
+/** Around the number of an equation, for the same reason, as long as the Markdown is read. */
+const equationSign = "\ufdd1";
+/** Code in Markdown, in which nothing is an equation. */
+const inCode = /(^|\n) {0,3}(```|~~~)[^]*?(?:\n {0,3}\2|$)|(?<!`)(`+)(?!`)[^]*?[^`]\3(?!`)/;
 
 export function markdownHtml(text: string): string {
   const body = read("");
-  const children = text.replaceAll("\\=", plainSign);
+  const equations: EquationInText[] = [];
+  const children = withoutEquations(text.replaceAll("\r\n", "\n"), equations).replaceAll(
+    "\\=",
+    plainSign,
+  );
   body.append(...drawnIn(body.ownerDocument, markdown({ children, remarkPlugins: [remarkGfm] })));
   highlight(body);
-  return body.innerHTML;
+  return body.innerHTML.replaceAll(/\ufdd1(\d+)\ufdd1/g, (_all, at: string) => {
+    const { tex = "", inBlock = false } = equations[Number(at)] ?? {};
+    return equationOf(body.ownerDocument, tex, inBlock).outerHTML;
+  });
+}
+
+/** The Markdown with a number for each equation, which its signs would else be read in. */
+function withoutEquations(text: string, equations: EquationInText[]): string {
+  const code = inCode.exec(text);
+  const words = code ? text.slice(0, code.index) : text;
+  let written = "";
+  let at = 0;
+  for (const equation of equationsIn(words)) {
+    equations.push(equation);
+    written += `${words.slice(at, equation.at)}${equationSign}${equations.length - 1}${equationSign}`;
+    at = equation.end;
+  }
+  written += words.slice(at);
+  if (!code) return written;
+  const after = text.slice(code.index + code[0].length);
+  return `${written}${code[0]}${withoutEquations(after, equations)}`;
+}
+
+function equationOf(doc: Document, tex: string, inBlock: boolean): Element {
+  const element = doc.createElement(inBlock ? "div" : "span");
+  element.setAttribute(equationAttribute, tex);
+  element.textContent = tex;
+  return element;
 }
 
 /** What stands between two "==" in a line becomes a highlight, with the looks and links in it. */
@@ -203,6 +254,7 @@ function clean(body: HTMLElement, has: Has, pictures: PastedPicture[]): void {
   const doc = body.ownerDocument;
   // Copied from a Page: it has its shape already, a cell by itself say.
   const isOwn = body.querySelector("[data-pm-slice]") !== null;
+  for (const each of body.querySelectorAll(".katex-display, .katex, math")) toEquation(each, body);
   for (const each of body.querySelectorAll(nothingToRead)) each.remove();
   if (!isOwn) {
     for (const each of body.querySelectorAll("[data-embed]")) each.removeAttribute("data-embed");
@@ -259,6 +311,21 @@ function clean(body: HTMLElement, has: Has, pictures: PastedPicture[]): void {
     else link.setAttribute("href", href);
   }
   doc.normalize();
+}
+
+/** An equation that a website draws, with KaTeX or in MathML, where it says the TeX it is made of. */
+function toEquation(drawn: Element, body: HTMLElement): void {
+  // It was in one that is an equation by now.
+  if (!body.contains(drawn)) return;
+  const tex =
+    drawn.querySelector("annotation[encoding='application/x-tex']")?.textContent ??
+    drawn.getAttribute("alttext");
+  if (!tex?.trim()) return;
+  const inBlock = drawn.matches(".katex-display, [display=block]");
+  // Wikipedia has a picture beside it, and says of each how large it is.
+  const whole = drawn.closest(".mwe-math-element") ?? drawn;
+  const said = /^\{\\(?:displaystyle|textstyle) ([^]*)\}$/.exec(tex.trim())?.[1] ?? tex;
+  whole.replaceWith(equationOf(body.ownerDocument, said.trim(), inBlock));
 }
 
 function renamed(element: Element, tag: string): Element {

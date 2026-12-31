@@ -1,11 +1,14 @@
-// A new row's title, typed where the row will stand. Enter and leaving it make the
-// row, without a title too; Tab goes on to its first value, where typing goes on before
-// the row is there; Esc makes none. In a table and a list Enter starts the next one under
-// it, which is over without a title.
+// A new row's title, typed where the row will stand in a table or a list: at the end of the
+// rows, or right under the row it is a sub-item of. Enter and leaving it make the row; Enter
+// starts the next one under it, and Tab goes on to its first value, where typing goes on before
+// the row is there. Esc makes none, and neither does a line without a title. New opens the
+// row's page instead (new-rows.ts).
 
-import { maxPageTitle, pageTitle, type Day, type Property } from "@loom/contract";
+import { maxPageTitle, pageTitle, type Property } from "@loom/contract";
 import { t } from "@loom/language";
+import { Button } from "@loom/ui/components/button";
 import { Input } from "@loom/ui/components/input";
+import { Plus } from "lucide-react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { inView } from "./at-view.ts";
 import type { TypedAhead } from "./values/from-value-to-value.ts";
@@ -14,12 +17,12 @@ export interface Naming {
   /** What titles are called in its Database. */
   label: string;
   title: string;
-  /** On a board the column, else the group, it is made in. */
+  /** The group it is made in. */
   column?: string | undefined;
   /** The row it is a sub-item of, right under which it gets its title. */
   parent?: string | undefined;
-  /** On a calendar: the day it is made on, or null where a Formula gives its day. */
-  day?: Day | null | undefined;
+  /** It stands after all the others, and not right under one. */
+  atEnd?: boolean | undefined;
   /** It is on its way to the server. */
   making: boolean;
   keep: (title: string, by: "enter" | "tab" | null) => void;
@@ -27,21 +30,17 @@ export interface Naming {
   cancel: (isLeft?: boolean) => void;
   /** Tells one line from the next. */
   line: number;
-  /** Enter starts another one under it. */
-  hasNext: boolean;
-  /** It is such a one. */
-  isNext: boolean;
   /** What is typed in it by now. */
   typed: (title: string) => void;
   /** The ones over it, which the server is making. */
   over?: readonly Naming[];
-  /** The row they all stand under; without one they stand on top. */
+  /** The last one that is there. */
   under?: string | undefined;
   /** Tab went on to its first value while it is made: what is typed there is kept until then. */
   onWith?: (typed: TypedAhead) => void;
 }
 
-/** The new row of a column or a group: New in it has it start there. */
+/** The new row of a group, if it is typed in that. */
 export const isNewIn = (naming: Naming | null, { id }: { id: string }): Naming | null =>
   naming?.column === id ? naming : null;
 
@@ -55,7 +54,7 @@ export function withNew<Row extends { id: string }>(
   const lines = naming ? [...(naming.over ?? []), naming] : [];
   // The first sub-item stands right under its row, the next ones under that.
   const above = naming?.under ?? naming?.parent;
-  const at = rows.findIndex(({ id }) => id === above) + 1;
+  const at = naming?.atEnd ? rows.length : rows.findIndex(({ id }) => id === above) + 1;
   return rows
     .map(drawRow)
     .toSpliced(
@@ -95,7 +94,7 @@ function TitleField({ naming }: { naming: Naming }) {
   const end = (title: string, by: "enter" | "tab" | null) => {
     if (over.current) return;
     over.current = true;
-    if (!naming.isNext || title.trim() !== "") return naming.keep(title.trim(), by);
+    if (title.trim() !== "") return naming.keep(title.trim(), by);
     if (by !== null) return naming.cancel();
     if (!pressing.current) return naming.cancel(true);
     const leave = () => setTimeout(() => naming.cancel(true));
@@ -112,7 +111,7 @@ function TitleField({ naming }: { naming: Naming }) {
       placeholder={t("common.untitled")}
       autoCapitalize="sentences"
       data-new-title=""
-      enterKeyHint={naming.hasNext ? "next" : "done"}
+      enterKeyHint="next"
       maxLength={maxPageTitle}
       defaultValue={naming.title}
       onChange={(event) => naming.typed(event.target.value)}
@@ -132,6 +131,29 @@ function TitleField({ naming }: { naming: Naming }) {
     />
   );
 }
+
+/** After the rows of a table or a list, or of a group: a row for each line that is typed there. */
+export const AddRows = ({
+  start,
+  group,
+  className,
+}: {
+  start: (from: HTMLElement) => void;
+  /** The name of the group they are added to. */
+  group?: string | undefined;
+  className?: string;
+}) => (
+  <Button
+    variant="ghost"
+    size="sm"
+    className={className}
+    aria-label={group === undefined ? undefined : t("databases.view.addRowIn", { group })}
+    onClick={(event) => start(event.currentTarget)}
+  >
+    <Plus />
+    {t("databases.view.addRow")}
+  </Button>
+);
 
 /**
  * The field of its first value until the row is there, when the value's own takes over.

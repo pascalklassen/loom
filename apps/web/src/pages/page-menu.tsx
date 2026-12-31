@@ -17,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { Ellipsis } from "lucide-react";
 import { useContext, useState } from "react";
+import { staysNow } from "../databases/new-rows.ts";
 import { exportItem } from "../export/export-store.ts";
 import { importItem } from "../import/import-store.ts";
 import { useFindItem } from "../find/use-find-item.ts";
@@ -97,6 +98,8 @@ export function PageMenu({
         </DropdownMenuTrigger>
         <TreeDropdownItems
           foot={!covered && !page.database && !page.block && <WordCount pageId={page.id} />}
+          // Whoever does something with a new Page wants it, also without a word in it.
+          onRun={() => staysNow(page.id)}
           items={[
             ...(covered ? [] : [find]),
             ...((isPhone || coversEnd) && !covered && outline ? [outlineItem(outline)] : []),

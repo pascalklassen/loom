@@ -18,7 +18,6 @@ import { FoldHorizontal, Plus } from "lucide-react";
 import { use, useLayoutEffect, useRef, type ReactNode } from "react";
 import { notText } from "../find/drawn-text.ts";
 import { RowIcon } from "../pages/page-icon.tsx";
-import { isNewIn, NewRowTitle } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
@@ -63,12 +62,11 @@ export function ViewBoard({
   colourOf,
   unsure,
   today,
-  naming,
   view,
   change,
   startIn,
 }: BoardProps & {
-  /** Starts a new card in this column; null where the Database takes no rows. */
+  /** Opens a new card in this column; null where the Database takes no rows. */
   startIn: ((column: string, from: HTMLElement) => void) | null;
 }) {
   const saysOf = useFactsAndBars({ properties, valuesOf, waits, today });
@@ -147,7 +145,6 @@ export function ViewBoard({
               </div>
             );
           }
-          const newCard = isNewIn(naming, column);
           return (
             // It takes a card down to where the longest column ends.
             <div
@@ -189,13 +186,6 @@ export function ViewBoard({
                   </span>
                 </div>
                 <ul aria-label={name} className="mt-1 flex min-h-10 flex-col">
-                  {newCard && (
-                    <li className="py-1">
-                      <div className="flex min-h-11 items-center rounded-lg bg-popover px-1 shadow-card">
-                        <NewRowTitle naming={newCard} />
-                      </div>
-                    </li>
-                  )}
                   {shown.map((row) => {
                     const { facts, bars } = saysOf(row.id);
                     return (

@@ -13,6 +13,8 @@ import {
   rowTitles,
   table,
   value,
+  newPage,
+  closeOpen,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
@@ -331,8 +333,10 @@ export const RowsTakenBack = meta.story({
   play: async ({ canvas, userEvent }) => {
     await table(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    await userEvent.type(canvas.getByRole("textbox", { name: "Title" }), "Rake the leaves{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Rake the leaves");
     await waitFor(() => expect(rowTitles(canvas)[0]).toBe("Rake the leaves"));
+    await closeOpen(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "More for Mend the fence" }));
     await userEvent.click(await body().findByRole("menuitem", { name: "Delete" }));
     await waitFor(() => expect(rowTitles(canvas)).not.toContain("Mend the fence"));

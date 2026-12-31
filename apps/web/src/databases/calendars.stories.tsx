@@ -9,10 +9,11 @@ import {
   phone,
   valueOf,
   pointer,
+  newPage,
+  closeOpen,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
-import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
 import { orpc } from "../rpc/client.ts";
 import {
@@ -433,7 +434,7 @@ export const DayPicked = meta.story({
   },
 });
 
-/** "+" on a day makes a row there. The arrows lead from one day's to the next. */
+/** "+" on a day opens a new row of that day. The arrows lead from one day's to the next. */
 export const NewOnADay = meta.story({
   ...onCalendar(),
   play: async ({ canvas, userEvent, loaded }) => {
@@ -443,15 +444,14 @@ export const NewOnADay = meta.story({
     const add = canvas.getByRole("button", { name: "New on Wednesday, 23 December 2026" });
     await waitFor(() => expect(add).toHaveFocus());
     await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Title" })).toHaveFocus());
-    await userEvent.keyboard("Bring in the wood{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Bring in the wood");
     await waitFor(() =>
       expect(rowsOn(canvas, "Wednesday, 23 December 2026")).toEqual(["Bring in the wood"]),
     );
     await expect(known(loaded).rows.at(-1)!.values[due.id]).toBe("2026-12-23");
-    // It opens, and leads back to its day.
-    await canvas.findByRole("dialog", { name: "Row" });
-    await pressEsc();
+    // Closed, it leads back to its day.
+    await closeOpen(canvas);
     await waitFor(() => expect(linkOf(canvas, "Bring in the wood")).toHaveFocus());
   },
 });
@@ -462,13 +462,17 @@ export const NewFromTheBar = meta.story({
   play: async ({ canvas, userEvent }) => {
     await month(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await newPage(canvas);
+    const untitled = { name: /^Untitled/ };
     const day = within(await canvas.findByRole("list", { name: "Tuesday, 15 December 2026" }));
-    await waitFor(() => expect(day.getByRole("textbox", { name: "Title" })).toHaveFocus());
-    await userEvent.keyboard("{Escape}");
+    await expect(day.getByRole("link", untitled)).toBeVisible();
+    await closeOpen(canvas);
+    await waitFor(() => expect(canvas.queryByRole("link", untitled)).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "The month after" }));
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await newPage(canvas);
     const first = within(await canvas.findByRole("list", { name: "Friday, 1 January 2027" }));
-    await expect(first.getByRole("textbox", { name: "Title" })).toBeVisible();
+    await expect(first.getByRole("link", untitled)).toBeVisible();
   },
 });
 
@@ -591,7 +595,9 @@ export const NewOnAPhone = meta.story({
     await userEvent.click(canvas.getByRole("button", { name: "Friday, 25 December 2026" }));
     await expect(canvas.getByText("Nothing on this day.")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    await userEvent.keyboard("Feed the birds{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Feed the birds");
+    await closeOpen(canvas);
     await waitFor(() =>
       expect(rowsOn(canvas, "Friday, 25 December 2026")).toEqual(["Feed the birds"]),
     );

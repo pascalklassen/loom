@@ -1,7 +1,7 @@
 import type { PageOpening } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, within } from "storybook/test";
-import { gardenJobs, phone } from "../../.storybook/database-story.ts";
+import { gardenJobs, phone, newPage } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
@@ -110,13 +110,14 @@ export const Coloured = meta.story({
   ...asFeed({ colours: [{ property: state.id, test: "is", value: "done", colour: "green" }] }),
 });
 
-/** A new row gets its title on top. */
+/** A new row opens as the others do, and stands on top. */
 export const NewRow = meta.story({
   ...asFeed(),
   play: async ({ canvas, userEvent }) => {
     await feed(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    await expect(await canvas.findByRole("textbox", { name: "Title" })).toHaveFocus();
+    await newPage(canvas);
+    await expect(within(await feed(canvas)).getAllByRole("link")[0]).toHaveTextContent(/^Untitled/);
   },
 });
 

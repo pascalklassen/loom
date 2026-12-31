@@ -14,7 +14,7 @@ import type { ViewHandle } from "./view-changes.ts";
 
 /** What a table and a list do with their groups, besides moving rows. */
 export interface GroupActs {
-  /** Starts a new row in this group; null where the Database takes none. */
+  /** Opens a new row in this group; null where the Database takes none. */
   startIn: ((group: string, from: HTMLElement) => void) | null;
 }
 

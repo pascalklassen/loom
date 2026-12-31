@@ -11,7 +11,6 @@ import { PageOfTextContext } from "../pages/linked.ts";
 import { MarkedText } from "../pages/marked-text.tsx";
 import { useOpening } from "../pages/opening-query.ts";
 import { RowIcon } from "../pages/page-icon.tsx";
-import { NewRowTitle } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
@@ -32,19 +31,13 @@ export function ViewFeed({
   waits,
   colourOf,
   today,
-  naming,
   order,
 }: ShownRows) {
   const saysOf = useFactsAndBars({ properties, valuesOf, waits, today });
-  if (rows.length === 0 && !naming) return null;
+  if (rows.length === 0) return null;
   return (
     // As wide as the text of a Page.
     <ul aria-label={label} className="flex w-full max-w-172 flex-col border-t">
-      {naming && (
-        <li className="-mx-2 flex min-h-13 items-center border-b">
-          <NewRowTitle naming={naming} />
-        </li>
-      )}
       {rows.map((row) => {
         const { facts, bars } = saysOf(row.id);
         return (

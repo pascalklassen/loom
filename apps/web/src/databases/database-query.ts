@@ -57,6 +57,7 @@ import { pagesQuery, showMoved, usePages } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { openTasksQuery, withStatus, type Given } from "../tasks/open-tasks-query.ts";
 import { rowGoes } from "../trash/deleting.ts";
+import { opensNew } from "./new-rows.ts";
 import { shared } from "./shared.ts";
 import { alongInWords, did, rememberChanges, remember, takeBack } from "./ways-back.ts";
 
@@ -588,7 +589,8 @@ const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date",
 /**
  * Makes a row of this title from a Template, or with null from none, that holds `values`
  * besides. It is on top of the others, or `under` one. Null when that failed, which it says. Where the row
- * shows nowhere, `says` has what a line with Undo says of it.
+ * shows nowhere, `says` has what a line with Undo says of it. One that opens from `opensFrom` goes
+ * again if nothing is written in it (new-rows.ts).
  */
 export async function makeRow(
   queryClient: QueryClient,
@@ -599,12 +601,15 @@ export async function makeRow(
     values,
     under,
     says,
+    opensFrom,
   }: {
     template: Page | null;
     values: GivenValues;
     /** The row it goes right under. */
     under?: string | undefined;
     says?: (row: Page) => string;
+    /** What it was started with. */
+    opensFrom?: HTMLElement;
   },
 ): Promise<Page | null> {
   const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions(atOnce));
@@ -614,6 +619,7 @@ export async function makeRow(
     from: template?.id ?? null,
     values,
     under,
+    ...(opensFrom ? { draft: true } : {}),
   });
   const act = remember(
     queryClient,
@@ -635,6 +641,7 @@ export async function makeRow(
     // The cache tells its readers a moment later, each by itself. What the row holds is
     // read again now, or a card would first stand among those without a value.
     useAhead.setState(({ changes }) => ({ changes: [...changes] }));
+    if (opensFrom) opensNew(row, { act, from: opensFrom });
     if (says)
       act.saidBy(toast(says(row), { action: { label: t("common.undo"), onClick: act.undo } }));
     return row;

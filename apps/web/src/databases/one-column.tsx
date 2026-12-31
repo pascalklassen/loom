@@ -5,7 +5,6 @@ import { noValueColumn } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { useEffect } from "react";
-import { isNewIn } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { useFactsAndBars } from "./row-facts.ts";
@@ -16,7 +15,7 @@ import { cardsAtOnce, cardsOf } from "./use-board-columns.ts";
 import { columnMark } from "./use-card-moves.ts";
 import { RowValue } from "./values/row-value.tsx";
 import { goesBy, type BoardProps } from "./view-board.tsx";
-import { ListRow, NewListRow } from "./view-list.tsx";
+import { ListRow } from "./view-list.tsx";
 
 /** One less than in a list: the value that moves it stands beside them. */
 const factsShown = 2;
@@ -31,7 +30,6 @@ export function OneColumn({
   colourOf,
   unsure,
   today,
-  naming,
   view,
   setUp,
 }: BoardProps & {
@@ -46,7 +44,6 @@ export function OneColumn({
     if (pickedId && !unsure) useShownRows.getState().pick(view.id, pickedId);
   }, [view.id, pickedId, unsure]);
   if (!picked) return null;
-  const newRow = isNewIn(naming, picked);
   return (
     <div className="relative flex flex-col">
       <div role="group" aria-label={by.name} className="flex flex-wrap gap-0.5 pb-2">
@@ -72,9 +69,8 @@ export function OneColumn({
           </Button>
         ))}
       </div>
-      {(picked.shown.length > 0 || newRow) && (
+      {picked.shown.length > 0 && (
         <ul aria-label={picked.name} className="flex flex-col border-t" {...moves.target(picked)}>
-          {newRow && <NewListRow naming={newRow} />}
           {picked.shown.map((row) => {
             const { facts, bars } = saysOf(row.id);
             return (
@@ -116,7 +112,7 @@ export function OneColumn({
         </ul>
       )}
       {/* Where no column has any, the View says why. */}
-      {picked.rows.length === 0 && !newRow && all.some(({ rows }) => rows.length > 0) && (
+      {picked.rows.length === 0 && all.some(({ rows }) => rows.length > 0) && (
         <p className="py-3 text-row text-muted-foreground">
           {t("databases.view.nothingIn", { group: picked.name })}
         </p>

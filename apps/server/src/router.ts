@@ -442,6 +442,9 @@ export function createRouter({
         trash.removePage(input.pageId, personOf(context).by);
         return { id: input.pageId };
       }),
+      discard: base.page.discard.handler(({ input, context }) => ({
+        discarded: pages.discard(input.pageId, personOf(context).by),
+      })),
       withSynced: base.page.withSynced.handler(({ input }) => pages.withSyncedBlock(input.id)),
       versions: base.page.versions.handler(({ input }) => pages.versions(input.pageId)),
       version: base.page.version.handler(({ input }) =>

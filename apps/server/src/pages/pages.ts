@@ -12,6 +12,7 @@
 // often it is sent (`page_copies`).
 
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { Fragment, Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
@@ -500,6 +501,8 @@ export class Pages {
   readonly #watched = new Map<string, Watched>();
   /** When each Page last changed, as the lists were told. */
   readonly #toldAt = new Map<string, number>();
+  /** New Pages that go again if nothing is written in them, each with the last change of what made it. */
+  readonly #drafts = new Map<string, number>();
   readonly #trashListeners = new Set<(page: Page) => void>();
   readonly #changeListeners = new Set<(changed: readonly PageChanged[]) => void>();
   readonly #forgottenListeners = new Set<(databaseId: string) => void>();
@@ -650,7 +653,23 @@ export class Pages {
   }
 
   /** Makes a Page, on top of what is there. */
-  create({ under, ...page }: NewPage & { under?: string | undefined }, by: ChangedBy): Page {
+  create(
+    {
+      under,
+      draft,
+      ...page
+    }: NewPage & { under?: string | undefined; draft?: boolean | undefined },
+    by: ChangedBy,
+  ): Page {
+    const made = this.#create({ under, ...page }, by);
+    if (draft) {
+      const last = this.#db.get<{ id: number }>("SELECT max(id) AS id FROM page_changes")!;
+      this.#drafts.set(made.id, last.id);
+    }
+    return made;
+  }
+
+  #create({ under, ...page }: NewPage & { under?: string | undefined }, by: ChangedBy): Page {
     return this.#change((change, _tx, make) => {
       const position = under === undefined ? undefined : this.#positionUnder(under, page);
       const made = this.#start(
@@ -2079,6 +2098,78 @@ export class Pages {
       for (const id of gone) this.live.removed(id);
     };
     return { entries, tell };
+  }
+
+  /**
+   * Lets go of a draft for good, with what its Template put inside it, unless something was
+   * written in it or leads to it. Answers whether it went.
+   */
+  discard(pageId: string, by: PageAuthor): boolean {
+    const madeUntil = this.#drafts.get(pageId);
+    if (madeUntil === undefined || !this.find(pageId)) return false;
+    // One that stays now is a Page like any other.
+    this.#drafts.delete(pageId);
+    if (this.#isWritten(pageId, madeUntil) || this.#isLedTo(pageId)) return false;
+    this.#db.write((tx) => {
+      const { tell } = this.remove([pageId], { by, at: this.#now() });
+      const forgotten = this.forget(tx, pageId);
+      this.#db.afterWrite(() => {
+        tell();
+        forgotten();
+      });
+    });
+    return true;
+  }
+
+  /** Whether it says something else than it did up to this change. What Loom did to it by itself doesn't count. */
+  #isWritten(pageId: string, madeUntil: number): boolean {
+    const since = this.#db
+      .all<ChangeRow & { page_id: string }>(
+        `WITH RECURSIVE under (id) AS (
+           SELECT ? UNION SELECT pages.id FROM pages JOIN under ON pages.parent_id = under.id
+         )
+         SELECT * FROM page_changes WHERE page_id IN (SELECT id FROM under) AND id > ?
+           AND author != 'loom' AND edit ->> 'settled' IS NULL`,
+        pageId,
+        madeUntil,
+      )
+      .map((row) => ({ of: row.page_id, edit: changeFrom(row).edit }));
+    if (since.length === 0) return false;
+    const [making] = this.#db.all<ChangeRow>(
+      "SELECT * FROM page_changes WHERE page_id = ? AND edit ->> 'type' = 'made'",
+      pageId,
+    );
+    const made = making && changeFrom(making).edit;
+    if (made?.type !== "made" || !made.content) return true;
+    const { title, icon = null, style, doc, values = {} } = made.content;
+    const now = this.#readableRow(pageId);
+    const isSame = {
+      title: now.title === title,
+      icon: now.icon === icon,
+      style: isDeepStrictEqual(fromRow(now).style, style),
+      steps: isDeepStrictEqual(JSON.parse(now.doc), doc),
+    };
+    return since.some(({ of, edit }) => {
+      if (of !== pageId) return true;
+      if (edit.type === "value") {
+        const { property } = edit;
+        return !sameValue(now.values?.[property] ?? null, values[property] ?? null);
+      }
+      return !(edit.type in isSame && isSame[edit.type as keyof typeof isSame]);
+    });
+  }
+
+  /** Whether another Page links to it, a chat is about it or a Workspace was started from it. */
+  #isLedTo(pageId: string): boolean {
+    return (
+      this.#db.get(
+        `SELECT 1 WHERE EXISTS (SELECT 1 FROM page_links WHERE to_page = ?1 AND from_page != ?1)
+           OR EXISTS (SELECT 1 FROM session_mentions WHERE page_id = ?1)
+           OR EXISTS (SELECT 1 FROM sources_read WHERE page_id = ?1)
+           OR EXISTS (SELECT 1 FROM workspaces WHERE json_extract(source, '$.pageId') = ?1)`,
+        pageId,
+      ) !== undefined
+    );
   }
 
   /**

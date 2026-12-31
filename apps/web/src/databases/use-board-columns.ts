@@ -49,7 +49,6 @@ export function useBoardColumns({
   by,
   rows,
   valuesOf,
-  withNone,
   staying,
 }: {
   view: View;
@@ -58,15 +57,13 @@ export function useBoardColumns({
   /** All that fit the View, in its order. */
   rows: readonly Page[];
   valuesOf: (rowId: string) => RowValues;
-  /** Has the column for rows without a value also while there are none. */
-  withNone: boolean;
   /** The row the person is at: it shows, however many are over it. */
   staying: string | undefined;
 }): BoardColumns {
   const most = useAskedRows();
   const asked = useShownRows((state) => state.column[view.id]);
   if (!by) return { all: [], picked: undefined, into: [] };
-  const all = columnsOf(rows, { by, valuesOf, withNone }).map((column): ShownColumn => {
+  const all = columnsOf(rows, { by, valuesOf }).map((column): ShownColumn => {
     const first = most(cardsOf(view.id, column.id)) ?? cardsAtOnce;
     const shows = ({ id }: Page, index: number) => index < first || id === staying;
     return {

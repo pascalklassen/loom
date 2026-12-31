@@ -44,8 +44,9 @@ export function withoutRows(pages: readonly Page[]): Page[] {
 /** Pages made here, until they open, with where the caret goes: what was given a name has that already. */
 const justMade = new Map<string, "title" | "text">();
 
-/** Has a Page that was just made with a name open at its text. */
-export const startInText = (pageId: string): void => void justMade.set(pageId, "text");
+/** Has a Page that was just made open there, as one with a name does at its text. */
+export const startAt = (pageId: string, at: "title" | "text"): void =>
+  void justMade.set(pageId, at);
 
 /** Where a Page that opens is written in first, if it was just made; asked once. */
 export function whereToStart(pageId: string): "title" | "text" | undefined {

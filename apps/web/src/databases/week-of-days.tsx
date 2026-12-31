@@ -2,12 +2,11 @@
 // days with their numbers and their rows. Three show, and "2 more" opens the day. One over
 // several days is a bar across them, above the others.
 
-import { firstDay, pageTitle, type Day, type Page, type RowColour } from "@loom/contract";
+import { pageTitle, type Day, type Page, type RowColour } from "@loom/contract";
 import {
   addDays,
   barsIn,
   daysIn,
-  hasHours,
   isDaySettable,
   isOverDays,
   longDay,
@@ -22,7 +21,6 @@ import { Plus } from "lucide-react";
 import { use, useLayoutEffect, useRef, type PointerEvent, type KeyboardEvent } from "react";
 import { RowIcon } from "../pages/page-icon.tsx";
 import type { MonthProps } from "./month-parts.tsx";
-import { NewRowTitle } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
@@ -106,20 +104,8 @@ function Week({
   ledFrom: (day: Day) => (event: KeyboardEvent) => void;
   isOverHours: boolean;
 }) {
-  const {
-    viewId,
-    at,
-    whole,
-    moves,
-    today,
-    naming,
-    startOn,
-    staying,
-    properties,
-    colourOf,
-    on,
-    valuesOf,
-  } = props;
+  const { viewId, at, whole, moves, today, startOn, staying, properties, colourOf, on, valuesOf } =
+    props;
   const factsOf = useFactsOfADay(props);
   const opened = useAskedRows();
   const target = isOverHours ? moves.wholeDayTarget : moves.target;
@@ -142,10 +128,6 @@ function Week({
         const isOpen = opened(key) !== undefined;
         const most = onADay - taken;
         const shown = rows.filter(({ id }, index) => isOpen || index < most || id === staying);
-        const newRow =
-          naming && firstDay(naming.day) === day && !(isOverHours && hasHours(naming.day))
-            ? naming
-            : null;
         return (
           <td
             key={day}
@@ -179,7 +161,7 @@ function Week({
                 </span>
               )}
             </div>
-            {(taken > 0 || shown.length > 0 || newRow) && (
+            {(taken > 0 || shown.length > 0) && (
               <GlidingItems>
                 <ul aria-label={longDay(day)} className="mt-1 flex flex-col gap-1.5">
                   {Array.from({ length: taken }, (_, lane) => {
@@ -198,11 +180,6 @@ function Week({
                       />
                     );
                   })}
-                  {newRow && (
-                    <li className="flex min-h-8 items-center rounded-md bg-popover shadow-card touch:min-h-11">
-                      <NewRowTitle naming={newRow} />
-                    </li>
-                  )}
                   {shown.map((row) => (
                     <DayRow
                       key={row.id}

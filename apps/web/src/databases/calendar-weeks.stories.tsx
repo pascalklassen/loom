@@ -8,6 +8,8 @@ import {
   phone,
   valueOf,
   pointer,
+  newPage,
+  closeOpen,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas } from "../../.storybook/page-story.ts";
@@ -252,7 +254,7 @@ export const MovedByItsMenu = meta.story({
   },
 });
 
-/** A press on a free hour starts a row there that takes an hour. */
+/** A press on a free hour opens a new row there that takes an hour. */
 export const NewAtAnHour = meta.story({
   ...inAWeek(),
   play: async ({ canvas, userEvent, loaded }) => {
@@ -267,10 +269,8 @@ export const NewAtAnHour = meta.story({
       target: free,
       coords: { clientX: left + 20, clientY: heightOf(friday, 14.6) },
     });
-    const title = await canvas.findByRole("textbox", { name: "Title" });
-    await waitFor(() => expect(title).toHaveFocus());
-    await expect(friday).toContainElement(title);
-    await userEvent.keyboard("Bring in the wood{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("Bring in the wood");
     await waitFor(() =>
       expect(atHoursOn(canvas, "Friday, 18 December 2026")).toEqual(["Bring in the wood"]),
     );
@@ -287,12 +287,16 @@ export const NewForADay = meta.story({
     await week(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "The week after" }));
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
+    await newPage(canvas);
+    const untitled = { name: /^Untitled/ };
     const monday = within(await canvas.findByRole("list", { name: "Monday, 21 December 2026" }));
-    await waitFor(() => expect(monday.getByRole("textbox", { name: "Title" })).toHaveFocus());
-    await userEvent.keyboard("{Escape}");
+    await expect(monday.getByRole("link", untitled)).toBeVisible();
+    await closeOpen(canvas);
+    await waitFor(() => expect(canvas.queryByRole("link", untitled)).toBeNull());
     await userEvent.click(canvas.getByRole("button", { name: "New on Friday, 25 December 2026" }));
+    await newPage(canvas);
     const friday = within(await canvas.findByRole("list", { name: "Friday, 25 December 2026" }));
-    await expect(friday.getByRole("textbox", { name: "Title" })).toBeVisible();
+    await expect(friday.getByRole("link", untitled)).toBeVisible();
   },
 });
 

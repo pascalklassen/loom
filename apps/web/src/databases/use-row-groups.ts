@@ -3,7 +3,6 @@
 
 import type { Day, DatabaseSetup, Page, RowValues, StoredValue, View } from "@loom/contract";
 import {
-  groupNamed,
   groupOf,
   groupsOf,
   groupsToPutInto,
@@ -60,7 +59,6 @@ export function useRowGroups({
   atOnce,
   staying,
   typed,
-  newIn,
   nest,
 }: {
   view: View;
@@ -78,8 +76,6 @@ export function useRowGroups({
   staying: string | undefined;
   /** The new rows they typed just now, which show however many they are. */
   typed: readonly string[];
-  /** The group a new row gets its title in, which is there for it. */
-  newIn: string | undefined;
   /** Puts sub-items under their rows, within a group; null where the View shows none. */
   nest: Nest | null;
 }): RowGroups | null {
@@ -108,9 +104,6 @@ export function useRowGroups({
       : valuesOf(id);
   const around = { today, titleOf };
   const there = groupsOf(rows, from, { valuesOf: heldValues, setup, view, ...around });
-  if (newIn !== undefined && !there.some(({ id }) => id === newIn)) {
-    there.unshift({ ...groupNamed(from, newIn, around), rows: [] });
-  }
   return {
     from,
     into: groupsToPutInto(from, there),

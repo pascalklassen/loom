@@ -21,7 +21,6 @@ import { ChevronDown } from "lucide-react";
 import { use, useLayoutEffect, useRef, useState, type PointerEvent, type MouseEvent } from "react";
 import { RowIcon } from "../pages/page-icon.tsx";
 import type { MonthProps } from "./month-parts.tsx";
-import { NewRowTitle } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
@@ -40,7 +39,7 @@ const slot = 30;
 const morning = 9;
 
 export function HoursOfDays(props: MonthProps & { days: readonly Day[] }) {
-  const { days, on, valuesOf, rows, naming, startOn, today, moves, colourOf, properties } = props;
+  const { days, on, valuesOf, rows, startOn, today, moves, colourOf, properties } = props;
   const factsOf = useFactsOfADay(props);
   const now = useMinuteNow();
   const [opened, setOpened] = useState({ early: false, late: false });
@@ -61,8 +60,7 @@ export function HoursOfDays(props: MonthProps & { days: readonly Day[] }) {
   }, [opened]);
   const stretch = { from: days[0]!, to: days.at(-1)! };
   const blocks = blocksIn(rows, { on, valuesOf, stretch });
-  const starting = hoursOf(naming?.day);
-  const needed = hoursShown([...[...blocks.values()].flat(), ...starting]);
+  const needed = hoursShown([...blocks.values()].flat());
   const shown = { from: opened.early ? 0 : needed.from, to: opened.late ? 24 : needed.to };
   const hours = Array.from({ length: shown.to - shown.from }, (_, nth) => shown.from + nth);
   const aimed = hoursOf(moves.aimedHours);
@@ -138,7 +136,6 @@ export function HoursOfDays(props: MonthProps & { days: readonly Day[] }) {
             </div>
             {days.map((day) => {
               const there = blocks.get(day) ?? [];
-              const startsHere = starting.find((each) => each.day === day && !each.isFromBefore);
               return (
                 <div
                   key={day}
@@ -164,7 +161,7 @@ export function HoursOfDays(props: MonthProps & { days: readonly Day[] }) {
                       }}
                     />
                   )}
-                  {(there.length > 0 || startsHere) && (
+                  {there.length > 0 && (
                     <ul aria-label={t("databases.view.hoursOf", { day: longDay(day) })}>
                       {there.map((block) => (
                         <HourRow
@@ -187,13 +184,6 @@ export function HoursOfDays(props: MonthProps & { days: readonly Day[] }) {
                           {...{ properties, moves, isSettable }}
                         />
                       ))}
-                      {naming && startsHere && (
-                        <li className="absolute inset-x-0 z-10 px-px" style={place(startsHere)}>
-                          <span className="flex min-h-8 items-center rounded-md bg-popover shadow-card touch:min-h-11">
-                            <NewRowTitle naming={naming} />
-                          </span>
-                        </li>
-                      )}
                     </ul>
                   )}
                   {aimed

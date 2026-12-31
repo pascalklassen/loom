@@ -11,6 +11,8 @@ import {
   rowTitles,
   table,
   value,
+  newPage,
+  closeOpen,
 } from "../../.storybook/database-story.ts";
 import {
   kept,
@@ -131,16 +133,15 @@ export const BesideNewWithoutAny = meta.story({
   },
 });
 
-/** A press on one starts the row: its title is empty with the caret in it, the values are there once it is kept. */
+/** A press on one opens the row: its title is empty with the caret in it, the values are there. */
 export const ARowFromOne = meta.story({
   ...withTemplates(),
   play: async ({ canvas, userEvent }) => {
     const list = await openList(canvas, userEvent);
     await userEvent.click(list.getByRole("button", { name: /^🌳?Prune a tree$/u }));
-    const title = await canvas.findByRole("textbox", { name: "Title" });
-    await waitFor(() => expect(title).toHaveFocus());
-    await expect(title).toHaveValue("");
-    await userEvent.keyboard("The old pear{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("The old pear");
+    await closeOpen(canvas);
     await expect(await value(canvas, "Size of The old pear")).toHaveTextContent("Half a day");
     await expect(await value(canvas, "Needs of The old pear")).toHaveTextContent("Ladder");
     await expect(await value(canvas, "Who of The old pear")).toHaveTextContent("Robin");
@@ -183,8 +184,9 @@ export const WhereTheViewAsksForMore = meta.story({
     await table(canvas);
     const page = await main(canvas);
     await userEvent.click(page.getByRole("button", { name: "New row" }));
-    await waitFor(() => expect(page.getByRole("textbox", { name: "Title" })).toHaveFocus());
-    await userEvent.keyboard("The hedge{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("The hedge");
+    await closeOpen(canvas);
     await expect(await value(canvas, "Size of The hedge")).toHaveTextContent("A weekend");
     await expect(await value(canvas, "Needs of The hedge")).toHaveTextContent("Ladder Van");
     await expect(await value(canvas, "Who of The hedge")).toHaveTextContent("Robin");
@@ -199,8 +201,8 @@ export const TheColumnWins = meta.story({
   }),
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "New in A weekend" }));
-    await waitFor(() => expect(canvas.getByRole("textbox", { name: "Title" })).toHaveFocus());
-    await userEvent.keyboard("The hedge{Enter}");
+    await newPage(canvas);
+    await userEvent.keyboard("The hedge");
     const column = within(canvas.getByRole("list", { name: /^A weekend/ }));
     await expect(await column.findByRole("link", { name: /The hedge/ })).toBeVisible();
     await expect(known(loaded).rows.at(-1)!.values).toMatchObject({

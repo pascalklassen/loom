@@ -8,6 +8,7 @@ import {
   gardenJobs,
   known,
   phone,
+  newPage,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
@@ -155,13 +156,16 @@ export const Dragged = meta.story({
   },
 });
 
-/** A new row gets its title in the first card. */
+/** A new row opens over the cards, of which it is the first. */
 export const NewRow = meta.story({
   ...asGallery(),
   play: async ({ canvas, userEvent }) => {
     await gallery(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "New row" }));
-    await expect(await canvas.findByRole("textbox", { name: "Title" })).toHaveFocus();
+    await newPage(canvas);
+    await expect(within(await gallery(canvas)).getAllByRole("link")[0]).toHaveTextContent(
+      /^Untitled/,
+    );
   },
 });
 

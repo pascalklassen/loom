@@ -1,4 +1,4 @@
-// A row beside its list, in the card a chat has: its page, whole, with the way to the next
+// A row beside its list, in the panel a chat has: its page, whole, with the way to the next
 // row and the one before, so that a list is gone through without leaving it. What is done
 // to it there counts as done at its place in the list, where it stays meanwhile.
 
@@ -37,19 +37,18 @@ export function RowBeside({
   const router = useRouter();
   const orders = useOrders();
   const place = placeOf(row.id, orders);
-  const card = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     // The next one starts at its top.
-    card.current!.scrollTop = 0;
+    body.current!.scrollTop = 0;
   }, [row.id]);
-  useFocusWith(row.id, place?.next ?? place?.previous, card);
+  useFocusWith(row.id, place?.next ?? place?.previous, body);
   const open = t("databases.beside.openNamed", { title: pageTitle(row) });
   return (
     <div {...besideMark(row.id)} {...tellsWhereOneIs} className="contents">
       <SidePlace
         of="row"
         title={whereItIs(place)}
-        floats
         close={() => closeRow(router, page)}
         actions={
           <>
@@ -75,7 +74,7 @@ export function RowBeside({
         }
       >
         <div
-          ref={card}
+          ref={body}
           data-page-column=""
           tabIndex={-1}
           className="isolate min-h-0 flex-1 scroll-room-0 overflow-y-auto outline-none"
@@ -122,25 +121,25 @@ function Step({ by, to }: { by: -1 | 1; to: string | undefined }) {
 function useFocusWith(
   rowId: string,
   another: string | undefined,
-  card: RefObject<HTMLElement | null>,
+  body: RefObject<HTMLElement | null>,
 ): void {
   const last = useRef({ rowId, another });
   useEffect(() => {
     last.current = { rowId, another };
   }, [rowId, another]);
   useEffect(() => {
-    const beside = card.current!.closest<HTMLElement>("[data-side-place]")!;
+    const beside = body.current!.closest<HTMLElement>("[data-side-place]")!;
     // Once the View has drawn it.
     const drawn = requestAnimationFrame(() => {
       const title = inList(rowId);
       if (title) bringInSight(title, beside);
     });
     const { activeElement } = document;
-    const isInCard = beside.contains(activeElement);
+    const isInPanel = beside.contains(activeElement);
     // A new one has the caret in its title by itself.
-    if (!isInCard || isUnfocused()) card.current!.focus({ preventScroll: true });
+    if (!isInPanel || isUnfocused()) body.current!.focus({ preventScroll: true });
     return () => cancelAnimationFrame(drawn);
-  }, [rowId, card]);
+  }, [rowId, body]);
   useEffect(
     () => () => {
       if (!isUnfocused()) return;
@@ -154,7 +153,7 @@ function useFocusWith(
 /** So much of a title has to show, in pixels, for it to be in sight. */
 const enough = 96;
 
-/** The Page goes sideways only for what starts under the card, as in a gallery: else it stays. */
+/** The Page goes sideways only for what starts under the panel, as in a gallery: else it stays. */
 function bringInSight(title: HTMLElement, beside: HTMLElement): void {
   const page = pageScroller(title);
   const { scrollLeft } = page;

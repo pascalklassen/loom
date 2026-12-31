@@ -398,21 +398,29 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - Tabs that close, groups and their drags are for Code alone. A tab is a soft pill, filled while
   it shows; there is no line under or over it. Code lies on the page's own
   background, with its status line below.
-- Code's right sidebar starts under the top bar, so the way in the bar keeps
-  its room. It is as wide as the person drags it (`sideWidth`), and can be hidden.
+- Code's right sidebar is a panel as high as the window, like all that stands beside a page.
+  It is as wide as the person drags it (`sideWidth`), and "»" at its start hides it; the top
+  bar's button shows it again.
 - The way in a narrow bar leaves out the Project before it shortens what
   is in it: the stories' `small-window` with both sidebars still names the Workspace.
 - What goes with a page opens beside it, in `SidePlace`
-  (`apps/web/src/shell/side-place.tsx`): a card with its name, its own buttons and Close in
-  one line. It leaves the page the larger part until the person drags its edge
+  (`apps/web/src/shell/side-place.tsx`): a panel as high as the window, with a hairline before
+  it and no shadow. Its head is as high as the top bar, which ends at the panel: "»" closes it,
+  then come its name and, at the end, its own buttons; on a phone Close is an "✕" at the end.
+  It leaves the page the larger part, and a list half, until the person drags its edge
   (`WidthEdge`), and never less than 30%; the width is kept on the device. In Code it is
   the chat Ask Claude opens, in the right sidebar's place; its sections come
   back, as they were, when it closes or when the person asks for them. Beside a
   Page it is its history, or a row of a list on it. The button that opened a chat or a history is pressed
   while that shows, and closes it too.
-- The chat Ask Claude opens on a Page floats over it (`floats`), so nothing on the Page is
-  laid out anew. What it covers of the Page's column can be scrolled to sideways, and the
-  caret and the focus keep clear of it. Where the margin has the room, nothing is covered.
+- What is read on a Page stays where it is as the panel opens, and only what is pressed moves
+  (`StaysPut`, `useRoom`). The title, the text, the columns of a table and of a board keep their
+  place and width and go on under the panel. A table and a board scroll sideways by themselves up
+  to its edge, and the Page as far as its text is cut; the caret and the focus come into sight.
+  The top bar's buttons and the line over a View's rows end before the panel: `inSight` for such a
+  line, `upToPanel` for what scrolls by itself. That line never wraps: Filter and Sort become
+  their icons, and the Views without room go into "4 more" (`PillLine`), never the one that
+  shows. The editor in Code has no such place to lose, and takes the room that is left.
 - The name of a chat beside a page opens the others of the Project or the Workspace
   (`ChatSwitcher`), where there are any: "New chat", then the one last at work first, each with
   its `StatusMark` and its age, narrowed by what is typed. What the chat was asked about, the
@@ -1017,7 +1025,7 @@ under "New Database". All open the shell's one `ImportDialog` (`askToImport`).
 to 72rem wide, or all there is with "Full width", so that a table has room; a row's own page is as any Page's.
 
 - Under `narrowUnder` of its own width, wherever it stands, a table is a list: each row its
-  title and up to three of its values, and a press opens the row (`useNarrow`). It
+  title and up to three of its values, and a press opens the row (`useRoom`). It
   has no names of columns, so "Properties" in the View's "…" leads to their setup.
 - The Views are pills over the rows (`Button`'s `pill`), with "+" after the last,
   which has every layout with its sign (`LayoutSign`). The first one opens first; which one shows is in the
@@ -1242,15 +1250,15 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   in a table "Open" does, which shows at the end of the title's cell under the pointer (`OpenRow`),
   as Enter on the title does. There a press on the title types it, as one on any value does; on a
   touch screen, and where the title can't be changed, it opens the row. The row stands in the
-  card a chat has, which floats over the list so that nothing in it moves: only for a card that
-  starts under it, as in a gallery, does the page go sideways. The list marks it as
+  panel a chat has, and nothing in the list moves: only for a card that starts under
+  the panel, as in a gallery, does the page go sideways. The list marks it as
   chosen and keeps it in sight. Over the row stand its place, "2 of 10", the arrows to the row
   before and the next one (`Alt+K`, `Alt+J`), Ask Claude, "Open as a page", its "…" and Close.
   The steps follow the View as it stands, column by column on a board and without what is
   folded. A row that doesn't fit the View any more says so in place of its number, and stays until
   the person has gone on. Esc closes it and gives the focus back to its title; a press on that
   while the row shows does nothing. Each layout takes `RowLink` for this. A row
-  that is a Database itself, and one in a View inside such a card, opens as a page.
+  that is a Database itself, and one in a View inside such a panel, opens as a page.
 - A row is a hairline and `h-list-row`. Its title is the way to it. The titles
   stay in sight at the left, "+" and a row's "…" at the right, the names of the
   Properties at the top; what scrolls goes on under them, and a line sets the titles

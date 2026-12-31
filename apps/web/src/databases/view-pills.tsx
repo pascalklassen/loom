@@ -18,6 +18,7 @@ import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../she
 import { LayoutSign } from "./layout-signs.tsx";
 import { OtherName } from "./name-field.tsx";
 import { useSetupStays } from "./only-to-read.ts";
+import { PillLine, pillMark } from "./pill-line.tsx";
 import { DropLine, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 
 const platform = detectPlatform();
@@ -71,6 +72,7 @@ export function useViewTabs({
   const pills = useRef<HTMLDivElement>(null);
   const pillOf = (id: string) =>
     pills.current?.querySelector<HTMLElement>(`[data-view="${id}"]`) ?? null;
+  const toFocus = useRef<string | null>(null);
   const pillThatShows = () => pills.current?.querySelector<HTMLElement>("[aria-selected=true]");
   const [renaming, setRenaming] = useState<{ id: string; at: HTMLElement; isNew: boolean }>();
   const [adding, setAdding] = useState(false);
@@ -110,10 +112,52 @@ export function useViewTabs({
     const next = ids[ids.indexOf(shown) + by];
     if (next === undefined) return;
     show(next);
-    pillOf(next)?.focus();
+    // One in the menu is drawn once it shows.
+    if (pillOf(next)?.closest("[hidden]")) toFocus.current = next;
+    else pillOf(next)?.focus();
   };
   const renamed = views.find(({ id }) => id === renaming?.id);
   const closeRenaming = () => setRenaming(undefined);
+
+  const addButton = !stays && (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("databases.view.add")}
+          title={t("databases.view.add")}
+          className="-ml-7.5 group-data-one-line/pills:ml-0 touch:group-data-one-line/pills:ml-0 touch:-ml-11.5"
+          disabled={adding}
+        >
+          <Plus />
+        </Button>
+      </DropdownMenuTrigger>
+      <TreeDropdownItems
+        align="start"
+        items={[
+          ...viewLayouts.map((layout) => ({
+            label: layoutName(layout),
+            icon: <LayoutSign layout={layout} />,
+            run: () => void addOne(add(layout)),
+          })),
+          ...(copies && copies.views.length > 0
+            ? [
+                {
+                  label: copies.label,
+                  separated: true,
+                  choices: copies.views.map((from) => ({
+                    label: from.name,
+                    icon: <LayoutSign layout={from.layout} />,
+                    run: () => void addOne(copies.add(from)),
+                  })),
+                },
+              ]
+            : []),
+        ]}
+      />
+    </DropdownMenu>
+  );
 
   return {
     menu:
@@ -129,7 +173,7 @@ export function useViewTabs({
         : null,
     shownName: views.length > 1 ? (views.find(({ id }) => id === shown)?.name ?? null) : null,
     pills: (
-      <div ref={pills} className="flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-1.5">
+      <PillLine line={pills} {...{ views, shown, show, toFocus, add: addButton }}>
         <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="contents">
           {views.map(({ id, name }, index) => (
             <span
@@ -137,11 +181,14 @@ export function useViewTabs({
               role="presentation"
               // In a Page's text the grip stands beside it (pages/block-grip.tsx).
               {...(index === 0 && { "data-first-line": "" })}
+              {...pillMark(id)}
               className={cn(
-                "relative flex max-w-full",
+                "relative flex max-w-full min-w-0",
                 // The last one keeps room for "+", which never goes on to a line alone. By its
                 // place among them, as the copy of a dragged one stands after it for a while.
-                !stays && index === views.length - 1 && "mr-7.5 touch:mr-11.5",
+                !stays &&
+                  index === views.length - 1 &&
+                  "mr-7.5 touch:mr-11.5 group-data-one-line/pills:mr-0 touch:group-data-one-line/pills:mr-0",
                 order.isDragged(id) && "opacity-50",
               )}
               {...order.target(id)}
@@ -155,7 +202,7 @@ export function useViewTabs({
                 aria-selected={id === shown}
                 tabIndex={id === shown ? 0 : -1}
                 title={name}
-                className="max-w-56"
+                className="max-w-56 min-w-0 shrink"
                 {...order.source(id)}
                 onClick={() => show(id)}
               >
@@ -164,45 +211,6 @@ export function useViewTabs({
             </span>
           ))}
         </div>
-        {!stays && (
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("databases.view.add")}
-                title={t("databases.view.add")}
-                className="-ml-7.5 touch:-ml-11.5"
-                disabled={adding}
-              >
-                <Plus />
-              </Button>
-            </DropdownMenuTrigger>
-            <TreeDropdownItems
-              align="start"
-              items={[
-                ...viewLayouts.map((layout) => ({
-                  label: layoutName(layout),
-                  icon: <LayoutSign layout={layout} />,
-                  run: () => void addOne(add(layout)),
-                })),
-                ...(copies && copies.views.length > 0
-                  ? [
-                      {
-                        label: copies.label,
-                        separated: true,
-                        choices: copies.views.map((from) => ({
-                          label: from.name,
-                          icon: <LayoutSign layout={from.layout} />,
-                          run: () => void addOne(copies.add(from)),
-                        })),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
-          </DropdownMenu>
-        )}
         {renaming && renamed && (
           <Panel
             key={renamed.id}
@@ -220,7 +228,7 @@ export function useViewTabs({
             />
           </Panel>
         )}
-      </div>
+      </PillLine>
     ),
     items: [
       {

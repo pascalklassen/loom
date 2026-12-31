@@ -41,6 +41,7 @@ import { TotalCell, TotalWords } from "./table-totals.tsx";
 import { cardsOf } from "./use-board-columns.ts";
 import { useCells } from "./use-cells.tsx";
 import { useDragOrder, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
+import { upToPanel, RoomContext } from "./use-room.ts";
 import { groupRowsAtOnce, type RowGroup } from "./use-row-groups.ts";
 import { rowMark } from "./use-staying-row.ts";
 import { RowValue } from "./values/row-value.tsx";
@@ -105,6 +106,7 @@ export function ViewTable({
   const stays = useSetupStays();
   const onPaper = use(OnPaper);
   const pickedRows = use(RowsPicked);
+  const { cut } = use(RoomContext);
   const names = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
@@ -271,7 +273,11 @@ export function ViewTable({
 
   return (
     <>
-      <div ref={frame} style={besideScope} className="group/table relative">
+      <div
+        ref={frame}
+        style={besideScope}
+        className={cn("group/table", cut ? upToPanel : "relative")}
+      >
         <BesideRows frame={frame} rows={drawnRows} source={groups ? moves.source : order.source} />
         <div data-on-screen="" className="group/names sticky top-0 z-20">
           {/* The ticks of the rows go by under it, as the rows do under the names. */}
@@ -358,7 +364,7 @@ export function ViewTable({
             <table
               // What needs one line stands beside the first one of what needs several.
               data-tops={wrapped.size > 0 || undefined}
-              className="group/lines h-px w-full border-separate border-spacing-0 text-left text-row"
+              className="group/lines h-px w-full min-w-(--view-whole) border-separate border-spacing-0 text-left text-row"
             >
               <thead>
                 <tr>

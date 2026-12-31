@@ -505,7 +505,7 @@ export const WithTheHistoryBeside = meta.story({
     await findFromTheMenu(canvas, userEvent);
     await userEvent.keyboard("ubergabe{Enter}{Enter}");
     await says("3 of 4");
-    const column = text.closest<HTMLElement>("[data-page-column]")!;
+    const column = text.closest<HTMLElement>("[data-page-column], main")!;
     await isInSight(column);
     await expect(column.scrollTop).toBeGreaterThan(0);
     await expect(list).toBeVisible();
@@ -530,7 +530,7 @@ export const UnderAnOldVersion = meta.story({
     await userEvent.click(within(version).getByRole("button", { name: "Back to now" }));
     await waitFor(() => expect(version).not.toBeInTheDocument());
     await says("3 of 4");
-    await isInSight(text.closest<HTMLElement>("[data-page-column]")!);
+    await isInSight(text.closest<HTMLElement>("[data-page-column], main")!);
     // Over it again, for the picture.
     await userEvent.click(older);
     await canvas.findByRole("button", { name: "Restore this Version" });

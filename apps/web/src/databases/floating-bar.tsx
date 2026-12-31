@@ -26,7 +26,7 @@ export function FloatingBar({
       data-selection-bar=""
       tabIndex={-1}
       aria-label={label}
-      className="outline-none sticky bottom-4 left-0 z-30 mt-4 flex w-fit max-w-full flex-wrap items-center gap-0.5 rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float animate-in duration-150 fade-in-0 slide-in-from-bottom-2"
+      className="outline-none sticky bottom-4 left-0 z-30 mt-4 flex w-fit max-w-[min(100%,var(--view-seen,100%))] flex-wrap items-center gap-0.5 rounded-xl bg-popover p-1 text-row text-popover-foreground shadow-float animate-in duration-150 fade-in-0 slide-in-from-bottom-2"
     >
       <Button
         variant="ghost"

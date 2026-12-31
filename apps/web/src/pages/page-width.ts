@@ -8,6 +8,6 @@ type Kind = Pick<Page, "wide" | "database" | "block">;
 export const pageWidth = ({ wide, database, block }: Kind): string =>
   wide ? "max-w-none" : database || block ? "max-w-288" : "max-w-200";
 
-/** The same as a length, where 100% is all there is: for what lies over a Page (`with-side.tsx`). */
+/** The same as a length, for what keeps a Page as wide as it is (`stays-put.tsx`). */
 export const pageWidest = ({ wide, database, block }: Kind): string =>
-  wide ? "100%" : database || block ? "72rem" : "50rem";
+  wide ? "100vw" : database || block ? "72rem" : "50rem";

@@ -33,7 +33,7 @@ import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpDown, ListFilter } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { use, useRef, useState, type ReactNode } from "react";
 import { ConditionAsked, lastWords } from "./condition-asked.tsx";
 import type { OpenDatabase } from "./database-query.ts";
 import { NameField } from "./name-field.tsx";
@@ -41,6 +41,7 @@ import { Drop, inTrash, Line, signed, Skipped } from "./panel-lines.tsx";
 import { AddFrom, Picker } from "./picker.tsx";
 import { addProperty } from "./property-changes.ts";
 import { TypeSign } from "./property-types.tsx";
+import { RoomContext } from "./use-room.ts";
 import type { ViewHandle } from "./view-changes.ts";
 
 type Of = ViewHandle & Pick<OpenDatabase, "setup">;
@@ -90,17 +91,19 @@ function PanelButton({
   icon: ReactNode;
   children: ReactNode;
 }) {
+  const { tight } = use(RoomContext);
   const [at, setAt] = useState<HTMLElement | null>(null);
   return (
     <>
       <Button
         variant="ghost"
         size="sm"
+        title={tight ? label : undefined}
         aria-expanded={at !== null}
         onClick={(event) => setAt(event.currentTarget)}
       >
-        {!(narrow && (count > 0 || spoken() === "de-DE")) && icon}
-        {label}
+        {(tight || !(narrow && (count > 0 || spoken() === "de-DE"))) && icon}
+        <span className={tight ? "sr-only" : undefined}>{label}</span>
         {count > 0 && <span className="text-strong tabular-nums">{count}</span>}
       </Button>
       <Panel open={at !== null} anchor={at} title={label} kind="lines" onClose={() => setAt(null)}>

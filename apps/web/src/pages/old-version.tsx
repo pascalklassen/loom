@@ -24,8 +24,9 @@ import { PageOfTextContext } from "./linked.ts";
 import { ChangedLooks } from "./look-words.tsx";
 import { MarkedText, MarkedWords } from "./marked-text.tsx";
 import { InItsLook } from "./page-look.tsx";
-import { pageWidth } from "./page-width.ts";
+import { pageWidest, pageWidth } from "./page-width.ts";
 import { ReloadNote } from "./reload-note.tsx";
+import { StaysPut } from "./stays-put.tsx";
 import { AskToRestore, useRestoring } from "./restore-version.tsx";
 import { TextOf } from "./text-of.ts";
 import { versionInWords } from "./version-words.ts";
@@ -34,6 +35,8 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
   const router = useRouter();
   const { data: version, error } = useQuery(versionQuery(page, versionId));
   const region = useRef<HTMLElement>(null);
+  // The list of Versions is beside it then.
+  const wide = useWideScreen();
   useEffect(() => {
     // On a phone the list, which had the focus, has made way.
     if (document.activeElement === document.body) region.current?.focus();
@@ -51,24 +54,26 @@ export function OldVersion({ page, versionId }: { page: Page; versionId: number 
       ref={region}
       tabIndex={-1}
       aria-label={t("pages.history.oldVersion")}
-      className="below-notice h-full scroll-room-0 overflow-y-auto outline-none"
+      className="below-notice h-full scroll-room-0 overflow-auto outline-none"
     >
-      <Bar page={page} version={version} />
-      {error ? (
-        <Note>{withReason(t("pages.history.loadVersionFailed"), error)}</Note>
-      ) : !version ? (
-        <Note busy>{t("pages.history.loadingVersion")}</Note>
-      ) : version.format !== pageFormat ? (
-        <div className="mx-auto max-w-200 px-4 pt-4 sm:px-14">
-          <ReloadNote>{t("pages.history.outdated")}</ReloadNote>
-        </div>
-      ) : (
-        <PageOfTextContext value={page.id}>
-          <TextOf value={page.id}>
-            <AsItStood key={version.id} page={page} version={version} />
-          </TextOf>
-        </PageOfTextContext>
-      )}
+      <StaysPut besides={wide} widest={pageWidest(page)}>
+        <Bar page={page} version={version} />
+        {error ? (
+          <Note>{withReason(t("pages.history.loadVersionFailed"), error)}</Note>
+        ) : !version ? (
+          <Note busy>{t("pages.history.loadingVersion")}</Note>
+        ) : version.format !== pageFormat ? (
+          <div className="mx-auto max-w-200 px-4 pt-4 sm:px-14">
+            <ReloadNote>{t("pages.history.outdated")}</ReloadNote>
+          </div>
+        ) : (
+          <PageOfTextContext value={page.id}>
+            <TextOf value={page.id}>
+              <AsItStood key={version.id} page={page} version={version} />
+            </TextOf>
+          </PageOfTextContext>
+        )}
+      </StaysPut>
     </section>
   );
 }
@@ -87,7 +92,8 @@ function Bar({ page, version }: { page: Page; version: OpenedVersion | undefined
   const asks = restoring.asks.length > 0;
   const button = useRef<HTMLButtonElement>(null);
   return (
-    <div className="sticky top-0 z-10 bg-background px-3 pt-1 pb-2">
+    // In sight while the Version is scrolled sideways, as far as that shows.
+    <div className="sticky top-0 left-0 z-10 w-[calc(100cqw-var(--scrollbar))] bg-background px-3 pt-1 pb-2">
       <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-muted px-1.5 py-1">
         <p
           className={cn(

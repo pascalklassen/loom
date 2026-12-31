@@ -22,6 +22,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFileTree } from "../files/files-query.ts";
 import { useCheckoutReadable } from "../git/git-query.ts";
 import type { CodeSearch } from "../search.ts";
+import { Beside } from "../shell/beside.tsx";
 import type { Checkout } from "../shell/links.ts";
 import { useTouchScreen, useWideScreen } from "../shell/use-wide-screen.ts";
 import { useContextOpensChat } from "./agent-context.ts";
@@ -334,23 +335,27 @@ function WideWorkbench({
               }}
             />
           </div>
-          <RightSidebar covered={chat !== undefined} />
-          {chat && <ChatBeside place={place} chat={chat} />}
+          <Beside>
+            <RightSidebar covered={chat !== undefined} />
+            {chat && <ChatBeside place={place} chat={chat} />}
+          </Beside>
         </TabOpenerContext>
       </WorkbenchPlaceContext>
     </section>
   );
 }
 
-/** At the top bar's end, where it stays whether the sidebar shows or not. */
+/** At the top bar's end while the sidebar is away, which has the way to hide it itself. */
 function RightSidebarToggle({ covered }: { covered: boolean }) {
   const router = useRouter();
   const hidden = useRightSidebar((state) => state.hidden) || covered;
+  if (!hidden) return null;
   return (
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label={t(hidden ? "workbench.showRight" : "workbench.hideRight")}
+      data-show-right-sidebar=""
+      aria-label={t("workbench.showRight")}
       onClick={() => toggleRightSidebar(router)}
     >
       <PanelRight />

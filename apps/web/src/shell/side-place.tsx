@@ -1,24 +1,22 @@
 // The place beside a page, for what goes with it while the person stays there:
-// the chat Ask Claude opens beside the code, or a row of the list on it. A card at the page's right, as wide as the
-// person drags it. Over a Page the chat floats, so the Page stays as it was laid out
-// (`pages/with-side.tsx`). A phone has no room beside a page, so there
-// it covers the page, which stays as it was under it: the page's root is
-// `relative`, and what it covers is `inert`. Elsewhere it is `relative` itself, so its
-// edge shows over a positioned page.
+// a chat, its history, or a row of a list on it. A panel at the window's right (`beside.tsx`),
+// as high as the window and as wide as the person drags it. A phone has no room beside a page,
+// so there it covers the page, which stays as it was under it: the page's root is `relative`,
+// and what it covers is `inert`.
 
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Leaving } from "@loom/ui/components/leaving";
-import { X } from "lucide-react";
-import { cn } from "@loom/ui/lib/class-names";
+import { ChevronsRight, X } from "lucide-react";
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import {
-  cardWidth,
-  useCardWidth,
+  panelWidth,
   useDraggedWidth,
+  usePanelWidth,
   useSideWidth,
   type Beside,
 } from "./side-width-store.ts";
+import { useWideScreen } from "./use-wide-screen.ts";
 import { WidthEdge } from "./width-edge.tsx";
 
 export function SidePlace({
@@ -26,7 +24,6 @@ export function SidePlace({
   title,
   picker,
   actions,
-  floats = false,
   close,
   children,
 }: {
@@ -36,30 +33,34 @@ export function SidePlace({
   title: string;
   /** The name as a button that changes what shows, where there is more than one. */
   picker?: ReactNode;
-  /** Buttons about what it shows, before Close. */
+  /** Buttons about what it shows, at the end of its head. */
   actions?: ReactNode;
-  /** It lies over the page's right part instead of taking its room. */
-  floats?: boolean;
   close: () => void;
   children: ReactNode;
 }) {
-  const card = useRef<HTMLElement>(null);
-  const width = useCardWidth(of, floats);
+  const wide = useWideScreen();
+  const panel = useRef<HTMLElement>(null);
+  const width = usePanelWidth(of);
   const dragged = useDraggedWidth(of);
   const setWidth = useSideWidth((state) => state.setWidth);
+  const closes = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={t(`shell.${of}.close`)}
+      title={t("common.close")}
+      onClick={close}
+    >
+      {wide ? <ChevronsRight /> : <X />}
+    </Button>
+  );
   return (
     <aside
-      ref={card}
+      ref={panel}
       aria-label={t(`shell.${of}.name`)}
       data-side-place
-      data-floats={floats || undefined}
-      style={{ "--card-width": width } as CSSProperties}
-      className={cn(
-        "below-notice flex min-h-0 animate-in flex-col bg-background duration-200 fade-in-0 slide-in-from-right-4 max-md:absolute max-md:inset-0 md:w-(--card-width) md:rounded-xl",
-        floats
-          ? "md:absolute md:top-1 md:right-3 md:bottom-3 md:z-10 md:shadow-float"
-          : "md:relative md:mt-1 md:mr-3 md:mb-3 md:ml-1 md:shrink-0 md:shadow-card",
-      )}
+      style={{ "--panel-width": width } as CSSProperties}
+      className="below-notice flex min-h-0 animate-in flex-col bg-background duration-200 fade-in-0 slide-in-from-right-4 max-md:absolute max-md:inset-0 md:relative md:w-(--panel-width) md:shrink-0 md:border-l"
       onKeyDown={(event) => {
         // A menu opened from here takes its own Esc, though React passes it on.
         const own = event.target instanceof Node && event.currentTarget.contains(event.target);
@@ -69,34 +70,30 @@ export function SidePlace({
         close();
       }}
     >
-      <Leaving of={card} to={{ transform: "translateX(1rem)" }} />
+      <Leaving of={panel} to={{ transform: "translateX(1rem)" }} />
       <WidthEdge
         label={t(`shell.${of}.width`)}
-        of={card}
-        width={dragged ?? cardWidth[of].first}
-        range={cardWidth[of]}
+        of={panel}
+        width={dragged ?? panelWidth[of].first}
+        range={panelWidth[of]}
         setWidth={(to) => setWidth(of, to)}
         reset={() => setWidth(of, null)}
-        // Along the straight part of the card's edge.
-        className="absolute inset-y-4 left-0 max-md:hidden"
+        className="absolute inset-y-0 left-0 max-md:hidden"
       />
-      <header className="flex min-h-11 shrink-0 items-center gap-0.5 pr-2 pl-4">
+      <header
+        // As high as the top bar beside it, and on Windows a part of the window's title bar too.
+        {...(wide && { "data-window-drag": "", "data-beside-head": "" })}
+        className="flex min-h-11.5 shrink-0 items-center gap-0.5 pr-2 pl-4 md:pl-2"
+      >
+        {wide && closes}
         <h2
           title={picker ? undefined : title}
-          className="flex min-w-0 flex-1 text-row font-medium text-strong"
+          className="flex min-w-0 flex-1 text-row md:pl-1.5 font-medium text-strong"
         >
           {picker ?? <span className="truncate">{title}</span>}
         </h2>
         {actions}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t(`shell.${of}.close`)}
-          title={t("common.close")}
-          onClick={close}
-        >
-          <X />
-        </Button>
+        {!wide && closes}
       </header>
       {children}
     </aside>

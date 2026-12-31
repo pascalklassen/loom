@@ -85,9 +85,11 @@ const askClaude = (canvas: Canvas) => canvas.findByRole("button", { name: "Ask C
 
 const widthOf = (element: HTMLElement) => Math.round(element.getBoundingClientRect().width);
 
-/** The chat's width: 25rem, and at most 42 % of Code. */
+/** The chat's width: 25rem, and at most 42 % of the room that Code and it share. */
 const chatWidth = (canvas: Canvas) =>
-  Math.round(Math.min(400, 0.42 * canvas.getByRole("region", { name: "Code" }).clientWidth));
+  Math.round(
+    Math.min(400, 0.42 * canvas.getByRole("main").closest("[data-page-and-beside]")!.clientWidth),
+  );
 
 /** What is attached to the message, by its labels. */
 async function attached(chat: HTMLElement): Promise<string[]> {

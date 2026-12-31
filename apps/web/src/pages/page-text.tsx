@@ -40,7 +40,6 @@ import { useToldOutline } from "./outline.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
 import { partLinks, CopyPartLinkContext, useShownPart } from "./part-links.ts";
-import { clearOf } from "./seen-of.ts";
 import { SendBlocksDialog } from "./send-blocks-dialog.tsx";
 import { SendingBlocksContext, sendingBlocks } from "./sending-blocks.ts";
 import { SelectionBar } from "./selection-bar.tsx";
@@ -129,8 +128,8 @@ export function PageText({
       },
       // The caret keeps clear of the edges. Over a phone's keyboard and the list for "@"
       // there may be four lines in all, where more would send it up and down in turn.
-      scrollThreshold: clearOf(() => frame.current, atFoot ? 24 : 48),
-      scrollMargin: clearOf(() => frame.current, atFoot ? 32 : 64),
+      scrollThreshold: atFoot ? 24 : 48,
+      scrollMargin: atFoot ? 32 : 64,
       handleKeyDown: (view, event) => {
         if (event.key !== "ArrowUp" || event.shiftKey || event.altKey) return false;
         // While a list is open at the caret, its keys go through it.
@@ -187,7 +186,7 @@ export function PageText({
   // A phone's keyboard, a panel in its place and a list over it shrink the page as they
   // come up, without moving the caret into sight.
   useEffect(() => {
-    const seen = frame.current!.closest("main")!;
+    const seen = frame.current!.closest("[data-side-place], main")!;
     let height = seen.clientHeight;
     const resized = new ResizeObserver(() => {
       if (seen.clientHeight === height) return;

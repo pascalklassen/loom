@@ -331,6 +331,7 @@ export const NoDatabaseMade = meta.story({
     await userEvent.click(await item(intoDatabase));
     await screen.findByText("Couldn't make a Database of this. The table is still here.");
     await expect(within(await textOf(canvas)).getByText("Peas")).toBeVisible();
+    await expect(canvas.queryByText("1 Page inside")).toBeNull();
   },
 });
 

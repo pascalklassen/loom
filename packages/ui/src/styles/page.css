@@ -298,7 +298,7 @@
 }
 .page-text
   .synced:is(
-    :hover,
+    :has(.synced-where):hover,
     [data-caret-in],
     :has(.synced-where :focus-visible, .synced-where [data-state="open"])
   ) {

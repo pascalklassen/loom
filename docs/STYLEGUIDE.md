@@ -686,7 +686,9 @@ no Save button and nothing that says "saved".
   are searched for. A line says that either is done, with Undo, which `Ctrl+Z` does too.
 - A Synced block (`synced-view.tsx`) looks like any other blocks. A thin line stands around it
   only while the pointer or the caret is in there, with a button on the line's end that says in
-  how many Pages it stands: it lists the others, copies the block and stops syncing here.
+  how many Pages it stands: it lists the others, copies the block and stops syncing here. In a
+  locked Page it does all but the last. Where writing stands at the foot, a thumb's button would
+  cover the first words, so the block's panel says it instead.
   "Copy and sync" in a block's menu makes one of it and puts that on the clipboard; pasted, it
   is the same block. `Enter` in its empty last line goes on below it.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their

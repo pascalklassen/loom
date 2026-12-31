@@ -493,6 +493,21 @@ export const ATablesRowsMoved = meta.story({
   },
 });
 
+/** On a phone the block's panel moves them, about the cell the caret is in. */
+export const ATablesRowsMovedOnAPhone = meta.story({
+  ...writingOn(page, docOf(beds, line("Below"))),
+  globals: phone,
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretAfter(canvas, "Peas");
+    await userEvent.click(await canvas.findByRole("button", { name: "This block" }));
+    const panel = within(await canvas.findByRole("group", { name: "This block" }));
+    await userEvent.click(panel.getByRole("button", { name: "Move row up" }));
+    await becomes(loaded, "| Bed | Sown |", "| Peas | In March |", "| Beans | In May |", "Below");
+    await userEvent.click(panel.getByRole("button", { name: "Move column right" }));
+    await becomes(loaded, "| Sown | Bed |", "| In March | Peas |", "| In May | Beans |", "Below");
+  },
+});
+
 const tableMouse = { pointerId: 1, pointerType: "mouse", button: 0 };
 /** The grip of the row or column these words are in, once the pointer rests on them. */
 async function tableGrip(canvas: Canvas, words: string, name: RegExp): Promise<HTMLElement> {
@@ -571,6 +586,21 @@ export const RowsAndColumnsDropped = meta.story({
     await becomes(loaded, "| Sown | Bed |", "| In May | Beans |", "| In March | Peas |", "Below");
     await userEvent.keyboard("{Alt>}{ArrowDown}{ArrowUp}{/Alt}");
     await becomes(loaded, "| Sown | Bed |", "| In March | Peas |", "| In May | Beans |", "Below");
+  },
+});
+
+/** With a whole row selected the menu shows the keys at what they do then: move the row. */
+export const TheKeysOfASelectedRow = meta.story({
+  ...writingOn(page, docOf(beds, line("Below"))),
+  play: async ({ canvas }) => {
+    const row = await tableGrip(canvas, "Peas", rowGrip);
+    await fireEvent.pointerDown(row, { ...tableMouse, ...centerOf(row) });
+    await fireEvent.pointerUp(row, { ...tableMouse, ...centerOf(row) });
+    const menu = within(await openMenu(canvas, "Peas"));
+    const keysOf = (name: RegExp) =>
+      menu.getByRole("menuitem", { name }).querySelector("[data-slot=kbd]");
+    await expect(keysOf(/^Move row up/)).toBeVisible();
+    await expect(keysOf(/^Move up/)).toBeNull();
   },
 });
 

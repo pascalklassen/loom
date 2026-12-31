@@ -24,7 +24,7 @@ import type { TogetherPages } from "../pages/pages.ts";
 import { asContent, linkToPage, neverToTest } from "./content.ts";
 import { coverForAgent, coverFrom, coversBrought, type ReadyCover } from "./cover.ts";
 import { iconIn } from "./icon.ts";
-import { aboutFiles, filesPlaced, placed } from "./placed.ts";
+import { aboutEmbeds, aboutFiles, filesPlaced, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
 import { rememberLines } from "./lines-said.ts";
 import {
@@ -62,7 +62,7 @@ type Edited = Extract<ToolPageChange, { type: "edited" }>;
 export function editTool(tools: SessionTools): AgentTool {
   const { sight, known, wroteOn } = tools;
   return loomTool("edit", {
-    description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
+    description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutEmbeds} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
     readOnly: false,
     run: async ({ edits: given }) => {
       const texts = await placed(

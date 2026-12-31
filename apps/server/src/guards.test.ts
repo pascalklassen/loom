@@ -157,6 +157,19 @@ test("a custom block's frame keeps its lock, and is nobody's without a sign-in",
   expect(headers["x-dns-prefetch-control"]).toBe("off");
 });
 
+test("the frame of a website shows others but not Loom, and is nobody's without a sign-in", async () => {
+  expect((await rawRequest(server.port, { path: "/embed-frame" })).status).toBe(401);
+  const { status, headers } = await rawRequest(server.port, {
+    path: "/embed-frame",
+    headers: { cookie: server.cookie },
+  });
+  expect(status).toBe(200);
+  expect(headers["content-security-policy"]).toBe(
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src https:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
+  );
+  expect(headers["referrer-policy"]).toBe("no-referrer");
+});
+
 test("responses carry the Content-Security-Policy", async () => {
   const response = await rawRequest(server.port, { path: "/login" });
   expect(response.status).toBe(200);

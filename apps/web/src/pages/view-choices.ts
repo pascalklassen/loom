@@ -1,7 +1,7 @@
 // What a new View in a Page's text starts from, a list at a time: a Database, or a new
 // one inside this Page, and then one of its Views. From there on the two are separate. A
 // button for new rows needs the first of the lists alone. A Custom block is picked from a
-// list of its own.
+// list of its own, and a website by its address.
 
 import {
   fold,
@@ -12,16 +12,22 @@ import {
   type Workspace,
 } from "@loom/contract";
 import { viewsOf } from "@loom/databases";
+import { addressInCode, embedAddress, typedAddress } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
 import { databaseQuery } from "../databases/database-query.ts";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
 import { pagesToLink, whyNoNewPage } from "./linked-pages.ts";
 import { makePage, pagesQuery } from "./pages-query.ts";
+import { isElsewhere } from "./shown-websites.ts";
 
 /** Which of the lists. */
 export type ViewStep =
   /** `puts` is what is put in once one is picked: a View of it, or a button for new rows in it. */
-  { is: "databases"; puts: "view" | "newRow" } | { is: "views"; of: string } | { is: "blocks" };
+  | { is: "databases"; puts: "view" | "newRow" }
+  | { is: "views"; of: string }
+  | { is: "blocks" }
+  /** The address of a website is typed or pasted. */
+  | { is: "website" };
 
 export type ViewChoice =
   | { kind: "database"; id: string; page: Page }
@@ -29,7 +35,8 @@ export type ViewChoice =
   | { kind: "new-database"; id: "new-database"; title: string; withheld: string | null }
   | { kind: "view"; id: string; view: View }
   /** A Custom block of this Project. */
-  | { kind: "custom-block"; id: string; page: Page };
+  | { kind: "custom-block"; id: string; page: Page }
+  | { kind: "website"; id: "website"; address: string };
 
 /** What a list has for these words. Null while the Database's Views aren't known yet. */
 export function viewChoices(
@@ -41,6 +48,12 @@ export function viewChoices(
   },
   { pageId, step, words }: { pageId: string; step: ViewStep; words: string },
 ): ViewChoice[] | null {
+  if (step.is === "website") {
+    const address = embedAddress(typedAddress(addressInCode(words)));
+    return address !== null && isElsewhere(address)
+      ? [{ kind: "website", id: "website", address }]
+      : [];
+  }
   if (step.is === "views") {
     if (!known.setup) return null;
     const asked = fold(words.trim());

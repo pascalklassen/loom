@@ -3892,6 +3892,18 @@ export const de = {
       gettingPicture: "Das Bild wird geholt …",
       picture: "Bild",
     },
+    embed: {
+      ask: "Adresse einer Website",
+      example: "Füg die Adresse einer Website oder eines Videos ein, oder tipp sie.",
+      wrong: "Das kann Loom hier nicht zeigen. Eine Adresse sieht aus wie https://example.com.",
+      show: "{{site}} zeigen",
+      showHere: "Hier zeigen",
+      asked: "Vorher nimmt Loom keinen Kontakt zu {{site}} auf.",
+      besideBlock: "Diese Website ist nicht zu sehen, solange daneben ein eigener Block läuft.",
+      hide: "Website ausblenden",
+      height: "Höhe",
+      heights: { low: "Niedrig", medium: "Mittel", high: "Hoch" },
+    },
     picture: {
       showLarge: "Groß anzeigen",
       dragWidth: "Ziehen, um die Breite zu ändern",
@@ -4101,6 +4113,7 @@ export const de = {
       view: "Ansicht einer Datenbank",
       "new-row": "Button für neue Zeilen",
       "custom-block": "Eigener Block",
+      embed: "Einbettung",
     },
     kindWords: {
       text: "absatz einfach",
@@ -4130,6 +4143,7 @@ export const de = {
       view: "tabelle board aufgaben",
       "new-row": "eintrag formular datenbank hinzufügen",
       "custom-block": "widget app werkzeug claude",
+      embed: "website webseite video karte youtube iframe embed",
     },
     date: { name: "Datum" },
     synced: {

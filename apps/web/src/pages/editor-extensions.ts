@@ -45,6 +45,7 @@ import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
 import { columnsView } from "./columns-view.ts";
 import { DateInTextView } from "./date-in-text.tsx";
+import { EmbedView } from "./embed-view.tsx";
 import { fetchingPictures } from "./fetching-pictures.ts";
 import { linesSaid } from "./lines-said.ts";
 import { LineBreaks } from "./line-breaks.ts";
@@ -141,6 +142,7 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   columns: viewed(columnsView),
   picture: viewed(ReactNodeViewRenderer(PictureView, { className: "picture", stopEvent })),
   file: viewed(ReactNodeViewRenderer(AttachedFileView, { className: "attached-file", stopEvent })),
+  embed: viewed(ReactNodeViewRenderer(EmbedView, { className: "attached-file", stopEvent })),
 };
 
 const linkNames = new Set(linkBlocks.map(({ name }) => name));

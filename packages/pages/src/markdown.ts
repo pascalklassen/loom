@@ -25,6 +25,7 @@ import {
 } from "./attachment-blocks.ts";
 import { pageBlocks } from "./blocks.ts";
 import { dateNode, dateValueIn, dateValueOf } from "./dates-in-text.ts";
+import { embedIn } from "./embed-block.ts";
 import { pageSchema } from "./format.ts";
 import { Highlight, withSignsAsWords } from "./highlight.ts";
 import { LineBreakAlone } from "./line-break.ts";
@@ -443,6 +444,10 @@ function made(kind: NodeType, attrs: JSONContent["attrs"], content: Node[]): Nod
 function asLines(node: Node): Node[] {
   const attachment = wordsOfAttachment(node);
   if (attachment) return attachment.split("\n").map((words) => paragraph(pageSchema.text(words)));
+  const website = embedIn(node)?.address;
+  if (website) {
+    return [paragraph(pageSchema.text(website, [pageSchema.mark("link", { href: website })]))];
+  }
   const database = aboutIn(node);
   // Where only lines can be, a link to its Page is what is left of a View, a button or a Custom block.
   if (database !== null) return [paragraph(linkNode(pageSchema, { kind: "page", id: database }))];

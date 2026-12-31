@@ -2,8 +2,8 @@
 // it is loaded.
 
 import { join } from "node:path";
-import { app, shell, type BrowserWindow, type WebPreferences } from "electron";
-import { isPlace, mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
+import { app, shell, type BrowserWindow, type Session, type WebPreferences } from "electron";
+import { isPlace, mayHave, mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
 
 export function pagePreferences(): WebPreferences {
   return {
@@ -47,6 +47,16 @@ export function keepInLoom(
     });
     webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   });
+}
+
+/** Electron grants whatever any page asks for, unless it is told otherwise. */
+export function keepPermissions(session: Session, origin: () => string): void {
+  session.setPermissionRequestHandler((_page, permission, answer, { requestingUrl }) =>
+    answer(mayHave(permission, requestingUrl, origin())),
+  );
+  session.setPermissionCheckHandler((_page, permission, requestingOrigin) =>
+    mayHave(permission, requestingOrigin, origin()),
+  );
 }
 
 /** The app's icon, from the web build's: installed beside it, else in the checkout. */

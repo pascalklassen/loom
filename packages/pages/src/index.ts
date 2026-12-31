@@ -15,6 +15,16 @@ export {
   withWidth,
 } from "./column-widths.ts";
 export * from "./dates-in-text.ts";
+export {
+  embedAddress,
+  embedHeights,
+  embedIn,
+  siteOf,
+  type EmbedAttrs,
+  type EmbedHeight,
+} from "./embed-block.ts";
+export * from "./embed-frame.ts";
+export { addressInCode, embeddedAs, type Embedded } from "./embedded-sites.ts";
 export * from "./format.ts";
 export { glanceAt } from "./glance.ts";
 export { leafWords } from "./leaf-words.ts";

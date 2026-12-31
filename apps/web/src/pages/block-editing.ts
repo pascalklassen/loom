@@ -3,7 +3,7 @@
 // is drawn for it is in add-list.tsx and block-grip.tsx.
 
 import type { DatabaseSetup, Page, View } from "@loom/contract";
-import { aboutIn, dateNode, linkNode } from "@loom/pages";
+import { aboutIn, dateNode, linkNode, type TextRange } from "@loom/pages";
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node, Schema } from "@tiptap/pm/model";
@@ -52,6 +52,7 @@ import { isOpen } from "./folds.ts";
 import { putInLine, takesLink } from "./link-editing.ts";
 import { openingItself } from "./date-in-text.tsx";
 import type { PagesAround } from "./linked-pages.ts";
+import { useShownWebsites } from "./shown-websites.ts";
 import { cellIn, moveLine, selectedLine } from "./table-editing.ts";
 import type { DatabasesAround, ViewChoice, ViewStep } from "./view-choices.ts";
 
@@ -167,6 +168,10 @@ export function pick(view: EditorView, choice: AddChoice, around: AroundBlocks):
       return putNode(view, adding, ({ nodes }) =>
         nodes["customBlock"]!.create({ block: choice.id }),
       );
+    case "website":
+      // Whoever puts one in wants to see it.
+      useShownWebsites.getState().show(choice.address);
+      return putNode(view, adding, embedNode(choice.address));
     case "new-database":
       if (choice.withheld === null) makeDatabase(view, choice.title, around.databases);
   }
@@ -202,6 +207,36 @@ const newRowNode =
   (databaseId: string) =>
   ({ nodes }: Schema) =>
     nodes["newRow"]!.create({ database: databaseId });
+
+const embedNode =
+  (address: string) =>
+  ({ nodes }: Schema) =>
+    nodes["embed"]!.create({ address });
+
+/**
+ * Whether these words are all of a line where the website they lead to can stand, and the
+ * line then.
+ */
+export function lineOfLink({ doc }: EditorState, { from, to }: TextRange): Held | null {
+  const $from = doc.resolve(from);
+  const { parent, depth } = $from;
+  if (parent.type.name !== "paragraph" || $from.start() !== from || $from.end() !== to) return null;
+  const index = $from.index(depth - 1);
+  const fits = $from
+    .node(depth - 1)
+    .canReplaceWith(index, index + 1, doc.type.schema.nodes["embed"]!);
+  return fits ? { from: $from.before(), to: $from.after() } : null;
+}
+
+/** Shows the website a link leads to, in the place of its line. */
+export function showWebsite(view: EditorView, line: Held, address: string): void {
+  const { tr, schema } = view.state;
+  useShownWebsites.getState().show(address);
+  tr.delete(line.from + 1, line.to - 1);
+  put(tr, held(tr, line.from)!, embedNode(address)(schema));
+  view.dispatch(closeHistory(tr).scrollIntoView());
+  view.focus();
+}
 
 /** A View set up as this one is now, in place of what was typed. */
 function putView(view: EditorView, databaseId: string, from: View): void {

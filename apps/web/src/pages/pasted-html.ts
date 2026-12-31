@@ -42,6 +42,7 @@ export function cleaned(html: string, has: Has, pictures: PastedPicture[] = []):
 export function cleanedToLines(html: string, has: Has, { lists }: { lists: boolean }): string {
   const body = read(html);
   clean(body, has, []);
+  for (const own of body.querySelectorAll("[data-embed]")) own.removeAttribute("data-embed");
   // No picture stands in a line, so its name does.
   for (const own of body.querySelectorAll("[data-attachment]")) {
     renamed(own, "p").textContent = own.getAttribute("alt") || own.getAttribute("data-name");
@@ -204,6 +205,7 @@ function clean(body: HTMLElement, has: Has, pictures: PastedPicture[]): void {
   const isOwn = body.querySelector("[data-pm-slice]") !== null;
   for (const each of body.querySelectorAll(nothingToRead)) each.remove();
   if (!isOwn) {
+    for (const each of body.querySelectorAll("[data-embed]")) each.removeAttribute("data-embed");
     for (const each of body.querySelectorAll("[data-attachment]")) {
       each.removeAttribute("data-attachment");
     }

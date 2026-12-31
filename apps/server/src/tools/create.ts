@@ -25,7 +25,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { linkToPage, neverToTest } from "./content.ts";
 import { coverFrom, coversBrought } from "./cover.ts";
 import { iconIn } from "./icon.ts";
-import { aboutFiles, filesPlaced, placed } from "./placed.ts";
+import { aboutEmbeds, aboutFiles, filesPlaced, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
 import { lookFirst } from "./look-at-page.ts";
 import { looksMissing, newStyle } from "./page-look.ts";
@@ -71,7 +71,7 @@ const aboutBlocks =
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block, and ==words== are highlighted. A quote whose first line starts with an emoji is a callout: “> 💡 …”. Both hold lines and lists alone. ${aboutSections} ${aboutSynced} ${aboutDates} ${aboutFiles} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${aboutBlocks} ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block, and ==words== are highlighted. A quote whose first line starts with an emoji is a callout: “> 💡 …”. Both hold lines and lists alone. ${aboutSections} ${aboutSynced} ${aboutDates} ${aboutFiles} ${aboutEmbeds} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${aboutBlocks} ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(

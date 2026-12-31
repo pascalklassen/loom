@@ -3872,6 +3872,18 @@ export const en = {
       gettingPicture: "Getting the picture…",
       picture: "Picture",
     },
+    embed: {
+      ask: "Address of a website",
+      example: "Paste or type the address of a website or a video.",
+      wrong: "Loom can't show that here. An address looks like https://example.com.",
+      show: "Show {{site}}",
+      showHere: "Show it here",
+      asked: "Loom doesn't contact {{site}} before you press.",
+      besideBlock: "This website doesn't show while a Custom block runs beside it.",
+      hide: "Hide the website",
+      height: "Height",
+      heights: { low: "Low", medium: "Medium", high: "High" },
+    },
     picture: {
       showLarge: "Show large",
       dragWidth: "Drag to change the width",
@@ -4077,6 +4089,7 @@ export const en = {
       view: "View of a Database",
       "new-row": "Button for new rows",
       "custom-block": "Custom block",
+      embed: "Embed",
     },
     kindWords: {
       text: "paragraph plain",
@@ -4106,6 +4119,7 @@ export const en = {
       view: "table board database tasks",
       "new-row": "add entry form database",
       "custom-block": "widget app tool claude",
+      embed: "website video map youtube iframe",
     },
     date: { name: "Date" },
     synced: {

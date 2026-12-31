@@ -167,6 +167,44 @@ test("nothing a hostile block tries gets out of its frame", async ({ app, window
   }
 });
 
+test("a block can't have a website shown, by the frame Loom shows those in", async ({ window }) => {
+  // One such frame stands beside the block, which tells it and every other what to show, and
+  // then leads its own frame to the page of it.
+  const site = `{ type: "show-website", source: "https://garden.example/?rows=1", saysWhere: true }`;
+  await window.evaluate(
+    `new Promise((loaded) => {
+      const beside = document.createElement("iframe");
+      beside.id = "beside";
+      beside.src = "/embed-frame";
+      beside.onload = loaded;
+      document.body.append(beside);
+    })`,
+  );
+  await window.evaluate(
+    loose(`<script>
+      for (let at = 0; at < parent.length; at += 1) parent[at].postMessage(${site}, "*");
+      parent.postMessage("told", "*");
+      location.href = "/embed-frame?source=https://garden.example/#https://garden.example/";
+    </script>`),
+  );
+  await window.waitForTimeout(1000);
+  const shows = `document.getElementById("beside").contentDocument.querySelectorAll("iframe").length`;
+  expect(await window.evaluate(shows)).toBe(0);
+  expect(await window.evaluate(`document.getElementById("loose").contentWindow.length`)).toBe(0);
+
+  // Loom's own page can, but for a page of Loom's.
+  const tell = (source: string) =>
+    window.evaluate(
+      `document.getElementById("beside").contentWindow.postMessage({ type: "show-website", source: ${source} }, "*")`,
+    );
+  await tell(`location.origin.replace("http:", "https:")`);
+  await tell(`location.origin`);
+  await window.waitForTimeout(200);
+  expect(await window.evaluate(shows)).toBe(0);
+  await tell(`"https://garden.example/"`);
+  await expect.poll(() => window.evaluate(shows)).toBe(1);
+});
+
 test("a block that never ends leaves Loom working", async ({ window }) => {
   // The message goes out before the loop begins: one sent right before it never leaves.
   await window.evaluate(

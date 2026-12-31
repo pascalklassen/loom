@@ -16,6 +16,7 @@ import { Hono } from "hono";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 import { blockFrameHeaders, blockFramePage, blockFrameRoute } from "@loom/blocks";
+import { embedFrameHeaders, embedFramePage, embedFrameRoute } from "@loom/pages";
 import { t } from "@loom/language";
 import { writeFileAtomic } from "./atomic-file.ts";
 import type { Credentials } from "./credentials.ts";
@@ -125,6 +126,9 @@ export async function openFront(options: FrontOptions): Promise<Front> {
 
   // What a custom block runs in. It holds nothing of the person's: Loom hands it the code.
   app.get(blockFrameRoute, (c) => c.body(blockFramePage, 200, { ...blockFrameHeaders }));
+
+  // What a website in a Page is shown in: it takes the address from Loom's own page alone.
+  app.get(embedFrameRoute, (c) => c.body(embedFramePage, 200, { ...embedFrameHeaders }));
 
   options.routes?.(app);
 

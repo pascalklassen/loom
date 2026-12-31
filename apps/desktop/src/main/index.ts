@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { speak, spoken, t } from "@loom/language";
 import { app, dialog, globalShortcut, powerMonitor, session, shell } from "electron";
 import { installHostCapabilities } from "./host-capabilities.ts";
+import { keepPermissions } from "./loom-page.ts";
 import { loomWindows, type LoomWindows } from "./loom-windows.ts";
 import { picturesOf } from "./pictures.ts";
 import { keepQuickNoteShortcut, withWindowReady } from "./quick-note-shortcut.ts";
@@ -76,6 +77,7 @@ async function run(): Promise<void> {
 
   await app.whenReady();
   checkSpelling(session.defaultSession);
+  keepPermissions(session.defaultSession, () => appOrigin);
 
   const server = new ServerHost({
     entry: serverEntry(),

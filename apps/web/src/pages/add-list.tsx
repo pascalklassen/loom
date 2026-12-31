@@ -4,10 +4,11 @@
 import { pageTitle, type Project, type Page } from "@loom/contract";
 import { layoutName } from "@loom/databases";
 import { t } from "@loom/language";
+import { siteOf } from "@loom/pages";
 import { Withheld } from "@loom/ui/components/withheld";
 import { useQuery } from "@tanstack/react-query";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Plus } from "lucide-react";
+import { Globe, Plus } from "lucide-react";
 import { use, type ReactNode, type RefObject } from "react";
 import { AskButton } from "../blocks/custom-block.tsx";
 import { databaseQuery } from "../databases/database-query.ts";
@@ -71,7 +72,7 @@ export function AddList({
         ? t("pages.add.block")
         : step.is === "views"
           ? t("pages.add.startFromView", { title: titleIn(pages, step.of) })
-          : t(step.is === "blocks" ? "pages.add.pickBlock" : "pages.add.pickDatabase"),
+          : t(asks[step.is]),
     options: (choices ?? []).map((choice) =>
       optionOf(choice, { projects, here, noPage: around.pages.whyNoPage() }),
     ),
@@ -100,7 +101,11 @@ export function AddList({
       aria-busy={choices === null || undefined}
       className="px-2 py-1 text-muted-foreground"
     >
-      {choices === null ? t("pages.add.loadingViews") : t("pages.add.nothing")}
+      {choices === null
+        ? t("pages.add.loadingViews")
+        : step?.is === "website"
+          ? t(words.trim() ? "pages.embed.wrong" : "pages.embed.example")
+          : t("pages.add.nothing")}
     </p>
   );
   const note = choices?.length ? null : nothing;
@@ -114,6 +119,12 @@ export function AddList({
     </CaretList>
   );
 }
+
+const asks = {
+  databases: "pages.add.pickDatabase",
+  blocks: "pages.add.pickBlock",
+  website: "pages.embed.ask",
+} as const;
 
 const titleIn = (pages: readonly Page[], id: string): string => {
   const page = pages.find((each) => each.id === id);
@@ -173,6 +184,8 @@ function optionOf(
     }
     case "custom-block":
       return named(<PageIcon icon={choice.page.icon} block />, pageTitle(choice.page));
+    case "website":
+      return named(<Globe aria-hidden />, t("pages.embed.show", { site: siteOf(choice.address) }));
     case "view": {
       const { name, layout } = choice.view;
       const what = layoutName(layout);

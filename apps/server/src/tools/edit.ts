@@ -24,7 +24,7 @@ import type { TogetherPages } from "../pages/pages.ts";
 import { asContent, linkToPage, neverToTest } from "./content.ts";
 import { coverForAgent, coverFrom, coversBrought, type ReadyCover } from "./cover.ts";
 import { iconIn } from "./icon.ts";
-import { aboutFiles, placed } from "./placed.ts";
+import { aboutFiles, filesPlaced, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
 import { rememberLines } from "./lines-said.ts";
 import {
@@ -75,8 +75,20 @@ export function editTool(tools: SessionTools): AgentTool {
         tools,
         given.map(({ cover }, index) => ({ about: `Page ${index + 1} of these`, cover })),
       );
+      const values = await filesPlaced(
+        tools,
+        given.map((each, index) => ({
+          about: `Page ${index + 1} of these`,
+          values: each.values,
+          row: () => {
+            const page = sight.pageToChange(each.page);
+            return { page, setup: setupAround(tools.databases, page) };
+          },
+        })),
+      );
       const edits = given.map((each, index) => ({
         ...each,
+        values: values[index],
         passages: each.passages?.map((one) => ({ ...one, new: texts.shift()! })),
         cover: covers[index],
       }));

@@ -2,11 +2,19 @@
 // Where a Formula can't be worked out, Excel's code stands there too, with why on pointing.
 
 import type { Day, Property, StoredValue } from "@loom/contract";
-import { heldValue, optionOf, shownType, valueInWords, type Failure } from "@loom/databases";
+import {
+  filesHeld,
+  heldValue,
+  optionOf,
+  shownType,
+  valueInWords,
+  type Failure,
+} from "@loom/databases";
 import { cn } from "@loom/ui/lib/class-names";
 import { usePageNames } from "../../pages/linked.ts";
 import { Bar, barBeside } from "../row-bars.tsx";
 import { useSaidFrom } from "../shown-rows.ts";
+import { HeldFiles } from "./held-files.tsx";
 import { OptionTag } from "./option-tag.tsx";
 import { wideAsOneLine, wrapping } from "./wrapping.ts";
 
@@ -42,6 +50,8 @@ export function WordsOfValue({
           const option = optionOf(property, id);
           return option ? [<OptionTag key={option.id} option={option} />] : [];
         })
+      ) : shown === "files" ? (
+        <HeldFiles files={filesHeld(value)} named />
       ) : (
         <>
           {bar && <Bar full={bar.full} className="w-20 in-[td]:grow" />}

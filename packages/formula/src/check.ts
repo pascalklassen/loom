@@ -561,7 +561,10 @@ function wayOf(
   reads.property(property.id);
   if (property.type === "formula") return throughFormula(property, token, around);
   if (property.type === "pages") reads.link(property.id, "out");
-  const several = property.type === "tags" || (property.type === "pages" && !property.single);
+  const several =
+    property.type === "tags" ||
+    property.type === "files" ||
+    (property.type === "pages" && !property.single);
   return {
     kind: {
       of: kindOfType[property.type],

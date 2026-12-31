@@ -4,6 +4,7 @@
 // in page.ts (`pageEdit`).
 
 import { z } from "zod";
+import { heldFileText } from "./attachment.ts";
 import { clockTime, longestBefore, mostMinutesBefore } from "./date-value.ts";
 
 /** A day, without a time, as "2026-12-28". */
@@ -20,6 +21,7 @@ export const propertyTypes = [
   "tags",
   "status",
   "pages",
+  "files",
   "formula",
   "button",
   "created",
@@ -36,7 +38,8 @@ export const maxInValue = 1000;
  * A row's value for a Property: a text in one line, a number, `true` for a
  * ticked Checkbox, a day with what else a Date says (date-value.ts), or a web address. Of a Choice and a Status it is the id
  * of one of their options, of Tags a list of those, and of Pages a list of the ids of
- * Pages, some of which may be in the Trash or gone for good. An empty one is
+ * Pages, some of which may be in the Trash or gone for good. Of files it is a list too, each
+ * an Attachment with its name (`heldFile`). An empty one is
  * null, or not there at all; so are an unticked Checkbox and a list of nothing.
  * What a Formula gives is worked out by whoever looks (`@loom/databases`) and is
  * never a value that is kept or sent, nor is when a row was made or last changed: its Page
@@ -46,7 +49,7 @@ export const storedValue = z.union([
   z.number(),
   z.string().max(maxTextValue),
   z.boolean(),
-  z.array(z.uuid()).max(maxInValue),
+  z.array(z.union([z.uuid(), heldFileText])).max(maxInValue),
 ]);
 export type StoredValue = z.infer<typeof storedValue>;
 

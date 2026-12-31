@@ -581,6 +581,8 @@ function faulty(fault: ViewFault): ToolRefusal {
       return noSuchOption(fault.property);
     case "pages":
       return about("Rows can't be sorted by a Pages Property, nor by a Formula that gives Pages.");
+    case "files":
+      return about("Rows can't be sorted by files.");
     case "button":
       return about("Rows can't be sorted by a Button, which holds no value.");
     case "columns":

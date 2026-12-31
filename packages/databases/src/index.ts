@@ -290,6 +290,7 @@ export {
   givesDays,
   isStamp,
   plansDays,
+  filesHeld,
   listIn,
   lookName,
   readTyped,

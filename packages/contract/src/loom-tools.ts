@@ -217,12 +217,12 @@ const givenValue = z.union([
   z.string().max(maxTextValue),
   z.number(),
   z.boolean(),
-  z.array(z.string().max(500)).max(100),
+  z.array(z.string().max(1000)).max(100),
 ]);
 const saysWhenDue =
   "says when each row is due. The person sees every row with a Status that isn't done under All tasks, by that day.";
 const howValues =
-  "A Date is a day such as 2026-12-28, with a time where there is one, 2026-12-28T14:30, and with its end after a slash, 2026-12-28/2026-12-30 or 2026-12-28T14:30/2026-12-28T15:30; a reminder of this one Date's own follows it after a space, 2026-12-28T14:30 -30m for 30 minutes before its time or 2026-12-28 -1dT18:00 for 18:00 the day before, only if the person asked for one, and a new value without it takes it away; a Checkbox true or false, a Number a number, a Web address the address; a Choice or a Status is the name of one of its values, Tags a list of such names, Pages a list of addresses such as /pages/<id>; null for empty.";
+  "A Date is a day such as 2026-12-28, with a time where there is one, 2026-12-28T14:30, and with its end after a slash, 2026-12-28/2026-12-30 or 2026-12-28T14:30/2026-12-28T15:30; a reminder of this one Date's own follows it after a space, 2026-12-28T14:30 -30m for 30 minutes before its time or 2026-12-28 -1dT18:00 for 18:00 the day before, only if the person asked for one, and a new value without it takes it away; a Checkbox true or false, a Number a number, a Web address the address; a Choice or a Status is the name of one of its values, Tags a list of such names, Pages a list of addresses such as /pages/<id>; files a list of all that the row is to hold, each by its address as read gives it, /attachments/…, or a new one by its path, as in a text; null for empty.";
 const values = z.record(propertyName, givenValue.nullable());
 
 const optionName = z.string().max(maxOptionName);
@@ -306,7 +306,7 @@ const hidden = z
 const newProperty = z.strictObject({
   name: propertyName,
   type: propertyType.describe(
-    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value. “created” and “edited” say when each row was made and last changed, day and time, for the rows that are there too: Loom notes that itself, and it is there to show, filter and sort by.",
+    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. “files” holds pictures and other files, any number of them. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value. “created” and “edited” say when each row was made and last changed, day and time, for the rows that are there too: Loom notes that itself, and it is there to show, filter and sort by.",
   ),
   choices: z
     .array(z.union([optionName, z.strictObject({ name: optionName, colour: colourOfOption })]))

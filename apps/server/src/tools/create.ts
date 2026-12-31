@@ -25,7 +25,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { linkToPage, neverToTest } from "./content.ts";
 import { coverFrom, coversBrought } from "./cover.ts";
 import { iconIn } from "./icon.ts";
-import { aboutFiles, placed } from "./placed.ts";
+import { aboutFiles, filesPlaced, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
 import { lookFirst } from "./look-at-page.ts";
 import { looksMissing, newStyle } from "./page-look.ts";
@@ -78,8 +78,17 @@ export function createTool(tools: SessionTools): AgentTool {
         tools,
         wanted.map(({ cover }, index) => ({ about: `Page ${index + 1} of these`, cover })),
       );
+      const valuesPlaced = await filesPlaced(
+        tools,
+        wanted.map((each, index) => ({
+          about: `Page ${index + 1} of these`,
+          values: each.values,
+          row: () => ({ setup: setupAround(databases, sight.place(each.in)) }),
+        })),
+      );
       const asked = wanted.map((each, index) => ({
         ...each,
+        values: valuesPlaced[index],
         text: texts[index]!,
         cover: covers[index],
       }));

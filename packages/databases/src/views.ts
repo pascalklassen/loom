@@ -80,6 +80,8 @@ export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
   // A Task always has one.
   status: ["is", "not"],
   pages: ["empty", "filled"],
+  // By their names.
+  files: ["contains", "lacks", "empty", "filled"],
   // One that works is asked as what it gives (`shownType`).
   formula: [],
   button: [],
@@ -178,10 +180,10 @@ export type ViewFault =
   /** `tests` are what can be asked of it. */
   | { is: "test"; property: Property; tests: readonly ConditionTest[] }
   /**
-   * It has no such value, or it sorts by Pages or a Button, or its board would have no
+   * It has no such value, or it sorts by Pages, files or a Button, or its board would have no
    * columns from it, or its calendar no days.
    */
-  | { is: "value" | "pages" | "button" | "columns" | "days"; property: Property }
+  | { is: "value" | "pages" | "files" | "button" | "columns" | "days"; property: Property }
   /**
    * It compares with no number or day, looks for no words, its rows can't be grouped by it or
    * stand under each other by it, or it has no such total.
@@ -232,6 +234,8 @@ function faultInWords(fault: ViewFault): string {
       return t("databases.faults.value", { property });
     case "pages":
       return t("databases.faults.pages", { property });
+    case "files":
+      return t("databases.faults.files", { property });
     case "button":
       return t("databases.faults.button", { property });
     case "columns":
@@ -431,11 +435,12 @@ function fitsIn({ setup, view, ...at }: Omit<Viewed, "valuesOf">): (values: RowV
 
 // -- sorting
 
-/** Of Pages there may be several, whose titles say nothing about the row; a Formula has to work. */
+/** Of Pages and files there may be several, whose names say nothing about the row; a Formula has to work. */
 export const isSortable = (property: Pick<Property, "type"> & Gives): boolean =>
   unsorted[shownType(property)] === undefined;
-const unsorted: Partial<Record<PropertyType, "pages" | "button" | "broken">> = {
+const unsorted: Partial<Record<PropertyType, "pages" | "files" | "button" | "broken">> = {
   pages: "pages",
+  files: "files",
   button: "button",
   formula: "broken",
 };
@@ -449,6 +454,7 @@ const wrapping: ReadonlySet<PropertyType | "broken"> = new Set([
   "choice",
   "tags",
   "pages",
+  "files",
 ]);
 /** The columns whose words go on in a next line: the titles' and those of Properties. */
 export const wrappedIn = (

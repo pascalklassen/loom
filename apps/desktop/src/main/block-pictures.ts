@@ -17,8 +17,14 @@ const tallest = 2000;
 /** The page itself gives up on a block after eight seconds. */
 const longestMs = 15_000;
 
-export async function pictureBlock(pageId: string, origin: () => string): Promise<DrawnBlock> {
-  const drawn = await Promise.all(views.map((each) => pictureOf(pageId, each, origin)));
+/** What is drawn: a block, and the rows it is given as JSON, or null. */
+interface Asked {
+  pageId: string;
+  rows: string | null;
+}
+
+export async function pictureBlock(asked: Asked, origin: () => string): Promise<DrawnBlock> {
+  const drawn = await Promise.all(views.map((each) => pictureOf(asked, each, origin)));
   return {
     pictures: drawn.flatMap(({ picture }) => (picture ? [picture] : [])),
     troubles: [...new Set(drawn.flatMap(({ troubles }) => troubles))],
@@ -26,7 +32,7 @@ export async function pictureBlock(pageId: string, origin: () => string): Promis
 }
 
 async function pictureOf(
-  pageId: string,
+  { pageId, rows }: Asked,
   { view, side, width }: (typeof views)[number],
   origin: () => string,
 ) {
@@ -45,7 +51,7 @@ async function pictureOf(
     keepInLoom(window, origin, () => {});
     const page = window.webContents;
     await window.loadURL(`${origin()}/block-picture.html?page=${pageId}&side=${side}`);
-    const { height, troubles } = (await page.executeJavaScript("blockDrawn")) as {
+    const { height, troubles } = (await page.executeJavaScript(`drawBlock(${rows})`)) as {
       height: number;
       troubles: string[];
     };

@@ -1,13 +1,14 @@
 // The page of a window nobody sees (block-picture.html), in which the desktop app takes
 // pictures of a Custom block for the agent that wrote it
 // (apps/desktop/src/main/block-pictures.ts). `?page=` names the block and `?side=` the side of
-// the Theme. `blockDrawn` says when to take one, how tall it is and what failed.
+// the Theme. `drawBlock` is called with the rows it draws, and says when to take a picture, how
+// tall it is and what failed.
 
 // First: configures zod before any imported module builds a schema.
 import "../zod-config.ts";
 import "../language.ts";
 import "@loom/ui/styles.css";
-import type { FromBlock } from "@loom/blocks";
+import type { BlockRows, FromBlock } from "@loom/blocks";
 import { blockCode, readPage } from "@loom/pages";
 import { applyAppearance } from "@loom/ui/lib/document-theme";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -26,7 +27,7 @@ interface Drawn {
   troubles: string[];
 }
 declare global {
-  var blockDrawn: Promise<Drawn>;
+  var drawBlock: (rows: BlockRows | null) => Promise<Drawn>;
 }
 
 /** For a chart to grow and a fault to come up, from the last change of its height on. */
@@ -34,9 +35,9 @@ const settlesMs = 700;
 /** One that never comes to rest has its picture taken as it is by then. */
 const longestMs = 8000;
 
-globalThis.blockDrawn = draw();
+globalThis.drawBlock = draw;
 
-async function draw(): Promise<Drawn> {
+async function draw(rows: BlockRows | null): Promise<Drawn> {
   const asked = new URLSearchParams(location.search);
   const queryClient = createQueryClient();
   followLook(queryClient);
@@ -69,6 +70,7 @@ async function draw(): Promise<Drawn> {
           <LockedFrame
             code={code}
             title=""
+            rows={rows ?? undefined}
             onTrouble={(trouble) => note(troubles, trouble)}
             onHeight={onHeight}
           />

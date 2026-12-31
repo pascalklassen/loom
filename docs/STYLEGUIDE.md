@@ -668,6 +668,9 @@ no Save button and nothing that says "saved".
   written as; it never waits.
 - "Copy link" is in the "…" of whatever opens as a page, and in Code in the menu of a
   file and of the selected lines. Pasted into a Page, the address becomes such a link.
+- "Copy as Markdown" stands under "Copy link" for a Page (`copy-page.ts`): what its file in
+  an export says, with links and pictures that lead into Loom. The text comes from the
+  server, so the toast says "Copying…" first, and why when nothing was copied.
 - Resting on a link to a website shows its address with Copy, Edit and Remove
   (`link-card.tsx`), and in an old Version with Copy alone. A click opens it. Words
   that are selected have the bar, and no card.

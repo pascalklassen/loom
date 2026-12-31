@@ -31,6 +31,7 @@ import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { useFocusBack } from "../use-focus-back.ts";
 import { useStartWorkspace } from "../workspaces/start-from-page.tsx";
 import { workspacesQuery } from "../workspaces/workspaces-query.ts";
+import { copyMarkdownItem } from "./copy-page.ts";
 import { closeHistory, openHistory } from "./history-place.ts";
 import { askWhereTo } from "./move-page-store.ts";
 import { askRepeat } from "../repeats/repeat-store.ts";
@@ -109,6 +110,7 @@ export function PageMenu({
                   : []),
               ]),
           copyLinkItem(router, pageLink(page)),
+          copyMarkdownItem(router.options.context.queryClient, page),
           ...(code
             ? [
                 {

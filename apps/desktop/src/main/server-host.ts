@@ -5,7 +5,13 @@
 
 import { randomUUID } from "node:crypto";
 import { utilityProcess, type UtilityProcess } from "electron";
-import { serverToHost, type HostToServer, type ServerToHost, type Settings } from "@loom/contract";
+import {
+  serverToHost,
+  type DrawnBlock,
+  type HostToServer,
+  type ServerToHost,
+  type Settings,
+} from "@loom/contract";
 
 export interface ServerInfo {
   port: number;
@@ -20,6 +26,8 @@ export interface ServerHostOptions {
   extraArgs: readonly string[];
   /** The language Loom speaks, before anything else and whenever that changes. */
   onLanguage: (language: Settings["language"]) => void;
+  /** Takes pictures of a Custom block, for the agent that wrote it. */
+  drawBlock: (pageId: string) => Promise<DrawnBlock>;
   /** Called after every start, the first included, before anything else talks to it. */
   onReady: (info: ServerInfo) => Promise<void> | void;
 }
@@ -89,6 +97,20 @@ export class ServerHost {
           }, reject);
         } else if (message.data.type === "language") {
           this.#options.onLanguage(message.data.language);
+        } else if (message.data.type === "draw-block") {
+          const { requestId, pageId } = message.data;
+          void this.#options
+            .drawBlock(pageId)
+            .catch((error: unknown) => {
+              console.error("[desktop] No pictures of a Custom block:", error);
+              return null;
+            })
+            .then((drawn) => {
+              const answer: HostToServer = { type: "drawn-block", requestId, drawn };
+              // As in #request: there is no target origin.
+              // oxlint-disable-next-line unicorn/require-post-message-target-origin
+              if (this.#child === child) child.postMessage(answer);
+            });
         } else if (message.data.type === "refused") {
           this.#stopping = true;
           const error = new ServerRefusedError(message.data.reason);
@@ -128,7 +150,7 @@ export class ServerHost {
     return reply.token;
   }
 
-  #request(type: Exclude<HostToServer["type"], "clock">): Promise<ServerToHost> {
+  #request(type: Exclude<HostToServer["type"], "clock" | "drawn-block">): Promise<ServerToHost> {
     const child = this.#child;
     if (!child) return Promise.reject(new Error("The server is not running"));
     const requestId = randomUUID();

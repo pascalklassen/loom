@@ -15,6 +15,7 @@ import {
   session,
   shell,
 } from "electron";
+import { pictureBlock } from "./block-pictures.ts";
 import { installHostCapabilities } from "./host-capabilities.ts";
 import { appIcon, keepInLoom, loadWithRetry, pagePreferences } from "./loom-page.ts";
 import { keepQuickNoteShortcut, withWindowReady } from "./quick-note-shortcut.ts";
@@ -97,6 +98,7 @@ async function run(): Promise<void> {
       speak(language);
       shellUi?.say();
     },
+    drawBlock: (pageId) => pictureBlock(pageId, () => appOrigin),
     onReady: async (info) => {
       appOrigin = devOrigin ?? `http://127.0.0.1:${info.port}`;
       await setSessionCookie(appOrigin, info);

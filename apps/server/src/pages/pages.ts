@@ -12,7 +12,7 @@
 // often it is sent (`page_copies`).
 
 import { randomUUID } from "node:crypto";
-import type { Node } from "@tiptap/pm/model";
+import type { Fragment, Node } from "@tiptap/pm/model";
 import { Step } from "@tiptap/pm/transform";
 import {
   between,
@@ -63,6 +63,7 @@ import {
 import { t } from "@loom/language";
 import {
   emptyPage,
+  evened,
   formatAfter,
   glanceAt,
   migratePage,
@@ -73,9 +74,12 @@ import {
   pagesLinkedIn,
   readPage,
   stepAtEnd,
+  stepsBeside,
   stepsBetween,
+  syncedIn,
   type PageDoc,
   type PageMigration,
+  withSynced,
 } from "@loom/pages";
 import { withAtEnd } from "@loom/pages/passages";
 import {
@@ -245,7 +249,8 @@ export interface ChangedBy extends MadeBy {
 
 /** What to change: the text by steps on its newest version, or what is beside it. */
 export type Edit =
-  | { type: "steps"; steps: readonly Step[] }
+  /** `synced` where it only follows from what was written in a synced block in another Page. */
+  | { type: "steps"; steps: readonly Step[]; synced?: true }
   | { type: "value"; property: string; value: StoredValue | null; settled?: true | undefined }
   | SetupChange
   | { type: "title"; title: string }
@@ -267,7 +272,10 @@ interface Saved {
   relinked: boolean;
   /** Other Pages whose place it changed. */
   along: readonly Page[];
-  /** Whether it is of a row that is away (`#saveAway`): it is no part of the act. */
+  /**
+   * Whether it is no part of the act: of a row that is away (`#saveAway`), or of another Page
+   * with a synced block that was written in. Undo of the act brings that along by itself.
+   */
   away?: true;
 }
 
@@ -1214,7 +1222,18 @@ export class Pages {
     /** What of a Database is back, and the name it got. */
     const isBack: CameBack[] = [];
     const linkName = (to: LinkTarget) => this.#linkName(to);
-    const change: Settling = (pageId, edit, passOver) => {
+    /** The texts as they were when it was found out what goes back in them. */
+    const texts = new Map<string, Node>();
+    const change: Settling = (pageId, asked, passOver) => {
+      let edit = asked;
+      const was = texts.get(pageId);
+      const now = was && edit.type === "steps" ? this.#docOf(this.#row(pageId)) : was;
+      // What another Page got back may have come into a synced block of this one by now.
+      if (edit.type === "steps" && was && now && !now.eq(was)) {
+        const steps = stepsBeside(now, was, withSteps(was, edit.steps));
+        if (steps.length === 0) return;
+        edit = { ...edit, steps };
+      }
       // One in the Trash goes by the name it has there.
       const name = comesBack(edit) && (edit.to === false ? this.#nameOf(edit) : edit.to.name);
       make(pageId, edit, passOver);
@@ -1247,7 +1266,9 @@ export class Pages {
         hasTemplates: () => this.#rows("parent_id = ? AND template = id", pageId).length > 0,
         othersFilledIn: (id, optionId) => this.#othersFilledIn(id, first, ours, optionId),
       } satisfies AboutPage;
-      const since = this.#history.since(this.#readableRow(pageId), first, isOurs);
+      const row = this.#readableRow(pageId);
+      texts.set(pageId, this.#docOf(row));
+      const since = this.#history.since(row, first, isOurs);
       toTakeBack.set(pageId, { since, about });
     }
     for (const [pageId, back] of takenBackTogether(toTakeBack, this.#elsewhere(ours))) {
@@ -1475,7 +1496,7 @@ export class Pages {
       wide = false,
       block = false,
       style,
-      doc = readPage(emptyPage()),
+      doc: written = readPage(emptyPage()),
       setup,
       dayProperty,
       values,
@@ -1490,6 +1511,9 @@ export class Pages {
     }: NewPage,
     by: ChangedBy,
   ): Saved {
+    const { text: doc } = evened({ before: null, steps: [], after: written }, (each) =>
+      this.#synced(each, id),
+    );
     const place = this.#placeOf({ in: where });
     const [holder] = this.#there(place.parentId);
     if (template && !(holder ? holder.database : place.workspaceId === null)) {
@@ -2069,6 +2093,7 @@ export class Pages {
           const following = reason?.type === "restored" ? along : by;
           const settle: Settling = (row, value) => void save(row, value, following);
           this.#settleAfter(pageId, saved.change, settle, passOver);
+          if (edit.type === "steps") this.#evenOut(saved, edit.steps, by, save);
           return saved;
         },
         tx,
@@ -2129,7 +2154,9 @@ export class Pages {
       edit.type === "steps" ||
       edit.type === "title" ||
       (edit.type === "icon" && by.client !== null);
-    if (by.by.kind !== "person" || !stillTaken) this.#refuseInTrash(row);
+    // So that a synced block says the same in there too, should it come out again.
+    const isSynced = edit.type === "steps" && edit.synced;
+    if (!isSynced && (by.by.kind !== "person" || !stillTaken)) this.#refuseInTrash(row);
     if (edit.type === "moved") return this.#saveMove(tx, row, edit.to, by);
     if (row.format !== this.#format) throw fromNewerLoom();
     let page: Page = { ...fromRow(row), updatedAt: this.#now() };
@@ -2207,7 +2234,15 @@ export class Pages {
       ? pagesWithValue(tx, kept.id).map((id) => fromRow(this.#row(id)))
       : [];
     const texts = doc && docBefore ? { doc, docBefore } : {};
-    return { page, ...texts, version, ...after, relinked, along };
+    return {
+      page,
+      ...texts,
+      version,
+      ...after,
+      relinked,
+      along,
+      ...(isSynced ? { away: true } : {}),
+    };
   }
 
   /**
@@ -2347,6 +2382,67 @@ export class Pages {
   }
 
   /** The Pages a Page links to now, in its text and as a row. */
+  /**
+   * After a change to a text: what was written in a synced block of it goes into every other
+   * place that has the same one, also in the Trash, and one that came in says what it says
+   * there by now.
+   */
+  #evenOut(
+    { page, doc: after, docBefore }: Saved,
+    steps: readonly Step[],
+    { by, turn, reason }: ChangedBy,
+    save: Changing,
+  ): void {
+    if (!after || !docBefore) return;
+    const { text, written } = evened({ before: docBefore, steps, after }, (id) =>
+      this.#synced(id, page.id),
+    );
+    if (!text.eq(after)) {
+      const own = { by, client: null, turn, reason };
+      save(page.id, { type: "steps", steps: stepsBetween(after, text) }, own);
+    }
+    if (written.size === 0) return;
+    const others = this.#db.all<{ id: string }>(
+      `SELECT DISTINCT page_id AS id FROM page_synced
+       WHERE id IN (SELECT value FROM json_each(?)) AND page_id != ?`,
+      JSON.stringify([...written.keys()]),
+      page.id,
+    );
+    for (const { id } of others) {
+      const says = this.#docOf(this.#row(id));
+      const now = stepsBetween(says, withSynced(says, written));
+      if (now.length === 0) continue;
+      save(id, { type: "steps", steps: now, synced: true }, { by, client: null });
+    }
+  }
+
+  /** What a synced block says in any other Page than this one; null where none has it. */
+  #synced(id: string, pageId: string): Fragment | null {
+    const other = this.#db.get<{ id: string }>(
+      "SELECT page_id AS id FROM page_synced WHERE id = ? AND page_id != ? LIMIT 1",
+      id,
+      pageId,
+    );
+    return (other && syncedIn(this.#docOf(this.#row(other.id))).get(id)?.[0]) ?? null;
+  }
+
+  /** The text of an earlier time, with its synced blocks as they are now wherever others have them. */
+  asSyncedNow(pageId: string, text: Node): Node {
+    const says = [...syncedIn(text).keys()].flatMap((id) => {
+      const now = this.#synced(id, pageId);
+      return now ? [[id, now] as const] : [];
+    });
+    return withSynced(text, new Map(says));
+  }
+
+  /** The Pages that a synced block stands in, but for those in the Trash. */
+  withSyncedBlock(id: string): string[] {
+    return this.#rows(
+      `NOT ${pageInTrash} AND id IN (SELECT page_id FROM page_synced WHERE id = ?)`,
+      id,
+    ).map((row) => row.id);
+  }
+
   #linksOf(pageId: string): string[] {
     return JSON.parse(
       this.#db.get<{ links_to: string }>(`SELECT ${linkedIds} FROM pages WHERE id = ?`, pageId)!

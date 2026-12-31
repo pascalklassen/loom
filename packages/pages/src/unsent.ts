@@ -94,7 +94,17 @@ export function stepsOnto(
   const ours = sameFormat
     ? steps.map((step) => Step.fromJSON(pageSchema, step))
     : wordSteps(was, readPage(migratePage(after, format, migrations)));
-  const theirs = stepsIn(changes, was, now) ?? wordSteps(was, now);
+  return moved(was, ours, stepsIn(changes, was, now) ?? wordSteps(was, now));
+}
+
+/** The steps that do to the text as it is `now` what led from `before` to `after`, beside what others did to it. */
+export const stepsBeside = (now: Node, before: Node, after: Node): Step[] =>
+  now.eq(before)
+    ? stepsBetween(before, after)
+    : moved(before, wordSteps(before, after), wordSteps(before, now));
+
+/** `ours` as they are to be made after `theirs`, both of which start at `was`. */
+function moved(was: Node, ours: readonly Step[], theirs: readonly Step[]): Step[] {
   let state = EditorState.create({ doc: was, plugins: [collab({ version: 0, clientID: "ours" })] });
   state = state.apply(withSteps(state.tr, ours));
   const theirNames = theirs.map(() => "theirs");

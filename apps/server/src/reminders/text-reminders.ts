@@ -14,6 +14,8 @@ export interface SaidInText {
   /** The Date's day. */
   day: Day;
   moment: Moment;
+  /** The synced block it stands in; null where the text has it outside of one. */
+  synced: string | null;
 }
 
 /** No more of a line than a message has room for. */
@@ -21,7 +23,12 @@ const longestLine = 140;
 
 /** Keeps those of a text, in the transaction that saves it. */
 export function keepTextReminders(tx: WriteTransaction, pageId: string, doc: Node): void {
-  const values = JSON.stringify(remindersIn(doc).map(({ value }) => value));
+  const byValue = Map.groupBy(remindersIn(doc), ({ value }) => value);
+  const reminders = [...byValue].map(([value, all]) => {
+    const isOutside = all.some(({ synced }) => synced === null);
+    return { value, synced: isOutside ? null : all[0]!.synced };
+  });
+  const values = JSON.stringify([...byValue.keys()]);
   tx.run(
     `DELETE FROM text_reminders
      WHERE page_id = ? AND value NOT IN (SELECT value FROM json_each(?))`,
@@ -29,9 +36,11 @@ export function keepTextReminders(tx: WriteTransaction, pageId: string, doc: Nod
     values,
   );
   tx.run(
-    "INSERT OR IGNORE INTO text_reminders (page_id, value) SELECT ?, value FROM json_each(?)",
+    `INSERT INTO text_reminders (page_id, value, synced)
+     SELECT ?, value ->> 'value', value ->> 'synced' FROM json_each(?) WHERE true
+     ON CONFLICT (page_id, value) DO UPDATE SET synced = excluded.synced`,
     pageId,
-    values,
+    JSON.stringify(reminders),
   );
 }
 
@@ -43,15 +52,27 @@ export const hasTextReminders = (db: Database, today: Day): boolean =>
 /** What became due in texts after `from` and until `to`. */
 export function dueInTexts(db: Database, from: Moment, to: Moment): SaidInText[] {
   return db
-    .all<{ page: string; value: string }>(
-      `SELECT page_id AS page, value FROM text_reminders
-       WHERE substr(value, 1, 10) >= ? ORDER BY page_id, value`,
+    .all<{ page: string; value: string; synced: string | null }>(
+      `SELECT page_id AS page, value, synced FROM text_reminders
+       JOIN pages ON pages.id = page_id
+       WHERE substr(value, 1, 10) >= ? ORDER BY pages.created_at, page_id, value`,
       to.slice(0, 10),
     )
-    .flatMap(({ page, value }) => {
+    .flatMap(({ page, value, synced }) => {
       const moment = dueAt({}, value, from, to);
-      return moment === null ? [] : [{ page, day: spanOf(value)!.from, moment }];
+      return moment === null ? [] : [{ page, day: spanOf(value)!.from, moment, synced }];
     });
+}
+
+/** Of what stands in a synced block only what its first Page says: the others say the same. */
+export function onceEach(said: readonly SaidInText[]): SaidInText[] {
+  const first = new Map<string, string>();
+  return said.filter(({ page, day, moment, synced }) => {
+    if (synced === null) return true;
+    const what = `${synced} ${day} ${moment}`;
+    if (!first.has(what)) first.set(what, page);
+    return first.get(what) === page;
+  });
 }
 
 /** What a text says of one day now, by the moments it was reminded at; null once none of it stands there. */

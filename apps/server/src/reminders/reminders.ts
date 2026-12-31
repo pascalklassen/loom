@@ -43,7 +43,13 @@ import type { Notifier } from "../notifications/notifier.ts";
 import type { PageChanged, Pages } from "../pages/pages.ts";
 import { forThePerson } from "../settings/for-the-person.ts";
 import { dayAt, momentAt } from "../today.ts";
-import { dueInTexts, hasTextReminders, saidOf, type SaidInText } from "./text-reminders.ts";
+import {
+  dueInTexts,
+  hasTextReminders,
+  onceEach,
+  saidOf,
+  type SaidInText,
+} from "./text-reminders.ts";
 import type { Trash } from "../trash/trash.ts";
 
 export interface RemindersOptions {
@@ -175,8 +181,8 @@ export class Reminders {
         [...databases].flatMap((id) =>
           this.#dueIn(id, from, now).filter((each) => keepSaid(tx, each)),
         ),
-        dueInTexts(db, from, now).filter(
-          (each) => this.#text(each.page) && keepSaid(tx, { ...each, property: each.page }),
+        onceEach(dueInTexts(db, from, now).filter(({ page }) => this.#text(page))).filter((each) =>
+          keepSaid(tx, { ...each, property: each.page }),
         ),
       ] as const;
     });

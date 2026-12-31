@@ -2,10 +2,12 @@
 // columns side by side. Both hold blocks as the text itself does. Whether a section is
 // folded shut is no part of the text: each device keeps that (apps/web/src/pages/folds.ts).
 //
-// A third, `styled`, puts blocks in a box that a look of the Page's own draws.
+// A third, `styled`, puts blocks in a box that a look of the Page's own draws. A fourth,
+// `synced`, holds blocks that say the same wherever one with its id stands (synced-blocks.ts).
 //
 // Markdown has a sign for none of them, so they are written as tags on lines of their own, with
-// Markdown between them: `<details>` as GitHub has it, `<columns>` and `<styled>` for Loom alone.
+// Markdown between them: `<details>` as GitHub has it, `<columns>`, `<styled>` and `<synced>`
+// for Loom alone.
 
 import {
   type JSONContent,
@@ -19,6 +21,7 @@ import type { Node as ProseNode } from "@tiptap/pm/model";
 import { areWidths, ownWidths, widthsLike } from "./column-widths.ts";
 
 const styled = "styled";
+const synced = "synced";
 
 /** As many columns as have room for words beside each other. */
 export const mostColumns = 3;
@@ -176,6 +179,45 @@ const Styled = Node.create({
   },
 });
 
+/** How an id is written. A block with another is none. */
+const anId = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
+
+/** Blocks that stand in several Pages: each has them in full, and Loom keeps them the same. */
+const Synced = Node.create({
+  name: synced,
+  group: "block",
+  content: "block+",
+  defining: true,
+  // What is typed beside it doesn't get into the other Pages by Backspace at its edge.
+  isolating: true,
+  addAttributes: () => ({
+    id: {
+      validate: (id: unknown) => {
+        if (typeof id !== "string" || !anId.test(id)) throw new RangeError("This is no id");
+      },
+      rendered: false,
+      parseHTML: (box) => box.dataset["synced"],
+    },
+  }),
+  parseHTML: () => [
+    {
+      tag: "div[data-synced]",
+      getAttrs: (box) => (anId.test(box.dataset["synced"] ?? "") ? null : false),
+    },
+  ],
+  renderHTML: ({ node }) => ["div", { "data-synced": node.attrs["id"] as string }, 0],
+  renderMarkdown: ({ attrs, content = [] }, { renderChildren }) =>
+    [`<synced id="${attrs?.["id"]}">`, ...within(content, renderChildren), "</synced>"].join("\n"),
+  markdownTokenizer: tagged(synced, "synced"),
+  parseMarkdown: (token, helpers) => {
+    const { inside, raw = "" } = token as TaggedToken;
+    const [, id = ""] = /^\s*<synced\s[^<>]*?\bid\s*=\s*["']([^"'<>]*)["']/i.exec(raw) ?? [];
+    const blocks = blocksIn(inside, helpers);
+    // Without an id nothing says what it is the same as.
+    return anId.test(id) ? helpers.createNode(synced, { id }, blocks) : blocks;
+  },
+});
+
 const signs: readonly [string, string][] = [
   ["&", "&amp;"],
   ['"', "&quot;"],
@@ -190,6 +232,20 @@ const outOfTag = (text: string) =>
 export const lookOf = (node: ProseNode | null | undefined): string | null =>
   node?.type.name === styled ? (node.attrs["look"] as string) : null;
 
+/** The id of a block that stands in several Pages; null for any other node. */
+export const syncedIdOf = (node: ProseNode | null | undefined): string | null =>
+  node?.type.name === synced ? (node.attrs["id"] as string) : null;
+
+/** The id of the synced block that a place in a text is in; null in none. */
+export function syncedAround(doc: ProseNode, pos: number): string | null {
+  const $pos = doc.resolve(pos);
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    const id = syncedIdOf($pos.node(depth));
+    if (id !== null) return id;
+  }
+  return null;
+}
+
 /** The names of the looks a text asks for. */
 export function looksIn(doc: ProseNode): Set<string> {
   const found = new Set<string>();
@@ -201,7 +257,7 @@ export function looksIn(doc: ProseNode): Set<string> {
   return found;
 }
 
-export const sectionBlocks = [Fold, FoldTitle, Columns, Column, Styled];
+export const sectionBlocks = [Fold, FoldTitle, Columns, Column, Styled, Synced];
 
 // ---------------------------------------------------------------- as Markdown
 

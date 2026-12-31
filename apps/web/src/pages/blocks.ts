@@ -35,7 +35,7 @@ type Text = Pick<EditorState, "doc" | "selection">;
 const isList = (node: Node): boolean => node.type.isInGroup("list");
 
 /** What holds blocks as the text itself does. */
-const holders = new Set(["doc", "fold", "column", "styled"]);
+const holders = new Set(["doc", "fold", "column", "styled", "synced"]);
 export const holdsBlocks = (node: Node): boolean => holders.has(node.type.name);
 /** Holds lines and lists, and is one block with its lines; an item in it is a block of its own. */
 export const isBox = ({ type }: Node): boolean =>
@@ -45,6 +45,8 @@ const isColumn = ({ type }: Node): boolean => type.name === "column";
 const isColumns = ({ type }: Node): boolean => type.name === "columns";
 /** Blocks in a box that a look of the Page draws. */
 const isStyled = ({ type }: Node): boolean => type.name === "styled";
+/** Around blocks, and nothing more: such a box, or what holds those that stand in other Pages too. */
+const isAroundThem = (node: Node): boolean => isStyled(node) || node.type.name === "synced";
 const isTitle = ({ type }: Node): boolean => type.name === "foldTitle";
 /** How many of its children come before the blocks: a section's title does. */
 const beforeBlocks = ({ type }: Node): number => (type.name === "fold" ? 1 : 0);
@@ -57,7 +59,7 @@ export const hasLines = (node: Node): boolean =>
   !isSolid(node) &&
   node.type.spec["tableRole"] === undefined &&
   !isColumns(node) &&
-  !isStyled(node);
+  !isAroundThem(node);
 
 // ---------------------------------------------------------------- finding blocks
 
@@ -92,7 +94,7 @@ export function blocksOf(doc: Node, shut: (fold: number) => boolean = () => fals
     const isBlock = parent !== null && !isTitle(node) && (holdsBlocks(parent) || isList(parent));
     if (isBlock) found.push(pos);
     if (node.type.name === "fold") return isBlock && !shut(pos);
-    return isBlock && (isColumns(node) || isStyled(node) || isBox(node) || isList(parent));
+    return isBlock && (isColumns(node) || isAroundThem(node) || isBox(node) || isList(parent));
   });
   return found;
 }
@@ -396,7 +398,7 @@ export function moveTo(tr: Transaction, { from, to }: Held, at: number): boolean
 
 /** Past a block that starts or ends at `edge`; into it, if it holds blocks itself. */
 function past(edge: number, next: Node, by: -1 | 1): number {
-  if (isStyled(next)) return edge + by;
+  if (isAroundThem(next)) return edge + by;
   const fold = next.type.name === "fold";
   if (!fold && !isColumns(next)) return edge + by * next.nodeSize;
   if (by < 0) return edge - (fold ? 1 : 2);
@@ -812,20 +814,35 @@ export function giveLook(tr: Transaction, blocks: Held, look: string | null): vo
       tr.setNodeAttribute(box, "look", look);
       return;
     }
-    const $in = doc.resolve(box + 1);
-    const range = new NodeRange($in, doc.resolve($in.end()), $in.depth);
-    tr.lift(range, $in.depth - 1);
+    unboxed(tr, box);
     return;
   }
-  if (look === null) return;
+  if (look !== null) boxed(tr, blocks, "styled", { look });
+}
+
+/** Puts a box around blocks. Says where it starts. */
+export function boxed(
+  tr: Transaction,
+  { from, to }: Held,
+  name: string,
+  attrs: Record<string, string>,
+): number {
+  const { doc } = tr;
   // An item goes with its list, a line with its callout.
-  let [$from, $to] = [doc.resolve(blocks.from), doc.resolve(blocks.to)];
+  let [$from, $to] = [doc.resolve(from), doc.resolve(to)];
   while (!holdsBlocks($from.parent)) {
     $to = doc.resolve($from.after());
     $from = doc.resolve($from.before());
   }
-  const type = doc.type.schema.nodes["styled"]!;
-  tr.wrap(new NodeRange($from, $to, $from.depth), [{ type, attrs: { look } }]);
+  const type = doc.type.schema.nodes[name]!;
+  tr.wrap(new NodeRange($from, $to, $from.depth), [{ type, attrs }]);
+  return $from.pos;
+}
+
+/** Takes the box that starts at `at` away, and leaves what is in it. */
+export function unboxed(tr: Transaction, at: number): void {
+  const $in = tr.doc.resolve(at + 1);
+  tr.lift(new NodeRange($in, tr.doc.resolve($in.end()), $in.depth), $in.depth - 1);
 }
 
 // ---------------------------------------------------------------- columns

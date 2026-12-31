@@ -25,6 +25,7 @@ import {
   ListOrdered,
   Minus,
   Paperclip,
+  RefreshCw,
   SquarePlus,
   Table,
   Table2,
@@ -52,6 +53,7 @@ type KindId =
   | "page"
   | "columns-2"
   | "columns-3"
+  | "synced"
   | "table"
   | "divider"
   | "picture"
@@ -277,6 +279,11 @@ const ownKinds: readonly OwnKind[] = [
     id: "columns-3",
     sign: Columns3,
     put: newColumns(3),
+  },
+  {
+    id: "synced",
+    sign: RefreshCw,
+    put: ({ nodes }) => nodes["synced"]!.createAndFill({ id: globalThis.crypto.randomUUID() })!,
   },
   { id: "table", sign: Table, put: newTable },
   {

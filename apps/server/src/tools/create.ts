@@ -54,7 +54,7 @@ import { howTitles, titleTold } from "./template-titles.ts";
 import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 const aboutSections =
-  'A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>. What stands side by side is in <columns>: two or three times <column>, its text between empty lines, </column>, and then </columns>. They are equally wide; <columns widths="8 4"> says otherwise, in twelfths. On a phone columns stand one under the other.';
+  'A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>. What stands side by side is in <columns>: two or three times <column>, its text between empty lines, </column>, and then </columns>. They are equally wide; <columns widths="8 4"> says otherwise, in twelfths. On a phone columns stand one under the other. <synced id="…"> … </synced> are blocks that stand in several Pages: what you change in them changes in all of those, and the same tag with the same id in another Page puts them there too, with what they say by then. Keep the tags when you rewrite what is around them.';
 
 /** A Date in a text (docs/adr/0018-a-date-is-one-text-with-its-time-and-its-end.md). */
 const aboutDates =

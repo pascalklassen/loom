@@ -53,7 +53,7 @@ export function samplePage(id: string, title: string, age: number, more: Partial
   };
 }
 
-type Block = PageDoc;
+export type Block = PageDoc;
 const text = (words: string): Pick<Block, "content"> =>
   words === "" ? {} : { content: [{ type: "text", text: words }] };
 export const line = (words: string): Block => ({ type: "paragraph", ...text(words) });
@@ -121,6 +121,12 @@ export const columns = (...all: Block[][]): Block => ({
 export const inLook = (look: string, ...content: Block[]): Block => ({
   type: "styled",
   attrs: { look },
+  content,
+});
+/** Blocks that stand in every Page with one of this id. */
+export const synced = (id: string, ...content: Block[]): Block => ({
+  type: "synced",
+  attrs: { id },
   content,
 });
 /** Columns of these widths, in twelfths. */

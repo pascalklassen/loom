@@ -667,6 +667,11 @@ no Save button and nothing that says "saved".
   to it is in their place. "Move to…" in a block's menu takes the blocks to the end of
   another Page (`send-blocks-dialog.tsx`): the ones changed last first, and rows once they
   are searched for. A line says that either is done, with Undo, which `Ctrl+Z` does too.
+- A Synced block (`synced-view.tsx`) looks like any other blocks. A thin line stands around it
+  only while the pointer or the caret is in there, with a button on the line's end that says in
+  how many Pages it stands: it lists the others, copies the block and stops syncing here.
+  "Sync with another Page" in a block's menu makes one and puts it on the clipboard; pasted, it
+  is the same block. `Enter` in its empty last line goes on below it.
 - Selected words have a bar over them (`selection-bar.tsx`): the kind of their
   block, bold, italic, strikethrough, code and link, each with its shortcut in
   its tooltip, and last Ask Claude. It waits until the pointer lets go, goes below

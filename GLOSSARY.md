@@ -65,8 +65,12 @@ Something written in Loom: a title, an icon and a body. It has exactly one place
 _Avoid_: document, note, page (for any other place in Loom, such as a chat or Settings)
 
 **Block**:
-One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View, a New row button. A folding section and columns hold Blocks themselves.
+One piece of a Page's body that is moved, turned into another kind or deleted as a whole: a paragraph, a heading, one item of a list, a table, a picture, a View, a New row button. A folding section, columns and a Synced block hold Blocks themselves.
 _Avoid_: element, section, line
+
+**Synced block**:
+Blocks that stand in several Pages, or several times in one, and say the same everywhere: written in one place, they change in all. No place is the original.
+_Avoid_: mirror, embed, transclusion, copy (that is one that goes its own way)
 
 **Attachment**:
 A picture or another file in a Page's body, on its cover or in a message of a chat. Loom keeps its own copy, for as long as a Page, a Version, the Trash or a chat holds it.

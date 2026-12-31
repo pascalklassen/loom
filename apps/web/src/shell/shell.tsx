@@ -6,6 +6,7 @@
 
 import { t } from "@loom/language";
 import { Drawer, DrawerContent } from "@loom/ui/components/drawer";
+import { Fold } from "@loom/ui/components/fold";
 import { Toaster } from "@loom/ui/components/sonner";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -57,11 +58,12 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-svh overflow-hidden bg-background text-foreground print:block print:h-auto print:overflow-visible">
-      {docked && (
-        <div className="w-66 shrink-0 print:hidden">
+      {/* At its end, so that it slides out of the window instead of being covered. */}
+      <Fold open={docked} along="width" className="flex shrink-0 justify-end print:hidden">
+        <div className="w-66 shrink-0">
           <Sidebar />
         </div>
-      )}
+      </Fold>
       {!wide && (
         <Drawer open={drawer} onOpenChange={useSidebar.getState().setDrawer}>
           <DrawerContent label={t("shell.sidebar")}>

@@ -51,7 +51,10 @@ export function AtItsPlace({
             arrowRoom,
           )}
         >
-          <ChevronRight aria-hidden className={cn("size-4", !isFolded && "rotate-90")} />
+          <ChevronRight
+            aria-hidden
+            className={cn("size-4 transition-transform", !isFolded && "rotate-90")}
+          />
         </button>
       ) : (
         sub.isDeep && <span aria-hidden className={arrowRoom} />

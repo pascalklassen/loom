@@ -4,13 +4,20 @@
 // (apps/web/src/workbench/group-header.tsx).
 
 import * as React from "react";
+import { Leaving, OpenContext } from "@loom/ui/components/leaving";
 import { cn } from "@loom/ui/lib/class-names";
 import { keepFocusTaken } from "@loom/ui/lib/focus";
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
+import { useComposedRefs } from "radix-ui/internal";
 import { ChevronRightIcon } from "lucide-react";
 
 function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Root>) {
-  return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
+  return (
+    // A menu in a dialog is open or shut by itself.
+    <OpenContext value={undefined}>
+      <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+    </OpenContext>
+  );
 }
 
 function DropdownMenuTrigger({
@@ -31,20 +38,27 @@ function DropdownMenuContent({
   className,
   sideOffset = 4,
   onCloseAutoFocus = keepFocusTaken,
+  ref,
+  children,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  const own = React.useRef<HTMLDivElement>(null);
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
+        ref={useComposedRefs(own, ref)}
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         onCloseAutoFocus={onCloseAutoFocus}
         className={cn(
-          "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-36 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-1 text-popover-foreground shadow-float duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-36 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-1 text-popover-foreground shadow-float duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
           className,
         )}
         {...props}
-      />
+      >
+        <Leaving of={own} to={{ transform: "scale(0.95)" }} />
+        {children}
+      </DropdownMenuPrimitive.Content>
     </DropdownMenuPrimitive.Portal>
   );
 }
@@ -98,20 +112,27 @@ function DropdownMenuSubTrigger({
 
 function DropdownMenuSubContent({
   className,
+  ref,
+  children,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
+  const own = React.useRef<HTMLDivElement>(null);
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.SubContent
+        ref={useComposedRefs(own, ref)}
         data-slot="dropdown-menu-sub-content"
         className={cn(
           // With no room beside its menu, as on a phone, it lies over that one.
           "data-[side=left]:[translate:max(0px,100%+0.5rem-var(--radix-dropdown-menu-content-available-width))] data-[side=right]:[translate:min(0px,var(--radix-dropdown-menu-content-available-width)-100%-0.5rem)]",
-          "z-50 max-h-(--radix-dropdown-menu-content-available-height) max-w-[min(20rem,calc(100vw-1rem))] min-w-32 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-1 text-popover-foreground shadow-float duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "z-50 max-h-(--radix-dropdown-menu-content-available-height) max-w-[min(20rem,calc(100vw-1rem))] min-w-32 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl bg-popover p-1 text-popover-foreground shadow-float duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
           className,
         )}
         {...props}
-      />
+      >
+        <Leaving of={own} to={{ transform: "scale(0.95)" }} />
+        {children}
+      </DropdownMenuPrimitive.SubContent>
     </DropdownMenuPrimitive.Portal>
   );
 }

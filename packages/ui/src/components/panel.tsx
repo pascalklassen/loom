@@ -9,6 +9,7 @@ import { cva } from "class-variance-authority";
 import { ArrowLeft, X } from "lucide-react";
 import { Dialog as SheetPrimitive } from "radix-ui";
 import { Button } from "@loom/ui/components/button";
+import { Leaving, OpenContext } from "@loom/ui/components/leaving";
 import { Popover, PopoverAnchor, PopoverContent } from "@loom/ui/components/popover";
 import { cn } from "@loom/ui/lib/class-names";
 
@@ -95,6 +96,7 @@ function OpenPanel({
   // Decided once: a window that grows or shrinks doesn't take what was typed.
   const [sheet] = React.useState(onAPhone);
   const frame = React.useRef<HTMLDivElement>(null);
+  const under = React.useRef<HTMLDivElement>(null);
   const at = React.useMemo(() => ({ current: anchor! }), [anchor]);
 
   // Another step may have taken what had the focus with it.
@@ -177,25 +179,33 @@ function OpenPanel({
 
   if (sheet) {
     return (
-      <SheetPrimitive.Root open>
-        <SheetPrimitive.Portal>
-          {/* Without a blur: what is set up shows on the page over it. */}
-          <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-black/20 animate-in duration-150 fade-in-0" />
-          <SheetPrimitive.Content
-            {...shared}
-            // Toasts stand over it, not on it (components/sonner.tsx).
-            data-sheet=""
-            aria-describedby={undefined}
-            className={cn(
-              panelVariants({ kind, wide: false }),
-              "fixed inset-x-2 bottom-2 z-50 flex max-h-[calc(100dvh-4rem)] flex-col rounded-xl bg-popover text-popover-foreground shadow-float outline-none animate-in duration-150 slide-in-from-bottom-4",
-            )}
-          >
-            <SheetPrimitive.Title className="sr-only">{label}</SheetPrimitive.Title>
-            {inside}
-          </SheetPrimitive.Content>
-        </SheetPrimitive.Portal>
-      </SheetPrimitive.Root>
+      <OpenContext value={undefined}>
+        <SheetPrimitive.Root open>
+          <SheetPrimitive.Portal>
+            {/* Without a blur: what is set up shows on the page over it. */}
+            <SheetPrimitive.Overlay
+              ref={under}
+              className="fixed inset-0 z-50 bg-black/20 animate-in duration-150 fade-in-0"
+            >
+              <Leaving of={under} />
+            </SheetPrimitive.Overlay>
+            <SheetPrimitive.Content
+              {...shared}
+              // Toasts stand over it, not on it (components/sonner.tsx).
+              data-sheet=""
+              aria-describedby={undefined}
+              className={cn(
+                panelVariants({ kind, wide: false }),
+                "fixed inset-x-2 bottom-2 z-50 flex max-h-[calc(100dvh-4rem)] flex-col rounded-xl bg-popover text-popover-foreground shadow-float outline-none animate-in duration-150 slide-in-from-bottom-4",
+              )}
+            >
+              <SheetPrimitive.Title className="sr-only">{label}</SheetPrimitive.Title>
+              {inside}
+              <Leaving of={frame} to={{ transform: "translateY(1rem)" }} />
+            </SheetPrimitive.Content>
+          </SheetPrimitive.Portal>
+        </SheetPrimitive.Root>
+      </OpenContext>
     );
   }
   return (

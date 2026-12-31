@@ -6,9 +6,11 @@ import { databaseOf, isTemplate, type Page, type Property } from "@loom/contract
 import { isMirror, propertiesOf } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { Fold } from "@loom/ui/components/fold";
 import { Panel } from "@loom/ui/components/panel";
+import { cn } from "@loom/ui/lib/class-names";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Plus, Settings2 } from "lucide-react";
+import { ChevronRight, Plus, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { usePages } from "../pages/pages-query.ts";
 import { BrokenSign, useBroken, withWhy } from "./broken-formula.tsx";
@@ -147,12 +149,14 @@ function Properties({
           aria-expanded={unfolded}
           onClick={() => setUnfolded(!unfolded)}
         >
-          {unfolded ? <ChevronDown /> : <ChevronRight />}
+          <ChevronRight className={cn("transition-transform", unfolded && "rotate-90")} />
           {t("databases.setup.hidden", { count: aside.length })}
           <BrokenSign broken={aside.map(({ id }) => broken.get(id)).find(Boolean)} />
         </Button>
       )}
-      {aside.length > 0 && unfolded && listed(t("databases.setup.hiddenOnes"), aside)}
+      <Fold open={aside.length > 0 && unfolded} className="w-full">
+        {listed(t("databases.setup.hiddenOnes"), aside)}
+      </Fold>
       <div className="-ml-2.5 flex items-center touch:-ml-3.5">
         <Button
           variant="ghost"

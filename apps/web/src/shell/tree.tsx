@@ -6,7 +6,10 @@
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
+import { Fold } from "@loom/ui/components/fold";
+import { Gliding } from "@loom/ui/components/gliding";
 import { cn } from "@loom/ui/lib/class-names";
+import { settling } from "@loom/ui/lib/motion";
 import { Link, useRouter, type NavigateOptions } from "@tanstack/react-router";
 import { ChevronRight, Ellipsis, Plus } from "lucide-react";
 import {
@@ -143,43 +146,51 @@ export function Tree({
     useTreeStore.getState().setCurrent(name, marked);
     const pressed = document.activeElement?.closest("[data-tree]");
     if (pressed && pressed !== list.current) return;
-    rowIn(list.current, marked)?.scrollIntoView({ block: "nearest" });
+    const show = () => rowIn(list.current, marked)?.scrollIntoView({ block: "nearest" });
+    show();
+    // What it is under may still unfold, and have no room yet to scroll to.
+    void (list.current && settling(list.current))?.then(show);
   }, [name, marked]);
 
   return (
-    <ul
-      ref={list}
-      data-tree={name}
-      aria-label={t(`shell.${name}`)}
-      // A Project stands apart from the next with all that is under it.
-      className={cn("flex flex-col", name === "projects" ? "gap-1.5" : "gap-px")}
-      onKeyDown={(event) =>
-        onTreeKeyDown(event, { setUnfolded: (key, to) => setUnfolded([key], to) })
-      }
-      onFocusCapture={() => (focused.current = null)}
-      onBlur={() => (focused.current = null)}
-      onFocus={(event) => {
-        const key = (event.target as HTMLElement).dataset["treeItem"];
-        if (key) useTreeStore.getState().setCurrent(name, key);
-      }}
-    >
-      {nodes.map((node) => (
-        <Row
-          key={node.key}
-          node={node}
-          isUnfolded={isUnfolded}
-          marked={marked}
-          at={trail.at(-1)}
-          top={trail[0]}
-          stop={stop}
-          moveKeys={moveKeys}
-          // The innermost row hears of it first; those it is in, after it.
-          onFocused={(key) => (focused.current ??= key)}
-        />
-      ))}
-    </ul>
+    // Rows that a change brings, takes or moves; folding has a motion of its own.
+    <Gliding when={shown.map(({ key }) => key).join(" ")} of={() => rowsIn(list.current)}>
+      <ul
+        ref={list}
+        data-tree={name}
+        aria-label={t(`shell.${name}`)}
+        // A Project stands apart from the next with all that is under it.
+        className={cn("flex flex-col", name === "projects" ? "gap-1.5" : "gap-px")}
+        onKeyDown={(event) =>
+          onTreeKeyDown(event, { setUnfolded: (key, to) => setUnfolded([key], to) })
+        }
+        onFocusCapture={() => (focused.current = null)}
+        onBlur={() => (focused.current = null)}
+        onFocus={(event) => {
+          const key = (event.target as HTMLElement).dataset["treeItem"];
+          if (key) useTreeStore.getState().setCurrent(name, key);
+        }}
+      >
+        {nodes.map((node) => (
+          <Row
+            key={node.key}
+            node={node}
+            isUnfolded={isUnfolded}
+            marked={marked}
+            at={trail.at(-1)}
+            top={trail[0]}
+            stop={stop}
+            moveKeys={moveKeys}
+            // The innermost row hears of it first; those it is in, after it.
+            onFocused={(key) => (focused.current ??= key)}
+          />
+        ))}
+      </ul>
+    </Gliding>
   );
 }
+
+const rowsIn = (list: HTMLElement | null) => list?.querySelectorAll<HTMLElement>("[data-tree-row]");
 
 const rowIn = (list: HTMLElement | null, key: string) =>
   list?.querySelector<HTMLElement>(`[data-tree-item="${CSS.escape(key)}"]`);
@@ -267,6 +278,7 @@ function Row({ node, ...tree }: RowProps) {
       <TreeContextMenu items={menu} label={t("shell.moreFor", { title })}>
         <div
           {...drag.row}
+          data-tree-row=""
           data-marked={tree.marked === key || undefined}
           data-drop-into={drag.spot === "into" || undefined}
           data-faint={drag.isDragged || undefined}
@@ -279,7 +291,7 @@ function Row({ node, ...tree }: RowProps) {
               tabIndex={-1}
               aria-label={t(unfolded ? "shell.fold" : "shell.unfold", { title })}
               aria-expanded={unfolded}
-              aria-controls={listId}
+              aria-controls={unfolded ? listId : undefined}
               onClick={() => setUnfolded([key], !unfolded)}
               className="group/fold flex h-full w-8 shrink-0 items-center justify-center text-muted-foreground outline-none touch:w-10"
             >
@@ -302,7 +314,7 @@ function Row({ node, ...tree }: RowProps) {
             }}
             aria-current={tree.marked === key && tree.at !== key ? "true" : undefined}
             aria-expanded={holds ? unfolded : undefined}
-            aria-controls={holds ? listId : undefined}
+            aria-controls={unfolded ? listId : undefined}
             title={title}
             draggable={false}
             tabIndex={tabIndex}
@@ -325,14 +337,17 @@ function Row({ node, ...tree }: RowProps) {
         </div>
       </TreeContextMenu>
       {holds && (
-        <ul
-          id={listId}
-          aria-label={t("shell.in", { title })}
-          hidden={!unfolded}
-          className="flex flex-col gap-px pt-px pl-3 [&[hidden]]:hidden"
-        >
-          {unfolded && children.map((child) => <Row key={child.key} node={child} {...tree} />)}
-        </ul>
+        <Fold open={unfolded}>
+          <ul
+            id={listId}
+            aria-label={t("shell.in", { title })}
+            className="flex flex-col gap-px pt-px pl-3"
+          >
+            {children.map((child) => (
+              <Row key={child.key} node={child} {...tree} />
+            ))}
+          </ul>
+        </Fold>
       )}
     </li>
   );

@@ -34,7 +34,10 @@ function PagesList({ title, pages }: { title: string; pages: readonly Page[] }) 
   return (
     <details className="group/list">
       <summary className="-ml-1 flex min-h-row w-fit list-none items-center gap-1 rounded-lg pr-2 pl-1 text-xs text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-        <ChevronRight aria-hidden className="size-4 group-open/list:rotate-90" />
+        <ChevronRight
+          aria-hidden
+          className="size-4 transition-transform group-open/list:rotate-90"
+        />
         {title}
       </summary>
       <ul aria-label={title} className="flex flex-col pl-4">

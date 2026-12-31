@@ -3,6 +3,7 @@
 
 import { t } from "@loom/language";
 import { headingLevelOf } from "@loom/pages";
+import { resize, settled } from "@loom/ui/lib/motion";
 import type { NodeViewRenderer } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import type { Decoration } from "@tiptap/pm/view";
@@ -30,11 +31,32 @@ export const foldView: NodeViewRenderer = ({ node, view, getPos, decorations }) 
   dom.append(sign, contentDOM);
 
   let open = false;
+  let moving: Animation | null = null;
+  /** Lets the room under the title grow or shrink to what it will be once this change is drawn. */
+  const move = () => {
+    const { height: was } = contentDOM.getBoundingClientRect();
+    queueMicrotask(() => {
+      settled(contentDOM);
+      delete dom.dataset["shuts"];
+      const { height: is } = contentDOM.getBoundingClientRect();
+      const now = (moving = resize(contentDOM, "height", [was, is]));
+      if (!now || open) return;
+      // What it held stays in sight until it is shut.
+      dom.dataset["shuts"] = "";
+      for (const end of ["finish", "cancel"]) {
+        now.addEventListener(end, () => {
+          if (moving === now) delete dom.dataset["shuts"];
+        });
+      }
+    });
+  };
   const show = (now: Node, drawn: readonly Decoration[]) => {
     const level = headingLevelOf(now.firstChild!);
     if (level === null) delete dom.dataset["level"];
     else dom.dataset["level"] = String(level);
+    const wasOpen = open;
     open = isOpenBy(drawn);
+    if (dom.isConnected && open !== wasOpen) move();
     sign.setAttribute("aria-expanded", String(open));
     sign.setAttribute(
       "aria-label",

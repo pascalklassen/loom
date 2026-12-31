@@ -1,5 +1,7 @@
-// How things move when their order changes: what is dragged follows the pointer as a faint
-// copy, and once it is let go everything glides from where it was to where it is. For
+// How things move. When an order changes, what is dragged follows the pointer as a faint
+// copy, and once it is let go everything glides from where it was to where it is. What comes
+// fades in, and what goes leaves a copy that fades out: the page itself is as it will be from
+// the first moment, so neither the focus nor the next press waits for any of it. For
 // someone who asked their system for less motion, all of it is there at once.
 
 export interface Point {
@@ -14,7 +16,13 @@ const faint = 0.5;
 /** A copy higher than this fades out below, so that the page shows where it would land. */
 const highest = 320;
 
-const isStill = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** For what comes and goes at a press: over before the person is at the next thing. */
+const fades = { duration: 120, easing: "ease-out" } as const;
+
+/** Nothing moves: the person asked for that, or a story is tested (`still:` in globals.css). */
+export const isStill = () =>
+  matchMedia("(prefers-reduced-motion: reduce)").matches ||
+  document.documentElement.hasAttribute("data-still");
 
 /** Lets something that stands at its new place come there from `by` beside it. */
 export function glide(
@@ -27,6 +35,89 @@ export function glide(
     [{ transform: `translate(${by.x}px, ${by.y}px)`, ...from }, { transform: "none" }],
     { ...glides, id: gliding },
   );
+}
+
+/** Lets something that is new at its place fade in there, from `by` beside it. */
+export function appear(element: Element, by: Point = { x: 0, y: 0 }): void {
+  if (isStill()) return;
+  element.animate(
+    [
+      { opacity: 0, transform: `translate(${by.x}px, ${by.y}px)` },
+      { opacity: 1, transform: "none" },
+    ],
+    { ...glides, id: gliding },
+  );
+}
+
+/** Lets something grow or shrink along its height or its width, cut off where it ends meanwhile. */
+export function resize(
+  element: HTMLElement,
+  along: "height" | "width",
+  [from, to]: readonly [number, number],
+): Animation | null {
+  if (isStill() || Math.abs(from - to) < 1) return null;
+  const cut = along === "height" ? { overflowY: "clip" } : { overflowX: "clip" };
+  return element.animate(
+    [
+      { [along]: `${from}px`, ...cut },
+      { [along]: `${to}px`, ...cut },
+    ],
+    { ...glides, id: gliding },
+  );
+}
+
+/**
+ * For what is about to be taken off the page, while it is still there: once it is gone a
+ * copy fades where it was. Nothing can press it, and nothing finds it.
+ */
+export function leave(
+  element: HTMLElement,
+  { to = {}, within = document.body }: { to?: Keyframe; within?: HTMLElement } = {},
+): void {
+  if (isStill()) return;
+  const { left, top, width, height } = element.getBoundingClientRect();
+  if (width === 0 || height === 0) return;
+  const { color, backgroundColor, overflow, opacity, transformOrigin } = getComputedStyle(element);
+  const copy = copyOf(element);
+  for (const name of ["role", "tabindex", "data-state", "data-sheet"]) copy.removeAttribute(name);
+  const scrolled = [element, ...element.querySelectorAll("*")].flatMap((each, index) =>
+    each.scrollTop || each.scrollLeft ? [{ index, x: each.scrollLeft, y: each.scrollTop }] : [],
+  );
+  copy.dataset["slot"] = "leaving";
+  copy.ariaHidden = "true";
+  copy.inert = true;
+  // Over all there is, as what is dragged: what it stood in may be gone too.
+  copy.popover = "manual";
+  Object.assign(copy.style, {
+    position: "fixed",
+    inset: "auto",
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+    minWidth: "0",
+    minHeight: "0",
+    maxWidth: "none",
+    maxHeight: "none",
+    margin: "0",
+    translate: "none",
+    animation: "none",
+    pointerEvents: "none",
+    color,
+    backgroundColor,
+    overflow,
+    transformOrigin,
+  });
+  // Not if it is still there: then only its component was set up anew.
+  queueMicrotask(() => {
+    if (element.isConnected || !within.isConnected) return;
+    within.append(copy);
+    copy.showPopover();
+    const parts = [copy, ...copy.querySelectorAll("*")];
+    for (const { index, x, y } of scrolled) parts[index]?.scrollTo(x, y);
+    const away = copy.animate([{ opacity }, { opacity: 0, ...to }], { ...fades, id: gliding });
+    for (const end of ["finish", "cancel"]) away.addEventListener(end, () => copy.remove());
+  });
 }
 
 /** Puts something that still glides where it goes, so that it can be measured there. */
@@ -146,7 +237,8 @@ const marks = [
   "data-property-name",
 ];
 
-function unmark(element: HTMLElement) {
+/** Keeps something that only looks like itself from being found as it. */
+export function unmark(element: HTMLElement) {
   // A second radio button by the same name would take the first one's mark away.
   for (const name of marks) element.removeAttribute(name);
   element.classList.remove("ProseMirror-selectednode", "selectedCell");

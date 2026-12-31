@@ -606,6 +606,8 @@ Other words: ${others}, **bold ${others}**
 
 *Italic words*, ~~struck words~~, \`code words * <b>\`, \`\`a \` tick\`\`, **bold *and italic words***, [**bold linked words**](https://example.com/)
 
+Broken words<br>**in** two lines
+
 ## Middle words \\#
 
 - Bullet words

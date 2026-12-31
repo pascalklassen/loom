@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
+import { isPlace, mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
 
 const origin = "http://127.0.0.1:4000";
 
@@ -22,6 +22,16 @@ test("a PDF in a Page opens in a window of Loom's own, and nothing else does", (
   expect(opensInLoom(`https://example.com/attachments/${"0a".repeat(32)}/a.pdf`, origin)).toBe(
     false,
   );
+});
+
+test("a place in Loom opens in another window, and what the server answers itself doesn't", () => {
+  for (const place of ["/", "/today", "/pages/0a1b?view=2c#beds", "/projects/a/chats/b"]) {
+    expect(isPlace(origin + place, origin)).toBe(true);
+  }
+  for (const other of ["/exports/0a1b", "/login", "/attachments/0a/notes", "/manifest.json"]) {
+    expect(isPlace(origin + other, origin)).toBe(false);
+  }
+  expect(isPlace("https://example.com/today", origin)).toBe(false);
 });
 
 test("a link that a Page may have opens in the system's own program", () => {

@@ -3,7 +3,7 @@
 
 import { join } from "node:path";
 import { app, shell, type BrowserWindow, type WebPreferences } from "electron";
-import { mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
+import { isPlace, mayNavigate, opensExternally, opensInLoom } from "./navigation.ts";
 
 export function pagePreferences(): WebPreferences {
   return {
@@ -14,8 +14,15 @@ export function pagePreferences(): WebPreferences {
   };
 }
 
-/** The window stays on the server's origin. */
-export function keepInLoom(window: BrowserWindow, origin: () => string): void {
+/**
+ * The window stays on the server's origin. A place in Loom that a link asks a new window
+ * for, as Ctrl+click and the middle button do, goes to `openPlace`.
+ */
+export function keepInLoom(
+  window: BrowserWindow,
+  origin: () => string,
+  openPlace: (address: string) => void,
+): void {
   window.webContents.on("will-navigate", (event, url) => {
     if (!mayNavigate(url, origin())) event.preventDefault();
   });
@@ -24,6 +31,10 @@ export function keepInLoom(window: BrowserWindow, origin: () => string): void {
       // Without the preload, and `plugins` is what shows a PDF.
       const webPreferences = { contextIsolation: true, sandbox: true, plugins: true };
       return { action: "allow", overrideBrowserWindowOptions: { webPreferences } };
+    }
+    if (isPlace(url, origin())) {
+      openPlace(url);
+      return { action: "deny" };
     }
     const address = opensExternally(url, origin());
     // It rejects where no program is there for it, and the system has said so by then.

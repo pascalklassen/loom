@@ -28,6 +28,11 @@ test("a Custom block Claude makes runs, and starts anew once Claude changes it",
   const block = window.frameLocator('iframe[title="Counter"]');
   await block.getByRole("button", { name: "Beds" }).click();
   await expect(block.getByRole("status")).toHaveText("1");
+  // The keys of Loom's go on working from inside it.
+  await window.keyboard.press("ControlOrMeta+k");
+  await expect(window.getByRole("dialog")).toBeVisible();
+  await window.keyboard.press("Escape");
+  await expect(window.getByRole("dialog")).toBeHidden();
 
   const page = `/pages/${new URL(window.url()).pathname.split("/").at(-1)}`;
   const edits = [{ page, passages: [{ old: "+ 1)", new: "+ 5)" }] }];

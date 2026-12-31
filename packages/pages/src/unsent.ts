@@ -293,7 +293,7 @@ function linesOf(node: Block, nameOf: NameOf): string[] {
   const inside = node.content ?? [];
   const words = inside.map(({ type, text, attrs }) => {
     const to = linkedBy(type, attrs);
-    return to ? nameOf(to) : text;
+    return to ? nameOf(to) : type === "hardBreak" ? "\n" : text;
   });
   if (words.some((each) => each !== undefined)) return [words.join("")];
   return inside.flatMap((each) => linesOf(each, nameOf));

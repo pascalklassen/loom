@@ -343,6 +343,7 @@ function bringSettings(
       viewTrouble(setup, now, { timeline: then.timeline }) === null
         ? then.timeline
         : { ...then.timeline, until: null },
+    tiles: then.tiles.filter((each) => viewTrouble(setup, now, { tiles: [each] }) === null),
     colours: then.colours.filter((each) => viewTrouble(setup, now, { colours: [each] }) === null),
     totals: then.totals.filter((each) => viewTrouble(setup, now, { totals: [each] }) === null),
     shown: then.shown.filter(isThere),

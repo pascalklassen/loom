@@ -126,7 +126,8 @@ function paste(
 
 // ---------------------------------------------------------------- copying
 
-const inOneLine = (node: Node): string => node.textBetween(0, node.content.size, " ");
+const inOneLine = (node: Node): string =>
+  node.textBetween(0, node.content.size, " ").replaceAll("\n", " ");
 
 /** The lines of a block. Lists have their signs, a table a tab between its cells. */
 function linesOf(node: Node): string[] {

@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import { useProjects } from "../projects/projects-query.ts";
 import { CodeButton } from "../shell/code-button.tsx";
 import { copyLinkItem } from "../shell/copy-link.ts";
+import { newWindowItems } from "../shell/open-in-window.ts";
 import { CornerMenu } from "../shell/corner-menu.tsx";
 import { chatLink, type Checkout } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
@@ -92,7 +93,12 @@ function OpenChat({ session }: { session: Session }) {
     <>
       <CornerMenu
         of={session.title}
-        items={[findItem, copyLinkItem(router, chatLink(session)), ...widthItems]}
+        items={[
+          findItem,
+          ...newWindowItems(router, chatLink(session)),
+          copyLinkItem(router, chatLink(session)),
+          ...widthItems,
+        ]}
       />
       <ThreadView
         sessionId={session.id}

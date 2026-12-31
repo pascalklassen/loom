@@ -6,7 +6,7 @@
 
 import type { LinkTarget } from "@loom/contract";
 import { t } from "@loom/language";
-import { linkAttributes, loomAddressed, webAddress } from "@loom/pages";
+import { lineBreakAttribute, linkAttributes, loomAddressed, webAddress } from "@loom/pages";
 import { isValidElement, type ReactNode } from "react";
 import markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -54,6 +54,7 @@ export function cleanedToLines(html: string, has: Has): string {
 export function wordsOf(html: string): string {
   const body = read(html);
   for (const each of body.querySelectorAll(nothingToRead)) each.remove();
+  for (const each of body.querySelectorAll(ownBreak)) each.removeAttribute(lineBreakAttribute);
   return linesIn(body)
     .map((line) => line.textContent.trim())
     .join("\n");
@@ -121,14 +122,24 @@ const attributes = {
   start: "start",
 };
 
+function ownBreakIn(doc: Document): Element {
+  const lineBreak = doc.createElement("br");
+  lineBreak.setAttribute(lineBreakAttribute, "");
+  return lineBreak;
+}
+
 /** React's elements as those of a document that isn't shown. */
 function drawnIn(doc: Document, node: ReactNode): (Element | string)[] {
+  // The one tag that Loom's own Markdown has among words.
+  if (typeof node === "string" && /^<br\s*\/?>$/i.test(node)) return [ownBreakIn(doc)];
   if (typeof node === "string" || typeof node === "number") return [String(node)];
   if (Array.isArray(node)) return node.flatMap((each) => drawnIn(doc, each));
   if (!isValidElement<Record<string, unknown> & { children?: ReactNode }>(node)) return [];
   const { children, ...props } = node.props;
-  const inside = drawnIn(doc, children);
+  const inside =
+    node.type === "code" && typeof children === "string" ? [children] : drawnIn(doc, children);
   if (typeof node.type !== "string") return inside;
+  if (node.type === "br") return [ownBreakIn(doc)];
   const element = doc.createElement(node.type);
   for (const [prop, name] of Object.entries(attributes)) {
     if (props[prop] !== undefined) element.setAttribute(name, String(props[prop]));
@@ -144,6 +155,8 @@ const nothingToRead =
   "script, style, noscript, template, link, meta, base, title, iframe, object, embed, audio, video, canvas, svg, math, button, select, textarea, input:not([type=checkbox])";
 /** A link to something in Loom, as a Page keeps it (`linkAttributes`). */
 const ownLink = "[data-page], [data-workspace], [data-chat], [data-file]";
+/** Another line in the same block, from a Page or from Markdown. */
+const ownBreak = `[${lineBreakAttribute}]`;
 const headings = "h1, h2, h3, h4, h5, h6";
 const blockTags = new Set(
   "address article aside blockquote body caption dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul".split(
@@ -175,7 +188,7 @@ function clean(body: HTMLElement, has: Has, pictures: PastedPicture[]): void {
     plain.replaceWith(...plain.childNodes);
   }
   for (const code of body.querySelectorAll("pre")) toCode(code, isOwn);
-  for (const lineBreak of body.querySelectorAll("br")) splitAt(lineBreak);
+  for (const lineBreak of body.querySelectorAll(`br:not(${ownBreak})`)) splitAt(lineBreak);
   for (const list of body.querySelectorAll("ul")) toChecklist(list);
   // A Page has three sizes, and an item starts with a line.
   for (const heading of body.querySelectorAll("h4, h5, h6")) renamed(heading, "h3");
@@ -286,7 +299,7 @@ function toCode(block: Element, isOwn: boolean): void {
   block.replaceChildren(codeOf(doc, code, language));
 }
 
-/** A line break starts another line: a Page has a block for each. */
+/** A line break of another program starts another line: a Page has a block for each. */
 function splitAt(lineBreak: Element): void {
   const doc = lineBreak.ownerDocument;
   const line = lineBreak.closest(`p, ${headings}`);
@@ -363,6 +376,11 @@ function linesIn(element: Element): HTMLElement[] {
         if (index > 0) line = null;
         write(part, node);
       }
+      return;
+    }
+    if ((node as Element).matches?.(ownBreak)) {
+      if (!line) lines.push((line = doc.createElement("p")));
+      line.append(node.cloneNode());
       return;
     }
     const isApart = isBlock(node) || node.nodeName === "BR";

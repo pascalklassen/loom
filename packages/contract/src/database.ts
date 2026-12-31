@@ -148,6 +148,7 @@ export const viewPatch = z.object({
   chart: viewSettings.shape.chart.unwrap().optional(),
   gallery: viewSettings.shape.gallery.unwrap().optional(),
   timeline: viewSettings.shape.timeline.unwrap().optional(),
+  tiles: viewSettings.shape.tiles.unwrap().optional(),
   totals: viewSettings.shape.totals.unwrap().optional(),
   colours: viewSettings.shape.colours.unwrap().optional(),
 });

@@ -114,7 +114,13 @@ function WithWhatIsBeside({ page, history, view, chat }: { page: Page } & PageSe
       <FindInPage pageId={page.id}>
         <AskClaude value={asking.ask}>
           {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
-          <Writing key={String(page.database)} page={page} view={view} showsCode={showsCode} />
+          <Writing
+            key={String(page.database)}
+            page={page}
+            view={view}
+            showsCode={showsCode}
+            showCode={setShowsCode}
+          />
         </AskClaude>
       </FindInPage>
     </WithSide>
@@ -132,10 +138,12 @@ function Writing({
   page,
   view,
   showsCode,
+  showCode,
 }: {
   page: Page;
   /** Of a Custom block: its text, with its code, in place of what that draws. */
   showsCode: boolean;
+  showCode: (shows: boolean) => void;
 } & Pick<PageSearch, "view">) {
   const serverOf = useContext(PageServerContext);
   const queryClient = useQueryClient();
@@ -260,7 +268,7 @@ function Writing({
           <DatabaseRows page={page} viewId={view} mayAdd={!closed} startsAtNew={startsAtNew} />
         )}
         {page.block && !showsCode && code !== undefined && (
-          <CustomBlock code={code} title={pageTitle(page)} />
+          <CustomBlock code={code} title={pageTitle(page)} showCode={() => showCode(true)} />
         )}
         {opened && copy && !page.database && (
           <PageText

@@ -26,11 +26,14 @@ export function quickNoteWindow({
   origin,
   offScreen,
   quitting,
+  openPlace,
 }: {
   origin: () => string;
   /** The end-to-end tests keep it off the screen. */
   offScreen: boolean;
   quitting: () => boolean;
+  /** Opens a place in Loom in a window of its own. */
+  openPlace: (address: string) => void;
 }): QuickNoteWindow {
   let window: BrowserWindow | null = null;
   let hasPainted = false;
@@ -53,7 +56,7 @@ export function quickNoteWindow({
     });
     window = made;
     hasPainted = false;
-    keepInLoom(made, origin);
+    keepInLoom(made, origin, openPlace);
     offerTextMenu(made);
     made.on("close", (event) => {
       if (quitting()) return;

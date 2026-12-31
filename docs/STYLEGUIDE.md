@@ -27,7 +27,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, for the keyboard, and nothing else |
-| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late; the sign at a Formula that stopped working |
+| Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late; the sign at a Formula that stopped working, and at what a Custom block says went wrong in it |
 | Working | `working` | a Session at work; for two seconds, a block of a Page that was just changed elsewhere |
 | Ready | `ready` | a Workspace whose Check passed and that can Land |
 | Healthy | `ok` | a check that passed; never git status |
@@ -352,6 +352,9 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   section leads to the same note, once a Project was picked.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
+- In the desktop app "Open in new window" stands before "Copy link" in the "…" of whatever
+  opens as a page, and after "Open" in a row's (`newWindowItems`). A browser has no such
+  line: it opens a link in a tab by itself.
 - In the desktop app a right-click on text opens the system's own menu
   (`apps/desktop/src/main/text-menu.ts`), as a browser does: corrections for a word that is
   spelled wrong in both German and English, Cut, Copy and Paste. A menu of Loom's own for a
@@ -626,9 +629,15 @@ no Save button and nothing that says "saved".
 - The editor draws the blocks, so their look is in one sheet,
   `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
   look there.
+- A Custom block has what its code draws in the text's place, as wide as a Database may be,
+  and "Show the code" in its "…" (`apps/web/src/blocks`). What Loom has to say of it is on a
+  card over it, with Ask Claude: that something in it failed, in the code's own words, since
+  Claude mends it by them, or that it drew nothing. It wears the Theme by its tokens.
 - A title or a text without words says so in secondary text: "Untitled", "Write
   something, or type / for more". Everywhere else a Page without a title is
   "Untitled" (`pageTitle`).
+- `Enter` starts the next block, and `Shift+Enter` another line in the same one, with no gap and
+  no second bullet or box. In a cell and in code both make a line.
 - `/` and "+" open one list of blocks under the caret, with rows of
   `h-row`; what is typed narrows it, and Enter takes the first. The kinds, their
   names and icons are in `block-kinds.ts` alone, for "Turn into" as well.
@@ -863,6 +872,13 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   in `text-workspace-title`, the values under it, then the beginning of the Page as that
   draws it, in a message's size (`MarkedText` with `isCompact`). "Read on" stands there when the Page has more.
   A View in a Page is no part of it. Ten show at first. It is dragged by its title.
+- A dashboard is other Views of its Database, each in a tile with a hairline around it, over half of
+  the width or all of it ("Full width"); on a narrow screen they stand one under the other. A
+  tile has the View's sign and name, which leads to that View, "+" for a new row and "…" for
+  what the tile is. It is drawn as the View is on its own, by the tile's own width, and is set up in
+  that View alone. The dashboard's own filter counts in every tile. A tile is dragged by its
+  head, or moved with `Alt` and an arrow or from its "…". "Add a View" stands under them, with
+  the Views it doesn't show yet and new ones.
 - "New Database" leads on to "Empty" and to Loom's own Templates by their icons
   (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command
   of its own, "New Database: Tasks". One from a Template has its name and icon already,

@@ -19,6 +19,7 @@ import {
   skippedBecause,
   skippedGroups,
   sortWays,
+  tilesOf,
   titleNameOf,
   totalInFull,
   totalsShown,
@@ -106,6 +107,16 @@ function drawnInWords(setup: DatabaseSetup, view: View): string {
 const galleryInWords = (_setup: DatabaseSetup, { gallery }: View): string =>
   `a gallery of ${gallery.size} cards${gallery.preview ? ", each with the first picture or words of its Page" : ""}`;
 
+/** "a dashboard that shows these Views: Open, Hours (the whole width)" */
+function dashboardInWords(setup: DatabaseSetup, view: View): string {
+  const tiles = tilesOf(setup, view).map(
+    ({ tile, view: { name } }) => `${name}${tile.wide ? " (the whole width)" : ""}`,
+  );
+  return tiles.length > 0
+    ? `a dashboard that shows these Views: ${tiles.join(", ")}`
+    : "a dashboard without Views [it has no `tiles`]";
+}
+
 const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => string> = {
   table: tableInWords,
   list: tableInWords,
@@ -116,6 +127,7 @@ const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => st
   feed: () => "a feed: each row with the beginning of its Page",
   figures: figuresInWords,
   chart: drawnInWords,
+  dashboard: dashboardInWords,
 };
 
 /** "Open: a table; rows where all of these are true: State is To do; …" */

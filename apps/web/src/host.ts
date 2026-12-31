@@ -100,6 +100,17 @@ export const host = {
     close: () => void loomHost?.closeQuickNote?.(),
   },
   /**
+   * More windows of Loom (the desktop app), which makes one for a place in Loom that a
+   * page opens beside itself. Undefined in a browser.
+   */
+  windows: loomHost
+    ? {
+        open(address: string): void {
+          window.open(address, "_blank", "noopener");
+        },
+      }
+    : undefined,
+  /**
    * Where a file dropped from the computer lies on it (the desktop window);
    * null in a browser. Only what can be no Attachment is named by it.
    */

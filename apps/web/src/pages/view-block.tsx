@@ -12,7 +12,6 @@ import {
   shownAtFirst,
   viewInALine,
   viewsOf,
-  withColumn,
 } from "@loom/databases";
 import { t } from "@loom/language";
 import {
@@ -33,7 +32,7 @@ import { useDatabase, useToday, type OpenDatabase } from "../databases/database-
 import { OnlyToRead } from "../databases/only-to-read.ts";
 import { useShownRows } from "../databases/shown-rows.ts";
 import { inFrontOf } from "../databases/use-drag-order.tsx";
-import type { ViewChange } from "../databases/view-changes.ts";
+import { patchOf, type ViewChange } from "../databases/view-changes.ts";
 import { ViewFrame, type InPage } from "../databases/view-frame.tsx";
 import { useViewTabs } from "../databases/view-pills.tsx";
 import { pageLink } from "../shell/links.ts";
@@ -276,21 +275,6 @@ function useWayTo(page: Page): InPage["open"] {
       </Button>
     ),
     item: { label, run: () => void router.navigate(to) },
-  };
-}
-
-/** The settings a change gives: of a View's columns, which change one at a time, those that are others then. */
-function patchOf(
-  now: Pick<ViewInBlock, "shown" | "widths" | "totals">,
-  { column, ...patch }: ViewChange,
-): ViewPatch {
-  if (!column) return patch;
-  const { shown, widths, totals } = withColumn(now, column);
-  return {
-    ...patch,
-    ...(shown === now.shown ? {} : { shown }),
-    ...(widths === now.widths ? {} : { widths }),
-    ...(totals === now.totals ? {} : { totals }),
   };
 }
 

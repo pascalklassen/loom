@@ -626,6 +626,10 @@ no Save button and nothing that says "saved".
   and so for a Database and a Template, whose Pages start with it. It is no change to
   what the Page says, so no Version has it, and an old Version shows in it too. A phone
   has no such line.
+- "Duplicate" stands after "Move to…" in the "…" of a Page and of a row, and in the
+  sidebar's (`duplicatePage`). The copy stands right under it with all that is in it, and is
+  called "Plan (2)". From the Page itself, or the card of a row, the copy opens in its
+  place; from a list the person stays there. A line names it and offers Undo.
 - The editor draws the blocks, so their look is in one sheet,
   `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
   look there.

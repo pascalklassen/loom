@@ -45,6 +45,7 @@ import { forThePerson } from "../settings/for-the-person.ts";
 import type { Today } from "../today.ts";
 import type { Trash } from "../trash/trash.ts";
 import {
+  copyRepeats,
   forgetTemplate,
   itself,
   keepRow,
@@ -180,6 +181,19 @@ export class Repeats {
       const madeFor = { template: template.id, page: linked };
       keepRow(tx, madeFor, { day, pageId, state: "theirs", madeWith: null });
       return { template, changes };
+    });
+  }
+
+  /**
+   * Makes a copy of a Page (`Pages.duplicate`). A Template in a Database that is copied knows
+   * the rows it made as the ones beside it, and so makes no second one for their days.
+   */
+  duplicate(pageId: string, by: ChangedBy): Page {
+    const { db, pages } = this.#options;
+    return db.write((tx) => {
+      const { page, ids } = pages.duplicate(pageId, by);
+      copyRepeats(tx, ids);
+      return page;
     });
   }
 

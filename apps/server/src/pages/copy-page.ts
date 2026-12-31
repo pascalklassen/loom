@@ -1,4 +1,4 @@
-// A copy of a Page with everything inside it, for Templates. What is copied gets ids of
+// A copy of a Page with everything inside it, for Templates and for a duplicate. What is copied gets ids of
 // its own, and whatever names one of those, a link, a View in a text, a value or a
 // filter, names the copy; what names anything else stays.
 
@@ -24,11 +24,21 @@ export interface CopiedPage extends Pick<ToCopy, "doc" | "setup"> {
   copied: RowValues;
 }
 
+/** The id that each thing in a copy has, by the one of what it was copied from. */
+export type IdsInCopy = ReadonlyMap<string, string>;
+
 /**
  * The same Pages with ids of their own, but that the first one gets `id`. `all` has each
  * Page before those inside it.
  */
-export function withIdsOfTheirOwn(all: readonly ToCopy[], id: string = randomUUID()): CopiedPage[] {
+export const withIdsOfTheirOwn = (all: readonly ToCopy[], id?: string): CopiedPage[] =>
+  copiesOf(all, id).copies;
+
+/** The same, with those ids. */
+export function copiesOf(
+  all: readonly ToCopy[],
+  id: string = randomUUID(),
+): { copies: CopiedPage[]; ids: IdsInCopy } {
   const clean = all.map(({ setup, ...each }) => ({ ...each, setup: setup && withoutTrash(setup) }));
   const ids = new Map<string, string>([[all[0]!.page.id, id]]);
   const give = (each: { id: string }) => {
@@ -42,13 +52,27 @@ export function withIdsOfTheirOwn(all: readonly ToCopy[], id: string = randomUUI
     }
     setup?.views.forEach(give);
   }
-  return clean.map(({ page, doc, values, setup }) => ({
+  const copies = clean.map(({ page, doc, values, setup }) => ({
     id: ids.get(page.id)!,
     page: { ...page, parentId: page.parentId && (ids.get(page.parentId) ?? page.parentId) },
     doc: renamed(doc, ids),
     copied: renamed(values, ids),
     setup: renamed(setup, ids),
   }));
+  return { copies, ids };
+}
+
+/**
+ * What a duplicate is called: "Plan (2)", or the next number that no other in its place
+ * has. One of "Plan (2)" is "Plan (3)". A year in brackets is part of a name.
+ */
+export function titleOfCopy(title: string, others: readonly string[]): string {
+  if (title.trim() === "") return title;
+  const [, name = title, number = "1"] = /^(.*\S) \((\d{1,2})\)$/.exec(title) ?? [];
+  const taken = new Set(others);
+  let next = Number(number) + 1;
+  while (taken.has(`${name} (${next})`)) next += 1;
+  return `${name} (${next})`;
 }
 
 /** How one inside the first is made, where that is now. */
@@ -74,7 +98,7 @@ export const insideCopy = (
 
 /** An id is written the same way wherever it stands, and nothing else looks like one. */
 const anyId = /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g;
-const renamed = <Thing>(thing: Thing, ids: ReadonlyMap<string, string>): Thing =>
+export const renamed = <Thing>(thing: Thing, ids: IdsInCopy): Thing =>
   JSON.parse(JSON.stringify(thing).replaceAll(anyId, (id) => ids.get(id) ?? id)) as Thing;
 
 /** A setup without the Properties in the Trash, which stay with the Database they are of. */

@@ -75,6 +75,7 @@ import {
 } from "./database-answers.ts";
 import {
   createPage,
+  duplicate,
   repeatRow,
   saveAsTemplate,
   sendBlocks,
@@ -207,6 +208,7 @@ const answers = new Map<string, Answer>(
       ],
       [orpc.page.create.mutationKey(), createPage],
       [orpc.page.saveAsTemplate.mutationKey(), saveAsTemplate],
+      [orpc.page.duplicate.mutationKey(), duplicate],
       [orpc.page.startFrom.mutationKey(), startFrom],
       [orpc.page.sendBlocks.mutationKey(), sendBlocks],
       [orpc.database.setEveryTemplate.mutationKey(), () => ({ changes: [12] })],

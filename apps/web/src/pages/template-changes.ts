@@ -9,60 +9,40 @@ import {
   type PagePlace,
 } from "@loom/contract";
 import { t } from "@loom/language";
-import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { aheadOf, atOnce } from "../databases/database-query.ts";
-import { did, remember, rememberChanges } from "../databases/ways-back.ts";
+import { did, rememberChanges } from "../databases/ways-back.ts";
 import { sayWithReason } from "../failure.ts";
-import { addMade } from "../live/live-query.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { pageLink } from "../shell/links.ts";
-import { rowGoes } from "../trash/deleting.ts";
+import { copyOf } from "./copies.ts";
 import { newPage, pagesQuery } from "./pages-query.ts";
-import { allSent } from "./unsent-store.ts";
 
 /** Makes one and opens it, in a Database or directly in a Project. */
 export const newTemplate = (router: AnyRouter, place: PagePlace): Promise<void> =>
   newPage(router, place, { template: true });
 
 /** Copies a Page as a Template of its Database, or else of its Project, and opens that. */
-export async function saveAsTemplate(router: AnyRouter, page: Page): Promise<void> {
+export function saveAsTemplate(router: AnyRouter, page: Page): Promise<void> {
   const queryClient: QueryClient = router.options.context.queryClient;
-  // The server copies what it has, so the last words have to be there.
-  if (!(await allSent(page.id))) {
-    toast.error(t("templates.saveFailed"), {
-      description: t("templates.lastNotSent"),
-    });
-    return;
-  }
   const saving = new MutationObserver(
     queryClient,
     orpc.page.saveAsTemplate.mutationOptions(atOnce),
   );
-  const call = saving.mutate({ pageId: page.id });
-  const home = databaseOf(queryClient.getQueryData(pagesQuery.queryKey) ?? [], page);
-  const goes = call.then(
-    (template) => rowGoes(queryClient, template),
-    () => null,
-  );
-  const act = home && remember(queryClient, home.id, goes);
-  try {
-    const template = await call;
-    addMade(queryClient, pagesQuery, template);
-    await router.navigate(pageLink(template));
-    const projects = queryClient.getQueryData(projectsQuery.queryKey) ?? [];
-    const project = projects.find(({ id }) => id === template.projectId);
-    const whose = home ? pageTitle(home) : (project?.name ?? t("templates.itsProject"));
-    const undo = act?.undo ?? (() => void goes.then((way) => way?.()));
-    const line = toast(t("templates.saved", { home: whose }), {
-      action: { label: t("common.undo"), onClick: undo },
-    });
-    act?.saidBy(line);
-  } catch (error) {
-    sayWithReason(t("templates.saveFailed"), error);
-  }
+  return copyOf(queryClient, page, () => saving.mutate({ pageId: page.id }), {
+    failed: t("templates.saveFailed"),
+    made: (template) => {
+      const home = databaseOf(queryClient.getQueryData(pagesQuery.queryKey) ?? [], page);
+      const projects = queryClient.getQueryData(projectsQuery.queryKey) ?? [];
+      const project = projects.find(({ id }) => id === template.projectId);
+      return t("templates.saved", {
+        home: home ? pageTitle(home) : (project?.name ?? t("templates.itsProject")),
+      });
+    },
+    show: (template) => router.navigate(pageLink(template)),
+  });
 }
 
 /** Gives a Page without a text what a Template has, but for the title. False when that failed, which it says. */

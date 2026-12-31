@@ -545,3 +545,25 @@ test("two Databases that make rows for each other's rows don't go on for ever", 
   await expectSays(other, "Water, 2027-01-10, 40");
   expect(rowsIn(await pages(), { id: other.id })).toHaveLength(1);
 });
+
+test("in a duplicate of its Database a Template goes on beside the rows that were copied", async () => {
+  const { client } = loom;
+  const those = await bills();
+  await those.repeat(those.firsts);
+  await expectDue(those, "2027-02-01", "2027-03-01");
+  await client.page.remove({ pageId: (await those.byDay()).get("2027-03-01")!.id });
+  const copy = await client.page.duplicate({ pageId: those.databaseId });
+  const due = async () => {
+    const window = await DatabaseWindow.open(loom, copy.id);
+    const { id } = window.setup!.properties.find(({ name }) => name === "Due")!;
+    return rowsIn(await pages(), copy)
+      .map((row) => window.values(row.id)[id])
+      .toSorted();
+  };
+  // It makes no second one, nor what the person had deleted.
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  expect(await due()).toEqual(["2027-02-01"]);
+  await server.setClock(morningOf("2027-02-10"));
+  await vi.waitFor(async () => expect(await due()).toEqual(["2027-02-01", "2027-04-01"]));
+  await expectDue(those, "2027-02-01", "2027-04-01");
+});

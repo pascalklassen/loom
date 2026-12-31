@@ -1071,14 +1071,17 @@
 .page-text :is([data-marked], .ProseMirror-selectednode):where(:not(.database-block)) {
   --muted-foreground: var(--foreground);
 }
+/* What stays in sight in it as it scrolls, or lies over the rest of it, is under the fill too. */
 .page-text :is([data-marked], .ProseMirror-selectednode) {
   position: relative;
+  isolation: isolate;
 }
 .page-text :is([data-marked], .ProseMirror-selectednode):where(:not(.database-block))::after,
-.page-text .database-block[data-marked]:not(:focus-within)::after,
-.page-text.ProseMirror-focused .database-block.ProseMirror-selectednode:not(:focus-within)::after {
+.page-text .database-block[data-marked]:where(:not(:focus-within))::after,
+.page-text:where(.ProseMirror-focused)
+  .database-block.ProseMirror-selectednode:where(:not(:focus-within))::after {
   position: absolute;
-  z-index: 1;
+  z-index: 40;
   inset: -0.125rem -0.25rem;
   border-radius: var(--radius-sm);
   background-color: var(--selected);
@@ -1104,13 +1107,6 @@
 /* These have a fill or a line of their own up to their edge. */
 .page-text :is(.callout, .code-block, .database-block)[data-marked]::after {
   border-radius: var(--radius-lg);
-}
-/* The names over its rows stay in sight above the rows, and are under the fill too. */
-.page-text .database-block:is([data-marked], .ProseMirror-selectednode) {
-  isolation: isolate;
-}
-.page-text .database-block:is([data-marked], .ProseMirror-selectednode)::after {
-  z-index: 30;
 }
 /* Its box scrolls, so the fill goes with the table in it. */
 .page-text .table-scroll[data-marked]::after {

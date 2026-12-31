@@ -17,6 +17,7 @@ import { ToolRefusal, type AgentTools } from "../agents/agent-tool.ts";
 import type { AttachmentTexts } from "../attachments/attachment-texts.ts";
 import type { Attachments } from "../attachments/attachments.ts";
 import type { Uploads } from "../files/uploads.ts";
+import type { DrawBlock } from "../blocks/drawing.ts";
 import type { Databases } from "../databases/databases.ts";
 import type { Imports } from "../databases/imports.ts";
 import type { Pages } from "../pages/pages.ts";
@@ -74,6 +75,8 @@ export interface LoomToolsOptions {
   today: () => Day;
   /** Where an agent tries something out; none on the copy itself. */
   trials?: Pick<Trials, "use">;
+  /** Takes pictures of a Custom block; absent where there is no window for it, as on the copy. */
+  drawBlock?: DrawBlock | undefined;
   /** Names the turn a Session is in. */
   turn: (sessionId: string) => string;
   /** A Session's agent was given one part of a Page's text, of so many. */
@@ -214,6 +217,7 @@ function toolsOf(sessionId: string, options: LoomToolsOptions): SessionTools {
     known,
     hasRead: (...read) => options.hasRead(sessionId, ...read),
     reminders: options.reminders,
+    drawBlock: options.drawBlock,
     today: options.today,
     by: () => ({
       by: { kind: "session", sessionId },
@@ -248,6 +252,8 @@ function onCopy(sessionId: string, options: LoomToolsOptions): TryOutOptions["on
         ...options,
         ...has,
         known: trial.known,
+        // The window shows the Pages themselves, not the copy.
+        drawBlock: undefined,
         reminders: { ...options.reminders, coming },
         // What is done to a copy is no change of the turn, and no news to anyone.
         hasRead: () => {},

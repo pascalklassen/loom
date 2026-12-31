@@ -19,12 +19,15 @@ export function LockedFrame({
   code,
   title,
   onTrouble,
+  onHeight,
 }: {
   code: string;
   /** What it is, for a screen reader. */
   title: string;
   /** Something in the code failed, in the block's own words. */
   onTrouble: (trouble: Trouble) => void;
+  /** It drew, and is so many pixels tall now. */
+  onHeight?: ((height: number) => void) | undefined;
 }) {
   const theme = useShownTheme();
   const side = useShownSide();
@@ -51,14 +54,17 @@ export function LockedFrame({
     port.current = port1;
     port1.addEventListener("message", ({ data }) => {
       const said = fromBlock.safeParse(data).data;
-      if (said?.type === "height") setHeight(Math.min(said.height, tallest));
+      if (said?.type === "height") {
+        setHeight(Math.min(said.height, tallest));
+        onHeight?.(said.height);
+      }
       if (said?.type === "trouble") onTrouble(said);
     });
     port1.start();
     const start: ToBlock = { type: "start", code, look, language: spoken() };
     // The frame has no origin to name, and only what the server put there can be in it.
     frame.current!.contentWindow!.postMessage(start, "*", [port2]);
-  }, [loaded, css, side, code, onTrouble]);
+  }, [loaded, css, side, code, onTrouble, onHeight]);
 
   return (
     <iframe

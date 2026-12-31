@@ -58,6 +58,14 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
     main.getByRole("row").filter({ has: window.getByRole("link", { name, exact: true }) });
   await expect(row("Mend the fence")).toContainText("Kim");
   await expect(row("Mend the fence").getByRole("button", { name: /^Hours/ })).toHaveText("3");
+  // Its title too is changed where it stands, and Ctrl+Z takes that back.
+  await row("Mend the fence").hover();
+  await row("Mend the fence").getByRole("button", { name: "Rename Mend the fence" }).click();
+  await window.keyboard.type("Mend the gate");
+  await window.keyboard.press("Enter");
+  await expect(row("Mend the gate").getByRole("link")).toBeFocused();
+  await window.keyboard.press("ControlOrMeta+z");
+  await expect(row("Mend the fence")).toContainText("Kim");
   await openAsPage(window, "Mend the fence");
   await expect(window.getByRole("textbox", { name: "Page title" })).toHaveValue("Mend the fence");
   const fence = new URL(window.url()).pathname;

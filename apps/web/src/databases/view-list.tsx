@@ -10,6 +10,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
+import { RowTitleField, useIsRenamed } from "./rename-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
@@ -216,6 +217,7 @@ export function ListRow({
   /** Where a dragged one would go. */
   line: Edge | null;
 }) {
+  const isRenamed = useIsRenamed(row.id);
   return (
     <li
       {...rowMark(row.id)}
@@ -227,44 +229,55 @@ export function ListRow({
       )}
     >
       <DropLine edge={line} />
-      <RowLink
-        row={row}
-        as="line"
-        className={cn(
-          "-ml-2 flex min-w-0 flex-1 rounded-lg px-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-          isOneLine
-            ? "min-h-list-row items-center gap-6"
-            : "min-h-13 flex-col justify-center py-1.5",
-        )}
-      >
-        <span
-          title={isOneLine ? pageTitle(row) : undefined}
+      {isRenamed ? (
+        <div
           className={cn(
-            "flex items-baseline gap-2 font-medium text-strong",
-            isOneLine ? "min-w-2/5 flex-1" : "wrap-anywhere",
+            "-ml-2 flex min-w-0 flex-1 items-center",
+            isOneLine ? "min-h-list-row" : "min-h-13",
           )}
         >
-          {row.icon && <Emoji>{row.icon}</Emoji>}
-          {isOneLine ? <span className="truncate">{pageTitle(row)}</span> : pageTitle(row)}
-        </span>
-        {facts.length > 0 &&
-          (isOneLine ? (
-            // Those without room go on to a second line, which isn't seen.
-            <span className="flex h-lh flex-wrap justify-end gap-x-5 overflow-hidden text-xs text-muted-foreground">
-              {facts.map((fact, index) => (
-                <span key={index} className="max-w-56 truncate">
-                  {fact}
-                  {index < facts.length - 1 && <span className="sr-only">, </span>}
-                </span>
-              ))}
-            </span>
-          ) : (
-            <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">
-              {facts.join(", ")}
-            </span>
-          ))}
-        {bars}
-      </RowLink>
+          <RowTitleField row={row} />
+        </div>
+      ) : (
+        <RowLink
+          row={row}
+          as="line"
+          className={cn(
+            "-ml-2 flex min-w-0 flex-1 rounded-lg px-2 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+            isOneLine
+              ? "min-h-list-row items-center gap-6"
+              : "min-h-13 flex-col justify-center py-1.5",
+          )}
+        >
+          <span
+            title={isOneLine ? pageTitle(row) : undefined}
+            className={cn(
+              "flex items-baseline gap-2 font-medium text-strong",
+              isOneLine ? "min-w-2/5 flex-1" : "wrap-anywhere",
+            )}
+          >
+            {row.icon && <Emoji>{row.icon}</Emoji>}
+            {isOneLine ? <span className="truncate">{pageTitle(row)}</span> : pageTitle(row)}
+          </span>
+          {facts.length > 0 &&
+            (isOneLine ? (
+              // Those without room go on to a second line, which isn't seen.
+              <span className="flex h-lh flex-wrap justify-end gap-x-5 overflow-hidden text-xs text-muted-foreground">
+                {facts.map((fact, index) => (
+                  <span key={index} className="max-w-56 truncate">
+                    {fact}
+                    {index < facts.length - 1 && <span className="sr-only">, </span>}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground">
+                {facts.join(", ")}
+              </span>
+            ))}
+          {bars}
+        </RowLink>
+      )}
       {children}
     </li>
   );

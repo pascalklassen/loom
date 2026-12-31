@@ -1104,6 +1104,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   A name that isn't there can be made in the list, but a status only in its Property's
   `Panel`, to which the last line leads. In Pages, "New Page" is last and the linked
   ones stand on top, in ink, where Shift+Tab reaches them from the field.
+- A row's title is changed where it stands in a table or a list: by the pencil that comes at
+  its end under the pointer in a table, with F2 on the title, or by "Rename" in the row's
+  "…" (`RowTitleField`). Enter and leaving keep it, Tab keeps it and goes on, Esc doesn't.
+  On a card there is no room for that, and its row opens beside it.
 - A Web address shows without `https://` and opens on a click. The pencil beside it
   changes it; an empty one is typed in place.
 - Only a Status has colours: In progress `working`, Done `ready` (`StatusTag`). A

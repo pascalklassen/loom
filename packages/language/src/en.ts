@@ -1748,6 +1748,9 @@ export const en = {
       new: "New View",
       rename: "Rename",
       renameThis: "Rename this View",
+      renameRow: "Rename {{row}}",
+      /** The field, with the title it has had. */
+      titleOf: "Title of {{row}}",
       delete: "Delete this View",
       keepsOne: "A Database keeps at least one View.",
       today: "Today",
@@ -3521,6 +3524,7 @@ export const en = {
       makeDatabase: "Couldn't make the Database",
       makeTemplate: "Couldn't make the Template",
       move: "Couldn't move the Page",
+      rename: "Couldn't rename “{{title}}”",
       width: "Couldn't change the width",
       cover: "Couldn't change the cover",
       style: "Couldn't change the style",

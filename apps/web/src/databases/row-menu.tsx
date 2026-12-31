@@ -11,7 +11,7 @@ import { Ellipsis } from "lucide-react";
 import { use } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
-import { duplicatePage } from "../pages/copies.ts";
+import { duplicatePage, whyNoDuplicate } from "../pages/copies.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { pageLink } from "../shell/links.ts";
 import { newWindowItems } from "../shell/open-in-window.ts";
@@ -100,8 +100,16 @@ export function RowMenu({
               ]
             : []),
           ...sub,
-          { label: t("shell.moveTo"), run: () => askWhereTo(row.id) },
-          { label: t("shell.duplicate"), run: () => void duplicatePage(queryClient, row) },
+          {
+            label: t("shell.moveTo"),
+            separated: sub.length > 0,
+            run: () => askWhereTo(row.id),
+          },
+          {
+            label: t("shell.duplicate"),
+            withheld: whyNoDuplicate(queryClient, row),
+            run: () => void duplicatePage(queryClient, row),
+          },
           { label: t("databases.view.repeat"), run: () => askRepeat(row.id) },
           {
             label: t("shell.delete"),

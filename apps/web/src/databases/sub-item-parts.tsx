@@ -12,16 +12,14 @@ import type { SubItems } from "./use-sub-items.ts";
 /** Further in there is no telling them apart by it, and less and less room for the title. */
 const deepest = 8;
 
-const In = ({ depth }: { depth: number }) =>
-  depth > 0 && (
-    <span
-      aria-hidden
-      className="shrink-0"
-      style={{ width: `${Math.min(depth, deepest) * 1.25}rem` }}
-    />
-  );
+/** How far in a row stands there, in rem. */
+export const startOf = (depth: number) => Math.min(depth, deepest) * 1.25;
 
-const arrowRoom = "w-6 shrink-0 touch:w-9";
+const In = ({ depth }: { depth: number }) =>
+  depth > 0 && <span aria-hidden className="shrink-0" style={{ width: `${startOf(depth)}rem` }} />;
+
+/** Its arrow stands right under that of a group. */
+const arrowRoom = "-ml-0.5 w-6 shrink-0 touch:w-9";
 
 /** A row's title, where the row stands. `children` alone in a View without sub-items. */
 export function AtItsPlace({
@@ -90,13 +88,28 @@ export function NewAtItsPlace({
 }
 
 /** How many sub-items a folded row has, after its title. */
-export function FoldedAway({ row, sub }: { row: Page; sub: SubItems | null }) {
+export function FoldedAway({
+  row,
+  sub,
+  inline = false,
+}: {
+  row: Page;
+  sub: SubItems | null;
+  /** In the title's own text, which may take several lines. */
+  inline?: boolean;
+}) {
   const place = sub?.placeOf(row.id);
   if (!place?.isFolded) return null;
   return (
-    <span {...notText} className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
-      <span aria-hidden>{place.holds}</span>
-      <span className="sr-only"> {t("databases.view.subItemsOf", { count: place.holds })}</span>
-    </span>
+    <>
+      {inline && "\u00a0\u00a0"}
+      <span
+        {...notText}
+        className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums"
+      >
+        <span aria-hidden>{place.holds}</span>
+        <span className="sr-only"> {t("databases.view.subItemsOf", { count: place.holds })}</span>
+      </span>
+    </>
   );
 }

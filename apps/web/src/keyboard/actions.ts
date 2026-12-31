@@ -33,7 +33,7 @@ import { useNew } from "../shell/new-store.ts";
 import { focusSidebar, toggleSidebar } from "../shell/sidebar-store.ts";
 import { focusedRowOrder } from "../shell/tree-store.ts";
 import { findHere } from "../find/find-here.ts";
-import { duplicateHere } from "../pages/copies.ts";
+import { duplicateHere, whyNoDuplicate } from "../pages/copies.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { newPage } from "../pages/pages-query.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
@@ -405,6 +405,10 @@ export const actions: readonly Action[] = [
     keywords: () => t("actions.keywords.pageDuplicate"),
     shortcuts: everywhere(),
     available: ({ router }) => pageHere(router) !== undefined,
+    withheld: ({ router }) => {
+      const page = pageHere(router);
+      return page ? whyNoDuplicate(router.options.context.queryClient, page) : null;
+    },
     run: ({ router }) => {
       const page = pageHere(router);
       if (page) void duplicateHere(router, page);

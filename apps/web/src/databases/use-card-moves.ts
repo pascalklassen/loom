@@ -41,7 +41,7 @@ interface Aim {
   under?: string;
 }
 
-export interface CardMoves extends Pick<RowOrder, "withheld" | "step" | "onKeyDown"> {
+export interface CardMoves extends Pick<RowOrder, "withheld" | "step" | "onKeyDown" | "depthAt"> {
   isDragged: (id: string) => boolean;
   source: DragOrder["source"];
   /** For all that takes a card for a column: the column, folded or not, or its pill. */
@@ -170,10 +170,9 @@ export function useCardMoves({
   const withheld = (id: string, way: 1 | -1) => {
     if (isSorted) return t("databases.view.sorted");
     if (stepped(shownBeside(id), id, way) !== undefined) return null;
+    if (sub) return t(way === -1 ? "databases.view.firstOnLevel" : "databases.view.lastOnLevel");
     if (way === -1) return t("databases.view.first");
-    return !sub && columnOf(id)?.hidden.length
-      ? t("databases.view.lastShown")
-      : t("databases.view.last");
+    return columnOf(id)?.hidden.length ? t("databases.view.lastShown") : t("databases.view.last");
   };
   const step = (id: string, way: 1 | -1) => {
     const column = columnOf(id);
@@ -198,6 +197,8 @@ export function useCardMoves({
 
   return {
     isDragged: drag.isDragged,
+    // Under all of them it stands by itself.
+    depthAt: (id) => (drag.aim?.under === undefined && sub?.placeOf(id)?.depth) || 0,
     isOver: (column) => drag.aim?.column === column,
     lineAt: (id) => {
       if (!drag.aim?.to || (drag.aim.under ?? drag.aim.to.beside) !== id) return null;

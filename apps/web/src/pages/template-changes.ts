@@ -32,6 +32,7 @@ export function saveAsTemplate(router: AnyRouter, page: Page): Promise<void> {
     orpc.page.saveAsTemplate.mutationOptions(atOnce),
   );
   return copyOf(queryClient, page, () => saving.mutate({ pageId: page.id }), {
+    doing: t("templates.saving"),
     failed: t("templates.saveFailed"),
     made: (template) => {
       const home = databaseOf(queryClient.getQueryData(pagesQuery.queryKey) ?? [], page);

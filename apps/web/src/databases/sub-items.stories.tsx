@@ -179,6 +179,31 @@ export const TurnedOn = meta.story({
   },
 });
 
+/** The Properties that can say it, and the way to a new one. */
+export const ItsMenu = meta.story({
+  ...withSubItems(),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "More for the View Jobs" }));
+    (await body().findByRole("menuitem", { name: "Sub-items" })).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(await body().findByRole("menuitem", { name: /^Parent/ })).toBeVisible();
+    await expect(body().getByRole("menuitem", { name: "None" })).toBeVisible();
+  },
+});
+
+/** While it gets its title. */
+export const NamingASubItem = meta.story({
+  ...withSubItems(),
+  play: async ({ canvas, userEvent }) => {
+    await table(canvas);
+    await userEvent.click(
+      menuOf(canvas, "Clean out the greenhouse, and wash the panes inside and out"),
+    );
+    await userEvent.click(await body().findByRole("menuitem", { name: "New sub-item" }));
+    await expect(await canvas.findByRole("textbox", { name: "Title" })).toHaveFocus();
+  },
+});
+
 /** From a row's "…": it gets its title right under that, a step further in. */
 export const NewSubItem = meta.story({
   ...withSubItems(),
@@ -235,13 +260,52 @@ export const UnderAndOutAgain = meta.story({
   },
 });
 
+const lineOf = (canvas: Canvas, name: string) =>
+  (canvas.getByRole("link", { name }) as HTMLElement).closest<HTMLElement>("[data-row]")!;
+/** Where the line starts that says where a drop goes. */
+const startOfDrop = (row: Element) =>
+  waitFor(() => {
+    const line = row.querySelector("span.bg-strong");
+    if (!line) throw new Error("There is no line.");
+    return line.getBoundingClientRect().left;
+  });
+
+/** The line starts as far in as the row will stand. */
+export const HeldOverSubItems = meta.story({
+  ...withSubItems(),
+  parameters: {
+    ...withSubItems().parameters,
+    // What is dragged is pale while it is.
+    a11y: { config: { rules: [{ id: "color-contrast", enabled: false }] } },
+  },
+  play: async ({ canvas }) => {
+    await table(canvas);
+    const beds = lineOf(canvas, "Plan the beds");
+    const butt = lineOf(canvas, "Fix the water butt");
+    const itsLast = lineOf(canvas, "Turn the compost");
+    const drag = dragging(beds, butt, {});
+    await drag.over();
+    const byItself = await startOfDrop(butt);
+    const { left, top } = itsLast.getBoundingClientRect();
+    itsLast.dispatchEvent(
+      new DragEvent("dragover", {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: new DataTransfer(),
+        clientX: left + 4,
+        clientY: top + 4,
+      }),
+    );
+    await expect(await startOfDrop(itsLast)).toBe(byItself + 20);
+  },
+});
+
 /** A row that is dropped among sub-items is one of them, and one that is dropped beside a row no more. */
 export const Dragged = meta.story({
   ...withSubItems(),
   play: async ({ canvas, loaded }) => {
     await table(canvas);
-    const line = (name: string) =>
-      canvas.getByRole("link", { name }).closest<HTMLElement>("[data-row]")!;
+    const line = (name: string) => lineOf(canvas, name);
     const drop = async (name: string, before: string) => {
       const drag = dragging(line(name), line(before), {});
       await drag.over();
@@ -267,6 +331,18 @@ export const OnAPhone = InATable.extend({
   play: async ({ canvas }) => {
     const arrow = await canvas.findByRole("button", { name: "Fold Mend the fence" });
     await expect(arrow.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
+  },
+});
+
+/** The number goes with the last word of a title that takes two lines. */
+export const FoldedOnAPhone = meta.story({
+  ...withSubItems(),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      await canvas.findByRole("button", { name: /^Fold Clean out the greenhouse/ }),
+    );
+    await expect(canvas.getByRole("link", { name: /inside and out\s+1 sub-item/ })).toBeVisible();
   },
 });
 

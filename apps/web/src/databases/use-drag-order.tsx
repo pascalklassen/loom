@@ -113,7 +113,16 @@ export function stepped(ids: readonly string[], id: string, by: 1 | -1): string 
 }
 
 /** Where a drop would land: a line at an edge of what it stands in. */
-export function DropLine({ edge, across = false }: { edge: Edge | null; across?: boolean }) {
+export function DropLine({
+  edge,
+  across = false,
+  start = 0,
+}: {
+  edge: Edge | null;
+  across?: boolean;
+  /** How far in it starts, in rem: under another row, where rows have sub-items. */
+  start?: number;
+}) {
   if (!edge) return null;
   return (
     <span
@@ -124,6 +133,7 @@ export function DropLine({ edge, across = false }: { edge: Edge | null; across?:
         across && (edge === "start" ? "-left-0.5" : "-right-0.5"),
         !across && (edge === "start" ? "-top-px" : "-bottom-px"),
       )}
+      style={start > 0 ? { left: `${start + 0.25}rem` } : undefined}
     />
   );
 }

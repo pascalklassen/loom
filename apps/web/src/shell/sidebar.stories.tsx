@@ -1,5 +1,6 @@
 import type { FavouriteInput, Project, Settings } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
+import { settling } from "@loom/ui/lib/motion";
 import {
   expect,
   fireEvent,
@@ -199,6 +200,26 @@ export const ARowsButtons = meta.story({
       .getByRole("link", { name: "Rewrite the README" })
       .parentElement!.getBoundingClientRect();
     await expect(Math.abs(row.right - button.right - (button.top - row.top))).toBeLessThan(2);
+  },
+});
+
+const docs = appAt("/projects/docs");
+/** What is under a row keeps its look while the room closes; nothing finds it any more. */
+export const ARowMovesAsItFolds = meta.story({
+  ...docs,
+  parameters: { ...docs.parameters, moves: true },
+  play: async ({ canvas, userEvent }) => {
+    const nav = await sidebar(canvas);
+    const topOf = () => nav.getByRole("link", { name: "loom-docs" }).getBoundingClientRect().top;
+    const open = topOf();
+    await userEvent.click(nav.getByRole("button", { name: "Fold loom-reimagined" }));
+    await expect(nav.queryByRole("list", { name: "In loom-reimagined" })).toBeNull();
+    await settling(document.body);
+    await expect(topOf()).toBeLessThan(open - 100);
+    await userEvent.click(nav.getByRole("button", { name: "Unfold loom-reimagined" }));
+    await expect(topOf()).toBeLessThan(open);
+    await settling(document.body);
+    await expect(topOf()).toBe(open);
   },
 });
 

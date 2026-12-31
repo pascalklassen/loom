@@ -1,5 +1,6 @@
 import type { Property, View } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
+import { settling } from "@loom/ui/lib/motion";
 import { expect, waitFor, within } from "storybook/test";
 import {
   body,
@@ -105,6 +106,20 @@ export const ColumnUnfolded = meta.story({
     await expect(cardsIn(canvas, "Done")).toEqual(["Prune the apple trees", "Turn the compost"]);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Fold Done" })).toHaveFocus());
     await expect(viewNow(loaded).folded).toEqual([]);
+  },
+});
+
+const doneIsFolded = onBoard({ ...byState, folded: [idOf(state, "Done")] });
+/** It grows to its width, and the ones beside it make way. */
+export const AColumnMovesAsItUnfolds = meta.story({
+  ...doneIsFolded,
+  parameters: { ...doneIsFolded.parameters, moves: true },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Done 2 rows" }));
+    const done = (await canvas.findByRole("region", { name: "Done" })).parentElement!;
+    await expect(done.getAnimations()).toHaveLength(1);
+    await settling(document.body);
+    await expect(done.getBoundingClientRect().width).toBeGreaterThan(200);
   },
 });
 

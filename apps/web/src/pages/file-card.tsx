@@ -5,6 +5,7 @@
 import { linesInWords, type FileNow, type LinkedFile, type LinesSaid } from "@loom/contract";
 import { t } from "@loom/language";
 import { linkTargetOf } from "@loom/pages";
+import { Leaving } from "@loom/ui/components/leaving";
 import type { Editor } from "@tiptap/react";
 import { useRef, type ReactNode, type RefObject } from "react";
 import { Filled, slot } from "../filled.tsx";
@@ -103,6 +104,7 @@ function AboutFile({
       onPointerLeave={leave}
       onMouseDown={(event) => event.preventDefault()}
     >
+      <Leaving of={card} />
       <span className="font-mono text-xs wrap-anywhere text-strong">{path}</span>
       {[
         ...(file ? newsOf(file) : []),

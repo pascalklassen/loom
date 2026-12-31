@@ -154,7 +154,11 @@ export function Tree({
 
   return (
     // Rows that a change brings, takes or moves; folding has a motion of its own.
-    <Gliding when={shown.map(({ key }) => key).join(" ")} of={() => rowsIn(list.current)}>
+    <Gliding
+      when={rowsOf(nodes, () => true).map(({ key }) => key)}
+      of={() => rowsIn(list.current)}
+      room={() => list.current}
+    >
       <ul
         ref={list}
         data-tree={name}

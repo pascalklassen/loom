@@ -1,5 +1,6 @@
 import { titleColumn, type View, type ViewCondition } from "@loom/contract";
 import { viewsOf } from "@loom/databases";
+import { settling } from "@loom/ui/lib/motion";
 import { expect, waitFor, within } from "storybook/test";
 import {
   body,
@@ -272,6 +273,29 @@ export const FoldedGroups = meta.story({
     await userEvent.keyboard("{Enter}");
     await userEvent.click(await group(canvas, "Half a day"));
     await waitFor(() => expect(titles(canvas)).toEqual([]));
+  },
+});
+
+const topOf = (element: Element) => element.getBoundingClientRect().top;
+const copies = () => document.querySelectorAll("[data-slot=leaving]");
+const oneOpen = jobsIn({ groups: bySize, totals });
+/** Its rows are gone at once; the groups under it close up over a copy of them. */
+export const AGroupMovesAsItFolds = meta.story({
+  ...oneOpen,
+  parameters: { ...oneOpen.parameters, moves: true },
+  play: async ({ canvas, userEvent }) => {
+    const small = await group(canvas, "Small");
+    const next = topOf(await group(canvas, "Half a day"));
+    await userEvent.click(small);
+    await waitFor(() => expect(titles(canvas)).not.toContain("Turn the compost"));
+    await expect(copies()).toHaveLength(1);
+    await expect(copies()[0]).toHaveTextContent("Turn the compost");
+    await settling(document.body);
+    await waitFor(() => expect(copies()).toHaveLength(0));
+    await expect(topOf(await group(canvas, "Half a day"))).toBeLessThan(next - 40);
+    await userEvent.click(small);
+    await settling(document.body);
+    await expect(topOf(await group(canvas, "Half a day"))).toBeCloseTo(next, 0);
   },
 });
 

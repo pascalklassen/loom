@@ -15,6 +15,7 @@ import {
 } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { GlidingItems } from "@loom/ui/components/gliding";
 import { cn } from "@loom/ui/lib/class-names";
 import { ledBy, weekdays } from "@loom/ui/lib/month";
 import { Plus } from "lucide-react";
@@ -179,40 +180,42 @@ function Week({
               )}
             </div>
             {(taken > 0 || shown.length > 0 || newRow) && (
-              <ul aria-label={longDay(day)} className="mt-1 flex flex-col gap-1.5">
-                {Array.from({ length: taken }, (_, lane) => {
-                  const bar = over.find((each) => each.lane === lane && each.from === day);
-                  if (!bar) return <li key={lane} aria-hidden className={barHeight} />;
-                  const { id } = bar.row;
-                  return (
-                    <BarRow
-                      key={id}
-                      bar={bar}
-                      facts={factsOf(id)}
-                      colour={colourOf(id)}
+              <GlidingItems>
+                <ul aria-label={longDay(day)} className="mt-1 flex flex-col gap-1.5">
+                  {Array.from({ length: taken }, (_, lane) => {
+                    const bar = over.find((each) => each.lane === lane && each.from === day);
+                    if (!bar) return <li key={lane} aria-hidden className={barHeight} />;
+                    const { id } = bar.row;
+                    return (
+                      <BarRow
+                        key={id}
+                        bar={bar}
+                        facts={factsOf(id)}
+                        colour={colourOf(id)}
+                        properties={properties}
+                        moves={moves}
+                        isSettable={isDaySettable(on)}
+                      />
+                    );
+                  })}
+                  {newRow && (
+                    <li className="flex min-h-8 items-center rounded-md bg-popover shadow-card touch:min-h-11">
+                      <NewRowTitle naming={newRow} />
+                    </li>
+                  )}
+                  {shown.map((row) => (
+                    <DayRow
+                      key={row.id}
+                      row={row}
+                      facts={factsOf(row.id)}
+                      colour={colourOf(row.id)}
                       properties={properties}
                       moves={moves}
                       isSettable={isDaySettable(on)}
                     />
-                  );
-                })}
-                {newRow && (
-                  <li className="flex min-h-8 items-center rounded-md bg-popover shadow-card touch:min-h-11">
-                    <NewRowTitle naming={newRow} />
-                  </li>
-                )}
-                {shown.map((row) => (
-                  <DayRow
-                    key={row.id}
-                    row={row}
-                    facts={factsOf(row.id)}
-                    colour={colourOf(row.id)}
-                    properties={properties}
-                    moves={moves}
-                    isSettable={isDaySettable(on)}
-                  />
-                ))}
-              </ul>
+                  ))}
+                </ul>
+              </GlidingItems>
             )}
             {rows.length > most && (
               <Button

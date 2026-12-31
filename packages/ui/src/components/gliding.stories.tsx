@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import preview from "../../../../apps/web/.storybook/preview.tsx";
 import { settling } from "@loom/ui/lib/motion";
 import { Button } from "./button.tsx";
@@ -20,6 +20,12 @@ function Woods() {
       </GlidingItems>
       <Button variant="outline" onClick={() => setWoods(["Beech", ...woods.slice(1)])}>
         Beech for the first
+      </Button>
+      <Button variant="outline" onClick={() => setWoods(woods.slice(1))}>
+        Without the first
+      </Button>
+      <Button variant="outline" onClick={() => setWoods([...woods, "Cherry"])}>
+        Cherry too
       </Button>
       <Button variant="outline" onClick={() => setWoods(woods.toReversed())}>
         Turn round
@@ -42,6 +48,43 @@ export const Moves = meta.story({
     await settling(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Beech for the first" }));
     await expect(moving().map((item) => item.textContent)).toEqual(["Beech"]);
+  },
+});
+
+const copies = () => document.querySelectorAll("[data-slot=leaving]");
+
+/** Its place closes up from below, over a copy of it, and what is under the list goes along. */
+export const OneGoes = meta.story({
+  parameters: { moves: true },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const press = canvas.getByRole("button", { name: "Without the first" });
+    const { top } = press.getBoundingClientRect();
+    await userEvent.click(press);
+    await expect(canvas.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Walnut",
+      "Ash",
+    ]);
+    await expect(copies()).toHaveLength(1);
+    await expect(copies()[0]).toHaveTextContent("Oak");
+    await expect(press.getBoundingClientRect().top).toBeGreaterThan(top - 40);
+    await settling(canvasElement);
+    await expect(press.getBoundingClientRect().top).toBe(top - 40);
+    await waitFor(() => expect(copies()).toHaveLength(0));
+  },
+});
+
+/** The ones under it make way for it. */
+export const OneComes = meta.story({
+  parameters: { moves: true },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const press = canvas.getByRole("button", { name: "Cherry too" });
+    const { top } = press.getBoundingClientRect();
+    await userEvent.click(press);
+    await expect(canvas.getByText("Cherry").getAnimations()).toHaveLength(1);
+    await expect(press.getBoundingClientRect().top).toBeLessThan(top + 40);
+    await settling(canvasElement);
+    await expect(press.getBoundingClientRect().top).toBe(top + 40);
+    await expect(copies()).toHaveLength(0);
   },
 });
 

@@ -13,6 +13,7 @@ import {
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
+import { resize, settled } from "@loom/ui/lib/motion";
 import { FoldHorizontal, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { notText } from "../find/drawn-text.ts";
@@ -72,7 +73,20 @@ export function ViewBoard({
   const saysOf = useFactsAndBars({ properties, valuesOf, waits, today });
   const board = useRef<HTMLDivElement>(null);
   const focusAfter = useFocusAfter(view.folded);
+  /** The column that is folded or unfolded, as wide as it was. */
+  const before = useRef<{ id: string; width: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!before.current) return;
+    const { id, width } = before.current;
+    const column = columnOf(board.current!, id);
+    before.current = null;
+    if (!column) return;
+    settled(column);
+    resize(column, "width", [width, column.getBoundingClientRect().width]);
+  }, [view.folded]);
   const fold = (id: string, isFolded: boolean) => {
+    const column = columnOf(board.current!, id);
+    if (column) before.current = { id, width: column.getBoundingClientRect().width };
     focusAfter(() => board.current?.querySelector<HTMLElement>(`[data-board-column="${id}"]`));
     change({
       folded: isFolded ? [...view.folded, id] : view.folded.filter((each) => each !== id),
@@ -101,7 +115,12 @@ export function ViewBoard({
         const over = moves.isOver(id) ? "bg-chosen" : "bg-sidebar";
         if (column.isFolded) {
           return (
-            <div key={id} {...moves.target(column)} className="shrink-0 self-stretch">
+            <div
+              key={id}
+              {...moves.target(column)}
+              data-column-frame=""
+              className="shrink-0 self-stretch"
+            >
               <button
                 type="button"
                 {...columnMark(id)}
@@ -126,6 +145,7 @@ export function ViewBoard({
           <div
             key={id}
             {...moves.target(column)}
+            data-column-frame=""
             className="max-w-80 min-w-52 flex-1 paper:min-w-32 self-stretch touch:min-w-72"
           >
             <section aria-label={name} className={cn("group/column rounded-xl p-2", over)}>
@@ -197,6 +217,11 @@ export function ViewBoard({
     </div>
   );
 }
+
+const columnOf = (board: HTMLElement, id: string) =>
+  board
+    .querySelector(`[data-board-column="${CSS.escape(id)}"]`)
+    ?.closest<HTMLElement>("[data-column-frame]");
 
 const Count = ({ of: { length } }: { of: readonly Page[] }) => (
   <span {...notText} className="text-xs font-normal text-muted-foreground tabular-nums">

@@ -16,8 +16,9 @@ import {
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { ChevronDown, ChevronUp } from "lucide-react";
-import { use, useState, type PointerEvent, type MouseEvent } from "react";
+import { glide, resize, settled } from "@loom/ui/lib/motion";
+import { ChevronDown } from "lucide-react";
+import { use, useLayoutEffect, useRef, useState, type PointerEvent, type MouseEvent } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import type { MonthProps } from "./month-parts.tsx";
 import { NewRowTitle } from "./new-row.tsx";
@@ -43,6 +44,21 @@ export function HoursOfDays(props: MonthProps & { days: readonly Day[] }) {
   const factsOf = useFactsOfADay(props);
   const now = useMinuteNow();
   const [opened, setOpened] = useState({ early: false, late: false });
+  /** How high it was as the person pressed for the other hours of a part. */
+  const before = useRef<{ part: "early" | "late"; height: number } | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!before.current || !frame.current) return;
+    const { part, height: was } = before.current;
+    before.current = null;
+    const inside = frame.current.firstElementChild!;
+    settled(frame.current);
+    settled(inside);
+    const is = frame.current.getBoundingClientRect().height;
+    resize(frame.current, "height", [was, is]);
+    // The hours that show already stay as they are, over the ones that come or under them.
+    if (part === "early") glide(inside, { x: 0, y: was - is });
+  }, [opened]);
   const stretch = { from: days[0]!, to: days.at(-1)! };
   const blocks = blocksIn(rows, { on, valuesOf, stretch });
   const starting = hoursOf(naming?.day);
@@ -70,9 +86,17 @@ export function HoursOfDays(props: MonthProps & { days: readonly Day[] }) {
         size="xs"
         aria-expanded={opened[part]}
         className={part === "early" ? "mb-1 self-start" : "mt-1 self-start"}
-        onClick={() => setOpened({ ...opened, [part]: !opened[part] })}
+        onClick={() => {
+          before.current = { part, height: frame.current!.getBoundingClientRect().height };
+          setOpened({ ...opened, [part]: !opened[part] });
+        }}
       >
-        {(part === "early") === opened[part] ? <ChevronDown /> : <ChevronUp />}
+        <ChevronDown
+          className={cn(
+            "transition-transform",
+            (part === "early") !== opened[part] && "rotate-180",
+          )}
+        />
         {t(
           opened[part]
             ? "databases.view.fewerHours"
@@ -85,111 +109,119 @@ export function HoursOfDays(props: MonthProps & { days: readonly Day[] }) {
   return (
     <div className="flex flex-col pt-1.5 [--hour:3rem] touch:[--hour:5.5rem]">
       {more("early", needed.from > 0)}
-      <div className="flex">
-        <div aria-hidden className="relative w-12 shrink-0 text-2xs text-muted-foreground">
-          {hours.map((hour, nth) => (
-            <span
-              key={hour}
-              className={cn(
-                "absolute right-1.5 whitespace-nowrap tabular-nums",
-                // The first one stands under the edge, as nothing is over it.
-                nth > 0 && "-translate-y-1/2",
-              )}
-              style={{ top: place({ from: hour * 60, to: hour * 60 }).top }}
-            >
-              {clockInWords(`${String(hour).padStart(2, "0")}:00`)}
-            </span>
-          ))}
-        </div>
-        <div className="relative flex min-w-0 flex-1 border-y border-r">
-          <div aria-hidden className="absolute inset-0">
-            {hours.slice(1).map((hour) => (
+      <div ref={frame}>
+        <div className="flex">
+          <div aria-hidden className="relative w-12 shrink-0 text-2xs text-muted-foreground">
+            {hours.map((hour, nth) => (
               <span
                 key={hour}
-                className="absolute inset-x-0 border-t"
+                className={cn(
+                  "absolute right-1.5 whitespace-nowrap tabular-nums",
+                  // The first one stands under the edge, as nothing is over it.
+                  nth > 0 && "-translate-y-1/2",
+                )}
                 style={{ top: place({ from: hour * 60, to: hour * 60 }).top }}
-              />
+              >
+                {clockInWords(`${String(hour).padStart(2, "0")}:00`)}
+              </span>
             ))}
           </div>
-          {days.map((day) => {
-            const there = blocks.get(day) ?? [];
-            const startsHere = starting.find((each) => each.day === day && !each.isFromBefore);
-            return (
-              <div
-                key={day}
-                data-hours-of={day}
-                {...moves.hourTarget((event) => ({ day, minute: minuteAt(event) }))}
-                className="relative min-w-0 flex-1 border-l"
-                style={{ height: place({ from: 0, to: hours.length * 60 }).height }}
-              >
-                {startOn && (
-                  <button
-                    type="button"
-                    // "+" over the hours is the one that a key goes to.
-                    tabIndex={-1}
-                    aria-label={t("databases.view.newAtHour", { day: longDay(day) })}
-                    className="absolute inset-0 cursor-default outline-none"
-                    onClick={(event) => {
-                      const isPointed = event.detail > 0;
-                      const minute = isPointed ? minuteAt(event) : morning * 60;
-                      startOn(anHourAt(day, Math.floor(minute / slot) * slot), event.currentTarget);
-                    }}
-                  />
-                )}
-                {(there.length > 0 || startsHere) && (
-                  <ul aria-label={t("databases.view.hoursOf", { day: longDay(day) })}>
-                    {there.map((block) => (
-                      <HourRow
-                        key={block.row.id}
-                        block={block}
-                        style={{
-                          ...place(block),
-                          left: `${(block.column / block.columns) * 100}%`,
-                          width: `${100 / block.columns}%`,
-                        }}
-                        facts={factsOf(block.row.id)}
-                        colour={colourOf(block.row.id)}
-                        momentAt={(event) => ({
-                          day,
-                          minute: minuteAt(event, event.currentTarget.closest("[data-hours-of]")!),
-                        })}
-                        {...{ properties, moves, isSettable }}
-                      />
-                    ))}
-                    {naming && startsHere && (
-                      <li className="absolute inset-x-0 z-10 px-px" style={place(startsHere)}>
-                        <span className="flex min-h-8 items-center rounded-md bg-popover shadow-card touch:min-h-11">
-                          <NewRowTitle naming={naming} />
-                        </span>
-                      </li>
-                    )}
-                  </ul>
-                )}
-                {aimed
-                  .filter((each) => each.day === day)
-                  .map((each) => (
-                    <span
-                      key={each.from}
-                      aria-hidden
-                      data-aimed=""
-                      className="pointer-events-none absolute inset-x-0 z-10 rounded-md ring-2 ring-landing ring-inset"
-                      style={place(each)}
-                    />
-                  ))}
-                {now.day === day &&
-                  day === today &&
-                  now.minute >= shown.from * 60 &&
-                  now.minute < shown.to * 60 && (
-                    <span
-                      aria-hidden
-                      data-now=""
-                      className="pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-1/2 bg-primary"
-                      style={{ top: place({ from: now.minute, to: now.minute }).top }}
+          <div className="relative flex min-w-0 flex-1 border-y border-r">
+            <div aria-hidden className="absolute inset-0">
+              {hours.slice(1).map((hour) => (
+                <span
+                  key={hour}
+                  className="absolute inset-x-0 border-t"
+                  style={{ top: place({ from: hour * 60, to: hour * 60 }).top }}
+                />
+              ))}
+            </div>
+            {days.map((day) => {
+              const there = blocks.get(day) ?? [];
+              const startsHere = starting.find((each) => each.day === day && !each.isFromBefore);
+              return (
+                <div
+                  key={day}
+                  data-hours-of={day}
+                  {...moves.hourTarget((event) => ({ day, minute: minuteAt(event) }))}
+                  className="relative min-w-0 flex-1 border-l"
+                  style={{ height: place({ from: 0, to: hours.length * 60 }).height }}
+                >
+                  {startOn && (
+                    <button
+                      type="button"
+                      // "+" over the hours is the one that a key goes to.
+                      tabIndex={-1}
+                      aria-label={t("databases.view.newAtHour", { day: longDay(day) })}
+                      className="absolute inset-0 cursor-default outline-none"
+                      onClick={(event) => {
+                        const isPointed = event.detail > 0;
+                        const minute = isPointed ? minuteAt(event) : morning * 60;
+                        startOn(
+                          anHourAt(day, Math.floor(minute / slot) * slot),
+                          event.currentTarget,
+                        );
+                      }}
                     />
                   )}
-              </div>
-            );
-          })}
+                  {(there.length > 0 || startsHere) && (
+                    <ul aria-label={t("databases.view.hoursOf", { day: longDay(day) })}>
+                      {there.map((block) => (
+                        <HourRow
+                          key={block.row.id}
+                          block={block}
+                          style={{
+                            ...place(block),
+                            left: `${(block.column / block.columns) * 100}%`,
+                            width: `${100 / block.columns}%`,
+                          }}
+                          facts={factsOf(block.row.id)}
+                          colour={colourOf(block.row.id)}
+                          momentAt={(event) => ({
+                            day,
+                            minute: minuteAt(
+                              event,
+                              event.currentTarget.closest("[data-hours-of]")!,
+                            ),
+                          })}
+                          {...{ properties, moves, isSettable }}
+                        />
+                      ))}
+                      {naming && startsHere && (
+                        <li className="absolute inset-x-0 z-10 px-px" style={place(startsHere)}>
+                          <span className="flex min-h-8 items-center rounded-md bg-popover shadow-card touch:min-h-11">
+                            <NewRowTitle naming={naming} />
+                          </span>
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                  {aimed
+                    .filter((each) => each.day === day)
+                    .map((each) => (
+                      <span
+                        key={each.from}
+                        aria-hidden
+                        data-aimed=""
+                        className="pointer-events-none absolute inset-x-0 z-10 rounded-md ring-2 ring-landing ring-inset"
+                        style={place(each)}
+                      />
+                    ))}
+                  {now.day === day &&
+                    day === today &&
+                    now.minute >= shown.from * 60 &&
+                    now.minute < shown.to * 60 && (
+                      <span
+                        aria-hidden
+                        data-now=""
+                        className="pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-1/2 bg-primary"
+                        style={{ top: place({ from: now.minute, to: now.minute }).top }}
+                      />
+                    )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
       {more("late", needed.to < 24)}

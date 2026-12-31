@@ -5,6 +5,7 @@
 import { t } from "@loom/language";
 import { embedAddress } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
+import { Leaving } from "@loom/ui/components/leaving";
 import { cn } from "@loom/ui/lib/class-names";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { useRef, type RefObject } from "react";
@@ -72,6 +73,7 @@ export function LinkCard({
         if (!(event.target as Element).closest("input")) event.preventDefault();
       }}
     >
+      <Leaving of={card} />
       {typing && around ? (
         <AddressField editor={editor} around={around} />
       ) : (

@@ -154,7 +154,7 @@ a new token that text is set on, or in, belongs in there, with its words.
 ## Motion
 
 What the person does is seen to happen: what comes, goes or moves does so over a fifth of a
-second at most, and nothing moves by itself. Loom has one set of it
+second at most. A card, a notice or a mark that comes by itself doesn't move. Loom has one set of it
 (`packages/ui/src/lib/motion.ts`), so everything moves alike.
 
 - The page is as it will be from the first moment. What goes is gone, with its focus and
@@ -163,11 +163,14 @@ second at most, and nothing moves by itself. Loom has one set of it
 - What folds open, down or across, stands in the kit's `Fold`, which draws its children while
   it is `open`: never `{open && …}`. Its arrow is one icon that turns
   (`transition-transform`), never two that change places. A `details` moves by itself.
-- What floats is the kit's, and comes and goes by itself. One that isn't, such as the bar
-  over selected words, has `animate-in duration-150 fade-in-0`; a card of its own also has a
-  `Leaving` in it.
+- What floats is the kit's, and fades in and out. One that isn't, such as the card of a link or
+  the Find bar, has `animate-in duration-150 fade-in-0` and a `Leaving` in it. What goes as the
+  person types or selects on only fades in: the bar over selected words, that of selected rows,
+  and the list at the caret. What follows the pointer, such as a chart's tip, does neither.
 - A list that things come to and go from has a `GlidingItems` around its `ul`. The rows of a
-  table have a `Gliding`, told when. What is dragged has all of it from `useDragging`.
+  table have a `Gliding`, told when, and in what room. Lines that come or go have the ones under
+  them make way or close up, and what is below the list goes along; what changes places with
+  another fades. What is dragged has all of it from `useDragging`.
 - Hover, focus, going to another page, and what changes while Claude writes don't move.
 - For someone who asked their system for less motion all of it is there at once; the kit sees
   to that, and `still:` is the variant for it. A story is still as well, while it is played: one

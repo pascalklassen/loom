@@ -96,8 +96,8 @@ export function editTool(tools: SessionTools): AgentTool {
       const before = new Map<string, Node>();
       /** What the Session knows once all of this is done. */
       const learnt = new Map<string, KnownPage>();
-      const done = inOneGo(tools, (pages) =>
-        edits.map((asked, index): Done => {
+      const { done, along } = inOneGo(tools, (pages) => {
+        const all = edits.map((asked, index): Done => {
           const page = part(`Page ${index + 1} of these`, () => sight.pageToChange(asked.page));
           return part(named(page), () => {
             const knows = learnt.get(page.id) ?? known.get(page.id)!;
@@ -109,15 +109,26 @@ export function editTool(tools: SessionTools): AgentTool {
             const about = [titled, days].filter(Boolean).map((each) => `. ${each}`);
             return { page: now, change, ...(about.length > 0 ? { about: about.join("") } : {}) };
           });
-        }),
-      );
+        });
+        return { done: all, along: pages.moveAlong() };
+      });
       for (const [pageId, knows] of learnt) known.set(pageId, knows);
       wroteOn([...learnt.keys()]);
       await rememberLines(tools, before);
       const restyled = edits.some(({ cover, style }) => cover || style);
-      return answered(`Changed.${restyled ? lookFirst(tools) : ""}`, done, sight.pages());
+      const did = `Changed.${restyled ? lookFirst(tools) : ""}${alongTold(tools, along)}`;
+      return answered(did, done, sight.pages());
     },
   });
+}
+
+/** That rows which wait for what was changed moved on by themselves; "" where none did. */
+function alongTold({ sight }: SessionTools, along: readonly string[]): string {
+  if (along.length === 0) return "";
+  const seen = sight.pages().filter(({ id }) => along.includes(id));
+  const which = seen.map((page) => linkToPage(page)).join(", ");
+  const rows = along.length === 1 ? "1 row that waits" : `${along.length} rows that wait`;
+  return ` Loom moved ${rows} for these to later days, so that none begins too early${which && `: ${asContent(which)}`}`;
 }
 
 /**

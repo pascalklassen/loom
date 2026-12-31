@@ -476,6 +476,9 @@ export function createRouter({
       renameTitle: base.database.renameTitle.handler(({ input, context }) =>
         databases.renameTitle(input, personOf(context)),
       ),
+      setWaits: base.database.setWaits.handler(({ input, context }) =>
+        databases.setWaits(input, personOf(context)),
+      ),
       setDueDate: base.database.setDueDate.handler(({ input, context }) =>
         databases.setDueDate(input, personOf(context)),
       ),

@@ -645,6 +645,18 @@ export const repeat = z.object({
 });
 export type Repeat = z.infer<typeof repeat>;
 
+/**
+ * How rows wait for others of their Database (docs/adr/0022): `by` is the Pages Property that
+ * links each to those it waits for. `moves` has the Date that says when a row begins, and
+ * the one that says when it ends where that is another: by them a row moves on as one it
+ * waits for comes to end later. Null where they stay.
+ */
+export const waits = z.object({
+  by: propertyId,
+  moves: z.object({ from: propertyId, until: propertyId.nullable() }).nullable(),
+});
+export type Waits = z.infer<typeof waits>;
+
 /** How a Database is set up: all of its Properties and Views, each in order. */
 export const databaseSetup = z.object({
   properties: z.array(property),
@@ -673,6 +685,8 @@ export const databaseSetup = z.object({
    * that is up to Loom: `quickEntryOf` (`@loom/databases`) says what it comes to.
    */
   quickEntry: z.array(propertyId).optional(),
+  /** What of it is in the Trash, or of another type by now, is passed over (`waitsOf`). */
+  waits: waits.optional(),
 });
 export type DatabaseSetup = z.infer<typeof databaseSetup>;
 
@@ -717,6 +731,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("database", "dueDate", propertyId.nullable()),
     setting("database", "titleName", z.string().nullable()),
     setting("database", "quickEntry", z.array(propertyId).nullable()),
+    setting("database", "waits", waits.nullable()),
   ]),
   z.discriminatedUnion("field", [
     setting("property", "there", property.nullable()).extend({

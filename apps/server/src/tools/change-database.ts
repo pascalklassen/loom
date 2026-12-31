@@ -44,6 +44,7 @@ import {
   renameTitleOf,
   setDueDateOf,
   setQuickEntryOf,
+  setWaitsOf,
   showIn,
 } from "../databases/databases.ts";
 import { changeView } from "./change-views.ts";
@@ -75,13 +76,14 @@ type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says when a Date reminds the person and when Loom puts today in it by itself, says what else a row gets once a Status, a Choice or a Checkbox becomes a value, such as today in a Date when it becomes Done, says which Date is the due date, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, has a Template make rows by itself, again and again, also for each row of another Database, and says what Quick note asks for. All of a call is done or none. Read the Database before you change it. ${neverToTest} It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says when a Date reminds the person and when Loom puts today in it by itself, says what else a row gets once a Status, a Choice or a Checkbox becomes a value, such as today in a Date when it becomes Done, says which Date is the due date and how rows wait for each other, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, has a Template make rows by itself, again and again, also for each row of another Database, and says what Quick note asks for. All of a call is done or none. Read the Database before you change it. ${neverToTest} It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
     readOnly: false,
     run: ({
       database: address,
       add = [],
       change = [],
       dueDate,
+      waits,
       views = [],
       newRowsFrom,
       repeats = [],
@@ -94,10 +96,10 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
         if (!page.database) throw new ToolRefusal("This Page is no Database.");
         const lists = add.length + change.length + views.length + repeats.length;
         const isAboutRows = newRowsFrom !== undefined;
-        const settings = [dueDate, newRowsFrom, quickNote];
+        const settings = [dueDate, waits, newRowsFrom, quickNote];
         if (lists === 0 && settings.every((each) => each === undefined)) {
           throw new ToolRefusal(
-            "Say what to change: `add`, `change`, `dueDate`, `views`, `newRowsFrom`, `repeats` or `quickNote`.",
+            "Say what to change: `add`, `change`, `dueDate`, `waits`, `views`, `newRowsFrom`, `repeats` or `quickNote`.",
           );
         }
         const knows = known.get(page.id)?.setup;
@@ -136,6 +138,7 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
             });
           }
           if (dueDate !== undefined) markDue(told, dueDate, knows, tools);
+          if (waits !== undefined) haveWait(told, waits, knows);
           for (const asked of views) changeView(told, asked, knows, tools);
           if (isAboutRows) {
             if (pages.setup(page.id).everyTemplate !== knows.everyTemplate) {
@@ -254,6 +257,27 @@ function markDue(
   }
   const to = name === null ? null : dueDateNamed(propertiesOf(setup), name).id;
   told.run(() => setDueDateOf(pages, databaseId, to));
+}
+
+/** Has rows wait for others of the Database by the Property of this name, or by none. */
+function haveWait(told: Told, asked: NonNullable<Asked["waits"]> | null, knows: DatabaseSetup) {
+  const { pages, databaseId } = told;
+  const setup = pages.setup(databaseId);
+  if (!isDeepStrictEqual(setup.waits, knows.waits)) {
+    throw new ToolRefusal(
+      "How rows wait for each other was changed since you read this. Read the Database again.",
+    );
+  }
+  const idOf = (name: string) => propertyNamed(propertiesOf(setup), name).id;
+  const { by, starts, ends } = asked ?? {};
+  if (ends !== undefined && starts === undefined) {
+    throw new ToolRefusal("`waits` has `ends` only with `starts`.");
+  }
+  const moves =
+    starts === undefined
+      ? null
+      : { from: idOf(starts), until: ends === undefined ? null : idOf(ends) };
+  told.run(() => setWaitsOf(pages, databaseId, by === undefined ? null : { by: idOf(by), moves }));
 }
 
 /** Has Quick note ask for the Properties of these names, or with null for the first ones. */

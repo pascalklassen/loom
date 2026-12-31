@@ -1,7 +1,7 @@
 // What the stories of Databases share: the app at the jobs in the garden, with the
 // rows and Properties a story asks for, and the ways to its names and values.
 
-import type { DatabaseSetup, Page, Property } from "@loom/contract";
+import type { DatabaseSetup, Page, Property, Waits } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within, type UserEventObject } from "storybook/test";
 import { databaseQuery } from "../src/databases/database-query.ts";
@@ -53,6 +53,7 @@ export function gardenJobs({
   every,
   repeats,
   quickEntry,
+  waits,
 }: {
   rows?: SampleRow[];
   properties?: readonly Property[];
@@ -75,6 +76,8 @@ export function gardenJobs({
   repeats?: DatabaseSetup["repeats"];
   /** What Quick note asks for, once that was picked. */
   quickEntry?: string[];
+  /** How its rows wait for each other. */
+  waits?: Waits;
 } = {}) {
   return {
     ...appAt(`/pages/${at.id}`),
@@ -100,6 +103,7 @@ export function gardenJobs({
           ...(every ? { everyTemplate: every.page.id } : {}),
           ...(repeats ? { repeats } : {}),
           ...(quickEntry ? { quickEntry } : {}),
+          ...(waits ? { waits } : {}),
         };
         seedDatabase(queryClient, databasePage.id, setup, [...templates, ...rows]);
         for (const { page } of rows) {

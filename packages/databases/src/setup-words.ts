@@ -84,6 +84,12 @@ export function setupInWords(
         return t("databases.did.renamed", { from: from!, to: to! });
       }
       if (edit.field === "quickEntry") return t("databases.did.quickEntry");
+      if (edit.field === "waits") {
+        const { to, before } = edit;
+        if (!to) return t("databases.did.waitNoMore", { property });
+        if (before?.by !== to.by) return t("databases.did.waitBy", { property });
+        return t(to.moves ? "databases.did.waitMoves" : "databases.did.waitStays");
+      }
       return t(edit.to ? "databases.did.made" : "databases.did.madePlain");
     case "template":
       return edit.to === null
@@ -276,6 +282,10 @@ function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
     return { property: edit.to ? repeatNames(edit.to, to).by : undefined };
   }
   if (edit.of === "database") {
+    if (edit.field === "waits") {
+      const by = (edit.to ?? edit.before)?.by ?? "";
+      return { property: named(by, to.properties, from.properties)?.name };
+    }
     return edit.field === "dueDate"
       ? { property: named((edit.to ?? edit.before)!, to.properties, from.properties)?.name }
       : {};

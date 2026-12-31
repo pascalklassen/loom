@@ -986,7 +986,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   line in `primary`. A bar is dragged along the days, or by an end; `Alt` and an arrow
   moves it a day or a week, with `Shift` its end alone, and its "…" has the same. Rows before and
   after are counted under it, a press goes to the nearest, and those without a day are listed as
-  under a calendar.
+  under a calendar. Once rows wait for others ("Dependencies" in the View's "…"), an arrow in
+  `muted-foreground` leads from the end of a bar to each that waits for it, behind the bars and
+  their words (`WaitArrows`). It is `destructive` where that one begins too early, and its line says so in words. The
+  dot that shows after a bar under the pointer is dragged onto the row that is to wait for it.
+  A line says how many rows moved along with one, with Undo.
 - A feed is its rows one under the other between hairlines, as wide as a Page's text: the title
   in `text-workspace-title`, the values under it, then the beginning of the Page as that
   draws it, in a message's size (`MarkedText` with `isCompact`). "Read on" stands there when the Page has more.

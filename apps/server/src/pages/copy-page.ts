@@ -122,12 +122,13 @@ function withoutTrash(
     );
   const there = new Set(properties.map(({ id }) => id));
   const views = setup.views.map((view) => withoutGone(view, there));
-  const { dueDate, repeats, quickEntry, ...others } = setup;
+  const { dueDate, repeats, quickEntry, waits, ...others } = setup;
   const isDueThere = dueDate !== undefined && there.has(dueDate);
   return {
     ...others,
     ...(isDueThere ? { dueDate } : {}),
     ...(quickEntry ? { quickEntry: quickEntry.filter((id) => there.has(id)) } : {}),
+    ...(waits && there.has(waits.by) ? { waits } : {}),
     ...(repeats
       ? {
           repeats: repeats.flatMap(({ date, ...repeat }) => {

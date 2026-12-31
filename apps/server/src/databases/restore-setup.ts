@@ -50,6 +50,7 @@ import {
   removeViewOf,
   renameTitleOf,
   setDueDateOf,
+  setWaitsOf,
   setQuickEntryOf,
   setRepeatOf,
 } from "./databases.ts";
@@ -135,6 +136,7 @@ export function restoreSetup(
   left.push(...bringDueDate(db, pages, databaseId, then));
   left.push(...restoreRepeats(db, pages, databaseId, then));
   setQuickEntryOf(pages, databaseId, then.quickEntry ?? null);
+  left.push(...restoreWaits(pages, databaseId, then));
   return { asks, left };
 }
 
@@ -167,6 +169,17 @@ function bringDueDate(
   if (due === markedIn(pages.setup(databaseId))) return [];
   const bring = () => setDueDateOf(pages, databaseId, due);
   return leftAfter([{ bring, left: { what: "due-date" } }]);
+}
+
+/** How its rows waited for each other. */
+function restoreWaits(
+  pages: TogetherPages,
+  databaseId: string,
+  { waits }: DatabaseSetup,
+): LeftAlone[] {
+  return leftAfter([
+    { bring: () => setWaitsOf(pages, databaseId, waits ?? null), left: { what: "waits" } },
+  ]);
 }
 
 /** Which of its Templates made rows by themselves, and when. */

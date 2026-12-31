@@ -13,6 +13,12 @@ import { inFrontOf } from "./use-drag-order.tsx";
 /** Marks a row, whatever it is drawn as. */
 export const rowMark = (rowId: string) => ({ "data-row": rowId });
 
+/** The row that is drawn at a place on the screen, within `inside`. */
+export function rowUnder(inside: Element, x: number, y: number): string | null {
+  const row = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-row]");
+  return row && inside.contains(row) ? row.dataset["row"]! : null;
+}
+
 const overThePage =
   "[role=dialog], [role=menu], [role=listbox], [data-radix-popper-content-wrapper], [data-radix-focus-guard], [data-sonner-toaster]";
 

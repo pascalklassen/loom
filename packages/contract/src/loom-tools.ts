@@ -1004,6 +1004,19 @@ export const loomToolInputs = {
       .describe(
         `The Property, a Date or a Formula that gives one, that ${saysWhenDue} One at most; null for none. It may be one that \`add\` makes, and goes by the names after \`change\`.`,
       ),
+    waits: z
+      .strictObject({
+        by: propertyName.describe("A Pages Property that links to rows of this same Database."),
+        starts: propertyName.optional().describe("The Date a row begins on. Left out, rows stay."),
+        ends: propertyName
+          .optional()
+          .describe("The Date it ends on, where that is another one than `starts`."),
+      })
+      .nullable()
+      .optional()
+      .describe(
+        "Has each row wait for those it links to by a Property; a timeline draws arrows for it. With `starts`, a row that would begin too early moves on by itself when one it waits for comes to end later. Null for no more waiting. Goes by the names after `change`, and may be of what `add` makes.",
+      ),
     views: z
       .array(changedView)
       .max(50)

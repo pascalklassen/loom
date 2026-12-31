@@ -393,6 +393,18 @@ export {
   type ViewFault,
 } from "./views.ts";
 export {
+  daysTooEarly,
+  makesWait,
+  movedAlong,
+  waitedFor,
+  waitingFor,
+  waitProperties,
+  waitsOf,
+  waitsThrough,
+  waitsTrouble,
+  type WaitDates,
+} from "./waits.ts";
+export {
   isQuick,
   quickEntryOf,
   quickProperties,

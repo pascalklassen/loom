@@ -56,9 +56,9 @@ import { pagesQuery, showMoved, usePages } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { openTasksQuery, withStatus, type Given } from "../tasks/open-tasks-query.ts";
 import { rowGoes } from "../trash/deleting.ts";
-import { rememberChanges, remember, takeBack } from "./ways-back.ts";
+import { alongInWords, did, rememberChanges, remember, takeBack } from "./ways-back.ts";
 
-export { did, takeBack } from "./ways-back.ts";
+export { alongInWords, did, takeBack } from "./ways-back.ts";
 
 export const databaseQuery = (databaseId: string) =>
   liveQueryOptions<DatabaseSnapshot, DatabaseDelta>({
@@ -467,6 +467,8 @@ export async function setValues(
     typed ? t("databases.failed.notKept", { value: valueInWords(property, value) }) : "",
   );
   if (!answer) putBack?.();
+  const along = alongInWords(answer?.along);
+  if (answer && along) did(queryClient, along, answer.changes);
   return answer !== null;
 }
 

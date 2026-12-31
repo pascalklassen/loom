@@ -15,8 +15,12 @@
   line-height: var(--text-document--line-height);
   caret-color: var(--strong);
 }
-/* What stands at the Page's end (page-end.tsx) comes right after the text, and the room below that. */
-:has(> .page-end) .page-text {
+/*
+ * What stands at the Page's end (page-end.tsx) comes right after the text, and the room below that.
+ * A ":has()" names what has it, and what is in that by a class: one of anything, or for
+ * "> *" in it, has the browser style the whole window anew with every element that comes or goes.
+ */
+:where(article):has(> .page-end) .page-text {
   min-height: 8rem;
   padding-bottom: 3rem;
 }

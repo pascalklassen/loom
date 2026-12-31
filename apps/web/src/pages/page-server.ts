@@ -5,6 +5,7 @@ import type { PageServer } from "@loom/pages";
 import { createContext } from "react";
 import { streamOf } from "../live/live-query.ts";
 import { client } from "../rpc/client.ts";
+import { takeAhead } from "./pages-ahead.ts";
 
 /**
  * A call that nothing is heard of is given up and made again: its connection may be
@@ -15,6 +16,7 @@ const givenUp = () => ({ signal: AbortSignal.timeout(30_000) });
 /** The server as one Page's copy sees it. */
 export const loomServer = (pageId: string): PageServer => ({
   follow: (resumeFrom, signal) =>
+    (resumeFrom === undefined && takeAhead(pageId, signal)) ||
     streamOf(client.page.subscribe({ pageId }, { lastEventId: resumeFrom, signal })),
   write: (input) => client.page.write({ pageId, ...input }, givenUp()),
   changesSince: (version, restoredAt) =>

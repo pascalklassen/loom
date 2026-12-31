@@ -9,6 +9,7 @@ import {
   emptyDatabase,
   expect,
   openBrowserTab,
+  pickInRow,
   startChat,
   test,
   topBar,
@@ -921,6 +922,51 @@ test("a View in a Page is set up from two windows, and each takes back its own",
   await window.reload();
   await expect(here.text.getByRole("link", { name: "Mend the fence" })).toBeVisible();
   await expect(here.text.getByRole("button", { name: /^Sort/ })).toContainText("1");
+});
+
+test("a Page with a View comes with all of it at once, and the one before stays until then", async ({
+  ui,
+}) => {
+  const nav = await addPlainProject(ui, "Garden");
+  const newPage = async (typed: string) => {
+    await pickInRow(ui, "Garden", "New Page");
+    const title = ui.getByRole("textbox", { name: "Page title" });
+    await expect(title).toHaveValue("");
+    await expect(title).toBeFocused();
+    await ui.keyboard.type(typed);
+  };
+  await newPage("Spec\nWhat there is to do\n/view");
+  await expect(ui.getByRole("listbox", { name: "Add a block" })).toBeVisible();
+  await ui.keyboard.press("Enter");
+  await ui.keyboard.type("Jobs");
+  await ui.getByRole("option", { name: /^New Database “Jobs”/ }).click();
+  const text = ui.getByRole("textbox", { name: "Text" });
+  await text.getByRole("button", { name: "New row" }).click();
+  await ui.keyboard.type("Mend the fence");
+  await ui.keyboard.press("Enter");
+  await ui.keyboard.press("Escape");
+  const row = text.getByRole("link", { name: "Mend the fence", exact: true });
+  await expect(row).toBeVisible();
+  await newPage("Notes\nBeans by the fence");
+  await expect(treeRow(nav, "Notes")).toBeVisible();
+  // Nothing is known of either any more, as in a Loom that was just started.
+  await ui.reload();
+  await expect(text).toHaveText("Beans by the fence");
+
+  // What each frame shows from here on.
+  await ui.evaluate(`{
+    window.frames_ = new Set();
+    const look = () => {
+      const main = document.querySelector("main");
+      const isThere = /Beans by the fence|Mend the fence/.test(main.textContent);
+      window.frames_.add(main.querySelector("textarea")?.value + (isThere ? "" : " without its text"));
+      requestAnimationFrame(look);
+    };
+    look();
+  }`);
+  await treeRow(nav, "Spec").click();
+  await expect(row).toBeVisible();
+  expect(await ui.evaluate("[...window.frames_]")).toEqual(["Notes", "Spec"]);
 });
 
 test("rows and Pages start from Templates, which are in no list of Pages", async ({ window }) => {

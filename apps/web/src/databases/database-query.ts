@@ -57,6 +57,7 @@ import { pagesQuery, showMoved, usePages } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
 import { openTasksQuery, withStatus, type Given } from "../tasks/open-tasks-query.ts";
 import { rowGoes } from "../trash/deleting.ts";
+import { shared } from "./shared.ts";
 import { alongInWords, did, rememberChanges, remember, takeBack } from "./ways-back.ts";
 
 export { alongInWords, did, takeBack } from "./ways-back.ts";
@@ -87,7 +88,7 @@ export const todayQuery = liveQueryOptions<Day, Day>({
 /** The day it is where Loom runs; undefined until it is known. */
 export const useToday = (): Day | undefined => useQuery(todayQuery).data;
 
-const timeZoneQuery = liveQueryOptions<string, string>({
+export const timeZoneQuery = liveQueryOptions<string, string>({
   queryKey: ["system", "time-zone"],
   open: (resumeFrom, signal) =>
     streamOf(client.system.timeZone(undefined, { lastEventId: resumeFrom, signal })),
@@ -97,7 +98,14 @@ const timeZoneQuery = liveQueryOptions<string, string>({
 /** Writes a moment by the clock where Loom runs; by this device's until that is known, which is nearly always the same. */
 function useMoments(): (at: number) => string {
   const { data: timeZone } = useQuery(timeZoneQuery);
-  return useMemo(() => momentsIn(timeZone), [timeZone]);
+  return momentsOf(timeZone);
+}
+
+/** The same one for every View, so that what is worked out with it is shared. */
+let moments: { timeZone: string | undefined; at: (at: number) => string } | undefined;
+function momentsOf(timeZone: string | undefined): (at: number) => string {
+  if (moments?.timeZone !== timeZone || !moments) moments = { timeZone, at: momentsIn(timeZone) };
+  return moments.at;
 }
 
 /** A Database after one act: the setup is replaced, and what the rows it names hold. */
@@ -136,10 +144,12 @@ export const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: 
 export type OpenDatabase = WorkedOut<DatabaseSetup>;
 
 /** With what this window changed in it that the server hasn't confirmed. */
-const withAhead = (data: DatabaseSnapshot, changes: readonly Ahead[], databaseId: string) =>
-  changes
-    .filter((each) => each.databaseId === databaseId)
-    .reduce((so, { apply }) => apply(so), data);
+const withAhead = shared(
+  (data: DatabaseSnapshot, changes: readonly Ahead[], databaseId: string): DatabaseSnapshot =>
+    changes
+      .filter((each) => each.databaseId === databaseId)
+      .reduce((so, { apply }) => apply(so), data),
+);
 
 /**
  * Whether something in it is worked out, as which sprint is the current one is: that can be
@@ -152,18 +162,50 @@ export const hasReckoned = ({ setup }: DatabaseSnapshot) =>
 export function useOtherDatabases(databaseId: string): readonly NamedDatabase[] | undefined {
   const { data: listed } = useQuery(databasesQuery);
   const pages = usePages();
-  return useMemo(() => {
-    if (!listed || !pages) return undefined;
-    const others = listed.filter(({ id }) => id !== databaseId);
-    const ids = new Set(others.map(({ id }) => id));
-    const there = new Map(pages.flatMap((page) => (ids.has(page.id) ? [[page.id, page]] : [])));
-    return others.map((each) => {
-      const page = there.get(each.id);
-      return page
-        ? { ...each, name: pageTitle(page), template: page.template }
-        : { ...each, deleted: true };
-    });
-  }, [listed, pages, databaseId]);
+  return useMemo(
+    () => (listed && pages ? othersThan(listed, pages, databaseId) : undefined),
+    [listed, pages, databaseId],
+  );
+}
+
+const othersThan = shared(function (
+  listed: readonly DatabaseListed[],
+  pages: readonly Page[],
+  databaseId: string,
+): NamedDatabase[] {
+  const others = listed.filter(({ id }) => id !== databaseId);
+  const ids = new Set(others.map(({ id }) => id));
+  const there = new Map(pages.flatMap((page) => (ids.has(page.id) ? [[page.id, page]] : [])));
+  return others.map((each) => {
+    const page = there.get(each.id);
+    return page
+      ? { ...each, name: pageTitle(page), template: page.template }
+      : { ...each, deleted: true };
+  });
+});
+
+/** The Databases that what is worked out in this one is read from, itself among them. */
+function readBy(own: NamedDatabase, others: readonly NamedDatabase[]): string[] {
+  const formulas = formulasAmong([...others, own]);
+  return own.properties.flatMap((property) => {
+    if (property.deleted) return [];
+    if (isMirror(property) || linksToSprints(property)) return property.linksTo ?? [];
+    const formula = property.type === "formula" && formulas.of(property.id).formula;
+    return formula ? databasesRead(formula) : [];
+  });
+}
+
+/** Those a Database is followed with (`useDatabase`), by what is known of every one's setup. */
+export function followedBy(
+  databaseId: string,
+  listed: readonly DatabaseListed[],
+  pages: readonly Page[],
+): string[] {
+  const own = listed.find(({ id }) => id === databaseId);
+  const page = pages.find(({ id }) => id === databaseId);
+  if (!own || !page) return [];
+  const named = { ...own, name: pageTitle(page), template: page.template };
+  return readBy(named, othersThan(listed, pages, databaseId)).filter((id) => id !== databaseId);
 }
 
 type Followed = ReadonlyMap<string, DatabaseSnapshot>;
@@ -190,16 +232,29 @@ function usePainted(wait: boolean): boolean {
   return painted;
 }
 
+/** By the ids of the Databases, one after the other, and what is known of each. */
+const followedAs = shared(
+  (
+    _first: DatabaseSnapshot,
+    changes: readonly Ahead[],
+    ids: string,
+    ...known: (DatabaseSnapshot | undefined)[]
+  ): Followed => {
+    const each = ids.split(" ").map((id, index) => [id, known[index]] as const);
+    return new Map(
+      each.flatMap(([id, data]) => (data ? [[id, withAhead(data, changes, id)]] : [])),
+    );
+  },
+);
+
 /** What is known of these Databases. Where there is much of it, everything else shows first. */
 function useFollowed(ids: readonly string[]): Followed {
   const known = useQueries({ queries: ids.map(databaseQuery), combine: dataOf });
   const { changes } = useAhead();
   const key = ids.join(" ");
-  const followed = useMemo((): Followed => {
-    const each = key.split(" ").map((id, index) => [id, known[index]] as const);
-    return new Map(
-      each.flatMap(([id, data]) => (data ? [[id, withAhead(data, changes, id)]] : [])),
-    );
+  const followed = useMemo(() => {
+    const first = known.find((data) => data !== undefined);
+    return first ? followedAs(first, changes, key, ...known) : noneYet;
   }, [key, known, changes]);
   const rows = [...followed.values()].reduce((sum, each) => sum + each.rows.length, 0);
   const painted = usePainted(rows > quickly);
@@ -208,6 +263,52 @@ function useFollowed(ids: readonly string[]): Followed {
 
 const valuesIn = ({ rows }: DatabaseSnapshot) =>
   new Map(rows.map(({ page, values }) => [page, values]));
+
+const readIn = shared(
+  (
+    { setup: { properties, titleName } }: DatabaseSnapshot,
+    named: readonly NamedDatabase[],
+    id: string,
+    name: string,
+    template: NamedDatabase["template"],
+  ) => readBy({ id, name, template, properties, titleName }, named),
+);
+
+/** A Page can show many Views of one Database: its Formulas are worked out once for all of them. */
+const openedAs = shared(
+  (
+    known: DatabaseSnapshot,
+    databaseId: string,
+    name: string,
+    template: NamedDatabase["template"],
+    named: readonly NamedDatabase[] | undefined,
+    followed: Followed,
+    pages: readonly Page[] | undefined,
+    today: Day,
+    momentAt: (at: number) => string,
+  ): OpenDatabase => {
+    const values = new Map([
+      [databaseId, valuesIn(known)],
+      ...[...followed].map(([id, each]) => [id, valuesIn(each)] as const),
+    ]);
+    return workedOut({
+      id: databaseId,
+      name,
+      template,
+      setup: known.setup,
+      // The setup that what its rows hold belongs to, where they are read.
+      others: (named ?? []).map((each) => {
+        const setup = followed.get(each.id)?.setup;
+        return setup ? { ...each, properties: setup.properties, titleName: setup.titleName } : each;
+      }),
+      valuesOf: (rowId, of) => values.get(of)?.get(rowId) ?? {},
+      isThere: (id) => values.has(id),
+      pages: () => pages ?? [],
+      today,
+      momentAt,
+    });
+  },
+);
 
 /**
  * A Database as this window shows it; undefined until it is known, and what day it is.
@@ -233,18 +334,11 @@ export function useDatabase(
     return own ? pageTitle(own) : "";
   }, [pages, databaseId]);
   const template = pages?.find(({ id }) => id === databaseId)?.template;
-  const reads = useMemo(() => {
-    if (!known || !named || !hasReckoned(known)) return [];
-    const { properties, titleName } = known.setup;
-    const own = { id: databaseId, name, template, properties, titleName };
-    const formulas = formulasAmong([...named, own]);
-    return properties.flatMap((property) => {
-      if (property.deleted) return [];
-      if (isMirror(property) || linksToSprints(property)) return property.linksTo ?? [];
-      const formula = property.type === "formula" && formulas.of(property.id).formula;
-      return formula ? databasesRead(formula) : [];
-    });
-  }, [known, named, name, template, databaseId]);
+  const reads = useMemo(
+    () =>
+      known && named && hasReckoned(known) ? readIn(known, named, databaseId, name, template) : [],
+    [known, named, name, template, databaseId],
+  );
   const followed = useFollowed(
     [...new Set([...reads, ...alsoReads])].filter((id) => id !== databaseId),
   );
@@ -252,26 +346,7 @@ export function useDatabase(
     if (!known || !today) return undefined;
     if (hasReckoned(known) && !(named && pages)) return undefined;
     if (known.setup.properties.some(isStamp) && !pages) return undefined;
-    const values = new Map([
-      [databaseId, valuesIn(known)],
-      ...[...followed].map(([id, each]) => [id, valuesIn(each)] as const),
-    ]);
-    return workedOut({
-      id: databaseId,
-      name,
-      template,
-      setup: known.setup,
-      // The setup that what its rows hold belongs to, where they are read.
-      others: (named ?? []).map((each) => {
-        const setup = followed.get(each.id)?.setup;
-        return setup ? { ...each, properties: setup.properties, titleName: setup.titleName } : each;
-      }),
-      valuesOf: (rowId, of) => values.get(of)?.get(rowId) ?? {},
-      isThere: (id) => values.has(id),
-      pages: () => pages ?? [],
-      today,
-      momentAt,
-    });
+    return openedAs(known, databaseId, name, template, named, followed, pages, today, momentAt);
   }, [known, named, name, template, followed, pages, today, momentAt, databaseId]);
 }
 

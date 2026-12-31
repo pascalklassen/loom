@@ -210,7 +210,8 @@ export const TheirDatabase = meta.story({
       ]),
     );
     await userEvent.click(main.getByRole("button", { name: "New row" }));
-    await expect(await titleOf(canvas)).toHaveValue(itsDay);
+    // The Database stays until the note can be drawn.
+    await waitFor(async () => expect(await titleOf(canvas)).toHaveValue(itsDay));
   },
 });
 

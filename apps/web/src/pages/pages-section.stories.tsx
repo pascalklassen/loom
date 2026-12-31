@@ -40,9 +40,12 @@ const names = (list: HTMLElement) =>
 const body = () => within(document.body);
 /** Resolves once a new Page shows, the caret in its title. */
 async function newPageShows(canvas: Canvas) {
-  const title = await canvas.findByRole("textbox", { name: "Page title" });
-  await expect(title).toHaveValue("");
-  await waitFor(() => expect(title).toHaveFocus());
+  // The Page before it stays until this one can be drawn.
+  await waitFor(() => {
+    const title = canvas.getByRole("textbox", { name: "Page title" });
+    void expect(title).toHaveValue("");
+    void expect(title).toHaveFocus();
+  });
 }
 const wayOf = (canvas: Canvas) => canvas.getByRole("navigation", { name: "Breadcrumb" });
 

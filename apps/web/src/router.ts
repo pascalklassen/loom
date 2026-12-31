@@ -18,6 +18,8 @@ export function createAppRouter({
     routeTree,
     context: { queryClient },
     ...(history && { history }),
+    // What a link leads to is fetched while the pointer is on its way to the press.
+    defaultPreload: "intent",
     // In the crashed page's place: the sidebar and the top bar stay.
     defaultErrorComponent: CrashedPage,
     defaultOnCatch: rememberComponents,

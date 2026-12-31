@@ -39,7 +39,7 @@
 [data-print-sheet] .page-text :is(td, th):not([style]) {
   min-width: 0;
 }
-[data-print-sheet] tr:has(> th[scope="row"]) > * {
+[data-print-sheet] :is(th[scope="row"], th[scope="row"] ~ td) {
   padding-block: 0.125rem;
 }
 /* Nothing is pressed there. What says something all the same is marked to stay. */

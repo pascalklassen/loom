@@ -66,6 +66,8 @@ startPresenceReporter({
 
 // With the editor's code, which the first paint doesn't wait for.
 void import("./pages/start-sending-kept.ts").then(({ sendWhatIsKept }) => sendWhatIsKept(router));
+// So that the first Page doesn't wait for its own code either.
+void router.loadRouteChunk(router.routesById["/pages/$pageId"]);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

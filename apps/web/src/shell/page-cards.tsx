@@ -29,8 +29,8 @@ export function PageCard({
   children: ReactNode;
 }) {
   return (
-    <li className="group/card relative flex min-h-32 min-w-0 flex-col gap-1 rounded-xl p-3.5 shadow-card hover:bg-accent has-disabled:pointer-events-none">
-      <span className="mb-auto flex items-start justify-between [&>:first-child]:size-5 group-has-disabled/card:[&>:first-child]:opacity-50 [&>:first-child]:text-workspace-title [&>svg:first-child]:text-muted-foreground">
+    <li className="group/card relative flex min-h-32 min-w-0 flex-col gap-1 rounded-xl p-3.5 shadow-card hover:bg-accent has-disabled:pointer-events-none has-disabled:[--icon-shows:0.5]">
+      <span className="mb-auto flex items-start justify-between [&>:first-child]:size-5 [&>:first-child]:opacity-(--icon-shows,1) [&>:first-child]:text-workspace-title [&>svg:first-child]:text-muted-foreground">
         {icon}
         {mark}
       </span>

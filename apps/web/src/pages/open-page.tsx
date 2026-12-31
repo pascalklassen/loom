@@ -11,7 +11,16 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { flushSync } from "react-dom";
 import { BlockOnItsPage } from "../blocks/block-on-its-page.tsx";
 import { AskClaudeToggle } from "../chats/ask-claude-toggle.tsx";
 import { SideChat } from "../chats/side-chat.tsx";
@@ -56,6 +65,7 @@ import { PageServerContext } from "./page-server.ts";
 import { PageText, type PageTextHandle } from "./page-text.tsx";
 import { PageTitle } from "./page-title.tsx";
 import { pageWidest, pageWidth } from "./page-width.ts";
+import { isAhead } from "./pages-ahead.ts";
 import { PageWorkspaces } from "./page-workspaces.tsx";
 import { movePageTo, showIcon, usePages, whereToStart } from "./pages-query.ts";
 import { ReloadNote } from "./reload-note.tsx";
@@ -245,6 +255,7 @@ function Writing({
   const serverOf = useContext(PageServerContext);
   const queryClient = useQueryClient();
   const [sync, setSync] = useState<PageSync | null>(null);
+  const copyOpen = useRef<PageSync>(null);
   const [copy, setCopy] = useState<Copy | null>(null);
   const [title, setTitle] = useState(page.title);
   /** The icon picked here, until the server has it. */
@@ -260,11 +271,18 @@ function Writing({
   /** Of a Custom block; undefined until its text is here. */
   const [code, setCode] = useState<string | null>();
 
-  useEffect(() => {
+  // Before the first paint: the text that was fetched ahead (pages-ahead.ts) comes with it then,
+  // and the Page never shows as a title alone.
+  useLayoutEffect(() => {
+    const wasAhead = isAhead(page.id);
     const made = openCopy(page.id, serverOf(page.id), {
       opened: (opened) => {
-        setTitle(opened.title);
-        setCopy((before) => ({ sync: made, page: opened, taken: (before?.taken ?? 0) + 1 }));
+        const show = () => {
+          setTitle(opened.title);
+          setCopy((before) => ({ sync: made, page: opened, taken: (before?.taken ?? 0) + 1 }));
+        };
+        if (wasAhead) flushSync(show);
+        else show();
       },
       titled: setTitle,
       iconSent: (sent) => {
@@ -275,7 +293,12 @@ function Writing({
       stopped: setStopped,
     });
     setSync(made);
-    return () => made.close();
+    copyOpen.current = made;
+  }, [page.id, serverOf, queryClient]);
+  // Not until all in the Page has gone: a field hands over what was typed last as it goes.
+  useEffect(() => {
+    const made = copyOpen.current;
+    return () => made?.close();
   }, [page.id, serverOf, queryClient]);
 
   // A new Page starts at its title.

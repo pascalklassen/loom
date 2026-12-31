@@ -28,7 +28,7 @@ import { Link, useRouter } from "@tanstack/react-router";
 import type { Node } from "@tiptap/pm/model";
 import { useEditorState, type ReactNodeViewProps } from "@tiptap/react";
 import { Maximize2 } from "lucide-react";
-import { use, useState } from "react";
+import { use, useDeferredValue, useState } from "react";
 import { useDatabase, useToday, type OpenDatabase } from "../databases/database-query.ts";
 import { OnlyToRead, SetupStays } from "../databases/only-to-read.ts";
 import { OnPaper, useShownRows } from "../databases/shown-rows.ts";
@@ -46,12 +46,14 @@ import {
   useBlockPlace,
   useWhyNoRows,
 } from "./database-block.tsx";
+import { isShutAway } from "./folds.ts";
 import { usePages } from "./pages-query.ts";
 import { TextOf } from "./text-of.ts";
 
 export function ViewBlockView(block: ReactNodeViewProps) {
   const { editor, node, getPos } = block;
   const views = viewIn(node)!;
+  const drawn = useDrawn(block);
   return (
     <DatabaseBlock
       block={block}
@@ -62,9 +64,27 @@ export function ViewBlockView(block: ReactNodeViewProps) {
       )}
       inWords={(database) => <InWords database={database} block={views} />}
     >
-      {(database) => <Shown editor={editor} getPos={getPos} database={database} block={views} />}
+      {(database) =>
+        drawn && <Shown editor={editor} getPos={getPos} database={database} block={views} />
+      }
     </DatabaseBlock>
   );
+}
+
+/**
+ * False at first for a View in a section that is shut. All that shows is on the screen before
+ * it is drawn, which it is all the same: Find looks in it, and the section opens at once.
+ */
+function useDrawn({ editor, getPos }: InText): boolean {
+  const later = useDeferredValue(true, false);
+  const shows = useEditorState({
+    editor,
+    selector: ({ editor: { state } }) => {
+      const at = getPos();
+      return at === undefined || !isShutAway(state, at);
+    },
+  });
+  return shows || later;
 }
 
 /** What a View is called on its tab. */

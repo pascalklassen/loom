@@ -328,15 +328,21 @@ test("Edit changes a title and an icon, but not a title that was changed since",
   );
   // It hears of those that come close, by their names or what they are found by.
   for (const [icon, close] of [
-    [":palm:", "tree-palm"],
+    [":crow:", "raven"],
     [":birthday:", "cake"],
-    [":wrench/beige:", "wrench"],
+    [":wrench/beige:", "build"],
   ]) {
     const said = await refused(chat, "edit", { edits: [{ page: page.id, icon }] });
     expect(said).toMatch(new RegExp(`Close to what you gave: .*\\b${close}\\b`));
   }
-  await did(chat, "edit", { edits: [{ page: page.id, icon: ":wrench/blue:" }] });
-  expect(await pageOf(page.id)).toMatchObject({ icon: ":wrench/blue:" });
+  await did(chat, "edit", { edits: [{ page: page.id, icon: ":water_drop/blue:" }] });
+  expect(await pageOf(page.id)).toMatchObject({ icon: ":water_drop/blue:" });
+  // By a name of Lucide's it becomes the one that stands for it now; one without is none to pick.
+  await did(chat, "edit", { edits: [{ page: page.id, icon: ":wrench:" }] });
+  expect(await pageOf(page.id)).toMatchObject({ icon: ":build:" });
+  expect(await refused(chat, "edit", { edits: [{ page: page.id, icon: ":ghost:" }] })).toContain(
+    "one emoji",
+  );
   await did(chat, "edit", { edits: [{ page: page.id, icon: "🧤" }] });
   expect(await refused(chat, "edit", { edits: [{ page: page.id }] })).toContain("what to change");
   expect(await pageOf(page.id)).toMatchObject({ title: "All tools", icon: "🧤" });

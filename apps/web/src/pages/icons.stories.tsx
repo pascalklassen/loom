@@ -16,13 +16,13 @@ import { pagesQuery } from "./pages-query.ts";
 const id = (last: number) => `9c000000-0000-4000-8000-00000000000${last}`;
 const garden = { projectId: "garden" };
 const plain = samplePage(id(1), "Plan for the spring", 30, garden);
-const beds = samplePage(id(2), "Beds", 31, { ...garden, icon: ":sprout/green:" });
-const tools = samplePage(id(3), "Tools to buy", 40, { ...garden, icon: ":shovel:" });
+const beds = samplePage(id(2), "Beds", 31, { ...garden, icon: ":psychiatry/green:" });
+const tools = samplePage(id(3), "Tools to buy", 40, { ...garden, icon: ":home_repair_service:" });
 const bills = samplePage(id(4), "Bills", 50, { ...garden, icon: ":receipt/orange:" });
 const trip = samplePage(id(5), "Garden show", 60, { ...garden, icon: "🌷" });
 const covered = samplePage(id(6), "By the pond", 70, {
   ...garden,
-  icon: ":fish/blue:",
+  icon: ":set_meal/blue:",
   style: {
     cover: {
       of: { type: "gradient", colours: ["#2f7f86", "#a9d6c9"], angle: 90 },
@@ -32,7 +32,14 @@ const covered = samplePage(id(6), "By the pond", 70, {
   },
 });
 const later = samplePage(id(7), "From a newer Loom", 80, { ...garden, icon: ":hologram/red:" });
-const pages: Page[] = [plain, beds, tools, bills, trip, covered, later];
+// From when Loom had Lucide's icons: this one has a match among those it has now, the other none.
+const matched = samplePage(id(8), "Greenhouse", 90, { ...garden, icon: ":shopping-cart/orange:" });
+const kept = samplePage(id(9), "Who eats the bulbs", 95, {
+  ...garden,
+  icon: ":squirrel/orange:",
+  style: covered.style,
+});
+const pages: Page[] = [plain, beds, tools, bills, trip, covered, later, matched, kept];
 
 const seedPages = (queryClient: QueryClient) => {
   const undo = seedSidebar(queryClient);
@@ -49,7 +56,7 @@ const meta = preview.meta({
       const text = docOf(
         line("Sow in April, once the soil is warm."),
         callout(":info/blue:", "The well is shut until March."),
-        callout(":droplet:", "Water early."),
+        callout(":water_drop:", "Water early."),
       );
       servers.put(page.id, new SamplePageServer(page.title, text));
     }
@@ -63,7 +70,7 @@ const at = (page: Page) => appAt(`/pages/${page.id}`);
 const phone = { viewport: { value: "phone" } };
 const iconOf = (canvas: Canvas) => canvas.findByRole("button", { name: "Change the icon" });
 const topOf = (each: Element) => each.getBoundingClientRect().top;
-const drawn = (place: Element, name: string) => place.querySelector(`svg.lucide-${name}`);
+const drawn = (place: Element, name: string) => place.querySelector(`svg[data-icon="${name}"]`);
 /** Once it is loaded. */
 const colourOf = async (place: Element, name: string) => {
   await waitFor(() => expect(drawn(place, name)).not.toBeNull());
@@ -92,7 +99,7 @@ async function pickColour(panel: Canvas, userEvent: User, name: string): Promise
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Color" })).toBeNull());
 }
 
-/** All of Lucide's, twelve in a row under the names of its categories, without a color at first. */
+/** All of Material Symbols, filled, twelve in a row under the names of its categories, without a color at first. */
 export const TheIcons = meta.story({
   ...at(plain),
   play: async ({ canvas, userEvent }) => {
@@ -103,9 +110,12 @@ export const TheIcons = meta.story({
     );
     const signs = await signsIn(panel);
     await expect(signs.filter((sign) => topOf(sign) === topOf(signs[0]!))).toHaveLength(12);
-    await expect(panel.getByText("People")).toBeVisible();
-    await expect(await category(panel, "People")).toHaveAttribute("aria-pressed", "true");
-    await waitFor(() => expect(signs[0]!.querySelector("svg.lucide")).toBeVisible());
+    await expect(panel.getByText("People and feelings")).toBeVisible();
+    await expect(await category(panel, "People and feelings")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await waitFor(() => expect(signs[0]!.querySelector("svg path")).toBeVisible());
     await expect(panel.getByRole("textbox", { name: "Search icons" })).toHaveFocus();
   },
 });
@@ -115,19 +125,22 @@ export const ACategory = meta.story({
   ...at(plain),
   play: async ({ canvas, userEvent }) => {
     const panel = await openIcons(canvas, userEvent);
-    await userEvent.click(await category(panel, "Animals"));
-    const heading = () => panel.getByText("Animals");
+    await userEvent.click(await category(panel, "Household"));
+    const heading = () => panel.getByText("Household");
     const grid = panel.getByRole("group", { name: "Icons" });
     await waitFor(() => expect(heading()).toBeVisible());
-    await expect(await category(panel, "Animals")).toHaveAttribute("aria-pressed", "true");
-    await expect(await category(panel, "People")).toHaveAttribute("aria-pressed", "false");
+    await expect(await category(panel, "Household")).toHaveAttribute("aria-pressed", "true");
+    await expect(await category(panel, "People and feelings")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     await expect(
       Math.abs(heading().getBoundingClientRect().top - grid.getBoundingClientRect().top),
     ).toBeLessThan(8);
     fireEvent.wheel(grid);
     grid.scrollTop = 0;
     await waitFor(async () =>
-      expect(await category(panel, "People")).toHaveAttribute("aria-pressed", "true"),
+      expect(await category(panel, "People and feelings")).toHaveAttribute("aria-pressed", "true"),
     );
   },
 });
@@ -137,11 +150,11 @@ export const TheLastCategory = meta.story({
   ...at(plain),
   play: async ({ canvas, userEvent }) => {
     const panel = await openIcons(canvas, userEvent);
-    const last = await category(panel, "Layout");
+    const last = await category(panel, "Privacy and security");
     last.scrollIntoView({ inline: "nearest", block: "nearest" });
     await userEvent.click(last);
     await waitFor(() => expect(last).toHaveAttribute("aria-pressed", "true"));
-    await waitFor(() => expect(panel.getByText("Layout")).toBeVisible());
+    await waitFor(() => expect(panel.getByText("Privacy and security")).toBeVisible());
   },
 });
 
@@ -194,14 +207,14 @@ export const AnotherColor = meta.story({
   ...at(beds),
   play: async ({ canvas, userEvent }) => {
     const button = await iconOf(canvas);
-    const green = await colourOf(button, "sprout");
+    const green = await colourOf(button, "psychiatry");
     const panel = await openPanel(canvas, userEvent);
     await expect(panel.getByRole("tab", { name: "Icons" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
     await pickColour(panel, userEvent, "Pink");
-    await waitFor(async () => expect(await colourOf(button, "sprout")).not.toBe(green));
+    await waitFor(async () => expect(await colourOf(button, "psychiatry")).not.toBe(green));
     await expect(panel.getByRole("button", { name: "Remove" })).toBeVisible();
   },
 });
@@ -231,7 +244,7 @@ export const AtRandom = meta.story({
     const shows = () => canvas.getByRole("button", { name: "Change the icon", hidden: true });
     await waitFor(async () => {
       await userEvent.click(random);
-      await expect(drawn(shows(), "sprout")).toBeNull();
+      await expect(drawn(shows(), "psychiatry")).toBeNull();
     });
     await expect(shows().querySelector("svg")).toBeVisible();
     await expect(random).toBeVisible();
@@ -251,7 +264,7 @@ export const SearchedInGerman = meta.story({
     await waitFor(async () => {
       const found = await signsIn(panel, "Symbole");
       await expect(found[0]).toHaveAccessibleName("Wolke");
-      await expect(found.some((each) => each.ariaLabel === "Regenwolke")).toBe(true);
+      await expect(found.some((each) => each.ariaLabel === "Wolke Hochladen")).toBe(true);
     });
   },
 });
@@ -264,7 +277,7 @@ export const TheIconsInGerman = meta.story({
     await userEvent.click(await canvas.findByRole("button", { name: "Symbol ändern" }));
     const panel = within(await screen.findByRole("dialog", { name: "Symbol auswählen" }));
     await userEvent.click(panel.getByRole("tab", { name: "Symbole" }));
-    await expect(await panel.findByText("Personen")).toBeVisible();
+    await expect(await panel.findByText("Menschen und Gefühle")).toBeVisible();
   },
 });
 
@@ -285,10 +298,10 @@ export const OverACover = meta.story({
   ...at(covered),
   play: async ({ canvas }) => {
     const icon = await iconOf(canvas);
-    await waitFor(() => expect(drawn(icon, "fish")).toBeVisible());
+    await waitFor(() => expect(drawn(icon, "set_meal")).toBeVisible());
     const cover = await canvas.findByRole("img", { name: "Cover", hidden: true });
     const edge = cover.getBoundingClientRect().bottom;
-    const { top, bottom } = drawn(icon, "fish")!.getBoundingClientRect();
+    const { top, bottom } = drawn(icon, "set_meal")!.getBoundingClientRect();
     await expect(top).toBeLessThan(edge);
     await expect(bottom).toBeGreaterThan(edge);
   },
@@ -308,7 +321,7 @@ export const InACallout = meta.story({
     await signsIn(panel);
     await userEvent.keyboard("bell{Enter}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(async () => expect(drawn(await icon(), "bell")).toBeVisible());
+    await waitFor(async () => expect(drawn(await icon(), "notifications")).toBeVisible());
   },
 });
 
@@ -316,7 +329,26 @@ export const InACallout = meta.story({
 export const OneThatIsUnknown = meta.story({
   ...at(later),
   play: async ({ canvas }) => {
-    await expect(drawn(await iconOf(canvas), "file-text")).toBeVisible();
+    const icon = await iconOf(canvas);
+    await expect(icon.querySelector("svg.lucide-file-text")).toBeVisible();
     await expect(document.body).not.toHaveTextContent("hologram");
+  },
+});
+
+/** One picked while Loom had Lucide's icons is the one that stands for it now. */
+export const OneFromBefore = meta.story({
+  ...at(matched),
+  play: async ({ canvas }) => {
+    const icon = await iconOf(canvas);
+    await waitFor(() => expect(drawn(icon, "shopping_cart")).toBeVisible());
+  },
+});
+
+/** Where none does, it is drawn as it was. */
+export const OneFromBeforeWithoutAMatch = meta.story({
+  ...at(kept),
+  play: async ({ canvas }) => {
+    const icon = await iconOf(canvas);
+    await waitFor(() => expect(drawn(icon, "squirrel")).toBeVisible());
   },
 });

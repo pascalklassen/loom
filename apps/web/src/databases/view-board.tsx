@@ -30,7 +30,7 @@ import { useShownRows } from "./shown-rows.ts";
 import { cardsAtOnce, cardsOf, type BoardColumns } from "./use-board-columns.ts";
 import { columnMark, type CardMoves } from "./use-card-moves.ts";
 import { DropLine, useFocusAfter } from "./use-drag-order.tsx";
-import { RoomContext, upToPanelWithRing } from "./use-room.ts";
+import { RoomContext, upToPanelWithRing, useViewWidths } from "./use-room.ts";
 import { rowMark } from "./use-staying-row.ts";
 import { OptionTag } from "./values/option-tag.tsx";
 import type { ViewHandle } from "./view-changes.ts";
@@ -93,7 +93,8 @@ export function ViewBoard({
       folded: isFolded ? [...view.folded, id] : view.folded.filter((each) => each !== id),
     });
   };
-  const { cut } = use(RoomContext);
+  const { cut, tell } = use(RoomContext);
+  useViewWidths(board);
   const { aside, scrolled } = useShownRows.getState();
   useLayoutEffect(() => {
     board.current!.scrollLeft = aside[view.id] ?? 0;
@@ -116,7 +117,7 @@ export function ViewBoard({
       )}
     >
       {/* As wide as ever, so that no column is narrower while part of them is under a panel. */}
-      <div className="flex min-w-(--view-whole) items-start gap-3">
+      <div ref={tell} className="flex min-w-(--view-whole) items-start gap-3">
         {all.map((column) => {
           const { id, name, option, rows, shown, hidden } = column;
           const over = moves.isOver(id) ? "bg-chosen" : "bg-sidebar";

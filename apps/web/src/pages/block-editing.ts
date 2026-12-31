@@ -46,6 +46,7 @@ import {
   unmark,
   type Held,
 } from "./blocks.ts";
+import { glideBlocks } from "./block-motion.ts";
 import { caretIn, listHeld, signTyped, typedSince, type CaretTyping } from "./caret-typing.ts";
 import { isOpen } from "./folds.ts";
 import { putInLine, takesLink } from "./link-editing.ts";
@@ -432,7 +433,8 @@ const isHeld = ({ selection }: EditorState): boolean =>
 function move(view: EditorView, by: -1 | 1): void {
   const { tr } = view.state;
   const blocks = held(tr);
-  if (blocks && moveBy(tr, blocks, by)) view.dispatch(closeHistory(tr).scrollIntoView());
+  if (!blocks || !moveBy(tr, blocks, by)) return;
+  glideBlocks(view, () => view.dispatch(closeHistory(tr).scrollIntoView()));
 }
 
 /** With a whole row or column of a table selected, `Alt` with an arrow moves that. */

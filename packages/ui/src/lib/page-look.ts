@@ -120,6 +120,7 @@ function coloursAt(
       ? ["added-line", "removed-line"].map(solid)
       : [
           ...filled("chosen"),
+          ...filled("selected"),
           ...rowFills.flatMap((fill) => [solid(fill), over(all["accent"]!, solid(fill))]),
         ]),
     ...(name.endsWith("-foreground") && all[name.replace(/-foreground$/, "")]

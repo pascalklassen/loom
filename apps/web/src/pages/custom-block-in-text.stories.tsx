@@ -185,7 +185,7 @@ export const Deleted = meta.story({
   },
 });
 
-/** Esc from its line holds it: a line in ink goes around it, as around a View. */
+/** Esc from its line holds it: all of it is under a blue, as a View is. */
 export const HeldByTheKeyboard = meta.story({
   ...weeks(among),
   play: async ({ canvas }) => {
@@ -195,7 +195,9 @@ export const HeldByTheKeyboard = meta.story({
     await userEvent.keyboard("{Escape}");
     await expect(text).toHaveFocus();
     const held = text.querySelector(".database-block")!;
-    await waitFor(() => expect(getComputedStyle(held).outlineStyle).toBe("solid"));
+    await waitFor(() =>
+      expect(getComputedStyle(held, "::after").backgroundColor).toMatch(/^rgba\(35, 131, 226/),
+    );
   },
 });
 

@@ -49,6 +49,7 @@ import type { Chord } from "../keyboard/chords.ts";
 import { moveKeys } from "../keyboard/text-keys.ts";
 import { useAskAbout } from "./ask-claude.tsx";
 import { act, grip, grippedIn } from "./block-editing.ts";
+import { glideBlocks } from "./block-motion.ts";
 import { kindOf, nameOfKind, pageKind, turnsInto, type KindNow } from "./block-kinds.ts";
 import {
   addColumn,
@@ -256,7 +257,7 @@ const move = (state: EditorState, view: EditorView, blocks: Held, by: -1 | 1): D
   sign: by < 0 ? MoveUp : MoveDown,
   keys: by < 0 ? moveKeys.up : moveKeys.down,
   withheld: canMove(state.doc, blocks, by) ? null : by < 0 ? t("shell.atTop") : t("shell.atBottom"),
-  run: () => act(view, (tr, each) => moveBy(tr, each, by)),
+  run: () => glideBlocks(view, () => act(view, (tr, each) => moveBy(tr, each, by))),
 });
 
 const tableChanges = (): (Named & { change: TableChange })[] => [

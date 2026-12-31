@@ -53,6 +53,10 @@
   /* A chip. Translucent, so it shows on what floats too; on the page it looks as `muted` does. */
   --chip: rgb(55 53 47 / 7%);
 
+  /* What is selected to be moved or changed, over all of it; and where a dragged thing lands. */
+  --selected: rgb(35 131 226 / 14%);
+  --landing: color-mix(in srgb, var(--link) 55%, transparent);
+
   --border: #ecebe8;
   --input: #bdbbb5;
   /* Links and focus. */
@@ -162,6 +166,7 @@
   --chosen: rgb(255 255 255 / 9%);
 
   --chip: rgb(255 255 255 / 6%);
+  --selected: rgb(35 131 226 / 18%);
 
   --border: #2e2e2d;
   --input: #6a6966;

@@ -393,6 +393,7 @@ export const de = {
       coloredTag: "einem farbigen Tag",
       rowUnderPointer: "einer Zeile unter dem Mauszeiger",
       chosenRow: "einer ausgewählten Zeile",
+      selected: "etwas Markiertem",
       chip: "einem Chip",
       mark: "dem Zeichen eines Projekts",
       codeBlock: "einem Codeblock",

@@ -236,6 +236,7 @@ function tokensOf(colours: Required<ThemeSide>, line: string): Record<string, st
     accent: colours.hover,
     chosen: colours.chosen,
     chip: colours.chip,
+    selected: colours.selected,
     border: line,
     input: colours.outline,
     link: colours.link,

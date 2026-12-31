@@ -94,6 +94,8 @@
   --color-chosen: var(--chosen);
   --color-chosen-foreground: var(--chosen-foreground);
   --color-chip: var(--chip);
+  --color-selected: var(--selected);
+  --color-landing: var(--landing);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);

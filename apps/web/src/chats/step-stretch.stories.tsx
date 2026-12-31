@@ -173,7 +173,7 @@ export const ApprovalsThatAreOver = meta.story({
     await expect(over.map((line) => line.textContent)).toEqual([
       "Edit: README.mdAllow. Answered in a browser.",
       "Allow for this Session. Answered on the desktop.",
-      "Deny: “Leave the lockfile alone, the next release needs it as it is.”. Answered on the desktop.",
+      "Deny: “Leave the lockfile alone, the next release needs it as it is.” Answered on the desktop.",
       "No longer waiting: the turn ended.",
     ]);
     // One line each, as low as a step's.

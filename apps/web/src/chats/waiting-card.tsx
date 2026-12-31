@@ -138,7 +138,10 @@ export function SettledApproval({
             })
           : t("chats.answer.approval")
       }
-      className={cn("flex items-start gap-2 py-1 text-row text-muted-foreground", call && "pl-6")}
+      className={cn(
+        "flex max-w-208 items-start gap-2 py-1 text-row text-muted-foreground",
+        call && "pl-6",
+      )}
     >
       <Hand aria-hidden className="mt-0.5 size-4 shrink-0" />
       {!call && (
@@ -262,9 +265,10 @@ function describeAnswer(row: WaitingRow): string {
       ? row.point.options.find((candidate) => candidate.id === answer.optionId)
       : undefined;
   const label = option ? nameOfOption(option) : answer.optionId;
-  return answer.feedback
-    ? `${label}: ${t("common.quoted", { title: answer.feedback })}.`
-    : `${label}.`;
+  if (!answer.feedback) return `${label}.`;
+  // A reason that is a sentence ends by itself.
+  const end = /[.!?…]\s*$/.test(answer.feedback) ? "" : ".";
+  return `${label}: ${t("common.quoted", { title: answer.feedback })}${end}`;
 }
 
 function ApprovalAnswers({

@@ -408,8 +408,8 @@ message box, in `text-chat`.
   and a plan stand by themselves, since the person has a part in them.
 - What Claude thinks is a step too: "Thought" and its first words, with all of it behind that.
 - An approval that is over is one quiet line under the call it was about (`SettledApproval`):
-  "Allow. Answered on the desktop." Once the call has gone into the turn's summary, the line
-  names what it was about.
+  "Allow. Answered on the desktop." Where that doesn't fit, as on a phone, it wraps. Once the
+  call has gone into the turn's summary, the line names what it was about.
 - A tool of Loom's own (`LoomToolLine`) names the Page it is about, a link to it:
   "Read Landing", and a picture or a file in it first: "Looked at gauge.jpg in
   Landing". One of a message stands alone: "Looked at gauge.jpg". A search says how

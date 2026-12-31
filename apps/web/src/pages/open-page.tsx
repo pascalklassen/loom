@@ -255,6 +255,7 @@ function Writing({
   const serverOf = useContext(PageServerContext);
   const queryClient = useQueryClient();
   const [sync, setSync] = useState<PageSync | null>(null);
+  const copyOpen = useRef<PageSync>(null);
   const [copy, setCopy] = useState<Copy | null>(null);
   const [title, setTitle] = useState(page.title);
   /** The icon picked here, until the server has it. */
@@ -292,7 +293,12 @@ function Writing({
       stopped: setStopped,
     });
     setSync(made);
-    return () => made.close();
+    copyOpen.current = made;
+  }, [page.id, serverOf, queryClient]);
+  // Not until all in the Page has gone: a field hands over what was typed last as it goes.
+  useEffect(() => {
+    const made = copyOpen.current;
+    return () => made?.close();
   }, [page.id, serverOf, queryClient]);
 
   // A new Page starts at its title.

@@ -6,11 +6,11 @@
 import { pageTitle, type Page, type RowColour } from "@loom/contract";
 import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
-import { Fragment, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
-import { isNewAt, isNewIn, NewRowTitle, type Naming } from "./new-row.tsx";
+import { isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
@@ -79,6 +79,7 @@ export function ViewList({
       bars: <RowBars properties={bars} values={valuesOf(rowId)} today={today} />,
     };
   };
+  const drawnNew = (each: Naming) => <NewListRow naming={each} sub={sub} />;
   if (rows.length === 0 && !naming) return null;
   if (groups) {
     return (
@@ -123,10 +124,12 @@ export function ViewList({
               {!group.isFolded && (
                 <>
                   <ul aria-label={group.name} className="flex flex-col border-t">
-                    {isNewAt(newRow) && <NewListRow naming={newRow!} sub={sub} />}
-                    {group.shown.map((row) => (
-                      <Fragment key={row.id}>
+                    {withNew(
+                      group.shown,
+                      newRow,
+                      (row) => (
                         <ListRow
+                          key={row.id}
                           row={row}
                           sub={sub}
                           {...says(row.id)}
@@ -148,9 +151,9 @@ export function ViewList({
                             sub={subItemsOf(row, group)}
                           />
                         </ListRow>
-                        {isNewAt(newRow, row.id) && <NewListRow naming={newRow!} sub={sub} />}
-                      </Fragment>
-                    ))}
+                      ),
+                      drawnNew,
+                    )}
                   </ul>
                   <ShowMoreRows
                     of={cardsOf(view.id, group.id)}
@@ -169,10 +172,12 @@ export function ViewList({
   }
   return (
     <ul aria-label={label} className="flex flex-col border-t">
-      {isNewAt(naming) && <NewListRow naming={naming!} sub={sub} />}
-      {rows.map((row) => (
-        <Fragment key={row.id}>
+      {withNew(
+        rows,
+        naming,
+        (row) => (
           <ListRow
+            key={row.id}
             row={row}
             sub={sub}
             {...says(row.id)}
@@ -186,9 +191,9 @@ export function ViewList({
             <RowButtons row={row} properties={properties} className="max-w-1/2 justify-end" />
             <RowMenu row={row} order={order} sub={subItemsOf(row)} />
           </ListRow>
-          {isNewAt(naming, row.id) && <NewListRow naming={naming!} sub={sub} />}
-        </Fragment>
-      ))}
+        ),
+        drawnNew,
+      )}
     </ul>
   );
 }
@@ -198,7 +203,7 @@ export const NewListRow = ({ naming, sub = null }: { naming: Naming; sub?: SubIt
   <li className="flex min-h-13 items-center border-b">
     {/* Its words start where the titles under it do. */}
     <div className="-mx-2 flex min-w-0 flex-1">
-      <NewAtItsPlace under={naming.under} sub={sub}>
+      <NewAtItsPlace parent={naming.parent} sub={sub}>
         <NewRowTitle naming={naming} />
       </NewAtItsPlace>
     </div>

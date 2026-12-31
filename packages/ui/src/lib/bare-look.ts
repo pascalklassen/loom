@@ -4,6 +4,7 @@
 import interFile from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import monoFile from "@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url";
 import literataFile from "@fontsource-variable/literata/files/literata-latin-wght-normal.woff2?url";
+import type { PageLook } from "./page-look.ts";
 import type { Side, Theme } from "./theme.ts";
 
 const fontFiles: Readonly<Record<string, string>> = {
@@ -13,8 +14,11 @@ const fontFiles: Readonly<Record<string, string>> = {
 };
 
 /** The Theme's tokens on one of its sides, as a rule for `:root`. */
-export function bareTokens(theme: Theme, side: Side): string {
-  const values = Object.entries(theme[side].tokens).map(([name, value]) => `--${name}:${value};`);
+export function bareTokens(theme: Theme, side: Side, look?: PageLook): string {
+  const own = look?.style;
+  const values = Object.entries(theme[side].tokens).map(
+    ([name, value]) => `--${name}:${own?.[`--${name}`] ?? value};`,
+  );
   return `:root{color-scheme:${side};${values.join("")}}`;
 }
 

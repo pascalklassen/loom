@@ -123,3 +123,18 @@ test("rows are told of what is elsewhere by a link, and by a Formula that follow
   const own = property("own", "formula", { formula: "1+1" });
   expect(readsElsewhere(look([own], linking), ["raft"], isElsewhere)).toBe(false);
 });
+
+const moved = (value: string | null, due: string) =>
+  blockValues({ properties }, { Due: value }, { given, held: { due }, today });
+
+test("A Date a block moves keeps the reminder of its own, which the block isn't told of", () => {
+  expect(moved("2026-12-29T10:00", "2026-12-28T14:30 -30m")).toEqual({
+    values: { due: "2026-12-29T10:00 -30m" },
+  });
+  expect(moved("2026-12-29", "2026-12-28 -1dT18:00")).toEqual({
+    values: { due: "2026-12-29 -1dT18:00" },
+  });
+  // Half an hour before a whole day is no time.
+  expect(moved("2026-12-29", "2026-12-28T14:30 -30m")).toEqual({ values: { due: "2026-12-29" } });
+  expect(moved(null, "2026-12-28 -1dT18:00")).toEqual({ values: { due: null } });
+});

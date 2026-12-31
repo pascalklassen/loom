@@ -1709,6 +1709,8 @@ export const AskedForACover = meta.story({
     const card = await canvas.findByRole("region", { name: "Approval" });
     await expect(within(card).getByRole("img", { name: "A gradient" })).toBeVisible();
     await expect(card).not.toHaveTextContent("#2b2d42");
+    await expect(card).toHaveTextContent("Color: #8d6b94, soft tint");
+    await expect(card).toHaveTextContent("Cards: Views, corners of 14 px");
   },
 });
 
@@ -1741,6 +1743,9 @@ export const ACoverAdded = meta.story({
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: /The quay wall/ }));
     await expect(await canvas.findByRole("img", { name: "A gradient" })).toBeVisible();
+    const page = canvas.getByRole("region", { name: /The quay wall/ });
+    await expect(page).toHaveTextContent(/Color:\s*#3d7ea6, soft tint\s*#8d6b94, soft tint/);
+    await expect(page).toHaveTextContent(/Headings:\s*main color, small, with a line/);
   },
 });
 

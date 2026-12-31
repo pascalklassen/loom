@@ -182,7 +182,7 @@ export const TurnedOn = meta.story({
 /** From a row's "…": it gets its title right under that, a step further in. */
 export const NewSubItem = meta.story({
   ...withSubItems(),
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await canvas.findByRole("button", { name: "Fold Lay the new path" }));
     await userEvent.click(menuOf(canvas, "Lay the new path"));
     await userEvent.click(await body().findByRole("menuitem", { name: "New sub-item" }));
@@ -192,14 +192,23 @@ export const NewSubItem = meta.story({
       await startOf(canvas, "Lay the new path"),
     );
     await userEvent.keyboard("Buy gravel{Enter}");
+    await waitFor(() => expect(canvas.getByRole("link", { name: "Buy gravel" })).toBeVisible());
+    // The next one is typed under it, as another sub-item of the same row.
+    await userEvent.keyboard("Mark the edges{Enter}{Enter}");
+    await waitFor(() => expect(canvas.queryByRole("textbox", { name: "Title" })).toBeNull());
     await waitFor(() =>
-      expect(rowTitles(canvas).slice(5, 8)).toEqual([
+      expect(rowTitles(canvas).slice(5, 9)).toEqual([
         "Lay the new path",
         "Buy gravel",
+        "Mark the edges",
         "Turn the compost",
       ]),
     );
-    await expect(await titleOf(canvas, "Buy gravel")).toHaveFocus();
+    const made = known(loaded).rows.filter(
+      ({ values }) => values[parent.id]?.toString() === path!.page.id,
+    );
+    await expect(made).toHaveLength(3);
+    await expect(await titleOf(canvas, "Mark the edges")).toHaveFocus();
   },
 });
 

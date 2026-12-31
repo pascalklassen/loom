@@ -21,7 +21,9 @@ import { useNow } from "../workspaces/workspace-age.ts";
 import { backToList, closeHistory } from "./history-place.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
 import { PageOfTextContext } from "./linked.ts";
+import { ChangedLooks } from "./look-words.tsx";
 import { MarkedText, MarkedWords } from "./marked-text.tsx";
+import { InItsLook } from "./page-look.tsx";
 import { pageWidth } from "./page-width.ts";
 import { ReloadNote } from "./reload-note.tsx";
 import { AskToRestore, useRestoring } from "./restore-version.tsx";
@@ -162,7 +164,7 @@ function AsItStood({ page, version }: { page: Page; version: OpenedVersion }) {
   }, [content, before]);
   const cover = content.style?.cover;
   return (
-    <>
+    <InItsLook style={content.style}>
       {cover && (
         <div className="page-cover relative">
           <CoverStrip cover={cover} />
@@ -176,6 +178,7 @@ function AsItStood({ page, version }: { page: Page; version: OpenedVersion }) {
         )}
       >
         {before && <ChangedCover was={before.style?.cover} is={cover} />}
+        {before && <ChangedLooks was={before.style} is={content.style} />}
         <Icon
           was={(before ?? content).icon ?? null}
           is={content.icon ?? null}
@@ -200,7 +203,7 @@ function AsItStood({ page, version }: { page: Page; version: OpenedVersion }) {
           <MarkedText text={text} />
         )}
       </article>
-    </>
+    </InItsLook>
   );
 }
 

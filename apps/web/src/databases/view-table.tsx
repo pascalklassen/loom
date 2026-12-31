@@ -14,15 +14,7 @@ import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import {
-  Fragment,
-  use,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { use, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { notText } from "../find/drawn-text.ts";
 import { Emoji } from "../pages/page-icon.tsx";
 import { useBroken } from "./broken-formula.tsx";
@@ -31,7 +23,7 @@ import type { OpenDatabase } from "./database-query.ts";
 import { dueDateItems } from "./due-date.ts";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { useNamesOverTable } from "./names-over-table.ts";
-import { FirstValue, isNewAt, isNewIn, NewRowTitle, type Naming } from "./new-row.tsx";
+import { FirstValue, isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { colouredRow } from "./row-colours.ts";
@@ -148,15 +140,13 @@ export function ViewTable({
   }, [view.id]);
 
   const totalOf = (column: string) => totals.all.find((total) => total.column === column);
-  /** The new row that gets its title over all others, or right under this one. */
-  const newRow = (now: Naming | null, under?: string) =>
-    isNewAt(now, under) && <NewRow naming={now!} properties={properties} sub={sub} />;
   /** A row, with what moves it: by itself, or in and out of a group. */
   const drawn = (row: Page, { line, isDragged, menu, ...moving }: Moving) => {
     const values = valuesOf(row.id);
     const colour = colourOf(row.id);
     return (
       <tr
+        key={row.id}
         {...rowMark(row.id)}
         {...moving}
         data-line={line ?? undefined}
@@ -201,6 +191,8 @@ export function ViewTable({
       </tr>
     );
   };
+
+  const drawnNew = (each: Naming) => <NewRow naming={each} properties={properties} sub={sub} />;
 
   return (
     <div className="group/table">
@@ -323,10 +315,11 @@ export function ViewTable({
                   />
                   {!group.isFolded && (
                     <>
-                      {newRow(newHere)}
-                      {group.shown.map((row) => (
-                        <Fragment key={row.id}>
-                          {drawn(row, {
+                      {withNew(
+                        group.shown,
+                        newHere,
+                        (row) =>
+                          drawn(row, {
                             ...notFromFields(moves.source(row.id)),
                             onKeyDown: moves.onKeyDown(row.id),
                             line: moves.lineAt(row.id),
@@ -339,10 +332,9 @@ export function ViewTable({
                                 sub={subItemsOf(row, group)}
                               />
                             ),
-                          })}
-                          {newRow(newHere, row.id)}
-                        </Fragment>
-                      ))}
+                          }),
+                        drawnNew,
+                      )}
                       {group.hidden.length > 0 && (
                         <tr>
                           <td className={cn("h-list-row", atLeft)}>
@@ -363,20 +355,20 @@ export function ViewTable({
             })
           ) : (
             <tbody>
-              {newRow(naming)}
-              {rows.map((row) => (
-                <Fragment key={row.id}>
-                  {drawn(row, {
+              {withNew(
+                rows,
+                naming,
+                (row) =>
+                  drawn(row, {
                     ...order.source(row.id),
                     ...order.target(row.id),
                     onKeyDown: order.onKeyDown(row.id),
                     line: order.lineAt(row.id),
                     isDragged: order.isDragged(row.id),
                     menu: <RowMenu row={row} order={order} sub={subItemsOf(row)} />,
-                  })}
-                  {newRow(naming, row.id)}
-                </Fragment>
-              ))}
+                  }),
+                drawnNew,
+              )}
             </tbody>
           )}
           {/* Where nothing stays in sight, the totals are the table's own last line. */}
@@ -462,7 +454,7 @@ const NewRow = ({
 }) => (
   <tr>
     <th scope="row" className={cn(cell, atLeft)}>
-      <NewAtItsPlace under={naming.under} sub={sub}>
+      <NewAtItsPlace parent={naming.parent} sub={sub}>
         <NewRowTitle naming={naming} />
       </NewAtItsPlace>
     </th>

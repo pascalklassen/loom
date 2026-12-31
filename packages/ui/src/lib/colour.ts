@@ -63,6 +63,49 @@ function oklchToLinearSrgb(l: number, c: number, hue: number): LinearRgb {
   ];
 }
 
+/** Linear sRGB to OKLCH, the way back of `oklchToLinearSrgb`. */
+function toOklch([r, g, b]: LinearRgb): [lightness: number, chroma: number, hue: number] {
+  const long = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const medium = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const short = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const lightness = 0.2104542553 * long + 0.793617785 * medium - 0.0040720468 * short;
+  const red = 1.9779984951 * long - 2.428592205 * medium + 0.4505937099 * short;
+  const yellow = 0.0259040371 * long + 0.7827717662 * medium - 0.808675766 * short;
+  return [lightness, Math.hypot(red, yellow), (Math.atan2(yellow, red) * 180) / Math.PI];
+}
+
+/** How far the lightness moves at a time, too little to tell apart. */
+const lightnessStep = 0.01;
+
+/**
+ * This colour, or the nearest lighter or darker one of the same hue that has at least
+ * `ratio` on every one of these grounds. Null when not even black or white has.
+ */
+export function readableOn(
+  colour: string,
+  grounds: readonly LinearRgb[],
+  ratio: number,
+): string | null {
+  const reads = (hex: string) => {
+    const text = linearSrgbOf(hex);
+    return grounds.every((ground) => contrastRatio(text, ground) >= ratio);
+  };
+  const itself = linearToHex(linearSrgbOf(colour));
+  if (reads(itself)) return itself;
+  const [lightness, chroma, hue] = toOklch(linearSrgbOf(colour));
+  for (let away = lightnessStep; away < 1 + lightnessStep; away += lightnessStep) {
+    for (const next of [lightness - away, lightness + away]) {
+      if (next < -lightnessStep || next > 1 + lightnessStep) continue;
+      const at = clamp(next);
+      // Near black and white there is less colour to be had; past that the hue would turn.
+      const most = 0.4 * Math.min(1, Math.min(at, 1 - at) * 4);
+      const hex = linearToHex(oklchToLinearSrgb(at, Math.min(chroma, most), hue));
+      if (reads(hex)) return hex;
+    }
+  }
+  return null;
+}
+
 /** The colour itself, without its alpha. */
 export function linearSrgbOf(value: string): LinearRgb {
   return parseColour(value).rgb;

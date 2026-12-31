@@ -462,6 +462,20 @@ const quayCovered = nowSays(quayWall, {
   type: "edited",
   format: pageFormat,
   cover: { from: null, to: { of: dusk, height: "low", at: 50 } },
+  style: [
+    {
+      type: "style",
+      part: "colour",
+      to: { main: "#8d6b94", tint: "soft" },
+      before: { main: "#3d7ea6", tint: "soft" },
+    },
+    {
+      type: "style",
+      part: "headings",
+      to: { colour: "main", size: "small", weight: "normal", mark: "line" },
+      before: null,
+    },
+  ],
   passages: [],
 });
 const boatsMade = nowSays(boats, {
@@ -1417,6 +1431,7 @@ export const chatsChangingPages = {
           {
             page: quayWall.id,
             cover: { gradient: dusk.colours, angle: dusk.angle, height: "low" },
+            style: { color: "#8d6b94", tint: "soft", cards: { on: ["views"], corners: 14 } },
           },
         ],
       }),

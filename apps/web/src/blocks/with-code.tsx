@@ -20,7 +20,12 @@ export function WithCode({
   const ask = use(AskClaude);
   const { data: code, error, refetch } = useQuery(blockCodeQuery(block));
   if (code === undefined) {
-    if (!error) return <Starting waits />;
+    if (!error)
+      return (
+        <div className="min-h-24">
+          <Starting waits />
+        </div>
+      );
     return (
       <Failed
         act={

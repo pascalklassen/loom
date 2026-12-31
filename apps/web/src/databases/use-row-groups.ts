@@ -59,6 +59,7 @@ export function useRowGroups({
   today,
   atOnce,
   staying,
+  typed,
   newIn,
   nest,
 }: {
@@ -75,6 +76,8 @@ export function useRowGroups({
   atOnce: number;
   /** The row the person is at. */
   staying: string | undefined;
+  /** The new rows they typed just now, which show however many they are. */
+  typed: readonly string[];
   /** The group a new row gets its title in, which is there for it. */
   newIn: string | undefined;
   /** Puts sub-items under their rows, within a group; null where the View shows none. */
@@ -116,7 +119,8 @@ export function useRowGroups({
       const first = most(cardsOf(view.id, group.id)) ?? atOnce;
       const lines = nest?.(group.rows) ?? [];
       const drawn = nest ? lines.map(({ row }) => row) : group.rows;
-      const shows = ({ id }: Page, index: number) => index < first || id === staying;
+      const shows = ({ id }: Page, index: number) =>
+        index < first || id === staying || typed.includes(id);
       return {
         ...group,
         option: optionOf(from.by, group.id) ?? null,

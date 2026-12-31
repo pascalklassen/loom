@@ -5,7 +5,6 @@ import type { BlockChange, BlockRows } from "@loom/blocks";
 import { pageTitle, rowsIn, type Day, type Page } from "@loom/contract";
 import { blockValues, readsElsewhere, type GivenValues } from "@loom/databases";
 import { t } from "@loom/language";
-import { toast } from "@loom/ui/components/sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useMemo } from "react";
 import { setRows, type OpenDatabase } from "../databases/database-query.ts";
@@ -34,19 +33,18 @@ export function useBlockChanges({
   const onlyToRead = use(OnlyToRead);
   const isTold = useToldOfElsewhere(page, database);
   const mayChange = !onlyToRead && !isTold;
+  const whyNot = (asked: BlockChange): string | null => {
+    if (isTold) return t("blocks.otherProject");
+    return asked.type === "add" && !addRow ? t("blocks.noNewRows") : null;
+  };
   const changeWith =
     (given: BlockRows) =>
     (asked: BlockChange): string | null => {
-      if (isTold) {
-        toast(t("blocks.otherProject"), { id: "block" });
-        return null;
-      }
       const { setup, valuesOf } = database;
       if (asked.type === "add") {
         const read = blockValues(setup, asked.values, { given, today });
         if ("trouble" in read) return read.trouble;
-        if (addRow) addRow(asked.title.trim(), read.values);
-        else toast(t("blocks.noNewRows"), { id: "block" });
+        addRow?.(asked.title.trim(), read.values);
         return null;
       }
       const shown = new Set(given.rows.map(({ id }) => id));
@@ -65,6 +63,7 @@ export function useBlockChanges({
   return {
     mayChange,
     mayAdd: mayChange && addRow !== null,
+    whyNot,
     /** Undefined where rows are only read. */
     changeWith: onlyToRead ? undefined : changeWith,
   };

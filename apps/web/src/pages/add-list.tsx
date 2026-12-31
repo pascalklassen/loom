@@ -8,7 +8,8 @@ import { Withheld } from "@loom/ui/components/withheld";
 import { useQuery } from "@tanstack/react-query";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Plus } from "lucide-react";
-import type { ReactNode, RefObject } from "react";
+import { use, type ReactNode, type RefObject } from "react";
+import { AskButton } from "../blocks/custom-block.tsx";
 import { databaseQuery } from "../databases/database-query.ts";
 import { LayoutSign } from "../databases/layout-signs.tsx";
 import { useProjects } from "../projects/projects-query.ts";
@@ -26,6 +27,7 @@ import {
 } from "./block-editing.ts";
 import { nameOfKind } from "./block-kinds.ts";
 import { Aside, CaretList, FootList, type CaretOption, type ListToPick } from "./caret-list.tsx";
+import { AskClaude } from "./page-chat.ts";
 import { PageIcon } from "./page-icon.tsx";
 import { usePages } from "./pages-query.ts";
 import { viewChoices } from "./view-choices.ts";
@@ -46,6 +48,7 @@ export function AddList({
   /** What a View starts from stands over a phone's bar, where "+" leads to it too. */
   atFoot: boolean;
 }) {
+  const ask = use(AskClaude);
   const adding = useEditorState({ editor, selector: (now) => addingIn(now.editor.state) });
   const step = adding?.step ?? null;
   const pages = usePages() ?? [];
@@ -75,19 +78,29 @@ export function AddList({
     onPoint: (at) => pointAt(editor.view, at),
     onPick: (at) => pick(editor.view, choices![at]!, around),
   };
-  const nothing = (
+  const noBlocks =
+    step?.is === "blocks" && !pages.some(({ block, projectId }) => block && projectId === here);
+  const nothing = noBlocks ? (
+    <div className="flex flex-col items-start gap-2 px-2 py-1">
+      <p role="status" className="text-muted-foreground">
+        {t("pages.add.noBlocks")}
+      </p>
+      {ask && (
+        <AskButton
+          ask={() => {
+            closeList(editor.view);
+            ask();
+          }}
+        />
+      )}
+    </div>
+  ) : (
     <p
       role="status"
       aria-busy={choices === null || undefined}
       className="px-2 py-1 text-muted-foreground"
     >
-      {t(
-        choices === null
-          ? "pages.add.loadingViews"
-          : step?.is === "blocks" && words.trim() === ""
-            ? "pages.add.noBlocks"
-            : "pages.add.nothing",
-      )}
+      {choices === null ? t("pages.add.loadingViews") : t("pages.add.nothing")}
     </p>
   );
   const note = choices?.length ? null : nothing;

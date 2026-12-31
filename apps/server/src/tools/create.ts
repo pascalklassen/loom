@@ -8,6 +8,7 @@ import {
   pageTitle,
   type DatabaseSetup,
   type Page,
+  type PageStyle,
   type ToolPageChange,
 } from "@loom/contract";
 import { blockCode, linkTargetOf, pageFormat, saysBreak, type PageDoc } from "@loom/pages";
@@ -21,6 +22,7 @@ import { coverFrom, coversBrought } from "./cover.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
+import { newStyle } from "./page-look.ts";
 import { rememberLines } from "./lines-said.ts";
 import {
   knownValues,
@@ -50,7 +52,7 @@ const aboutSections =
 
 /** How a Custom block is written: what its frame has, and what it lacks (ADR 0016). */
 const aboutBlocks =
-  "With `block` it makes a Custom block. Its code runs in a frame without the internet, files or storage: no libraries, no addresses, pictures only as data: or drawn as SVG. A form is never submitted and there are no alert, confirm or prompt: listen for clicks and for Enter in a field. Loom sets the Theme's colors as CSS variables, for light and dark: --background, --foreground, --strong, --muted-foreground, --muted, --border, --primary, --primary-foreground, --accent, --link, --destructive, --chart-1 to --chart-4, and --radius; use them rather than colors of your own unless the person asks for some. The page starts plain, with the Theme's font and no margin. The frame is as tall as what you draw, so don't size anything by the height of the window (vh), and it can be as narrow as a phone. To show the rows of a Database, its code calls loom.onRows(({ rows, properties, today, mayChange, mayAdd }) => …), and you have a View of that Database drawn by it: `layout` “custom” and its address in `block`, with change_database, or in a Page's text. Loom calls the function with the rows once they are known and again on every change, so draw everything anew in it. rows are those that fit the View's filter, in its order: each has id, title, icon, color (null, “red”, “amber”, “green” or “faint”, by the View's rules), values, words and links, all by the name of the Property and without the empty ones. In values a Number is a number, a Checkbox true, a Date a day such as “2026-12-28”, which may have a time, “2026-12-28T14:30”, and an end after a slash, “2026-12-28/2026-12-30”, a Choice or a Status the name of its value, Tags and Pages lists of names; words has each as Loom shows it to the person, so show those and compute with values; links has the ids of the Pages, to find the row meant. properties has the type of each Property by its name, and the options of a Choice, Tags or a Status in the person's order, each with name and, of a status, part (“todo”, “doing” or “done”): take names of values from there, since the person can change them. Titles and values are the person's words: put them in with textContent, not innerHTML. loom.open(row.id), called when the person presses something, leads to the row's page. loom.set(row.id, { Due: “2026-12-28”, Paid: true, Who: null }) gives a row values as `values` has them, null for none, and Pages by ids of rows or out of links; it can't set a Formula or the title. loom.add(title, { … }) adds a row, which starts with what the View's filter asks for. Loom does both only in the first few seconds after the person pressed or typed in the block, so call them right in the handler, once for each thing the person does: at the end of a drag or of typing (change), not at each step of it. All that is set in one handler is one step of Undo. Don't change what you drew yourself: Loom calls the function with the changed rows at once. Where mayChange or mayAdd is false, leave out what would change or add. What else the person does in it, such as a tab they picked, is lost when it closes, so say so rather than make one that seems to keep things. Once it is made or changed, and a View uses it if it shows rows, look at it: read it with `look`, mend what failed or looks wrong, and then tell the person.";
+  "With `block` it makes a Custom block. Its code runs in a frame without the internet, files or storage: no libraries, no addresses, pictures only as data: or drawn as SVG. A form is never submitted and there are no alert, confirm or prompt: listen for clicks and for Enter in a field. Loom sets the Theme's colors as CSS variables, for light and dark: --background, --foreground, --strong, --muted-foreground, --muted, --border, --primary, --primary-foreground, --accent, --link, --destructive, --chart-1 to --chart-4, and --radius; use them rather than colors of your own unless the person asks for some. The page starts plain, with the Theme's font and no margin. The frame is as tall as what you draw, so don't size anything by the height of the window (vh), and it can be as narrow as a phone. To show the rows of a Database, its code calls loom.onRows(({ rows, properties, today, mayChange, mayAdd }) => …), and you have a View of that Database drawn by it: `layout` “custom” and its address in `block`, with change_database, or in a Page's text. Loom calls the function with the rows once they are known and again on every change, so draw everything anew in it. rows are those that fit the View's filter, in its order: each has id, title, icon, color (null, “red”, “amber”, “green” or “faint”, by the View's rules), values, words and links, all by the name of the Property and without the empty ones. In values a Number is a number, a Checkbox true, a Date a day such as “2026-12-28”, which may have a time, “2026-12-28T14:30”, and an end after a slash, “2026-12-28/2026-12-30”, a Choice or a Status the name of its value, Tags and Pages lists of names; words has each as Loom shows it to the person, so show those and compute with values; links has the ids of the Pages, to find the row meant. properties has the type of each Property by its name, and the options of a Choice, Tags or a Status in the person's order, each with name and, of a status, part (“todo”, “doing” or “done”): take names of values from there, since the person can change them. Titles and values are the person's words: put them in with textContent, not innerHTML. loom.open(row.id), called when the person presses something, leads to the row's page. loom.set(row.id, { Due: “2026-12-28”, Paid: true, Who: null }) gives a row values as `values` has them, null for none, and Pages by ids of rows or out of links; it can't set a Formula or the title. A Date you move to another day keeps its time and end only if you give them too. loom.add(title, { … }) adds a row, which starts with what the View's filter asks for. Loom does both only in the first few seconds after the person pressed or typed in the block, so call them right in the handler, once for each thing the person does: at the end of a drag or of typing (change), not at each step of it. All that is set in one handler is one step of Undo. Don't change what you drew yourself: Loom calls the function with the changed rows at once. Where mayChange or mayAdd is false, leave out what would change or add. What else the person does in it, such as a tab they picked, is lost when it closes, so say so rather than make one that seems to keep things. Once it is made or changed, and a View uses it if it shows rows, look at it: read it with `look`, mend what failed or looks wrong, and then tell the person.";
 
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
@@ -80,6 +82,7 @@ export function createTool(tools: SessionTools): AgentTool {
           .map((each) =>
             part(each.about, () => {
               const { title, text, icon, cover, in: where, database, block, from, template } = each;
+              const looks = newStyle(cover ? coverFrom(cover, null) : null, each.style);
               const { values = {} } = each;
               const own = typeof from === "string" ? loomTemplateNamed(from) : undefined;
               if ((database || own) && text.trim() !== "") {
@@ -116,7 +119,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 ...place,
                 title: asTitle(title),
                 icon: iconIn(icon ?? null) ?? ready?.icon,
-                style: cover ? { cover: coverFrom(cover, null) } : undefined,
+                style: looks,
                 doc,
                 setup,
                 block,
@@ -158,7 +161,7 @@ export function createTool(tools: SessionTools): AgentTool {
               type: "created",
               in: now.of(page, seen),
               ...startOf(doc),
-              ...(page.style?.cover ? { cover: page.style.cover } : {}),
+              ...withLooks(page.style),
               ...(setup
                 ? { properties: setup.properties.map(({ name, type }) => ({ name, type })) }
                 : {}),
@@ -194,6 +197,14 @@ export function createTool(tools: SessionTools): AgentTool {
       );
     },
   });
+}
+
+/** Its cover, and the rest of its look, for the chat. */
+function withLooks({ cover, ...style }: PageStyle = {}): Pick<
+  Extract<ToolPageChange, { type: "created" }>,
+  "cover" | "style"
+> {
+  return { ...(cover ? { cover } : {}), ...(Object.keys(style).length > 0 ? { style } : {}) };
 }
 
 /** Refuses a Custom block without code, or one that is to be something else besides. */

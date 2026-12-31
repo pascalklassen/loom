@@ -14,6 +14,7 @@ import { spoken } from "@loom/language";
 import { bareFonts, bareTokens } from "@loom/ui/lib/bare-look";
 import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
 import { useQuery } from "@tanstack/react-query";
+import { LookAround } from "../pages/page-look.tsx";
 import { use, useEffect, useEffectEvent, useRef, useState } from "react";
 import { OnPaper } from "../databases/shown-rows.ts";
 
@@ -38,6 +39,17 @@ function pressIn(
 /** Whether the person pressed something in the frame a moment ago. Its presses count as Loom's page's too. */
 const isPressedIn = (frame: HTMLIFrameElement | null): boolean =>
   frame !== null && document.activeElement === frame && navigator.userActivation.isActive;
+
+/** So long the browser may take to tell the page around that a press gave the frame the focus. */
+const focusTakesMs = 100;
+function whenPressed(frame: HTMLIFrameElement | null, then: (pressed: boolean) => void): void {
+  if (isPressedIn(frame)) then(true);
+  else setTimeout(() => then(isPressedIn(frame)), focusTakesMs);
+}
+
+/** What the agent is told whose code changes rows on its own. */
+export const changedByItself =
+  "loom.set or loom.add was called without a press, so nothing was changed";
 
 /** So many changes a block may make within so long: more is no hand's work. */
 const mostChanges = 30;
@@ -67,7 +79,10 @@ export function LockedFrame({
   onWantsRows?: (() => void) | undefined;
   /** The person pressed what leads to the page of one of `rows`. */
   onOpen?: ((rowId: string) => void) | undefined;
-  /** It wants rows changed. Only what the person `pressed` for may be. */
+  /**
+   * It wants rows changed while the person is in it. Only what they `pressed` for a moment ago
+   * may be. One that wants it by itself is trouble.
+   */
   onChange?: ((change: BlockChange, pressed: boolean) => void) | undefined;
 }) {
   const theme = useShownTheme();
@@ -79,7 +94,8 @@ export function LockedFrame({
     queryFn: () => bareFonts(theme),
     staleTime: Infinity,
   }).data;
-  const css = fonts === undefined ? undefined : fonts + bareTokens(theme, side);
+  const ofPage = use(LookAround);
+  const css = fonts === undefined ? undefined : fonts + bareTokens(theme, side, ofPage);
   const [height, setHeight] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -104,19 +120,24 @@ export function LockedFrame({
         break;
       case "open":
         // It could say so of any Page, at any time.
-        if (isPressedIn(frame.current) && rows?.rows.some(({ id }) => id === said.id)) {
-          onOpen?.(said.id);
+        if (rows?.rows.some(({ id }) => id === said.id)) {
+          whenPressed(frame.current, (pressed) => pressed && onOpen?.(said.id));
         }
         break;
       case "set":
-      case "add": {
-        const now = performance.now();
-        const lately = changedAt.current.filter((at) => now - at < withinMs);
-        const pressed = isPressedIn(frame.current) && lately.length < mostChanges;
-        changedAt.current = pressed ? [...lately, now] : lately;
-        onChange?.(said, pressed);
+      case "add":
+        whenPressed(frame.current, (pressed) => {
+          if (document.activeElement !== frame.current) {
+            onTrouble({ type: "trouble", words: changedByItself });
+            return;
+          }
+          const now = performance.now();
+          const lately = changedAt.current.filter((at) => now - at < withinMs);
+          const mayBe = pressed && lately.length < mostChanges;
+          changedAt.current = mayBe ? [...lately, now] : lately;
+          onChange?.(said, mayBe);
+        });
         break;
-      }
       case undefined:
         onTrouble({ type: "trouble", words: "loom was given something it can't read" });
     }

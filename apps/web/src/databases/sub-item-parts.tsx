@@ -70,15 +70,15 @@ export function AtItsPlace({
 
 /** The new row's title, where it will stand: as the first one under its row. */
 export function NewAtItsPlace({
-  under,
+  parent,
   sub,
   children,
 }: {
-  under: string | undefined;
+  parent: string | undefined;
   sub: SubItems | null;
   children: ReactNode;
 }) {
-  const place = under === undefined ? undefined : sub?.placeOf(under);
+  const place = parent === undefined ? undefined : sub?.placeOf(parent);
   if (!sub || (!sub.isDeep && !place)) return children;
   return (
     <span className="flex min-w-0 flex-1 items-center">

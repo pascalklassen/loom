@@ -1,6 +1,7 @@
 // What a View, a button for new rows and a Custom block share as blocks of a Page's text: each
-// is about a Page of its own, a Database or the block's, which may be gone, is moved and removed from its own menu, and keeps how it is
-// set up in the text, where Undo and the Page's Versions have it.
+// is about another Page, a Database or the one with the block's code, which may be gone, is
+// moved and removed from its own menu, and keeps how it is set up in the text, where Undo and
+// the Page's Versions have it.
 //
 // Only what can be pressed in one answers a press. It is held by the grip, by Esc from
 // within it, or by the caret, which stops at it; from there Tab goes into it.

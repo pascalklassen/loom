@@ -240,6 +240,7 @@ export const en = {
     copying: "Copying…",
     code: { done: "Code copied", failed: "Couldn't copy the code" },
     details: { done: "Details copied", failed: "Couldn't copy the details" },
+    markdown: { done: "Page copied as Markdown", failed: "Couldn't copy the Page" },
     link: { done: "Link copied", failed: "Couldn't copy the link" },
     message: { done: "Message copied", failed: "Couldn't copy the message" },
     text: { done: "Text copied", failed: "Couldn't copy the text" },
@@ -3384,6 +3385,7 @@ export const en = {
       "There is no such Property where it is now. It has these values again once it is back.",
     menu: {
       newInside: "New Page inside",
+      copyAsMarkdown: "Copy as Markdown",
       saveAsTemplate: "Save as Template",
       repeat: "Repeat…",
       fullWidth: "Full width",

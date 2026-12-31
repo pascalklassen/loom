@@ -388,6 +388,14 @@ export const pageContract = defineContract({
     .input(z.object({ pageIds: z.array(pageId).max(maxGlances) }))
     .output(z.array(pageOpening)),
   /**
+   * All it says as Markdown, for the clipboard: as an export writes it, with what a row
+   * holds and the rows of Views. Links and pictures lead to Loom at `origin`, where the
+   * window that asks has it.
+   */
+  markdown: procedure({ permission: "read", callers: ["person"] })
+    .input(z.object({ pageId, origin: z.url({ protocol: /^https?$/ }) }))
+    .output(z.object({ markdown: z.string() })),
+  /**
    * Adds steps to the text, all of them or none: not `accepted` when others
    * came first, or Loom went back to a backup since. The caller then takes those (`changesSince`), and sends its own
    * again on top. Sent twice, steps are added once: the version has moved on, and

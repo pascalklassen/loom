@@ -239,6 +239,10 @@ export const de = {
     copying: "Wird kopiert …",
     code: { done: "Code kopiert", failed: "Der Code konnte nicht kopiert werden" },
     details: { done: "Details kopiert", failed: "Die Details konnten nicht kopiert werden" },
+    markdown: {
+      done: "Seite als Markdown kopiert",
+      failed: "Die Seite konnte nicht kopiert werden",
+    },
     link: { done: "Link kopiert", failed: "Der Link konnte nicht kopiert werden" },
     message: { done: "Nachricht kopiert", failed: "Die Nachricht konnte nicht kopiert werden" },
     text: { done: "Text kopiert", failed: "Der Text konnte nicht kopiert werden" },
@@ -3419,6 +3423,7 @@ export const de = {
       "Wo sie jetzt ist, gibt es diese Eigenschaften nicht. Die Werte hat sie wieder, sobald sie zurück ist.",
     menu: {
       newInside: "Neue Seite darin",
+      copyAsMarkdown: "Als Markdown kopieren",
       saveAsTemplate: "Als Vorlage speichern",
       repeat: "Wiederholen …",
       fullWidth: "Volle Breite",

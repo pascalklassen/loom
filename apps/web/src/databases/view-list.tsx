@@ -9,7 +9,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import type { ComponentProps, ReactNode } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
-import { isNewIn, NewRowTitle, type Naming } from "./new-row.tsx";
+import { isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
@@ -114,26 +114,30 @@ export function ViewList({
               {!group.isFolded && (
                 <>
                   <ul aria-label={group.name} className="flex flex-col border-t">
-                    {newRow && <NewListRow naming={newRow} />}
-                    {group.shown.map((row) => (
-                      <ListRow
-                        key={row.id}
-                        row={row}
-                        {...says(row.id)}
-                        colour={colourOf(row.id)}
-                        isDragged={moves.isDragged(row.id)}
-                        line={moves.lineAt(row.id)}
-                        {...moves.source(row.id)}
-                        onKeyDown={moves.onKeyDown(row.id)}
-                      >
-                        <RowButtons
+                    {withNew(
+                      group.shown,
+                      newRow,
+                      (row) => (
+                        <ListRow
+                          key={row.id}
                           row={row}
-                          properties={properties}
-                          className="max-w-1/2 justify-end"
-                        />
-                        <RowMenu row={row} order={moves} into={moves.into(row.id)} />
-                      </ListRow>
-                    ))}
+                          {...says(row.id)}
+                          colour={colourOf(row.id)}
+                          isDragged={moves.isDragged(row.id)}
+                          line={moves.lineAt(row.id)}
+                          {...moves.source(row.id)}
+                          onKeyDown={moves.onKeyDown(row.id)}
+                        >
+                          <RowButtons
+                            row={row}
+                            properties={properties}
+                            className="max-w-1/2 justify-end"
+                          />
+                          <RowMenu row={row} order={moves} into={moves.into(row.id)} />
+                        </ListRow>
+                      ),
+                      drawnNew,
+                    )}
                   </ul>
                   <ShowMoreRows
                     of={cardsOf(view.id, group.id)}
@@ -152,23 +156,27 @@ export function ViewList({
   }
   return (
     <ul aria-label={label} className="flex flex-col border-t">
-      {naming && <NewListRow naming={naming} />}
-      {rows.map((row) => (
-        <ListRow
-          key={row.id}
-          row={row}
-          {...says(row.id)}
-          colour={colourOf(row.id)}
-          isDragged={order.isDragged(row.id)}
-          line={order.lineAt(row.id)}
-          {...order.source(row.id)}
-          {...order.target(row.id)}
-          onKeyDown={order.onKeyDown(row.id)}
-        >
-          <RowButtons row={row} properties={properties} className="max-w-1/2 justify-end" />
-          <RowMenu row={row} order={order} />
-        </ListRow>
-      ))}
+      {withNew(
+        rows,
+        naming,
+        (row) => (
+          <ListRow
+            key={row.id}
+            row={row}
+            {...says(row.id)}
+            colour={colourOf(row.id)}
+            isDragged={order.isDragged(row.id)}
+            line={order.lineAt(row.id)}
+            {...order.source(row.id)}
+            {...order.target(row.id)}
+            onKeyDown={order.onKeyDown(row.id)}
+          >
+            <RowButtons row={row} properties={properties} className="max-w-1/2 justify-end" />
+            <RowMenu row={row} order={order} />
+          </ListRow>
+        ),
+        drawnNew,
+      )}
     </ul>
   );
 }
@@ -182,6 +190,8 @@ export const NewListRow = ({ naming }: { naming: Naming }) => (
     </div>
   </li>
 );
+
+const drawnNew = (naming: Naming) => <NewListRow naming={naming} />;
 
 /** One row, with what stands at its end. */
 export function ListRow({

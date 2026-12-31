@@ -547,10 +547,32 @@ export class Pages {
   }
 
   /** Makes a Page, on top of what is there. */
-  create(page: NewPage, by: ChangedBy): Page {
-    return this.#change((_change, _tx, make) =>
-      this.#start(make, page, this.#templateFor(page), by),
+  create({ under, ...page }: NewPage & { under?: string | undefined }, by: ChangedBy): Page {
+    return this.#change((change, _tx, make) => {
+      const position = under === undefined ? undefined : this.#positionUnder(under, page);
+      const made = this.#start(
+        make,
+        position == null ? page : { ...page, position },
+        this.#templateFor(page),
+        by,
+      );
+      if (under === undefined || position !== null) return made;
+      // No number is left between the two, so all of them are counted anew.
+      change(made.id, { type: "moved", to: { beside: under, edge: "after" } }, by);
+      return fromRow(this.#row(made.id));
+    });
+  }
+
+  /** A place right under a Page: null when there is none left, undefined when that isn't there. */
+  #positionUnder(pageId: string, where: PagePlace): number | null | undefined {
+    const place = this.#placeOf({ in: where });
+    const there = this.#db.all<Pick<Page, "id" | "position">>(
+      `SELECT id, position FROM pages WHERE ${isIn(place)} ORDER BY position`,
+      ...idsOf(place),
     );
+    const at = there.findIndex(({ id }) => id === pageId);
+    if (at === -1) return undefined;
+    return between(there[at]!.position, there[at + 1]?.position) ?? null;
   }
 
   /**

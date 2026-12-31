@@ -23,7 +23,7 @@ import type { OpenDatabase } from "./database-query.ts";
 import { dueDateItems } from "./due-date.ts";
 import { canStartIn, GroupName, NewInGroup, type GroupActs } from "./group-head.tsx";
 import { useNamesOverTable } from "./names-over-table.ts";
-import { FirstValue, isNewIn, NewRowTitle, type Naming } from "./new-row.tsx";
+import { FirstValue, isNewIn, NewRowTitle, withNew, type Naming } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { colouredRow } from "./row-colours.ts";
@@ -185,6 +185,8 @@ export function ViewTable({
     );
   };
 
+  const drawnNew = (each: Naming) => <NewRow naming={each} properties={properties} />;
+
   return (
     <div className="group/table">
       <div
@@ -306,15 +308,18 @@ export function ViewTable({
                   />
                   {!group.isFolded && (
                     <>
-                      {newRow && <NewRow naming={newRow} properties={properties} />}
-                      {group.shown.map((row) =>
-                        drawn(row, {
-                          ...notFromFields(moves.source(row.id)),
-                          onKeyDown: moves.onKeyDown(row.id),
-                          line: moves.lineAt(row.id),
-                          isDragged: moves.isDragged(row.id),
-                          menu: <RowMenu row={row} order={moves} into={moves.into(row.id)} />,
-                        }),
+                      {withNew(
+                        group.shown,
+                        newRow,
+                        (row) =>
+                          drawn(row, {
+                            ...notFromFields(moves.source(row.id)),
+                            onKeyDown: moves.onKeyDown(row.id),
+                            line: moves.lineAt(row.id),
+                            isDragged: moves.isDragged(row.id),
+                            menu: <RowMenu row={row} order={moves} into={moves.into(row.id)} />,
+                          }),
+                        drawnNew,
                       )}
                       {group.hidden.length > 0 && (
                         <tr>
@@ -336,16 +341,19 @@ export function ViewTable({
             })
           ) : (
             <tbody>
-              {naming && <NewRow naming={naming} properties={properties} />}
-              {rows.map((row) =>
-                drawn(row, {
-                  ...order.source(row.id),
-                  ...order.target(row.id),
-                  onKeyDown: order.onKeyDown(row.id),
-                  line: order.lineAt(row.id),
-                  isDragged: order.isDragged(row.id),
-                  menu: <RowMenu row={row} order={order} />,
-                }),
+              {withNew(
+                rows,
+                naming,
+                (row) =>
+                  drawn(row, {
+                    ...order.source(row.id),
+                    ...order.target(row.id),
+                    onKeyDown: order.onKeyDown(row.id),
+                    line: order.lineAt(row.id),
+                    isDragged: order.isDragged(row.id),
+                    menu: <RowMenu row={row} order={order} />,
+                  }),
+                drawnNew,
               )}
             </tbody>
           )}

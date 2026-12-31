@@ -22,7 +22,9 @@ let isHolding = false;
 export interface HeldTogether {
   elements: readonly HTMLElement[];
   within: HTMLElement;
-  className: string;
+  className?: string;
+  /** The others make room for it, and it leaves a gap where it was. */
+  leavesGap?: boolean;
 }
 
 export interface HoldActs {
@@ -63,10 +65,11 @@ function scrolledBy(at: number, from: number, first: number, last: number): numb
 /** Lists and tables can hold nothing but their own. */
 const isOfItsOwn = "ul, ol, table, thead, tbody, tfoot, tr";
 
-function together(element: HTMLElement): HeldTogether {
+/** A single one, in what it stands in. */
+export function together(element: HTMLElement): HeldTogether {
   let within = element.parentElement!;
   while (within.matches(isOfItsOwn)) within = within.parentElement!;
-  return { elements: [element], within, className: "" };
+  return { elements: [element], within };
 }
 
 /**

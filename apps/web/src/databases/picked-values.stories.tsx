@@ -13,6 +13,7 @@ import {
   value,
   valueOf,
   dragging,
+  hasMadeRoom,
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { titleOf, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
@@ -568,12 +569,13 @@ async function dragOver(canvas: Canvas, userEvent: UserEvent) {
   const onto = itemOf("Name of Under way");
   const drag = dragging(grip, onto, { x: 20 });
   await drag.over();
-  await waitFor(() => expect(onto.querySelector("[data-slot=landing]")).toBeInTheDocument());
+  // Its own list closes up, so what stands over the other one goes up as well.
+  await hasMadeRoom(panel.getByRole("heading", { name: "In progress" }));
   return drag;
 }
 
 const atRest = gardenTasks();
-/** A line shows where a dragged one would go. */
+/** The lists make room for a dragged one where it would go. */
 export const DraggedOverAnotherPart = meta.story({
   ...atRest,
   parameters: {

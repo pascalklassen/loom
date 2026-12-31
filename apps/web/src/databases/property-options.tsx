@@ -54,6 +54,10 @@ interface Spot {
   before: string | null;
 }
 
+/** What stands over a list, and under it, by the place it has among the options. */
+const headOf = (part: StatusPart | undefined) => `head ${part ?? ""}`;
+const footOf = (part: StatusPart | undefined) => `foot ${part ?? ""}`;
+
 export function PropertyOptions({
   databaseId,
   property,
@@ -84,24 +88,38 @@ export function PropertyOptions({
     move(option, { before: among[by === 1 ? at + 2 : at - 1]?.id ?? null });
   };
 
+  // What stands over and under each list is among them: an option for another list moves it too.
+  const parts: readonly (StatusPart | undefined)[] =
+    property.type === "status" ? statusParts : [undefined];
+  const idsIn = (part: StatusPart | undefined) =>
+    optionsOf(property).flatMap((option) => (option.part === part ? [option.id] : []));
+  const placed = parts.flatMap((part) => [headOf(part), ...idsIn(part), footOf(part)]);
   const drag = useDragging<Spot>({
+    inOrder: {
+      ids: placed,
+      after: (id, { part, before }) => {
+        const others = placed.filter((each) => each !== id);
+        return others.toSpliced(others.indexOf(before ?? footOf(part)), 0, id);
+      },
+    },
     drop: (id, { part, before }) => {
       const dragged = optionsOf(property).find((option) => option.id === id);
       if (dragged) move(dragged, { ...(part ? { part } : {}), before });
     },
   });
-  const line = (part: StatusPart | undefined, before: string | null) => (
-    <DropLine edge={drag.aim?.part === part && drag.aim?.before === before ? "start" : null} />
-  );
-  /** It says nothing where a drop would do nothing. */
+  const line = (part: StatusPart | undefined, before: string | null) => {
+    const { aim, makesRoom } = drag;
+    const isHere = !makesRoom && aim?.part === part && aim?.before === before;
+    return <DropLine edge={isHere ? "start" : null} />;
+  };
+  /** Null where a drop would do nothing. */
   const aimAt = (id: string, part: StatusPart | undefined, before: string | null) => {
     const dragged = optionsOf(property).find((option) => option.id === id);
     if (!dragged) return undefined;
-    if (part !== dragged.part)
-      return isLastOfPart(property, dragged) ? undefined : { part, before };
-    const among = optionsOf(property).filter((option) => option.part === part);
-    const next = among[among.indexOf(dragged) + 1]?.id ?? null;
-    return [id, next].includes(before) ? undefined : { part, before };
+    if (part !== dragged.part) return isLastOfPart(property, dragged) ? null : { part, before };
+    const among = idsIn(part);
+    const next = among[among.indexOf(id) + 1] ?? null;
+    return [id, next].includes(before) ? null : { part, before };
   };
 
   const listOf = (part: StatusPart | undefined, name: string) => {
@@ -111,9 +129,15 @@ export function PropertyOptions({
         key={name}
         aria-label={name}
         className="flex flex-col gap-0.5"
-        {...drag.target((id) => aimAt(id, part, null))}
+        {...drag.target((id, { target }) => {
+          const isOnHead = target instanceof Element && target.closest("h3") !== null;
+          return aimAt(id, part, isOnHead ? (idsIn(part)[0] ?? null) : null);
+        })}
       >
-        <h3 className="flex min-h-7 items-center px-1 text-xs text-muted-foreground">
+        <h3
+          className="flex min-h-7 items-center px-1 text-xs text-muted-foreground"
+          {...drag.place(headOf(part))}
+        >
           {part ? <OptionTag option={{ name, part }} /> : name}
         </h3>
         <ul aria-label={name} className="flex flex-col">
@@ -163,7 +187,8 @@ export function PropertyOptions({
                   drag.isDragged(option.id) && "opacity-50",
                 )}
                 {...drag.place(option.id)}
-                {...drag.target((id, event) => {
+                {...drag.target((id, event, aim) => {
+                  if (id === option.id) return aim ?? null;
                   const { top, height } = event.currentTarget.getBoundingClientRect();
                   return aimAt(id, part, event.clientY < top + height / 2 ? option.id : next);
                 })}
@@ -216,7 +241,7 @@ export function PropertyOptions({
               </li>
             );
           })}
-          <li className="relative flex items-start">
+          <li className="relative flex items-start" {...drag.place(footOf(part))}>
             {line(part, null)}
             <span
               aria-hidden

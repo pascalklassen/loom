@@ -10,4 +10,8 @@ export const isInLines = (layout: ViewLayout): boolean => layout === "table" || 
 export const addsUp = (layout: ViewLayout): boolean => layout === "figures" || layout === "chart";
 
 export const hasGroups = (layout: ViewLayout): boolean => isInLines(layout) || layout === "chart";
+/** Its rows stand on days. */
+export const hasDays = (layout: ViewLayout): boolean =>
+  layout === "calendar" || layout === "timeline";
+
 export const hasTotals = (layout: ViewLayout): boolean => isInLines(layout) || addsUp(layout);

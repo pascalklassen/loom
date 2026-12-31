@@ -32,6 +32,8 @@ import {
   line,
   pageIds,
   samplePage,
+  table,
+  wideColumns,
 } from "./page-samples.ts";
 import { pagesQuery } from "./pages-query.ts";
 
@@ -225,9 +227,9 @@ export const TablesWithTotals = meta.story({
       await expect(found).toHaveLength(3);
       return found;
     });
-    for (const table of tables) {
-      const names = table.closest('[role="region"]')!.previousElementSibling!;
-      const [first] = table.tBodies[0]!.rows;
+    for (const each of tables) {
+      const names = each.closest('[role="region"]')!.previousElementSibling!;
+      const [first] = each.tBodies[0]!.rows;
       await expect(first!.getBoundingClientRect().top).toBeCloseTo(
         names.getBoundingClientRect().bottom,
         0,
@@ -388,6 +390,137 @@ export const TheColumnsMenu = meta.story({
     );
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Stack the columns" }));
     await becomes(loaded, "Top", "Beans", "Peas", "Compost", "End");
+  },
+});
+
+const wide = [
+  heading(1, "Before the frost"),
+  wideColumns(
+    [3, 9],
+    [heading(2, "Shortcuts"), bullets(["Beds"], ["Seeds"], ["Tools"])],
+    [
+      heading(2, "What is due"),
+      line("Beans go along the fence, peas behind them, and the squash waits until May."),
+      table(["Bed", "By"], ["Beans", "May"], ["Peas", "April"]),
+    ],
+  ),
+  line("End"),
+];
+const widthsKept = (loaded: Loaded) =>
+  serverOf(loaded, page.id).doc.children.find(({ type }) => type.name === "columns")!.attrs[
+    "widths"
+  ] as number[] | null;
+const shares = (text: HTMLElement) => {
+  const all = [...text.querySelectorAll("[data-column]")].map(
+    (column) => column.getBoundingClientRect().width,
+  );
+  const room = all.reduce((sum, width) => sum + width, 0);
+  return all.map((width) => Math.round((width / room) * 1200) / 100);
+};
+const edgesOf = (text: HTMLElement) => [...text.querySelectorAll<HTMLElement>(".column-edge")];
+
+/** Columns can have widths of their own. */
+export const WideAndNarrowColumns = meta.story({
+  ...writing(wide),
+  play: async ({ canvas }) => {
+    await words(canvas, "Shortcuts");
+    await expect(shares(await textOf(canvas))).toEqual([3, 9]);
+  },
+});
+
+/** On a phone they stand one under the other, with no edge between them. */
+export const WideAndNarrowColumnsOnAPhone = meta.story({
+  ...writing(wide),
+  ...phone,
+  play: async ({ canvas }) => {
+    const [left, right] = [await words(canvas, "Shortcuts"), await words(canvas, "What is due")];
+    await expect(left.getBoundingClientRect().left).toBe(right.getBoundingClientRect().left);
+    await expect(edgesOf(await textOf(canvas))[0]).not.toBeVisible();
+  },
+});
+
+/** The edge between two is dragged from one fixed point to the next. Esc lets go of it, and a double-click makes them equal. */
+export const AColumnsEdgeIsDragged = meta.story({
+  ...writing(threeParts),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await caretBehind(canvas, "Beans");
+    const text = await textOf(canvas);
+    const [edge] = edgesOf(text);
+    // The pointer is not a real one, which could be held.
+    edge!.setPointerCapture = () => {};
+    const [left, right] = [...text.querySelectorAll("[data-column]")].map((column) =>
+      column.getBoundingClientRect(),
+    );
+    const part = left!.width / 6;
+    const { clientX: middle, clientY } = middleOf(edge!);
+    // It is in the gap between the two.
+    await expect(middle).toBeGreaterThan(left!.right);
+    await expect(middle).toBeLessThan(right!.left);
+    const at = (parts: number) => ({ ...mouse, clientX: middle + parts * part, clientY });
+
+    await fireEvent.pointerDown(edge!, at(0));
+    await fireEvent.pointerMove(edge!, at(0.4));
+    await expect(shares(text)).toEqual([6, 6]);
+    await fireEvent.pointerMove(edge!, at(1.8));
+    await expect(shares(text)).toEqual([8, 4]);
+    await fireEvent.pointerMove(edge!, at(9));
+    await expect(shares(text)).toEqual([10, 2]);
+    await userEvent.keyboard("{Escape}");
+    await expect(shares(text)).toEqual([6, 6]);
+    await fireEvent.pointerUp(edge!, at(9));
+
+    await fireEvent.pointerDown(edge!, at(0));
+    await fireEvent.pointerMove(edge!, at(-3.2));
+    await expect(widthsKept(loaded)).toBeNull();
+    await fireEvent.pointerUp(edge!, at(-3.2));
+    await waitFor(() => expect(widthsKept(loaded)).toEqual([3, 9]));
+    // The edge went along.
+    await expect(middleOf(edge!).clientX).toBeCloseTo(middle - 3 * part, 0);
+
+    // One change of its own, and the caret is where it was.
+    await userEvent.keyboard("{Control>}z{/Control}");
+    await waitFor(() => expect(widthsKept(loaded)).toBeNull());
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    await waitFor(() => expect(widthsKept(loaded)).toEqual([3, 9]));
+    await userEvent.keyboard("!");
+    await becomes(loaded, "Top", "| Beans!", "  Peas", "| Compost", "End");
+    await fireEvent.dblClick(edge!);
+    await waitFor(() => expect(widthsKept(loaded)).toBeNull());
+    await expect(shares(text)).toEqual([6, 6]);
+  },
+});
+
+/** Of three, only the two beside the edge change. */
+export const AnEdgeOfThreeColumns = meta.story({
+  ...writing([
+    columns([line("Beans go along the fence.")], [line("Peas behind them.")], [line("Squash.")]),
+  ]),
+  play: async ({ canvas, loaded }) => {
+    await words(canvas, "Squash.");
+    const text = await textOf(canvas);
+    const second = edgesOf(text)[1]!;
+    second.setPointerCapture = () => {};
+    const part = text.querySelector("[data-column]")!.getBoundingClientRect().width / 4;
+    const { clientX, clientY } = middleOf(second);
+    await fireEvent.pointerDown(second, { ...mouse, clientX, clientY });
+    await fireEvent.pointerMove(second, { ...mouse, clientX: clientX + part, clientY });
+    await fireEvent.pointerUp(second, { ...mouse, clientX: clientX + part, clientY });
+    await waitFor(() => expect(widthsKept(loaded)).toEqual([4, 5, 3]));
+    await expect(shares(text)).toEqual([4, 5, 3]);
+  },
+});
+
+/** What the edge does, the menu of a block in a column does too. */
+export const AColumnsWidthInTheMenu = meta.story({
+  ...writing(threeParts),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const menu = await openMenu(canvas, "Compost");
+    await expect(within(menu).getByRole("menuitem", { name: "Column width" })).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowRight}");
+    await expect(await screen.findByRole("menuitem", { name: "Half Now" })).toBeVisible();
+    await userEvent.click(await screen.findByRole("menuitem", { name: "A third" }));
+    await waitFor(() => expect(widthsKept(loaded)).toEqual([8, 4]));
+    await expect(shares(await textOf(canvas))).toEqual([8, 4]);
   },
 });
 

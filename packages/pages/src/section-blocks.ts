@@ -13,6 +13,7 @@ import {
   type MarkdownTokenizer,
   Node,
 } from "@tiptap/core";
+import { areWidths, ownWidths, widthsLike } from "./column-widths.ts";
 
 /** As many columns as have room for words beside each other. */
 export const mostColumns = 3;
@@ -64,14 +65,36 @@ const Columns = Node.create({
   content: `column{2,${mostColumns}}`,
   // Nothing goes into one or out of it by Backspace at its edge.
   isolating: true,
-  parseHTML: () => [{ tag: "div[data-columns]" }],
+  addAttributes: () => ({
+    /** How wide each is (column-widths.ts); null for equally wide. */
+    widths: {
+      default: null,
+      validate: (value: unknown) => {
+        if (!areWidths(value)) throw new RangeError("These are no widths of columns");
+      },
+    },
+  }),
+  parseHTML: () => [
+    {
+      tag: "div[data-columns]",
+      getAttrs: (columns) => ({ widths: widthsRead(columns.dataset["widths"]) }),
+    },
+  ],
   // Two boxes: the inner one lays the columns out by how wide the outer one is.
-  renderHTML: () => ["div", { "data-columns": "" }, ["div", 0]],
-  renderMarkdown: ({ content = [] }, { renderChildren }) =>
-    ["<columns>", ...content.map((column) => renderChildren([column])), "</columns>"].join("\n"),
+  renderHTML: ({ node }) => {
+    const widths = ownWidths(node);
+    const own = widths ? { "data-widths": widths.join(" ") } : {};
+    return ["div", { "data-columns": "", ...own }, ["div", 0]];
+  },
+  renderMarkdown: ({ attrs, content = [] }, { renderChildren }) => {
+    const widths = attrs?.["widths"] as number[] | null | undefined;
+    const own = widths?.length === content.length ? ` widths="${widths.join(" ")}"` : "";
+    const columns = content.map((column) => renderChildren([column]));
+    return [`<columns${own}>`, ...columns, "</columns>"].join("\n");
+  },
   markdownTokenizer: tagged("columns", "columns"),
   parseMarkdown: (token, helpers) => {
-    const { inside } = token as TaggedToken;
+    const { inside, raw = "" } = token as TaggedToken;
     const all = inside.flatMap((each) => {
       if (each.type === "column") return [blocksIn((each as TaggedToken).inside, helpers)];
       // Whatever an agent wrote between two of them.
@@ -83,13 +106,23 @@ const Columns = Node.create({
     const columns = [...all.slice(0, mostColumns - 1), all.slice(mostColumns - 1).flat()].filter(
       (blocks) => blocks.length > 0,
     );
+    const widths = widthsRead(
+      /^\s*<columns\s[^<>]*?\bwidths\s*=\s*["']([^"'<>]*)["']/i.exec(raw)?.[1],
+    );
     return helpers.createNode(
       "columns",
-      {},
+      // Said for another number of columns they say nothing.
+      { widths: widths?.length === columns.length ? widths : null },
       columns.map((blocks) => helpers.createNode("column", {}, blocks)),
     );
   },
 });
+
+/** "8 4", or in whatever proportions an agent wrote them: "2 1", "66% 33%". */
+function widthsRead(written: string | undefined): number[] | null {
+  const said = written?.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  return said.length < 2 || said.length > mostColumns ? null : widthsLike(said);
+}
 
 const Column = Node.create({
   name: "column",

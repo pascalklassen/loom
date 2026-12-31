@@ -39,3 +39,10 @@ export function columnAt(view: EditorView, x: number, y: number): number | null 
 
 /** The column that a block is in, by where it starts. */
 export const columnOf = (doc: Node, pos: number): number | null => around(doc, pos, "column");
+
+/** Whether the columns that start here have room beside each other, and don't stand one under the other. */
+export function areBeside(view: EditorView, columns: number): boolean {
+  const first = view.state.doc.nodeAt(columns)!.firstChild!;
+  const [one, next] = [rectAt(view, columns + 1), rectAt(view, columns + 1 + first.nodeSize)];
+  return one !== undefined && next !== undefined && next.left > one.left;
+}

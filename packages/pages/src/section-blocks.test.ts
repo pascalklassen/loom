@@ -134,3 +134,21 @@ test("what an agent writes otherwise keeps its words", () => {
   ]);
   expect(read("<details>\n<summary>Never ends</summary>\n\nWords").textContent).toContain("Words");
 });
+
+test("columns say how wide they are, and what an agent writes becomes twelfths", () => {
+  const widths = (text: string): unknown => read(text).firstChild!.attrs["widths"];
+  const wide = columns.replace("<columns>", '<columns widths="8 4">');
+  read(wide).check();
+  expect(widths(wide)).toEqual([8, 4]);
+  expect(written(read(wide))).toBe(wide);
+
+  const said = (own: string, ...all: string[]) =>
+    widths(of(...all).replace("<columns>", `<columns ${own}>`));
+  expect(said("widths='2 1'", "a", "b")).toEqual([8, 4]);
+  expect(said('class="x" widths="25%, 75%"', "a", "b")).toEqual([3, 9]);
+  expect(said('widths="1 98 1"', "a", "b", "c")).toEqual([2, 8, 2]);
+  // Equal ones need no saying, and others say nothing.
+  for (const own of ['widths="6 6"', 'widths="0 12"', 'widths="8"', 'widths="6 3 3"', "widths"]) {
+    expect(said(own, "a", "b")).toBeNull();
+  }
+});

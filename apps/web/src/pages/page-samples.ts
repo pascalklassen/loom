@@ -114,6 +114,11 @@ export const columns = (...all: Block[][]): Block => ({
   type: "columns",
   content: all.map((content) => ({ type: "column", content })),
 });
+/** Columns of these widths, in twelfths. */
+export const wideColumns = (widths: number[], ...all: Block[][]): Block => ({
+  ...columns(...all),
+  attrs: { widths },
+});
 type Look = "bold" | "italic" | "strike" | "code";
 export const looking = (words: string, ...looks: Look[]): Block => ({
   type: "text",

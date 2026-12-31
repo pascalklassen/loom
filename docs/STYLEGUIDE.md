@@ -666,8 +666,10 @@ no Save button and nothing that says "saved".
   the Page: they start shut, but for one just made. The caret, a match of Find in Page and a
   block that lands in one open it. An old Version, a changed passage and an export show all
   of it. Without words its title says "Untitled section".
-- Columns are two or three beside each other, equally wide, 2rem apart and without a line
-  between them. Where the text is narrower than 28rem, or 40rem for three, they stand under
+- Columns are two or three beside each other, equally wide at first, 2rem apart and without a
+  line between them. Under a mouse the gap shows an edge (`columns-view.ts`), which is dragged
+  in twelfths of the room, none below two of them; a double-click makes them equal again, and
+  Esc lets go. "Column width" in the menu of a block in one has the quarters, thirds and half. Where the text is narrower than 28rem, or 40rem for three, they stand under
   each other in the same order, so also on a phone. "Add a column" and "Stack the columns" are
   in the menu of the columns; there is no "+" between two of them. A drag lands in the
   column under the pointer, and `Alt` with an arrow goes through them one after the other.

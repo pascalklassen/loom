@@ -9,6 +9,7 @@ import {
   rowsIn,
   noValueColumn,
   titleColumn,
+  type ConditionGroup,
   type ConditionTest,
   type DatabaseSetup,
   type LoomToolInput,
@@ -54,6 +55,7 @@ import {
   viewsOf,
   type GroupedBy,
   type ViewFault,
+  conditionsIn,
   canWrap,
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
@@ -65,9 +67,10 @@ import { goesByUnseen } from "./sight.ts";
 import type { Told } from "./told.ts";
 
 type AskedOfView = NonNullable<LoomToolInput<"change_database">["views"]>[number];
-type AskedCondition = Omit<NonNullable<AskedOfView["filters"]>[number], "test"> & {
+type AskedCondition = Omit<NonNullable<AskedOfView["colours"]>[number], "test" | "colour"> & {
   test: ConditionTest;
 };
+type AskedGroup = Pick<ConditionGroup, "match"> & { filters: readonly AskedCondition[] };
 
 /** Does what is asked of one View. `knows` is the setup as the agent last read it. */
 export function changeView(
@@ -182,7 +185,7 @@ type AskedSettings = Omit<
   AskedOfView,
   "view" | "name" | "before" | "delete" | "filters" | "colours"
 > & {
-  filters?: readonly AskedCondition[] | undefined;
+  filters?: readonly (AskedCondition | AskedGroup)[] | undefined;
   colours?: readonly (AskedCondition & Pick<ViewColour, "colour">)[] | undefined;
 };
 
@@ -230,8 +233,11 @@ export function settingsGiven(
     if (fault) throw faulty(fault);
   };
   if (filters) {
-    const about = { refuseUnseen, had: view.filters };
-    given.filters = filters.map((each) => conditionGiven(setup, each, about));
+    const about = { refuseUnseen, had: conditionsIn(view.filters) };
+    const one = (each: AskedCondition) => conditionGiven(setup, each, about);
+    given.filters = filters.map((each) =>
+      "filters" in each ? { match: each.match, filters: each.filters.map(one) } : one(each),
+    );
   }
   if (asked.colours) {
     const about = {

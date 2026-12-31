@@ -1499,7 +1499,7 @@ export const AskedToMakeViews = meta.story({
     for (const line of [
       "Add the View “This week”",
       "Put “This week” last",
-      "“This week”: rows where Due is in the next 7 days and State is not any under Done",
+      "“This week”: rows where Due is in the next 7 days and State is not any under Done and (Hours is less than 3 or Hours is empty)",
       "“This week”: sorted by Due, then Hours (the other way around)",
       "“This week”: shows the title, Due, Who",
       "Rename the View “Table” to “All jobs”",

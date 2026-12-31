@@ -118,6 +118,10 @@ A way of looking at one Database, as a table, a list, a board, a gallery, a cale
 Whether a View shows its rows as a table, as a list, as a board, as a gallery, as a calendar, as a timeline or as a feed, or its Totals alone, as figures or, for each Group, as a chart, or other Views of its Database side by side, as a dashboard, or leaves its rows to a Custom block. In the View's own settings, where nothing else could be meant, it is just "Layout".
 _Avoid_: layout (for it, away from a View: that is a workbench's)
 
+**Condition group**:
+Some conditions of a View's filter that count as one: all of them have to be true, or any of them. It has no other group in it, since the filter around it says once more whether all or any of its lines count.
+_Avoid_: group alone (those are rows), filter group, nested filter
+
 **Group**:
 The rows of a table, a list or a chart that hold the same value of one Property, or a day in the same week, month, quarter or year, under one line with that value's name. A View has Groups by one Property at most, and a row stands in one of them.
 _Avoid_: section, category, bucket
@@ -286,6 +290,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | New row button | der Button für neue Zeilen |                                                      |
 | Custom block  | der eigene Block           | "eigene Ansicht" as a View                            |
 | View          | die Ansicht                |                                                       |
+| Condition group | die Bedingungsgruppe     | in a filter; never Gruppe alone                       |
 | Group         | die Gruppe                 |                                                       |
 | Sub-item      | der Untereintrag           | the Property that says whose it is: "Gehört zu"       |
 | Total         | die Auswertung             | "Summe" is only the total that adds up                |

@@ -193,6 +193,23 @@ describe("a View Claude sees the Database of", () => {
     });
     const after = await did(chat, "read", { page: plan.id });
     expect(after.text).toContain("| [Splice ropes](");
+
+    // Two conditions that count as one line read as they were written.
+    const either =
+      'filters: [{"match":"any","filters":[{"property":"Berth","test":"is","value":"Southquay"},{"property":"Spec","test":"this-page"}]}]';
+    await did(chat, "edit", {
+      edits: [
+        {
+          page: plan.id,
+          passages: [
+            { old: 'filters: [{"property":"Berth","test":"is","value":"Southquay"}]', new: either },
+          ],
+        },
+      ],
+    });
+    const both = await did(chat, "read", { page: plan.id });
+    expect(both.text).toContain(either);
+    expect(both.text).toContain("shows 2 rows now.");
     // Of the View's rows it is none; as a Task that links to the Page it is named still.
     expect(after.text).not.toContain("| [Tar the hull](");
   });

@@ -15,15 +15,18 @@ export function whatIsWrong(error: z.core.$ZodError, input: z.ZodType): string {
   return error.issues.flatMap((issue) => linesOf(issue, [], input)).join("\n");
 }
 
+/** Whether all that is wrong is the type of the whole. */
+const isOfAnotherType = ([first, ...others]: z.core.$ZodIssue[]): boolean =>
+  first?.code === "invalid_type" && first.path.length === 0 && others.length === 0;
+
 function linesOf(issue: z.core.$ZodIssue, above: PropertyKey[], input: z.ZodType): string[] {
   const path = [...above, ...issue.path];
   if (issue.code === "invalid_union") {
     // The one it comes closest to. Where each wants another type, that says it best.
-    const closest = issue.errors
-      .filter((issues) => issues.some(({ path: at }) => at.length > 0 || issues.length > 1))
-      .toSorted((a, b) => a.length - b.length)[0];
-    const own = closest ?? issue.errors.find((issues) => issues[0]?.code === "unrecognized_keys");
-    if (own) return own.flatMap((each) => linesOf(each, path, input));
+    const [closest] = issue.errors
+      .filter((issues) => !isOfAnotherType(issues))
+      .toSorted((a, b) => a.length - b.length);
+    if (closest) return closest.flatMap((each) => linesOf(each, path, input));
     const types = issue.errors.flatMap((issues) =>
       issues.flatMap((each) => (each.code === "invalid_type" ? each.expected : [])),
     );

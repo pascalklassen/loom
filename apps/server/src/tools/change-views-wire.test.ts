@@ -117,6 +117,54 @@ test("Claude makes a View with a filter, a sorting and columns, and reads it bac
   );
 });
 
+test("Claude groups conditions that count as one, reads them back, and it is undone", async () => {
+  const { chat, databaseId, idOf, view, call, undo } = await yard("Stem");
+  const views: Views = [
+    {
+      view: "Table",
+      filters: [
+        { property: "State", test: "not", part: "done" },
+        {
+          match: "any",
+          filters: [
+            { property: "Due", test: "today" },
+            { property: "Due", test: "empty" },
+          ],
+        },
+      ],
+    },
+  ];
+  const { turn } = await turnOf(chat, [...call(views)]);
+  await vi.waitFor(() =>
+    expect(view("Table")!.filters).toEqual([
+      { property: idOf("State"), test: "not", value: "done" },
+      {
+        match: "any",
+        filters: [
+          { property: idOf("Due"), test: "today" },
+          { property: idOf("Due"), test: "empty" },
+        ],
+      },
+    ]),
+  );
+  const read = await did(chat, "read", { page: databaseId });
+  expect(read.text).toContain(
+    "rows where all of these are true: State is not any under Done, any of (Due is today, Due is empty)",
+  );
+  const said = await refused(
+    chat,
+    ...call([
+      {
+        view: "Table",
+        filters: [{ match: "all", filters: [{ property: "Wood", test: "today" }] }],
+      },
+    ]),
+  );
+  expect(said).toContain("A Choice is asked one of: is, not, empty, filled.");
+  expect((await undo(turn))[0]!.left).toEqual([]);
+  await vi.waitFor(() => expect(view("Table")!.filters).toEqual([]));
+});
+
 test("Claude has the words of a table's columns go on in a next line", async () => {
   const { chat, databaseId, idOf, view, call } = await yard("Rigging");
   const answer = await did(chat, ...call([{ view: "Table", wrapped: ["Title", "wood"] }]));

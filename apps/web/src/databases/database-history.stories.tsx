@@ -1,5 +1,5 @@
 import type { DatabaseSetup, LeftAlone, OpenedVersion, Page, Property } from "@loom/contract";
-import { propertiesOf } from "@loom/databases";
+import { filtersWhere, propertiesOf } from "@loom/databases";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, waitFor, within } from "storybook/test";
 import { body, gardenJobs, known, phone, value } from "../../.storybook/database-story.ts";
@@ -421,7 +421,7 @@ const withoutWho: DatabaseSetup = {
   properties: without.properties.filter(({ id }) => id !== who.id),
   views: late.views.map((each) => ({
     ...each,
-    filters: each.filters.filter(({ property }) => property !== who.id),
+    filters: filtersWhere(each.filters, ({ property }) => property !== who.id),
     shown: each.shown.filter((id) => id !== who.id),
   })),
 };

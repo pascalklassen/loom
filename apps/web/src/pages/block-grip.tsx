@@ -17,14 +17,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { act, addAt, closeMenu, follow, grip, grippedIn } from "./block-editing.ts";
 import { BlockMenuItems } from "./block-menu.tsx";
 import { columnAt, columnOf, rectAt } from "./drawn-blocks.ts";
-import { blocksOf, held, landings, moveTo } from "./blocks.ts";
+import { scrollerOf, scrollNearEdges } from "./edge-scroll.ts";
+import { blocksOf, held, landings, markAround, markTo, moveTo } from "./blocks.ts";
 
 /** How far a press may stray and still be a click. */
 const click = 5;
 /** How far from a block the pointer can be to mean it, in the room between two. */
 const near = 24;
-/** How close to the page's edges a drag scrolls it. */
-const edge = 64;
 
 /** The block at this height, in the column under the pointer: the innermost, or the nearest between two. */
 function blockUnder(view: EditorView, x: number, y: number): number | null {
@@ -201,21 +200,14 @@ export function BlockGrip({
       letGo();
     };
     window.addEventListener("keydown", cancel, { capture: true });
-    // Near the page's edges it goes on scrolling while the pointer rests.
-    const page = frame.current!.closest("main");
-    let next = requestAnimationFrame(function scroll() {
-      next = requestAnimationFrame(scroll);
-      if (!page || !press.current) return;
-      const { top, bottom } = page.getBoundingClientRect();
-      const { pointerY } = press.current;
-      const by = pointerY < top + edge ? -8 : pointerY > bottom - edge ? 8 : 0;
-      const before = page.scrollTop;
-      if (by !== 0) page.scrollTop += by;
-      if (page.scrollTop !== before) showLanding();
-    });
+    const stop = scrollNearEdges(
+      scrollerOf(frame.current!),
+      () => press.current?.pointerY ?? null,
+      showLanding,
+    );
     return () => {
       window.removeEventListener("keydown", cancel, { capture: true });
-      cancelAnimationFrame(next);
+      stop();
     };
   }, [isDragged, frame, letGo, showLanding]);
 
@@ -224,7 +216,18 @@ export function BlockGrip({
   useEffect(() => {
     if (isMenuOpen) isOpen.current = true;
   }, [isMenuOpen]);
+  /** With words selected in several blocks the grip of any of them holds them all. */
+  const takeAll = (block: number) => {
+    const { tr } = view.state;
+    if (markAround(tr, block)) view.dispatch(tr);
+  };
+  const markUpTo = (block: number) => {
+    const { tr } = view.state;
+    if (markTo(tr, block)) view.dispatch(tr);
+    view.focus();
+  };
   const openMenu = (block: number) => {
+    takeAll(block);
     if (focused.current === document.body) {
       // There is no caret yet, so it goes to this block.
       const { state } = view;
@@ -309,14 +312,16 @@ export function BlockGrip({
                 now.pointerY = clientY;
                 if (!isDragged) {
                   if (Math.hypot(clientX - now.x, clientY - now.y) < click) return;
+                  takeAll(now.at);
                   grip(view, { at: now.at, by: "drag" });
                 }
                 showLanding();
               }}
-              onPointerUp={() => {
+              onPointerUp={({ shiftKey }) => {
                 const now = press.current;
                 const lands = landing;
-                if (now && !isDragged) openMenu(now.at);
+                if (now && !isDragged && shiftKey) markUpTo(now.at);
+                else if (now && !isDragged) openMenu(now.at);
                 else if (now && lands) act(view, (tr, blocks) => moveTo(tr, blocks, lands.pos));
                 letGo();
               }}

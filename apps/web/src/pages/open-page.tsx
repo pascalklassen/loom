@@ -41,6 +41,7 @@ import { PageEnd } from "./page-end.tsx";
 import { PageHeadIcon } from "./page-head-icon.tsx";
 import { PageHistory } from "./page-history.tsx";
 import { FindInPage } from "./page-find.tsx";
+import { InItsLook } from "./page-look.tsx";
 import { PageMenu, useClosedWorkspaceOf } from "./page-menu.tsx";
 import { MadeByItself } from "../repeats/repeat-lines.tsx";
 import { OutlineLines } from "./outline-lines.tsx";
@@ -281,7 +282,7 @@ function Writing({
   }, []);
 
   return (
-    <>
+    <InItsLook style={page.style}>
       {cover.strip}
       <article
         ref={article}
@@ -379,7 +380,7 @@ function Writing({
           />
         )}
       </article>
-    </>
+    </InItsLook>
   );
 }
 

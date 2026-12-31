@@ -484,7 +484,10 @@ function valueIn(edit: PageEdit): Omit<ValueChange, "id" | "ours"> | null {
       return {
         was: JSON.stringify(edit.before),
         is: JSON.stringify(edit.to),
-        back: { type: "style", part: edit.part, to: edit.before },
+        back: { type: "style", part: edit.part, to: edit.before } as Extract<
+          Edit,
+          { type: "style" }
+        >,
       };
     case "moved":
       return {
@@ -532,7 +535,7 @@ export function leftOf(
     case "icon":
       return { what: back.type };
     case "style":
-      return { what: back.part };
+      return back.part === "cover" ? { what: "cover" } : { what: "style", part: back.part };
     case "moved":
       return { what: "place" };
     case "value":

@@ -28,6 +28,8 @@ import {
   pagesUnder,
   placeOfTarget,
   positionOnTop,
+  partOf,
+  stylePartNames,
   withStylePart,
   workspaceStateFacts,
   type DatabaseSetup,
@@ -53,6 +55,7 @@ import {
   type RowValues,
   type SetupEdit,
   type StoredValue,
+  type StyleEdit,
   type StylePart,
   type Workspace,
 } from "@loom/contract";
@@ -725,8 +728,9 @@ export class Pages {
       if (row.icon === null && template.icon !== null) {
         change(pageId, { type: "icon", icon: template.icon }, by);
       }
-      if (!page.style?.cover && template.style?.cover) {
-        change(pageId, { type: "style", part: "cover", to: template.style.cover }, by);
+      for (const part of stylePartNames) {
+        if (page.style?.[part] || !template.style?.[part]) continue;
+        change(pageId, { type: "style", ...partOf(template.style, part) }, by);
       }
       if (row.parent_id !== null && row.parent_id === template.parentId) {
         const held = valuesOf(this.#db, pageId);
@@ -2058,9 +2062,9 @@ export class Pages {
         break;
       case "style": {
         const { part, to } = edit;
-        kept = { type: "style", part, to, before: page.style?.[part] ?? null };
+        kept = { type: "style", part, to, before: page.style?.[part] ?? null } as StyleEdit;
         const { style: _before, ...others } = page;
-        const style = withStylePart(page.style, { part, to });
+        const style = withStylePart(page.style, edit);
         page = { ...others, ...(style ? { style } : {}) };
         break;
       }

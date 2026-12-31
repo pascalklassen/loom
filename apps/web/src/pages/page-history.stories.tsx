@@ -7,7 +7,7 @@ import { appAt, seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { seedSidebar } from "../../.storybook/sidebar-data.ts";
 import { seedQueryError } from "../../.storybook/story-data.ts";
-import type { PageCover } from "@loom/contract";
+import type { PageCover, PageStyle } from "@loom/contract";
 import { sampleSessions } from "../chats/chat-samples.ts";
 import { versionQuery, versionsQuery } from "./history-query.ts";
 import { seedHistory, type SampleVersion } from "./history-samples.ts";
@@ -497,6 +497,30 @@ export const ACoverRemoved = meta.story({
     const version = within(await oldVersion(canvas));
     await expect(await version.findByText(/removed the cover/)).toBeVisible();
     await expect(version.queryByRole("img", { name: "Cover" })).toBeNull();
+  },
+});
+
+const toned = (main: string): PageStyle => ({ colour: { main, tint: "soft" } });
+const styledSince: SampleVersion[] = [
+  { at: at(12, 9, 18, 40), content: { title: titled.now, doc: first, style: toned("#3d7ea6") } },
+  {
+    at: at(12, 11, 9, 5),
+    content: {
+      title: titled.now,
+      doc: first,
+      style: { ...toned("#a8573f"), letters: { font: "serif", size: "normal" } },
+    },
+  },
+];
+
+/** It is drawn as it looked, and says in words what of that was new. */
+export const AChangedStyle = meta.story({
+  ...withHistory(styledSince, "?history=2"),
+  play: async ({ canvas }) => {
+    const version = within(await oldVersion(canvas));
+    const said = (await version.findByText(/changed the style/)).parentElement!;
+    await expect(said).toHaveTextContent(/Color:\s*#3d7ea6, soft tint\s*#a8573f, soft tint/);
+    await expect(said).toHaveTextContent(/Text:\s*serif/);
   },
 });
 

@@ -16,7 +16,7 @@ import { blockGoes, sendAttachment } from "../attachments/sending.ts";
 import { PhotoServerContext } from "../photos/photo-server.ts";
 import { CoverPanel } from "./cover-panel.tsx";
 import { CoverCredit, CoverStrip } from "./cover-strip.tsx";
-import { setCover } from "./pages-query.ts";
+import { setLook } from "./pages-query.ts";
 
 /** What a file waits for that is on its way into a cover, beside those in the Page's text. */
 const placeOf = (pageId: string) => `cover:${pageId}`;
@@ -38,7 +38,7 @@ export function usePageCover(page: Page): { strip: ReactNode; add: ReactNode } {
 
   const pick = async (next: PageCover | null) => {
     const before = cover?.of;
-    const done = await setCover(queryClient, page, next);
+    const done = await setLook(queryClient, page, [{ part: "cover", to: next }]);
     const gone = done ? before : next?.of;
     const stays = done ? next?.of : before;
     if (gone?.type !== "picture") return;

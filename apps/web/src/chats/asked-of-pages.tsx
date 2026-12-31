@@ -21,6 +21,7 @@ import { use, type ComponentProps, type ReactNode } from "react";
 import { Markdown } from "../code/markdown.tsx";
 import { PhotoServerContext } from "../photos/photo-server.ts";
 import { CoverSample } from "../pages/cover-strip.tsx";
+import { AskedLook } from "../pages/look-words.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { LoomToolSubject } from "./loom-tool-line.tsx";
 
@@ -126,7 +127,19 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
     case "create":
       return (
         read("create")?.pages.map(
-          ({ title, icon, cover, text, in: where, database, block, values, from, template }) => (
+          ({
+            title,
+            icon,
+            cover,
+            style,
+            text,
+            in: where,
+            database,
+            block,
+            values,
+            from,
+            template,
+          }) => (
             <>
               <p className="font-medium text-strong">
                 {icon} {pageTitle({ title })}
@@ -136,6 +149,7 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
               {template && <p>{t("chats.changed.aTemplate")}</p>}
               {from !== undefined && <FromTemplate from={from} />}
               {cover && <AskedCover cover={cover} />}
+              {style && <AskedLook style={style} />}
               {database && (
                 <p>
                   {[
@@ -152,7 +166,7 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
       );
     case "edit":
       return (
-        read("edit")?.edits.map(({ page, title, icon, cover, values, passages = [] }) => (
+        read("edit")?.edits.map(({ page, title, icon, cover, style, values, passages = [] }) => (
           <>
             <Named page={page} />
             {title !== undefined && <p>{t("chats.asked.newTitle", { title })}</p>}
@@ -162,6 +176,7 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
               </p>
             )}
             {cover !== undefined && <AskedCover cover={cover} />}
+            {style !== undefined && <AskedLook style={style} />}
             <Values values={values} />
             {passages.map(({ old, new: words }, at) => (
               <p key={at} className="wrap-anywhere whitespace-pre-wrap">

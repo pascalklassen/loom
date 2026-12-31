@@ -9,6 +9,8 @@ import {
   insideOf,
   isTemplate,
   rowsIn,
+  partOf,
+  stylePartNames,
   type DatabaseSetup,
   type Day,
   type Page,
@@ -16,6 +18,7 @@ import {
   type Repeat,
   type RowValues,
   type StoredValue,
+  type StylePartName,
 } from "@loom/contract";
 import { t } from "@loom/language";
 import {
@@ -334,7 +337,7 @@ export class Repeats {
   #held = (page: Page): Given => ({
     title: page.title,
     icon: page.icon,
-    cover: page.style?.cover ? JSON.stringify(page.style.cover) : null,
+    ...looksOf(page),
     ...valuesOf(this.#options.db, page.id),
   });
 
@@ -405,10 +408,7 @@ export class Repeats {
               const property = properties.get(key);
               if (key === "title") together.retitle(page.id, String(to));
               else if (key === "icon") together.setIcon(page.id, template.icon);
-              else if (key === "cover") {
-                const cover = template.style?.cover ?? null;
-                together.setStyle(page.id, { part: "cover", to: cover });
-              }
+              else if (isStylePart(key)) together.setStyle(page.id, partOf(template.style, key));
               // A link to what is inside the Template stays the row's own.
               else if (linkTrouble(db, property!, linksOf(property!.type, to), page)) continue;
               else together.setValue(page.id, key, to);
@@ -482,12 +482,11 @@ function givenEachDay(
   return (day) => {
     const before = known.get(day);
     if (before) return before;
-    const { title, icon, cover, ...values } = its;
+    const { title, icon, ...values } = its;
     const held = date ? { ...values, [date.id]: onDay(values[date.id], day) } : values;
     const given = {
       ...held,
       icon: icon ?? null,
-      cover: cover ?? null,
       title: titled ? titled(asHeld(held)) : title!,
     };
     known.set(day, given);
@@ -506,10 +505,18 @@ const byLoom = (what?: string): ChangedBy => ({
   ...(what === undefined ? {} : { reason: { type: "did", what } }),
 });
 
+/** Each part of its look, as JSON. */
+const looksOf = ({ style }: Page): Given =>
+  Object.fromEntries(
+    stylePartNames.map((part) => [part, style?.[part] ? JSON.stringify(style[part]) : null]),
+  );
+const isStylePart = (key: string): key is StylePartName =>
+  (stylePartNames as string[]).includes(key);
+
 const whatFollows = (setup: DatabaseSetup): string[] => [
   "title",
   "icon",
-  "cover",
+  ...stylePartNames,
   ...propertiesOf(setup).map(({ id }) => id),
 ];
 const isSame = (one: Given, other: Given, key: string) =>

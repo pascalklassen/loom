@@ -113,6 +113,11 @@ export const fold = (title: string, ...inside: Block[]): Block => ({
   type: "fold",
   content: [{ type: "foldTitle", ...text(title) }, ...inside],
 });
+/** One whose title is as large as a heading. */
+export const foldingHeading = (level: 1 | 2 | 3, title: string, ...inside: Block[]): Block => ({
+  type: "fold",
+  content: [{ type: "foldTitle", attrs: { level }, ...text(title) }, ...inside],
+});
 export const columns = (...all: Block[][]): Block => ({
   type: "columns",
   content: all.map((content) => ({ type: "column", content })),

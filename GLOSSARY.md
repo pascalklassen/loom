@@ -85,11 +85,11 @@ A Page the person names in a message to an agent. It lets that Session see and c
 _Avoid_: link (for a Mention: a link is part of a Page's body)
 
 **Database**:
-A Page whose Pages share Properties. The Pages directly in it are its rows, in one order the person can set by hand, and every row is a full Page. It has no body of its own; a Page without one can be made a Database, and the Pages in it are then its rows.
+A Page whose Pages share Properties. The Pages directly in it are its rows, in one order the person can set by hand, and every row is a full Page. It has no body of its own; a Page without one can be made a Database, and the Pages in it are then its rows. A plain table in a Page's body can be turned into one, a row for each of its rows.
 _Avoid_: table, collection
 
 **Property**:
-A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. A Page outside a Database has none.
+A field that a Database defines and each of its rows fills in with a value, or leaves empty; Loom fills in a Formula, and when a row was created or last edited, and a Button holds none. A Date is for a whole day or a time of it, and can have an end. It can have Loom put today in it, as a row is made or as another Property of the row changes. A Page outside a Database has none.
 _Avoid_: field, column, attribute
 
 **Formula**:
@@ -97,7 +97,7 @@ A Property that Loom works out for each row, from the row's other Properties, th
 _Avoid_: rollup, calculated field
 
 **Button**:
-A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
+A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed, or a day so many days later. It can also add to a Number. Once a row holds all that its Button sets, the Button shows as done there; one that adds never does. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
 
 **Rule**:
 What a Status, a Choice or a Checkbox sets by itself in its row as it becomes one of its values, such as today in a Date as the Status becomes Done. Each value has one, and it sets what a Button could. What someone gives in the same change counts before it, and rows that come out of a file have none of it.
@@ -162,7 +162,7 @@ What the person puts into Loom in a few seconds, without opening a Page first. I
 _Avoid_: capture, memo, draft
 
 **Search**:
-The one place the person looks for anything in Loom, by its name or its text: Projects, Workspaces, Pages, chats, and a repository's files by name only. It leaves out Templates and old Versions, and only counts what is in the Trash.
+The one place the person looks for anything in Loom, by its name or its text: Projects, Workspaces, Pages, chats, and a repository's files by name only. It leaves out Templates and old Versions, and only counts what is in the Trash. Words in quotes are found only as they stand together. It can be narrowed to one Project, one kind of thing or what was changed lately, until it is closed.
 _Avoid_: palette, find (that is inside one open Page or chat)
 
 **Find in Page**:
@@ -216,6 +216,10 @@ _Avoid_: mode, theme
 **Page style**:
 How one Page looks where that is not as the Theme has it. The person or Claude sets it, a part at a time, and it belongs to the Page: it is in its Versions and goes along with a Template. It never changes anything around the Page.
 _Avoid_: theme, design, layout
+
+**Lock**:
+What the person puts on a Page so that its title, its look and its text stay as they are, until they take it off again. Claude can neither change nor delete a locked Page. What it holds as a row, and its place, can still change. A Database has none.
+_Avoid_: protect, freeze, read-only
 
 **Cover**:
 The part of a Page's style that stands across the top, over the title: a picture or a gradient, with its height and the part of the picture that shows.
@@ -273,6 +277,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Formula       | die Formel                 | its functions keep their English names                |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
 | Rule          | die Regel                  |                                                       |
+| Created, Last edited | Erstellt, Zuletzt bearbeitet | the two types that say when, and what a Property of them is called at first |
 | New row button | der Button für neue Zeilen |                                                      |
 | Custom block  | der eigene Block           | "eigene Ansicht" as a View                            |
 | View          | die Ansicht                |                                                       |
@@ -303,5 +308,6 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Theme         | das Design                 |                                                       |
 | Appearance    | die Darstellung            | Hell, Dunkel, System                                  |
 | Page style    | der Stil der Seite         | "Stil" in its menu; never Design, which is the Theme  |
+| Lock          | die Sperre                 | sperren, entsperren, gesperrt; never schützen         |
 | Cover         | das Titelbild              | also when it is a gradient                            |
 | Look          | der Look                   | of single blocks                                      |

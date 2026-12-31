@@ -14,6 +14,7 @@ import {
 import {
   isAskable,
   isSortable,
+  isStamp,
   newCondition,
   propertiesOf,
   skippedBecause,
@@ -22,10 +23,12 @@ import {
   titleAndProperties,
   totalKindName,
   totalsOfColumn,
+  typeName,
 } from "@loom/databases";
 import { spoken, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpDown, ListFilter } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { ConditionAsked, lastWords } from "./condition-asked.tsx";
@@ -33,11 +36,14 @@ import type { OpenDatabase } from "./database-query.ts";
 import { NameField } from "./name-field.tsx";
 import { inTrash, Line, signed, Skipped } from "./panel-lines.tsx";
 import { AddFrom, Picker } from "./picker.tsx";
+import { addProperty } from "./property-changes.ts";
+import { TypeSign } from "./property-types.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 
 type Of = ViewHandle & Pick<OpenDatabase, "setup">;
 /** In a Page's text a filter can also ask for links to that Page. */
 type Asked = Of & { inPage: boolean };
+type Sorted = Of & { databaseId: string };
 interface InBar {
   /** There is no room for a sign beside a count, nor in German beside its longer words. */
   narrow: boolean;
@@ -56,7 +62,7 @@ export function FilterButton({ narrow, ...of }: Asked & InBar) {
   );
 }
 
-export function SortButton({ narrow, ...of }: Of & InBar) {
+export function SortButton({ narrow, ...of }: Sorted & InBar) {
   return (
     <PanelButton
       label={t("databases.lines.sort")}
@@ -313,13 +319,27 @@ function Filters({ setup, view, change, inPage }: Asked) {
   );
 }
 
-function Sorts({ setup, view, change }: Of) {
+/** What any Database can be sorted by, though it has no such Property yet. */
+const stamps = ["created", "edited"] as const;
+
+function Sorts({ databaseId, setup, view, change }: Sorted) {
+  const queryClient = useQueryClient();
   const { sorts } = view;
   const properties = titleAndProperties(setup);
   const left = properties.filter(
     (property) => isSortable(property) && !sorts.some((sort) => sort.property === property.id),
   );
+  const missing = stamps.filter((type) => !properties.some((each) => each.type === type));
   const set = (next: ViewSort[]) => change({ sorts: next });
+  const sortBy = async (id: string) => {
+    const type = missing.find((each) => each === id);
+    const property = type
+      ? // It isn't shown in the View, which nobody asked for.
+        (await addProperty(queryClient, databaseId, { name: "", type, view: undefined }))?.property
+      : properties.find((each) => each.id === id);
+    // The newest first is what one looks for by them.
+    if (property) set([...sorts, { property: property.id, down: isStamp(property) }]);
+  };
   return (
     <>
       {sorts.length > 0 && (
@@ -359,11 +379,18 @@ function Sorts({ setup, view, change }: Of) {
           ? t("databases.lines.removeSorting")
           : t("databases.lines.byHand")}
       </p>
-      {left.length > 0 && (
+      {left.length + missing.length > 0 && (
         <AddFrom
           label={t("databases.lines.sortBy")}
-          choices={left.map(signed)}
-          onAdd={(property) => set([...sorts, { property, down: false }])}
+          choices={[
+            ...left.map(signed),
+            ...missing.map((type) => ({
+              id: type,
+              name: typeName(type),
+              sign: <TypeSign type={type} />,
+            })),
+          ]}
+          onAdd={(id) => void sortBy(id)}
         />
       )}
     </>

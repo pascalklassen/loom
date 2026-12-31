@@ -9,6 +9,7 @@ import { use, useMemo } from "react";
 import { checkoutOf, useFileTree } from "../files/files-query.ts";
 import { useCheckoutReadable } from "../git/git-query.ts";
 import { checkoutHere } from "../shell/here.ts";
+import { askedOf, isNarrow, type Narrowing } from "./narrow-search.tsx";
 import { SearchServerContext } from "./search-server.ts";
 
 export interface FileFound {
@@ -30,48 +31,60 @@ export interface FoundSoFar {
   more: (() => void) | undefined;
 }
 
-export function useFound(typed: string, from: SearchedFrom): FoundSoFar {
+/** Without words there is something only where Search is narrowed: all that is left. */
+export function useFound(
+  typed: string,
+  from: Pick<SearchedFrom, "projectId" | "recent">,
+  narrowing: Narrowing,
+): FoundSoFar {
   const server = use(SearchServerContext);
   const text = typed.trim();
+  const only = askedOf(narrowing);
+  const isAsked = only !== null && (text !== "" || isNarrow(narrowing));
   const things = useInfiniteQuery({
-    queryKey: ["search", "find", text, from],
+    queryKey: ["search", "find", text, from, only],
     queryFn: ({ pageParam, signal }) =>
       server.find(
-        { text, projectId: from.projectId, recent: from.recent.slice(0, 50), after: pageParam },
+        {
+          text,
+          projectId: from.projectId,
+          recent: from.recent.slice(0, 50),
+          only: only ?? {},
+          after: pageParam,
+        },
         signal,
       ),
     initialPageParam: 0,
     getNextPageParam: (last, _pages, after) =>
       last.more ? after + last.results.length : undefined,
     placeholderData: keepPreviousData,
-    enabled: text !== "",
+    enabled: isAsked,
     // What is written meanwhile is found the next time.
     staleTime: 0,
     gcTime: 10_000,
     retry: false,
   });
-  const files = useFilesFound(text);
-  const { data, hasNextPage, isFetching, fetchNextPage } = things;
+  const files = useFilesFound(text, narrowing);
+  const { hasNextPage, isFetching, fetchNextPage } = things;
+  // Not what the search before this one found.
+  const data = isAsked ? things.data : undefined;
   const found = useMemo(
     () =>
-      text === ""
-        ? []
-        : merged(
-            data?.pages.flatMap(({ results }) => results),
-            hasNextPage,
-            files,
-          ),
-    [text, data, hasNextPage, files],
+      merged(
+        data?.pages.flatMap(({ results }) => results),
+        data !== undefined && hasNextPage,
+        files,
+      ),
+    [data, hasNextPage, files],
   );
   return {
     found,
-    inTrash: (text !== "" && data?.pages.at(-1)?.inTrash.length) || 0,
+    inTrash: data?.pages.at(-1)?.inTrash.length ?? 0,
     settled:
-      text === "" ||
-      (files !== undefined &&
-        (things.isError || (data !== undefined && !things.isPlaceholderData))),
-    failure: things.error,
-    more: hasNextPage && !isFetching ? () => void fetchNextPage() : undefined,
+      files !== undefined &&
+      (!isAsked || things.isError || (data !== undefined && !things.isPlaceholderData)),
+    failure: isAsked ? things.error : null,
+    more: isAsked && hasNextPage && !isFetching ? () => void fetchNextPage() : undefined,
   };
 }
 
@@ -97,12 +110,22 @@ function merged(results: SearchResult[] = [], more: boolean, files: FileFound[] 
 }
 
 /** The files of the checkout the person is in, by name; undefined until they are read. */
-function useFilesFound(text: string): FileFound[] | undefined {
+function useFilesFound(
+  text: string,
+  { projectId, kind, changed }: Narrowing,
+): FileFound[] | undefined {
   const here = checkoutHere(useRouter());
+  // Nobody knows when one was changed.
+  const isLeft =
+    text !== "" &&
+    changed === null &&
+    (kind === null || kind === "file") &&
+    (projectId === null || projectId === here?.projectId);
   const workspaceId = here?.workspaceId ?? null;
   // A Workspace's files are read once its Worktree can be; a Project's always.
   const readable = useCheckoutReadable(workspaceId) || !workspaceId;
-  const checkout = here && readable ? checkoutOf({ workspaceId, projectId: here.projectId }) : null;
+  const checkout =
+    here && readable && isLeft ? checkoutOf({ workspaceId, projectId: here.projectId }) : null;
   const tree = useFileTree(checkout);
   const paths = checkout && !tree.isError ? tree.data?.paths : noPaths;
   return useMemo(() => {

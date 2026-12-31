@@ -67,6 +67,7 @@ export function RuleSetup({
               />
             }
             today={t("databases.setup.rules.today")}
+            daysOn={t("databases.setup.rules.daysOn")}
             spot={`${property.id}:${idOf(rule)}`}
             isFor={isFor}
           />

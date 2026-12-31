@@ -217,6 +217,23 @@ export async function setWide(queryClient: QueryClient, page: Page, wide: boolea
   await aheadOf(queryClient, [{ ...page, wide }], call, t("pages.failed.width"));
 }
 
+/** Locks a Page, or unlocks it, before the server has answered. False when it was refused. */
+export async function setLocked(
+  queryClient: QueryClient,
+  page: Page,
+  locked: boolean,
+): Promise<boolean> {
+  const setting = new MutationObserver(queryClient, orpc.page.setLocked.mutationOptions());
+  const { locked: _before, ...others } = page;
+  const answer = await aheadOf(
+    queryClient,
+    [{ ...others, ...(locked ? { locked } : {}) }],
+    () => setting.mutate({ pageId: page.id, locked }),
+    t(locked ? "pages.failed.lock" : "pages.failed.unlock"),
+  );
+  return answer !== null;
+}
+
 /** Changes parts of how a Page looks before the server has answered. False when it was refused. */
 export async function setLook(
   queryClient: QueryClient,

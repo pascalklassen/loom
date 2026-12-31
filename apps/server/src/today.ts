@@ -1,10 +1,12 @@
 // The day it is where Loom runs. It moves on at midnight, on a computer that
 // slept through it as soon as it wakes, and with the time zone when the person
 // is in another one. What depends on the day in a Database (a Date's "Tomorrow",
-// later a filter's "today") goes by this one, on every device.
+// later a filter's "today") goes by this one, on every device, and so does the time a
+// row was made.
 
 import type { Day } from "@loom/contract";
 import type { Moment } from "@loom/databases";
+import { timeZoneHere } from "@loom/language";
 import type { Clock } from "./clock.ts";
 import { LiveStream } from "./live-stream.ts";
 
@@ -13,15 +15,22 @@ const lookEveryMs = 10_000;
 
 export class Today {
   readonly stream: LiveStream<Day, Day>;
+  readonly timeZone: LiveStream<string, string>;
   readonly close: () => void;
   readonly #clock: Clock;
 
   constructor(clock: Clock) {
     this.#clock = clock;
     let told = this.day;
+    let zone = timeZoneHere();
     this.stream = new LiveStream<Day, Day>({ snapshot: () => this.day });
+    this.timeZone = new LiveStream<string, string>({ snapshot: timeZoneHere });
     this.close = clock.every(lookEveryMs, () => {
       seeTimeZone();
+      if (zone !== timeZoneHere()) {
+        zone = timeZoneHere();
+        this.timeZone.publish(zone);
+      }
       if (told === this.day) return;
       told = this.day;
       this.stream.publish(told);

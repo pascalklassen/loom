@@ -132,6 +132,8 @@ export const kindOfType: Record<Exclude<PropertySetup["type"], "formula" | "butt
   number: "number",
   checkbox: "checkbox",
   date: "date",
+  created: "date",
+  edited: "date",
   pages: "pages",
 };
 
@@ -152,6 +154,8 @@ export function reading(property: PropertySetup): Run {
     case "checkbox":
       return read((stored) => stored === true);
     case "date":
+    case "created":
+    case "edited":
       // Its first day: a time, an end and a reminder come after that in the same text.
       return read((stored) => (typeof stored === "string" ? dayFrom(stored.slice(0, 10)) : null));
     case "choice":

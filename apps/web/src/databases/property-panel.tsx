@@ -16,6 +16,7 @@ import {
 import {
   hasOptions,
   nameTrouble,
+  plansDays,
   propertiesOf,
   shownType,
   takesRules,
@@ -522,9 +523,7 @@ function PropertySetup({
       {property.type === "date" && (
         <TodaySetup databaseId={databaseId} database={database} property={property} />
       )}
-      {shownType(property) === "date" && (
-        <ReminderSetup databaseId={databaseId} property={property} />
-      )}
+      {plansDays(property) && <ReminderSetup databaseId={databaseId} property={property} />}
       {hasOptions(property.type) && (
         <PropertyOptions databaseId={databaseId} property={property} isNew={isNew} />
       )}

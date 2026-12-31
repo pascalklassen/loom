@@ -6,11 +6,14 @@
 import {
   csvPicks,
   insideOf,
+  maxPageTitle,
   pagesUnder,
   type CsvPicks,
   type CsvTarget,
   type CsvValue,
   type databaseContract,
+  type Day,
+  type LinkTarget,
   type Property,
   type RowValues,
   type StoredValue,
@@ -19,12 +22,17 @@ import { t } from "@loom/language";
 import {
   asLine,
   csvHeaderKey,
+  csvImportOf,
   freeName,
   importableIn,
   newSetup,
   optionNamed,
+  planForTable,
   typesFromCsv,
 } from "@loom/databases";
+import { leafWords, rowsInTable } from "@loom/pages";
+import type { Node } from "@tiptap/pm/model";
+import { Transform } from "@tiptap/pm/transform";
 import { randomUUID } from "node:crypto";
 import type { z } from "zod";
 import type { Database } from "../db/database.ts";
@@ -34,10 +42,14 @@ import type { Trash } from "../trash/trash.ts";
 import { noSuchOption, noSuchProperty } from "./database-table.ts";
 import { addOptionTo, addTo, showIn, type Databases } from "./databases.ts";
 
-type Asked<Call extends "import" | "takeBack"> = z.output<
+type Asked<Call extends "import" | "takeBack" | "fromTable"> = z.output<
   NonNullable<(typeof databaseContract)[Call]["~orpc"]["inputSchema"]>
 >;
-export type ToImport = Omit<Asked<"import">, "picked">;
+type Into = Asked<"import">["into"];
+export type ToImport = Omit<Asked<"import">, "picked" | "into"> & {
+  /** `titleName` is what a new one calls the column of its rows' titles. */
+  into: Into | (Exclude<Into, { databaseId: string }> & { titleName: string | undefined });
+};
 
 /** How many different files a Database remembers. */
 const filesRemembered = 50;
@@ -47,6 +59,7 @@ export interface ImportsOptions {
   pages: Pages;
   databases: Databases;
   trash: Trash;
+  today: () => Day;
   now: () => number;
 }
 
@@ -108,6 +121,40 @@ export class Imports {
       return pages.create(row).id;
     });
     return { databaseId, properties, rowIds: rowIds.toReversed() };
+  }
+
+  /**
+   * A Database out of a plain table, inside the Page it stands in, with a View of it in its
+   * place. It is called what the heading right over the table says, or else as its Page is.
+   */
+  fromTable(
+    { pageId, at, ...known }: Asked<"fromTable">,
+    by: ChangedBy,
+  ): { accepted: boolean; changes: number[]; title: string } {
+    const { pages: all, today } = this.#has;
+    return all.together(by, (pages) => {
+      const doc = all.readAt(pageId, known);
+      if (!doc) return { accepted: false, changes: [], title: "" };
+      const table = at < doc.content.size ? doc.nodeAt(at) : null;
+      if (table?.type.name !== "table") {
+        throw new PageError("invalid", () => t("refused.pages.unknownChange"));
+      }
+      const nameOf = (to: LinkTarget) => all.linkName(to);
+      const plan = planForTable(rowsInTable(table, nameOf), today());
+      const { trouble, misfits, titleName } = plan;
+      const refused = plan.rows.length > 0 ? (trouble ?? misfits[0]?.trouble) : undefined;
+      if (refused) throw new PageError("invalid", () => refused);
+      const page = all.find(pageId)!;
+      const over = doc.resolve(at).nodeBefore;
+      const heading = over?.type.name === "heading" ? asLine(textOf(over, nameOf)) : "";
+      const title = (heading || page.title).slice(0, maxPageTitle);
+      const into = { ...insideOf(page), title, titleName };
+      const { databaseId } = this.rowsInto(pages, { into, ...csvImportOf(plan) });
+      const { id: _id, position: _position, ...view } = pages.setup(databaseId).views[0]!;
+      const block = doc.type.schema.nodes["view"]!.create({ database: databaseId, ...view });
+      pages.write(pageId, new Transform(doc).replaceWith(at, at + table.nodeSize, block).steps);
+      return { accepted: true, changes: pages.changes(), title };
+    });
   }
 
   /** Keeps what was picked. A column whose Property was made goes to that the next time. */
@@ -186,8 +233,15 @@ export class Imports {
 
 const databaseFor = (
   pages: TogetherPages,
-  place: Exclude<ToImport["into"], { databaseId: string }>,
-): string => pages.create({ ...place, setup: newSetup([], randomUUID), from: null }).id;
+  {
+    titleName,
+    ...place
+  }: Exclude<ToImport["into"], { databaseId: string }> & { titleName?: string | undefined },
+): string =>
+  pages.create({ ...place, setup: newSetup([], randomUUID, { titleName }), from: null }).id;
+
+const textOf = (line: Node, nameOf: (to: LinkTarget) => string): string =>
+  line.textBetween(0, line.content.size, " ", (leaf) => leafWords(leaf, nameOf));
 
 /** The names a column of a Choice, Tags or a Status has, each once, as they come. */
 function namesOf(rows: ToImport["rows"], index: number): string[] {

@@ -2,6 +2,7 @@
 // its blocks under that. Shut, page.css leaves the title alone in sight.
 
 import { t } from "@loom/language";
+import { headingLevelOf } from "@loom/pages";
 import type { NodeViewRenderer } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import type { Decoration } from "@tiptap/pm/view";
@@ -30,6 +31,9 @@ export const foldView: NodeViewRenderer = ({ node, view, getPos, decorations }) 
 
   let open = false;
   const show = (now: Node, drawn: readonly Decoration[]) => {
+    const level = headingLevelOf(now.firstChild!);
+    if (level === null) delete dom.dataset["level"];
+    else dom.dataset["level"] = String(level);
     open = isOpenBy(drawn);
     sign.setAttribute("aria-expanded", String(open));
     sign.setAttribute(
@@ -63,10 +67,26 @@ export const foldView: NodeViewRenderer = ({ node, view, getPos, decorations }) 
   };
 };
 
-/** Its title says so while it has no words. */
-export const foldTitleView: NodeViewRenderer = () => {
-  const dom = document.createElement("p");
+/** Its title says so while it has no words. One as large as a heading is one. */
+export const foldTitleView: NodeViewRenderer = ({ node }) => {
+  const level = headingLevelOf(node);
+  const dom = document.createElement(level === null ? "p" : `h${level}`);
+  // The Page's title is the one of the first level.
+  if (level !== null) dom.ariaLevel = String(level + 1);
   dom.className = "fold-title";
   dom.dataset["placeholder"] = t("pages.block.untitledSection");
-  return { dom, contentDOM: dom };
+  const named = (now: Node) => {
+    if (level !== null && now.content.size === 0) dom.ariaLabel = dom.dataset["placeholder"]!;
+    else dom.removeAttribute("aria-label");
+  };
+  named(node);
+  return {
+    dom,
+    contentDOM: dom,
+    update(now) {
+      if (now.type !== node.type || headingLevelOf(now) !== level) return false;
+      named(now);
+      return true;
+    },
+  };
 };

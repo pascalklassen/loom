@@ -1,6 +1,6 @@
 // What Search takes for a match (https://github.com/pascalklassen/loom/issues/40):
-// parts of words, whatever their capitals and accents, every word in any order,
-// and a slip in a name forgiven. The one place that says so: Search asks it on the
+// parts of words, whatever their capitals and accents, every word in any order, words
+// in quotes only as they stand together, and a slip in a name forgiven. The one place that says so: Search asks it on the
 // server and marks what it found with it in a window, and so do Find in an open
 // Page or chat, Claude's Find, "Move to…" and the emoji's search.
 
@@ -42,9 +42,18 @@ export function fold(text: string): string {
     .replaceAll(withoutPlain, (letter) => plainLetters[letter]!);
 }
 
-/** The words of what was typed, folded, each once. Everything here takes these. */
+// A quote that isn't closed yet holds all that follows: it is still being typed.
+const quotedOrNot = /"([^"]*)(?:"|$)|\S+/g;
+
+/**
+ * The words of what was typed, folded, each once; what stands in quotes, of any
+ * kind, is one word with its spaces. Everything here takes these.
+ */
 export function searchWords(typed: string): string[] {
-  return [...new Set(fold(typed).split(/\s+/).filter(Boolean))];
+  const words = [...fold(typed).matchAll(quotedOrNot)].map(([word, quoted]) =>
+    (quoted ?? word).trim().replaceAll(/\s+/g, " "),
+  );
+  return [...new Set(words.filter(Boolean))];
 }
 
 /** Whether a word is long enough to be looked for in texts. */
@@ -143,8 +152,9 @@ export function matchName(named: Named, words: readonly string[]): "name" | "typ
   return slips ? "typo" : "name";
 }
 
-/** How many slips a word may have. A short one with a slip is another word. */
-const slipsIn = (word: string) => (word.length < 5 ? 0 : word.length < 9 ? 1 : 2);
+/** How many slips a word may have. A short one with a slip is another word, and a phrase is meant as it is. */
+const slipsIn = (word: string) =>
+  word.length < 5 || word.includes(" ") ? 0 : word.length < 9 ? 1 : 2;
 
 /**
  * Where a folded text holds a word but for a few slips (a letter missing, too

@@ -36,6 +36,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
 | Highlight | `highlight` | under words the person highlights in a Page, and nothing else; there is one, so a Page stays calm. What is written on it is `foreground`, captions too, and a link keeps its colour |
+| Coloured values | `tag-red`, `tag-orange`, `tag-yellow`, `tag-green`, `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | the tag of a Choice's or a Tag's value that the person gave a colour (`OptionTag`), with `foreground` on it, and nothing else. In a `row-faint` they are all `chip` |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
@@ -531,8 +532,8 @@ status on top. Its further chats are pages of their own, without the bar.
 
 ## Search
 
-`apps/web/src/palette`: one box and one list (`CommandPalette`), with no
-headings and no filters.
+`apps/web/src/palette`: one box, a line of three menus under it and one list
+(`CommandPalette`), with no headings.
 
 - A line has an icon, the name, and at its end in secondary text the Project,
   then "Closed" for what a closed Workspace holds. A match in the text adds a
@@ -542,6 +543,13 @@ headings and no filters.
 - What was found comes first, commands below it after a hairline. A command that
   can't run now stays in the list and says why, below its name where both don't
   fit on one line.
+- The menus narrow it to a Project, a kind (Pages, chats, Workspaces or files) and to
+  what was changed lately (`NarrowSearch`). They are quiet while they take in everything and
+  filled once one narrows. The box has the focus again after a pick, and closing Search
+  forgets it. Narrowed, there are no commands and no line about the Trash, and before
+  anything is typed the list has all that is left, what was changed last first.
+- Nothing found while it is narrowed offers only to search everything for the same words,
+  and Search stays open for that.
 - Nothing found offers a new Page of that name, then "Ask Claude", which puts the
   words in Home's message box with All Projects picked.
 - What the Trash holds is one quiet last line, "2 more in the Trash", which opens
@@ -627,6 +635,14 @@ no Save button and nothing that says "saved".
   and so for a Database and a Template, whose Pages start with it. It is no change to
   what the Page says, so no Version has it, and an old Version shows in it too. A phone
   has no such line.
+- "Lock" in its "…" has a Page stay as it is, on every device: title, icon, cover, style and
+  text. While it is locked the top bar says "Locked", with the sign alone where the bar is
+  short (`LockedSign`), and a press there unlocks it, with "Lock again" in the line that says so.
+  Nothing that would change it is offered, but for "Style" and a row's "Rename", which are
+  withheld with the reason. What isn't the Page's own can still change: the values of a
+  row, the rows a View in its text shows, and what a button there adds; how those are set up
+  stays (`useSetupStays`). Claude is refused too, and is told why. A copy isn't locked, and a
+  Database can't be.
 - "Duplicate" stands after "Move to…" in the "…" of a Page and of a row, and in the
   sidebar's (`duplicatePage`). The copy stands right under it with all that is in it, and is
   called "Plan (2)". From the Page itself, or the card of a row, the copy opens in its
@@ -715,6 +731,9 @@ no Save button and nothing that says "saved".
 - "+" and the grip stand in the room beside the block under the pointer, and
   never under touch. What the grip's menu and drag do, the keys do too: Esc marks
   the block, arrows go on, `Alt` with an arrow moves it.
+- A press beside the text that is dragged marks every block its box touches (`mark-by-mouse.tsx`).
+  Shift and a click mark on to that block, and with words selected in several blocks the grip of
+  any of them is about all of them.
 - Marked blocks have the chosen fill, and what is marked is what an action is
   about. A drag shows where it lands as a line in ink, as far in as the list.
 - A section that folds is its title in the text's size, `font-semibold`, with a chevron before
@@ -723,6 +742,9 @@ no Save button and nothing that says "saved".
   the Page: they start shut, but for one just made. The caret, a match of Find in Page and a
   block that lands in one open it. An old Version, a changed passage and an export show all
   of it. Without words its title says "Untitled section".
+- Its title can be as large as one of the three headings and then looks and counts as one, also
+  in the outline: "Folding heading" in "/" and "Turn into", or "# " at the title's start. A
+  heading turned into a section takes in what is under it, up to the next one that isn't smaller.
 - Columns are two or three beside each other, equally wide at first, 2rem apart and without a
   line between them. Under a mouse the gap shows an edge (`columns-view.ts`), which is dragged
   in twelfths of the room, none below two of them; a double-click makes them equal again, and
@@ -736,6 +758,15 @@ no Save button and nothing that says "saved".
 - A callout is its icon, a button for another, beside its lines, on the soft
   fill. Code has the code editor's colours, with its language and Copy at the top
   right. Code and a table that are too wide scroll by themselves.
+- A table has a grip at the left of the row under the pointer and one over its column
+  (`table-grips.tsx`): dragged it moves that, clicked it selects it whole, and then `Alt` with
+  an arrow moves it too. The table's menu moves the row and column of the marked cell. The
+  first row's names stay names by their place: what comes there has them. A merged cell holds
+  its rows and columns together.
+- "Turn into a Database" in a table's menu makes it one inside the Page, called what the
+  heading over it says, with a View of it in its place. Nobody is asked anything: the first
+  column is the rows' titles, a column of numbers, days or ticks alone gets that type, and
+  whatever can be read in two ways stays text. "Undo" brings the table back.
 - A picture is a third of the text wide, two thirds, or all of it, and never
   larger than it is. Its edges snap to these under a mouse; the menu has the
   same three. Its one caption stands under it in secondary text and is its `alt`.
@@ -763,7 +794,8 @@ no Save button and nothing that says "saved".
   takes its room from the page. "+" and "⠿" open a panel where the keyboard was, as high
   as that was, with rows as high as the bar (`panel-row`); a panel stays while what it does can be done again.
   The list for "@" stands over the bar, and the field for an address in its place, each
-  with a Close. What a panel is about is drawn in the text: the block, and the selected
+  with a Close. Over selected words the bar is full on a narrow phone, so the button that
+  puts the keyboard away is there only without any. What a panel is about is drawn in the text: the block, and the selected
   words.
 - Whatever takes room from a Page, the caret or the marked block stays in sight
   (`showCaret`), and so does a caption that is written. A tap on the bar never takes the
@@ -1064,9 +1096,12 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   is a card as on a board, clear of the next one, and its "…" stands clear of the card's
   edges. Its second line begins with its time or its last day (`useFactsOfADay`), and unless the
   View sorts them, those for the whole day come first and the others by their time. Three show, then "2 more" opens that day in place, and "Show
-  fewer" closes it. "+" comes under the pointer and makes a row of that day.
-- A dragged row fills the day that would take it. `Alt` and an arrow moves it a day or a
-  week, and so do its "…" and the day picked there. A calendar by a Formula, or by when a
+  fewer" closes it. A row over several days is a bar in `chosen` across them (`BarRow`), one for each
+  week and cut straight where it goes on in another; it stands above the others, and counts as
+  one of the three on each of its days. "+" comes under the pointer and makes a row of that day.
+- A dragged row fills the days that it would be on. `Alt` and an arrow moves it a day or a
+  week, and so do its "…" and the day picked there. Its end alone goes to another day by the
+  row's right edge, with `Shift` as well, or by "+ End" where its day is picked. A calendar by a Formula, or by when a
   row was made, moves nothing and has no "+".
 - Rows without a day are counted under the month, "2 rows without a day", and a press
   lists them there; one dragged off the month loses its day.
@@ -1146,8 +1181,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   the View is no longer picked, and Esc ends it. A phone's bar shows the last two as icons.
 - A Web address shows without `https://` and opens on a click. The pencil beside it
   changes it; an empty one is typed in place.
-- Only a Status has colours: In progress `working`, Done `ready` (`StatusTag`). A
-  Choice and Tags are plain tags (`OptionTag`), Tags in their Property's order.
+- A Status has its colours by its parts: In progress `working`, Done `ready` (`StatusTag`). A
+  value of a Choice or of Tags is a grey tag (`OptionTag`), Tags in their Property's order,
+  until the person gives it one of eight colours, by the swatch beside its name in the
+  Property's `Panel`. A column of a board and a Group have it too; on a card values are words.
+  A new value is grey: Loom gives none a colour by itself.
 - A Property has one small `Panel` wherever its name shows: a name, then a type, what
   that type has to set up, and "Delete" at the foot.
   It keeps each change at once and has no Save but a Formula's. Each type has a sign (`TypeSign`),
@@ -1217,9 +1255,14 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   row's page keeps hidden ones under a fold at the end, "2 hidden Properties", and a new
   View leaves them out. A View there already keeps what it shows. One hidden from its own
   `Panel` stays until that shuts, and the focus then goes to the fold.
+- When a row was created and last edited are two types of Property that Loom fills in: day
+  and time as a Date says them, only read, so nothing shows under the pointer and Tab passes
+  them by. "Sort by" offers both in every Database, the newest first. Picked there, one that
+  is missing is made, and the View doesn't show it.
 - What a Button sets is a line for each Property in its `Panel`, as in Filter
   (`panel-lines.tsx`): the value is picked as that type's is anywhere, and a Date can be the
-  "Day of the press". A new line starts with what is likely: Done, the day, a tick.
+  "Day of the press" or so many "Days after the press", and a Number can "Add" instead of
+  "Set to". A new line starts with what is likely: Done, the day, a tick.
 - When Loom puts today in a Date by itself is in its `Panel` too (`TodaySetup`): a tick for
   "Today in each new row", and under "Today when one of these changes" a line for each
   Property that it follows. The day then comes in the same moment as the value, and one

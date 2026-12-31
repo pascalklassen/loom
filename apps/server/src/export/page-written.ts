@@ -56,6 +56,7 @@ import { linkKey, type FilesNow } from "../files/files-now.ts";
 import { linkNameIn } from "../pages/link-names.ts";
 import { nameOfGone, titleInWords } from "../pages/title-in-words.ts";
 import { forThePerson } from "../settings/for-the-person.ts";
+import { momentAt } from "../today.ts";
 import { valueToRead, type PageOf } from "./row-values.ts";
 
 export interface WritingSource {
@@ -189,6 +190,7 @@ export function databasesIn({ db, pages, today }: WritingSource): (id: string) =
         valuesOf: (row, of) => heldIn(of).get(row) ?? {},
         pages: () => pages,
         today,
+        momentAt,
       });
     }
     known.set(id, worked);

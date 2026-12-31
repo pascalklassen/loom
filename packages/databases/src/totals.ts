@@ -36,6 +36,9 @@ export const totalsFor: Record<PropertyType, readonly TotalKind[]> = {
   formula: [],
   // It holds nothing.
   button: [],
+  // Asked as the Date they are shown as.
+  created: [],
+  edited: [],
 };
 
 /** Of the rows themselves, under their titles. */

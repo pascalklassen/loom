@@ -35,6 +35,7 @@ import { addressingIn, linkingIn } from "./link-editing.ts";
 import { LinkList } from "./link-list.tsx";
 import { PageOfTextContext } from "./linked.ts";
 import { pagesAround } from "./linked-pages.ts";
+import { MarkByMouse } from "./mark-by-mouse.tsx";
 import { useToldOutline } from "./outline.ts";
 import { PhoneBar } from "./phone-bar.tsx";
 import { fieldIn, panelIn, showCaret } from "./phone-panel.ts";
@@ -42,7 +43,8 @@ import { clearOf } from "./seen-of.ts";
 import { SendBlocksDialog } from "./send-blocks-dialog.tsx";
 import { SendingBlocksContext, sendingBlocks } from "./sending-blocks.ts";
 import { SelectionBar } from "./selection-bar.tsx";
-import { TextOf } from "./text-of.ts";
+import { TableGrips } from "./table-grips.tsx";
+import { LockedText, TextOf } from "./text-of.ts";
 import { databasesAround } from "./view-choices.ts";
 
 export interface PageTextHandle {
@@ -59,6 +61,7 @@ export function PageText({
   pageId,
   sync,
   readOnly,
+  locked,
   onLeave,
   offers,
   startFrom,
@@ -71,6 +74,8 @@ export function PageText({
   pageId: string;
   sync: PageSync;
   readOnly: boolean;
+  /** It is read only because the Page is locked: what stands in it can be used. */
+  locked: boolean;
   /** The person goes up out of the first line. */
   onLeave: () => void;
   /** What else the Page could become, under its first line for as long as nothing is written. */
@@ -185,7 +190,9 @@ export function PageText({
       <div ref={frame} hidden={hidden} className="relative sm:-mx-14 sm:px-14">
         <PageOfTextContext value={pageId}>
           <TextOf value={pageId}>
-            <EditorContent editor={editor} />
+            <LockedText value={locked}>
+              <EditorContent editor={editor} />
+            </LockedText>
           </TextOf>
           <FileCard editor={editor} frame={frame} />
         </PageOfTextContext>
@@ -220,6 +227,8 @@ export function PageText({
             )}
             <LinkCard editor={editor} frame={frame} around={around} />
             <BlockGrip editor={editor} frame={frame} />
+            <TableGrips editor={editor} frame={frame} />
+            {!hidden && <MarkByMouse editor={editor} frame={frame} />}
             <SendBlocksDialog editor={editor} pageId={pageId} />
           </>
         )}

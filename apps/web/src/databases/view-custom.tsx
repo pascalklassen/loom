@@ -17,7 +17,7 @@ import { restore, useRestoring } from "../trash/deleting.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import type { OpenDatabase } from "./database-query.ts";
 import { NewRowTitle } from "./new-row.tsx";
-import { OnlyToRead } from "./only-to-read.ts";
+import { useSetupStays } from "./only-to-read.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import type { ShownRows } from "./view-frame.tsx";
 
@@ -120,7 +120,7 @@ function DrawnBy({
 function NothingDraws({ view, change, blocks }: ViewHandle & { blocks: readonly Page[] }) {
   const queryClient = useQueryClient();
   const ask = use(AskClaude);
-  const onlyToRead = use(OnlyToRead);
+  const stays = useSetupStays();
   const lost = entryOfPage(useTrash(), view.block ?? "")?.pages.find(({ id }) => id === view.block);
   const restoring = useRestoring(view.block ?? "");
   return (
@@ -128,7 +128,7 @@ function NothingDraws({ view, change, blocks }: ViewHandle & { blocks: readonly 
       <p className="text-muted-foreground">
         {lost ? t("blocks.deleted", { block: pageTitle(lost) }) : t("blocks.needed")}
       </p>
-      {!onlyToRead && (
+      {!stays && (
         <div className="flex flex-wrap gap-2">
           {lost && (
             <Button

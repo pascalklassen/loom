@@ -4,7 +4,6 @@ import { serverOf, textOf, writingOn, type Loaded } from "../../.storybook/page-
 import preview from "../../.storybook/preview.tsx";
 import {
   callout,
-  checklist,
   docOf,
   heading,
   line,
@@ -69,7 +68,16 @@ export const WhereTheyStand = meta.story({
         marked(" with words after it"),
         ".",
       ),
-      checklist(["Order the seeds", true]),
+      {
+        type: "taskList",
+        content: [
+          {
+            type: "taskItem",
+            attrs: { checked: true },
+            content: [lineWith("Order ", marked("the seeds"), " by Friday")],
+          },
+        ],
+      },
       callout("💡", lineWith("Ada has ", marked("two trays"), " to spare.")),
       quote(lineWith("The palest ink is ", marked("better than the best memory"), ".")),
     ),
@@ -78,6 +86,25 @@ export const WhereTheyStand = meta.story({
     const words = within(await textOf(canvas)).getByText("never on the leaves");
     await expect(words.localName).toBe("mark");
   },
+});
+
+/** The button in the bar over selected words, which says that they have it. */
+export const ByItsButton = meta.story({
+  ...writingOn(page, docOf(line("Sow the garlic early"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await select(canvas, "garlic");
+    const bar = within(await canvas.findByRole("toolbar", { name: "Selected text" }));
+    const button = bar.getByRole("button", { name: "Highlight" });
+    await userEvent.click(button);
+    await becomes(loaded, "Sow the ==garlic== early");
+    await waitFor(() => expect(button).toBePressed());
+  },
+});
+
+/** The same on a phone. */
+export const ByItsButtonOnAPhone = meta.story({
+  ...ByItsButton.input,
+  globals: { viewport: { value: "phone" } },
 });
 
 /** Its key makes one and takes it away again. */

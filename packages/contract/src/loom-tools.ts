@@ -19,6 +19,7 @@ import {
   maxWordsAsked,
   mostDecimals,
   numberLook,
+  optionColour,
   propertyType,
   reminders,
   maxFollowed,
@@ -67,7 +68,9 @@ export const loomServerName = "loom";
 const words = z
   .string()
   .max(500)
-  .describe("Words to look for, in any order. All of them have to be in the Page.");
+  .describe(
+    "Words to look for, in any order. All of them have to be in the Page. Words in quotes have to stand together there.",
+  );
 const pageAddress = (what: string) =>
   z.string().max(500).describe(`${what}, by its address, such as /pages/<id>.`);
 const whole = z.int().max(1_000_000);
@@ -223,6 +226,9 @@ const values = z.record(propertyName, givenValue.nullable());
 
 const optionName = z.string().max(maxOptionName);
 const optionNames = z.array(optionName).max(200);
+const colourOfOption = optionColour.describe(
+  "Of a Choice or of Tags: the colour its tag has, which only helps the person tell values apart. Give one where they ask for it or the others have them; without one it is grey. A status has that of its part.",
+);
 const onlyFrom = pageAddress("For Pages: links lead only to the rows of this Database");
 const single = z.boolean().describe("For Pages: a row links to one Page at most.");
 const look = numberLook.describe(
@@ -247,16 +253,21 @@ const formula = z
     "For a Formula: its line, such as [Price]*[Amount]. change_database says how one is written.",
   );
 const sets = z
-  .array(z.strictObject({ property: propertyName, to: givenValue.nullable() }))
+  .array(
+    z.strictObject({
+      property: propertyName,
+      to: z.union([givenValue, z.strictObject({ add: z.number() })]).nullable(),
+    }),
+  )
   .max(maxSets)
   .describe(
-    `For a Button: all that one press sets in its row, by Property. ${howValues} “today” for a Date is the day it is pressed.`,
+    `For a Button: all that one press sets in its row, by Property. ${howValues} “today” for a Date is the day it is pressed, and “today + 7” seven days after it. For a Number, { "add": 1 } adds that to what the row holds, and { "add": -1 } takes it away.`,
   );
 const rules = z
   .array(z.strictObject({ becomes: z.union([optionName, z.boolean()]), sets: sets }))
   .max(maxRules)
   .describe(
-    "For a Status, a Choice or a Checkbox: what Loom sets in a row by itself as this Property becomes a value, whoever gives it, as all its rules: `becomes` the name of a value, or for a Checkbox true or false, and `sets` the row's other Properties as for a Button, where “today” for a Date is the day it happens. For what always follows, such as the day something was done. What someone gives one of those in the same change counts before the rule.",
+    "For a Status, a Choice or a Checkbox: what Loom sets in a row by itself as this Property becomes a value, whoever gives it, as all its rules: `becomes` the name of a value, or for a Checkbox true or false, and `sets` the row's other Properties as for a Button, where “today” for a Date is the day it happens, “today + 7” seven days later, and `add` of 1 adds that to a Number. For what always follows, such as the day something was done. What someone gives one of those in the same change counts before the rule.",
   );
 /** The types a column of a file can become; what the others hold, no cell says. */
 const csvNewType = propertyType.extract([
@@ -294,12 +305,14 @@ const hidden = z
 const newProperty = z.strictObject({
   name: propertyName,
   type: propertyType.describe(
-    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value.",
+    "“web” is a web address. A “choice” is one of a few values, “tags” any number of them. A “status” makes every row a Task; a Database has one at most. “pages” links to other Pages. A “formula” is worked out from the row's other Properties and needs its `formula`. A “button” sets values in its row when the person presses it, such as a status and the day; it needs `sets` and holds no value. “created” and “edited” say when each row was made and last changed, day and time, for the rows that are there too: Loom notes that itself, and it is there to show, filter and sort by.",
   ),
-  choices: optionNames
+  choices: z
+    .array(z.union([optionName, z.strictObject({ name: optionName, colour: colourOfOption })]))
+    .max(200)
     .optional()
     .describe(
-      "For a Choice or Tags: the values a row can have, in order. More can be added later.",
+      "For a Choice or Tags: the values a row can have, in order, each a name, or a name and a `colour`. More can be added later.",
     ),
   statuses: z
     .strictObject({ todo: optionNames, doing: optionNames, done: optionNames })
@@ -865,7 +878,7 @@ export const loomToolInputs = {
           type: propertyType
             .optional()
             .describe(
-              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages, a Formula and a Button can't become another type, nor another type one of them.",
+              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages, a Formula, a Button, “created” and “edited” can't become another type, nor another type one of them.",
             ),
           emptying: whole
             .optional()
@@ -916,6 +929,10 @@ export const loomToolInputs = {
                 part: statusPart
                   .optional()
                   .describe("Of a Status: whether it counts as to do, in progress or done."),
+                colour: colourOfOption
+                  .nullable()
+                  .optional()
+                  .describe(`${colourOfOption.description} Null for none.`),
                 before: optionName
                   .nullable()
                   .optional()

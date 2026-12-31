@@ -104,6 +104,15 @@ const themeSide = z
     rowGreen: colour,
     /** What lies under highlighted words in a Page. */
     highlight: colour,
+    /** A value of a Choice or of Tags that the person gave this colour. */
+    tagRed: colour,
+    tagOrange: colour,
+    tagYellow: colour,
+    tagGreen: colour,
+    tagTeal: colour,
+    tagBlue: colour,
+    tagPurple: colour,
+    tagPink: colour,
     /** The Projects' marks. */
     project1: colour,
     project2: colour,

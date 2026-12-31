@@ -10,6 +10,8 @@ import {
   CircleDot,
   Globe,
   Hash,
+  History,
+  ListPlus,
   MousePointerClick,
   SquareCheck,
   SquareFunction,
@@ -30,6 +32,8 @@ const signs: Record<PropertyType, LucideIcon> = {
   pages: AtSign,
   formula: SquareFunction,
   button: MousePointerClick,
+  created: ListPlus,
+  edited: History,
 };
 
 /** In place of a Date's own sign, on the one that says when Tasks are due. */

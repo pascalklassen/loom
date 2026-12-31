@@ -201,7 +201,7 @@ export const LooksAndKind = meta.story({
     await expect(document.getSelection()!.toString()).toBe("something");
     await userEvent.click(await tool(canvas, "Turn into, now Text"));
     const kinds = await panel(canvas, "Turn into");
-    await expect(kinds.getAllByRole("button")).toHaveLength(12);
+    await expect(kinds.getAllByRole("button")).toHaveLength(15);
     await userEvent.click(kinds.getByRole("button", { name: "Checklist" }));
     await becomes(loaded, "[ ] Beans need something to climb.", "Peas too.");
     // The keyboard is back, with the words still selected.
@@ -309,7 +309,7 @@ export const AddingABlock = meta.story({
     await caretAfter(canvas, "The row nearest the path");
     await userEvent.click(await tool(canvas, "Add a block"));
     const kinds = await panel(canvas, "Add a block");
-    await expect(kinds.getAllByRole("button")).toHaveLength(23);
+    await expect(kinds.getAllByRole("button")).toHaveLength(26);
     await expect(heights(kinds.getAllByRole("button"))).toEqual([48]);
     await expect(await tool(canvas, "Add a block")).toHaveAttribute("aria-expanded", "true");
     // The keyboard is away, and the place of the caret still shows.
@@ -643,13 +643,17 @@ export const ATablesPanel = meta.story({
     await caretAfter(canvas, "In May");
     await userEvent.click(await tool(canvas, "This block"));
     const box = await canvas.findByRole("group", { name: "This block" });
-    await expect(labels(box).slice(0, 4)).toEqual([
+    await expect(labels(box).slice(0, 7)).toEqual([
       "Add a row below",
       "Add a column after",
       "Remove this row",
       "Remove this column",
+      "Move row up",
+      "Move row down",
+      "Move column left",
     ]);
-    await expect(heights(within(box).getAllByRole("button"))).toEqual([48]);
+    // One that says why it can't be done now may take a second line.
+    await expect(Math.min(...heights(within(box).getAllByRole("button")))).toBe(48);
     await expect(await marked(canvas)).toEqual([expect.stringContaining("Peas"), "In May"]);
   },
 });

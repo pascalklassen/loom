@@ -211,6 +211,8 @@ export function setupInWords(
           });
         case "position":
           return t("databases.did.optionsMoved", { property });
+        case "colour":
+          return t("databases.did.optionColors", { property });
       }
   }
 }

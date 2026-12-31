@@ -16,7 +16,7 @@ import {
 } from "@loom/contract";
 import { t } from "@loom/language";
 import { withoutReminder } from "./dates.ts";
-import { setsToday } from "./buttons.ts";
+import { isSettable, isWorkedOut } from "./buttons.ts";
 import { asLine } from "./conditions.ts";
 import {
   freeOptionName,
@@ -49,10 +49,11 @@ export function kindTrouble(
 
 /**
  * What no Property becomes, nor stops being. What a link leads to is no word, and no word
- * says which Page it means; what a Formula gives was never kept; a Button has no values.
+ * says which Page it means; what a Formula gives was never kept, nor when a row was made or
+ * changed; a Button has no values.
  */
 export const staysAsItIs = (type: PropertyType): boolean =>
-  type === "pages" || type === "formula" || type === "button";
+  type === "pages" || !isSettable({ type });
 
 /** A value in words, whole, so that nothing is lost on the way to another type but a reminder. */
 function wordsOf(kind: PropertyKind, value: StoredValue): string {
@@ -157,6 +158,8 @@ export function converted(
     case "pages":
     case "formula":
     case "button":
+    case "created":
+    case "edited":
       return undefined;
     default:
       return read(to, words, today);
@@ -180,7 +183,7 @@ export function setsPutRight(
 ): ({ id: string; field: "sets"; to: ButtonSet[] } | { id: string; field: "rules"; to: Rule[] })[] {
   const right = (sets: readonly ButtonSet[]) =>
     sets.map((set): ButtonSet => {
-      if (set.property !== id || set.to === null || setsToday(set.to)) return set;
+      if (set.property !== id || set.to === null || isWorkedOut(set.to)) return set;
       return { ...set, to: converted(from, to, set.to, today) ?? set.to };
     });
   return properties.flatMap((each) => {

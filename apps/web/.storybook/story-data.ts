@@ -76,6 +76,7 @@ import {
 import {
   createPage,
   duplicate,
+  fromTable,
   repeatRow,
   saveAsTemplate,
   sendBlocks,
@@ -235,6 +236,7 @@ const answers = new Map<string, Answer>(
           return { changes: [1] };
         },
       ],
+      [orpc.database.fromTable.mutationKey(), fromTable],
       [orpc.database.takeBack.mutationKey(), takeBack],
       [orpc.database.changeType.mutationKey(), changeType],
       [orpc.database.giveTypeBack.mutationKey(), giveTypeBack],
@@ -333,6 +335,7 @@ const answers = new Map<string, Answer>(
       [orpc.page.moveSeveral.mutationKey(), () => ({ left: [], changes: [17] })],
       [orpc.page.removeSeveral.mutationKey(), () => ({ entries: ["several"] })],
       [orpc.page.setWide.mutationKey(), () => undefined],
+      [orpc.page.setLocked.mutationKey(), () => undefined],
       [orpc.page.setStyle.mutationKey(), () => undefined],
       [
         orpc.page.remove.mutationKey(),

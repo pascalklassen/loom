@@ -4,6 +4,7 @@ import type { BlockValues } from "@loom/blocks";
 import type { Property, RowValues } from "@loom/contract";
 import { expect, test } from "vitest";
 import { blockRows, blockValues, readsElsewhere, workedOut } from "./index.ts";
+import { momentAt, untouched } from "./testing/untouched.ts";
 
 const property = (id: string, type: Property["type"], more: Partial<Property> = {}): Property => ({
   id,
@@ -37,7 +38,7 @@ const today = "2026-12-20";
 const held: Record<string, RowValues> = { one: { under: ["two"] }, two: { under: ["other"] } };
 const given = blockRows({
   setup: { properties },
-  rows: ["one", "two"].map((id) => ({ id, title: id, icon: null })),
+  rows: ["one", "two"].map((id) => ({ id, title: id, icon: null, ...untouched })),
   valuesOf: (id) => held[id] ?? {},
   colourOf: () => null,
   titleOf: (id) => id,
@@ -105,9 +106,10 @@ test("rows are told of what is elsewhere by a link, and by a Formula that follow
       others: [{ id: "yards", name: "Yards", properties: [boat] }],
       valuesOf: (rowId) => values[rowId] ?? {},
       pages: () => [
-        { id: "raft", title: "Raft", parentId: "boats" },
-        { id: "dock", title: "Dock", parentId: "yards" },
+        { id: "raft", title: "Raft", parentId: "boats", ...untouched },
+        { id: "dock", title: "Dock", parentId: "yards", ...untouched },
       ],
+      momentAt,
       today,
     });
   const yard = property("yard", "pages");

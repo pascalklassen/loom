@@ -2,6 +2,7 @@
 // Loom ships has to meet WCAG AA in every pair (tokens.test.ts); of the
 // person's own, Settings lists the pairs that don't.
 
+import { optionColours } from "@loom/contract";
 import { numberFormat, t } from "@loom/language";
 import { contrastRatio, linearSrgbOf, over, parseColour } from "./colour.ts";
 import { textRoles, type Side, type SyntaxPalette, type Theme } from "./theme.ts";
@@ -46,6 +47,8 @@ export const surfaceText = [
 
 /** What a coloured row is set on, whose captions step up to the body text. */
 export const rowFills = ["row-red", "row-amber", "row-green"];
+/** What a value of a Choice or of Tags is set on that the person gave a colour. */
+export const tagFills = optionColours.map((colour) => `tag-${colour}`);
 /** What is pressed in such a row, under the pointer. */
 const pressedText = ["foreground", "strong", "link"];
 /** What stands on a highlight; its captions step up to the body text as well (page.css). */
@@ -104,6 +107,7 @@ export function textPairs(tokens: ReadonlyMap<string, string>): TextPair[] {
       .flatMap((text) => pair(text, fill)),
     ...(tokens.has(fill) ? pressedText.flatMap((text) => onRow(text, "accent", fill)) : []),
   ]);
+  const onTags = tagFills.flatMap((fill) => pair("foreground", fill));
   const onHighlight = highlightedText.flatMap((text) => pair(text, "highlight"));
   return [
     ...partnered,
@@ -113,6 +117,7 @@ export function textPairs(tokens: ReadonlyMap<string, string>): TextPair[] {
     ...numbers,
     ...onRowFills,
     ...onHighlight,
+    ...onTags,
   ];
 }
 
@@ -218,7 +223,10 @@ export function hardToRead(theme: Theme, side: Side): HardToRead[] {
     .map(({ text, on, row, ratio }) => ({
       what: t("contrast.on", {
         words: textWords[text]?.() ?? text,
-        surface: row ? rowWords[row]!() : (surfaceWords[on]?.() ?? t("contrast.surfaces.mark")),
+        surface: row
+          ? rowWords[row]!()
+          : (surfaceWords[on]?.() ??
+            t(tagFills.includes(on) ? "contrast.surfaces.coloredTag" : "contrast.surfaces.mark")),
       }),
       ratio,
     }));

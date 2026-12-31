@@ -4,7 +4,7 @@
 // or one item of a list with all that is in it. Every change is made on a transaction, and leaves the selection
 // on the words it was on.
 
-import { columnParts, ownWidths, saysBreak, widthsLike } from "@loom/pages";
+import { columnParts, headingLevelOf, ownWidths, saysBreak, widthsLike } from "@loom/pages";
 import {
   Fragment,
   NodeRange,
@@ -260,6 +260,24 @@ export function mark(tr: Transaction): boolean {
   return true;
 }
 
+/** Marks on from what is marked, or from the block the caret is in, to the one at `at`. */
+export function markTo(tr: Transaction, at: number): boolean {
+  if (!(tr.selection instanceof MarkedBlocks) && !mark(tr)) return false;
+  const { first, caret } = tr.selection as MarkedBlocks;
+  tr.setSelection(new MarkedBlocks(tr.doc, first, at, caret));
+  return true;
+}
+
+/** Marks all that the selected words are in, when that is more than the block at `at`, which is among it. */
+export function markAround(tr: Transaction, at: number): boolean {
+  const { doc, selection } = tr;
+  if (!(selection instanceof TextSelection) || selection.empty) return false;
+  const all = held(tr);
+  if (!all || at < all.from || at >= all.to) return false;
+  if (at === all.from && doc.nodeAt(at)!.nodeSize === all.to - all.from) return false;
+  return mark(tr);
+}
+
 /** Gives the caret back: where it was, or at the end of what was marked. */
 export function unmark(tr: Transaction): boolean {
   const { doc, selection } = tr;
@@ -302,7 +320,11 @@ export function markNext(
 // ---------------------------------------------------------------- moving, adding, deleting
 
 /** Puts the selection back after a change that `placed` says where its words went. */
-function reselect(tr: Transaction, before: Selection, placed: (pos: number) => number): void {
+export function reselect(
+  tr: Transaction,
+  before: Selection,
+  placed: (pos: number) => number,
+): void {
   const { doc } = tr;
   if (before instanceof MarkedBlocks) {
     const caret = before.caret === null ? null : placed(before.caret);
@@ -498,6 +520,24 @@ export type Make = (lines: readonly Line[], schema: Schema) => Node[];
 
 /** Makes one block that holds others as they are; items come in their list. */
 export type Gather = (blocks: readonly Node[], schema: Schema) => Node;
+
+/** Changes a block that differs from a kind in little, where it stands; false for any other. */
+export type Alter = (tr: Transaction, blocks: Held) => boolean;
+
+/** A heading alone with all that stands under it, down to the next one that isn't smaller. */
+function withWhatIsUnder(doc: Node, { from, to }: Held): Held {
+  const $from = doc.resolve(from);
+  const { nodeAfter: heading, parent } = $from;
+  if (heading?.type.name !== "heading" || from + heading.nodeSize !== to) return { from, to };
+  const level = headingLevelOf(heading)!;
+  let end = to;
+  for (const next of parent.children.slice($from.index() + 1)) {
+    const other = headingLevelOf(next.type.name === "fold" ? next.firstChild! : next);
+    if (other !== null && other <= level) break;
+    end += next.nodeSize;
+  }
+  return { from, to: end };
+}
 
 /** The lines a block falls into, and the blocks in it that have none, as they are. */
 function linesOf(block: Node): (Line | Node)[] {
@@ -713,11 +753,13 @@ function followWords(tr: Transaction, before: Node, selection: Selection, blocks
 export function turnInto(
   tr: Transaction,
   blocks: Held,
-  { make, gather }: { make: Make; gather?: Gather },
+  { make, gather, alter }: { make: Make; gather?: Gather; alter?: Alter },
 ): void {
   const { schema } = tr.doc.type;
+  if (alter?.(tr, blocks)) return;
   if (gather) {
-    replaceBlocks(tr, blocks, [gather(nodesOf(tr.doc, blocks), schema)]);
+    const all = withWhatIsUnder(tr.doc, blocks);
+    replaceBlocks(tr, all, [gather(nodesOf(tr.doc, all), schema)]);
     return;
   }
   const made: Node[] = [];

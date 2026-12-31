@@ -54,7 +54,7 @@ import { howTitles, titleTold } from "./template-titles.ts";
 import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 const aboutSections =
-  'A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>. What stands side by side is in <columns>: two or three times <column>, its text between empty lines, </column>, and then </columns>. They are equally wide; <columns widths="8 4"> says otherwise, in twelfths. On a phone columns stand one under the other.';
+  'A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>; with <summary><h2>its title</h2></summary> the title is a heading, as large as one of “##”. What stands side by side is in <columns>: two or three times <column>, its text between empty lines, </column>, and then </columns>. They are equally wide; <columns widths="8 4"> says otherwise, in twelfths. On a phone columns stand one under the other.';
 
 /** A Date in a text (docs/adr/0018-a-date-is-one-text-with-its-time-and-its-end.md). */
 const aboutDates =

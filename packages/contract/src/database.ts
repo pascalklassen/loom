@@ -16,6 +16,7 @@ import {
   maxSets,
   maxViewName,
   option,
+  optionColour,
   property,
   propertyId,
   propertyType,
@@ -38,7 +39,7 @@ import { dateValue } from "./date-value.ts";
 import { csvHeader, csvImport, csvPicks } from "./csv-import.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
-import { besidePage, page, pageCreateInput, pageId } from "./page.ts";
+import { besidePage, page, pageCreateInput, pageId, pageRestoredAt } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { leftAlone } from "./turn-undo.ts";
 
@@ -346,13 +347,15 @@ export const databaseContract = defineContract({
     .output(did.extend({ option })),
   /**
    * Changes what is given. `before` puts it in front of another one, or with null
-   * last; of a Status within its part, which `part` changes.
+   * last; of a Status within its part, which `part` changes. `colour` is for those of a
+   * Choice or Tags, null for none.
    */
   changeOption: procedure({ permission: "operate", callers: ["person"] })
     .input(
       oneOption.extend({
         name: optionName.optional(),
         part: statusPart.optional(),
+        colour: optionColour.nullable().optional(),
         before: option.shape.id.nullable().optional(),
       }),
     )
@@ -453,6 +456,22 @@ export const databaseContract = defineContract({
   importPicks: procedure({ permission: "read", callers: ["person"] })
     .input(z.object({ databaseId: pageId, header: csvHeader }))
     .output(csvPicks.nullable()),
+  /**
+   * Makes a plain table in a Page's text a Database inside that Page, a row for each of its
+   * rows, and puts a View of it in the table's place: both, or neither. Not `accepted`, as
+   * with `page.sendBlocks`, when the text isn't at `version` any more.
+   */
+  fromTable: procedure({ permission: "operate", callers: ["person"] })
+    .input(
+      z.object({
+        pageId,
+        version: z.int().nonnegative(),
+        restoredAt: pageRestoredAt.optional(),
+        /** Where the table starts in the text. */
+        at: z.int().nonnegative(),
+      }),
+    )
+    .output(did.extend({ accepted: z.boolean(), title: z.string() })),
   /**
    * Makes rows of a file's lines, on top, and the Properties and values they need: all or
    * none. They go into the Database `into`, or a new one. They start from no Template. What

@@ -57,7 +57,9 @@ export function ViewBlockView(block: ReactNodeViewProps) {
       block={block}
       what="view"
       // Of any of its tabs, so that the columns stay as they are when it turns to another.
-      hasRowsBeside={viewsOfBlock(views).some(({ layout }) => isInLines(layout))}
+      hasRowsBeside={viewsOfBlock(views).some(
+        ({ layout }) => isInLines(layout) || layout === "feed",
+      )}
       inWords={(database) => <InWords database={database} block={views} />}
     >
       {(database) => <Shown editor={editor} getPos={getPos} database={database} block={views} />}

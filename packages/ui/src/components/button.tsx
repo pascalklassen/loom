@@ -27,7 +27,8 @@ const buttonVariants = cva(
           "bg-destructive/10 text-destructive hover:bg-destructive/15 focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
         link: "text-link underline-offset-4 hover:underline",
         // Pressed while what it stands for is on: a diff's "Side by side", a
-        // Markdown file's "Source" (apps/web/src/files, apps/web/src/git).
+        // Markdown file's "Source" (apps/web/src/files, apps/web/src/git). Never pressed, "Open"
+        // at the end of a row's title (apps/web/src/databases/row-link.tsx), quieter than that.
         toggle:
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
         // A few choices side by side, the picked one pressed: Settings' Appearance

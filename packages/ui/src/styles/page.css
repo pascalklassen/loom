@@ -485,7 +485,7 @@
 .page-text .tab > * > [data-node-view-content] > * > :first-child {
   margin-top: 0;
 }
-.page-text .tab > * > [data-node-view-content] > * > :is(.database-block, .tabs-block):last-child {
+.page-text .tab > * > [data-node-view-content] > * > :last-child {
   margin-bottom: 0;
 }
 /* Nothing is in it yet, and the caret isn't either. */

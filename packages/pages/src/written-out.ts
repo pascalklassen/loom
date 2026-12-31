@@ -5,7 +5,7 @@
 //
 // On an entry of its own: no window needs it.
 
-import { webAddress, type LinkTarget, type LinesSaid } from "@loom/contract";
+import { emojiIn, webAddress, type LinkTarget, type LinesSaid } from "@loom/contract";
 import { dateInWords } from "@loom/databases";
 import type { JSONContent } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
@@ -129,6 +129,11 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
     if (lookOf(node) !== null || syncedIdOf(node) !== null)
       return node.children.flatMap((block) => written(block, false));
     if (node.type.name === "foldTitle") return [titleWritten(node, how)];
+    // Only Loom can draw an icon of its own, and a callout without one is a quote.
+    if (node.type.name === "callout" && emojiIn(node.attrs["icon"] as string) === null) {
+      own.type = "blockquote";
+      delete own.attrs;
+    }
     const within = Boolean(node.type.spec.code);
     return [{ ...own, content: node.children.flatMap((inside) => written(inside, within)) }];
   };

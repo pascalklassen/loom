@@ -31,7 +31,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, useRef, useState, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { Emoji } from "../pages/page-icon.tsx";
+import { RowIcon } from "../pages/page-icon.tsx";
 import { usePageNames } from "../pages/linked.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { inView } from "./at-view.ts";
@@ -493,7 +493,7 @@ function Line({
         dot && !isRoomy && !isAtEnd && !goesOn && "pl-4",
       )}
     >
-      {row.icon && <Emoji>{row.icon}</Emoji>}
+      {row.icon && <RowIcon icon={row.icon} />}
       <span className="truncate font-medium text-strong">{pageTitle(row)}</span>
       {facts.length > 0 && (
         <span className="truncate text-2xs text-muted-foreground">{facts.join(", ")}</span>

@@ -15,6 +15,7 @@ import { createContext, Fragment, use, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useInboxCount } from "../backups/backups-query.ts";
 import { host } from "../host.ts";
+import { PickedIcon } from "../pages/page-icon.tsx";
 import { useUnsent } from "../pages/unsent-store.ts";
 import { useConnection } from "../rpc/connection.ts";
 import type { CodeSearch } from "../search.ts";
@@ -226,7 +227,7 @@ function Breadcrumb() {
   return (
     <nav aria-label={t("shell.breadcrumb")} className="min-w-0 pl-1">
       <ol className="flex min-w-0 items-center gap-1.5 text-row">
-        {steps.map(({ key, title, emoji, link }, index) => {
+        {steps.map(({ key, title, icon, link }, index) => {
           const last = index === steps.length - 1;
           return (
             <Fragment key={key}>
@@ -256,7 +257,7 @@ function Breadcrumb() {
                         <span className="md:hidden">{phoneTitle}</span>
                       </>
                     ) : (
-                      <StepName title={title} emoji={emoji} />
+                      <StepName title={title} icon={icon} />
                     )}
                   </span>
                 ) : (
@@ -267,7 +268,7 @@ function Breadcrumb() {
                     title={title}
                     className="rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <StepName title={title} emoji={emoji} />
+                    <StepName title={title} icon={icon} />
                   </Link>
                 )}
               </li>
@@ -280,10 +281,13 @@ function Breadcrumb() {
 }
 
 /** A step's name, a Page's after its icon. */
-function StepName({ title, emoji }: Pick<Step, "title" | "emoji">) {
-  return emoji ? (
+function StepName({ title, icon }: Pick<Step, "title" | "icon">) {
+  return icon ? (
     <>
-      <span aria-hidden>{emoji}</span> {title}
+      <span aria-hidden>
+        <PickedIcon icon={icon} className="inline size-4 align-text-bottom" />
+      </span>{" "}
+      {title}
     </>
   ) : (
     title

@@ -40,6 +40,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
 | Highlight | `highlight` | under words the person highlights in a Page, and nothing else; there is one, so a Page stays calm. What is written on it is `foreground`, captions too, and a link keeps its colour |
 | Coloured values | `tag-red`, `tag-orange`, `tag-yellow`, `tag-green`, `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | the tag of a Choice's or a Tag's value that the person gave a colour (`OptionTag`), and the parts of a diagram in a Page that Mermaid tells apart, each with `foreground` on it, and nothing else. In a `row-faint` they are all `chip` |
+| Icons | `icon-red`, `icon-orange`, `icon-yellow`, `icon-green`, `icon-teal`, `icon-blue`, `icon-purple`, `icon-pink` | one of Loom's own icons, of a Page or a callout, that the person gave a colour (`iconColours`), and nothing else: never words. `tokens.test.ts` holds each at 3:1 on what it stands on |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
@@ -891,11 +892,15 @@ no Save button and nothing that says "saved".
 - While Claude writes on it the top bar says "Claude is editing", in the colour of
   work, until its turn ends; a press opens that chat. On a narrow bar it hangs
   below it, as a lost connection does, and gives way to that, and to "Not sent yet".
-- Its icon stands over the title: a plain sign until the person picks an emoji
-  (`EmojiPanel`, in a `Popover`). Lists, rows and the way in the top bar show it
-  before the name, through `PageIcon`.
+- Its icon stands over the title: a plain sign until the person picks an emoji or one of
+  Loom's own icons, in a color or not (`IconPanel`, in a `Popover`). The panel opens on the
+  kind the icon is of, else on the last one used. A color changes the icon there is at once and
+  leaves the panel open. Lists, rows and the way in the top bar show the icon
+  before the name, through `PageIcon`; by itself it is a `PickedIcon`. Without a color it has
+  that of the words or signs around it. How it is kept: `docs/adr/0026-an-icon-is-one-text.md`.
 - A cover stands across the whole width over the icon and the title (`CoverStrip`), low, medium
-  or high, and lower on a phone. An emoji overlaps its lower edge; the plain sign and any
+  or high, and lower on a phone. An emoji overlaps its lower edge; the plain sign, one of
+  Loom's own icons, whose lines a picture would swallow, and any
   line above the title stay below it. Without one, "Add cover" stands beside the icon when
   the pointer or the focus is on the head, and always under touch. "Change cover" and
   "Reposition" stand on it in the same way. "Add cover" and "Change cover" open

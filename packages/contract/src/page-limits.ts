@@ -2,5 +2,5 @@
 // can't import: it is made of a Workspace's and a Session's parts, and those of the tools.
 
 export const maxPageTitle = 1000;
-/** Of the characters one emoji is made of. */
+/** Of the characters one emoji is made of, or the name of an icon. */
 export const maxPageIcon = 64;

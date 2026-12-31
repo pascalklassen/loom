@@ -16,7 +16,8 @@ import {
 } from "./database-setup.ts";
 import { liveListOutput } from "./live-list.ts";
 import { liveOutput } from "./live.ts";
-import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
+import { pageIcon } from "./page-icon.ts";
+import { maxPageTitle } from "./page-limits.ts";
 import { pageStyle, styleEdit, stylePart } from "./page-style.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
@@ -39,12 +40,6 @@ export type PagePlace = z.infer<typeof pagePlace>;
 /** Its place, and where it stands among the Pages there: a lower one is further up. */
 export const pageSpot = pagePlace.extend({ position: z.number() });
 export type PageSpot = z.infer<typeof pageSpot>;
-
-/** One emoji. */
-export const pageIcon = z
-  .string()
-  .max(maxPageIcon)
-  .regex(/^\p{RGI_Emoji}$/v, { error: "An icon is one emoji" });
 
 /** At most so many letters of a block are its words. */
 export const mostWordsOfPart = 80;

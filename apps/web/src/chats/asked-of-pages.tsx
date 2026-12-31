@@ -4,6 +4,7 @@
 import { capitalized } from "../words.ts";
 import {
   attachmentNameFrom,
+  drawnIcon,
   imageTypeOf,
   loomToolAsked,
   pageIdFrom,
@@ -28,10 +29,12 @@ import {
 import { inFigures, listed, t } from "@loom/language";
 import { linesIn, pictureLinesIn } from "@loom/pages";
 import { use, type ComponentProps, type ReactNode } from "react";
+import { Around } from "../around.tsx";
 import { Markdown } from "../code/markdown.tsx";
 import { PhotoServerContext } from "../photos/photo-server.ts";
 import { CoverSample } from "../pages/cover-strip.tsx";
 import { AskedLook } from "../pages/look-words.tsx";
+import { PickedIcon } from "../pages/page-icon.tsx";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { LoomToolSubject } from "./loom-tool-line.tsx";
 
@@ -130,6 +133,10 @@ function AskedCover({ cover }: { cover: NonNullable<AskedCover> | null }) {
   );
 }
 
+/** An icon Claude asks for, in a line. What is none will be refused, and stands as it was given. */
+const AskedIcon = ({ icon }: { icon: string }) =>
+  drawnIcon(icon) ? <PickedIcon icon={icon} className="inline size-4 align-text-bottom" /> : icon;
+
 /** A piece for each Page; null for a call that doesn't fit, which will be refused. */
 function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNode[] | null {
   const read = <Name extends LoomToolName>(name: Name) => loomToolAsked(name, input);
@@ -152,7 +159,7 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
           }) => (
             <>
               <p className="font-medium text-strong">
-                {icon} {pageTitle({ title })}
+                {icon && <AskedIcon icon={icon} />} {pageTitle({ title })}
                 {where !== undefined && <Where word="in" place={where} />}
               </p>
               {block && <p>{t("blocks.aBlock")}</p>}
@@ -182,7 +189,13 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
             {title !== undefined && <p>{t("chats.asked.newTitle", { title })}</p>}
             {icon !== undefined && (
               <p>
-                {icon === null ? t("chats.asked.withoutIcon") : t("chats.asked.newIcon", { icon })}
+                {icon === null ? (
+                  t("chats.asked.withoutIcon")
+                ) : (
+                  <Around text={(shown) => t("chats.asked.newIcon", { icon: shown })}>
+                    <AskedIcon icon={icon} />
+                  </Around>
+                )}
               </p>
             )}
             {cover !== undefined && <AskedCover cover={cover} />}

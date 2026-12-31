@@ -7,6 +7,7 @@ import { Button } from "@loom/ui/components/button";
 import { toast } from "@loom/ui/components/sonner";
 import { copyText } from "../shell/copy-text.ts";
 import { PageSection } from "../shell/page.tsx";
+import { iconInWords } from "./icon-words.ts";
 import { useLinkNames } from "./linked.ts";
 import { removeUndelivered } from "./unsent.ts";
 import { useUnsent } from "./unsent-store.ts";
@@ -65,7 +66,7 @@ function nameOfChange(change: NamedChange): string {
     case "icon":
       return change.icon === null
         ? t("pages.unsent.iconRemoved")
-        : t("pages.unsent.icon", { icon: change.icon });
+        : t("pages.unsent.icon", { icon: iconInWords(change.icon) });
     case "deletion":
       return t("pages.unsent.deletion");
     case "other":

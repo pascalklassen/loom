@@ -20,7 +20,7 @@ import { cn } from "@loom/ui/lib/class-names";
 import { ledBy, weekdays } from "@loom/ui/lib/month";
 import { Plus } from "lucide-react";
 import { use, useLayoutEffect, useRef, type PointerEvent, type KeyboardEvent } from "react";
-import { Emoji } from "../pages/page-icon.tsx";
+import { RowIcon } from "../pages/page-icon.tsx";
 import type { MonthProps } from "./month-parts.tsx";
 import { NewRowTitle } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
@@ -314,7 +314,7 @@ export function BarRow({
         title={[pageTitle(row), ...facts].join(", ")}
         className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-xs outline-none after:absolute after:inset-0 after:rounded-md hover:after:bg-accent focus-visible:after:ring-2 focus-visible:after:ring-ring"
       >
-        {row.icon && <Emoji>{row.icon}</Emoji>}
+        {row.icon && <RowIcon icon={row.icon} />}
         <span className="max-w-full shrink-0 truncate font-medium text-strong">
           {pageTitle(row)}
         </span>
@@ -384,7 +384,7 @@ function DayRow({
         )}
       >
         <span className="flex items-baseline gap-1 text-xs font-medium text-strong">
-          {row.icon && <Emoji>{row.icon}</Emoji>}
+          {row.icon && <RowIcon icon={row.icon} />}
           <span className="truncate">{pageTitle(row)}</span>
         </span>
         {facts.length > 0 && (

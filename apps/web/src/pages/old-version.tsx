@@ -23,6 +23,7 @@ import { versionQuery, versionsQuery } from "./history-query.ts";
 import { PageOfTextContext } from "./linked.ts";
 import { ChangedLooks } from "./look-words.tsx";
 import { MarkedText, MarkedWords } from "./marked-text.tsx";
+import { PickedIcon } from "./page-icon.tsx";
 import { InItsLook } from "./page-look.tsx";
 import { pageWidest, pageWidth } from "./page-width.ts";
 import { ReloadNote } from "./reload-note.tsx";
@@ -243,14 +244,26 @@ export function IconThen({
   if (was === is) {
     return (
       <p className={cn("-ml-2 text-page-icon text-muted-foreground", place)}>
-        {is ?? <Sign aria-hidden className="size-11 stroke-1" />}
+        {is === null ? (
+          <Sign aria-hidden className="size-11 stroke-1" />
+        ) : (
+          <PickedIcon icon={is} className="size-11" />
+        )}
       </p>
     );
   }
   return (
     <p className="-ml-2 flex text-page-icon">
-      {was && <del className={cn("page-change", place)}>{was}</del>}
-      {is && <ins className={cn("page-change", place)}>{is}</ins>}
+      {was && (
+        <del className={cn("page-change", place)}>
+          <PickedIcon icon={was} className="size-11" />
+        </del>
+      )}
+      {is && (
+        <ins className={cn("page-change", place)}>
+          <PickedIcon icon={is} className="size-11" />
+        </ins>
+      )}
     </p>
   );
 }

@@ -115,6 +115,15 @@ const themeSide = z
     tagBlue: colour,
     tagPurple: colour,
     tagPink: colour,
+    /** One of Loom's own icons, of a Page or a callout, that the person gave this colour. */
+    iconRed: colour,
+    iconOrange: colour,
+    iconYellow: colour,
+    iconGreen: colour,
+    iconTeal: colour,
+    iconBlue: colour,
+    iconPurple: colour,
+    iconPink: colour,
     /** The Projects' marks. */
     project1: colour,
     project2: colour,

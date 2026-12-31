@@ -3,6 +3,7 @@
 // is laid over it, holds Loom's own.
 
 import { readFileSync } from "node:fs";
+import { optionColours } from "@loom/contract";
 import { describe, expect, test } from "vitest";
 import { contrastRatio, linearSrgbOf, over, toHex, type LinearRgb } from "../lib/colour.ts";
 import {
@@ -181,6 +182,16 @@ describe.each(sidesOfThemes)("$name, $side", ({ theme: whole, side, tokens, code
       expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3);
     },
   );
+
+  // An icon says something by its shape, wherever a Page's name stands.
+  test.each(
+    optionColours.flatMap((colour) =>
+      [...rowSurfaces, "muted"].map((on) => [`icon-${colour}`, on] as const),
+    ),
+  )("--%s stands out from --%s", (name, under) => {
+    const ratio = contrastRatio(linearSrgbOf(theme.get(name)!), linearSrgbOf(theme.get(under)!));
+    expect(ratio, `${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3);
+  });
 
   // Lines cross, so each of them has to differ from every other one.
   test("what a chart draws can be told apart, also by someone who is colour blind", () => {

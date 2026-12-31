@@ -1,7 +1,7 @@
 // A Page as it is drawn for a picture of it: the Page alone, in its look, only to read. The
 // window that takes the picture is picture-main.tsx's.
 
-import { databaseOf, pageTitle, type Page } from "@loom/contract";
+import { databaseOf, emojiIn, pageTitle, type Page } from "@loom/contract";
 import { cn } from "@loom/ui/lib/class-names";
 import type { Node } from "@tiptap/pm/model";
 import { DatabaseRows } from "../databases/database-rows.tsx";
@@ -49,7 +49,7 @@ export function PagePicture({
             <div
               className={cn(
                 "flex flex-col gap-4",
-                cover && page.icon !== null && "relative -mt-12",
+                cover && emojiIn(page.icon) !== null && "relative -mt-12",
               )}
             >
               <IconThen was={page.icon} is={page.icon} database={page.database} />

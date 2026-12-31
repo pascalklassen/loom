@@ -17,7 +17,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { use, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { notText } from "../find/drawn-text.ts";
-import { Emoji } from "../pages/page-icon.tsx";
+import { RowIcon } from "../pages/page-icon.tsx";
 import { useBroken } from "./broken-formula.tsx";
 import { ColumnName, columnMark, TitleName, widthStyle, type Resize } from "./column-name.tsx";
 import type { OpenDatabase } from "./database-query.ts";
@@ -566,7 +566,7 @@ function RowTitle({ row, sub }: { row: Page; sub: SubItems | null }) {
         title={pageTitle(row)}
         className="flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 font-medium text-strong outline-none focus-visible:ring-2 focus-visible:ring-ring in-data-wraps:items-start in-data-wraps:py-1.25 touch:min-h-11"
       >
-        {row.icon && <Emoji>{row.icon}</Emoji>}
+        {row.icon && <RowIcon icon={row.icon} />}
         <span className={cn("truncate", wrapping)}>{pageTitle(row)}</span>
         <FoldedAway row={row} sub={sub} />
       </RowLink>

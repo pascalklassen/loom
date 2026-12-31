@@ -17,7 +17,7 @@ import { resize, settled } from "@loom/ui/lib/motion";
 import { FoldHorizontal, Plus } from "lucide-react";
 import { use, useLayoutEffect, useRef, type ReactNode } from "react";
 import { notText } from "../find/drawn-text.ts";
-import { Emoji } from "../pages/page-icon.tsx";
+import { RowIcon } from "../pages/page-icon.tsx";
 import { isNewIn, NewRowTitle } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
@@ -276,7 +276,7 @@ function Card({
           className="flex min-w-0 flex-1 flex-col gap-0.5 py-1 outline-none after:absolute after:inset-0 after:rounded-lg hover:after:bg-accent focus-visible:after:ring-2 focus-visible:after:ring-ring"
         >
           <span className="flex items-baseline gap-2 font-medium wrap-anywhere text-strong">
-            {row.icon && <Emoji>{row.icon}</Emoji>}
+            {row.icon && <RowIcon icon={row.icon} />}
             {pageTitle(row)}
           </span>
           {facts.length > 0 && (

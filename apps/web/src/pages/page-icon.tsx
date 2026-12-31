@@ -1,7 +1,24 @@
-// A Page's icon in a list, a row or the way to it: its emoji, or a plain sign.
+// A Page's icon wherever it stands: the emoji or the icon of Loom's own that was picked, or a
+// plain sign.
 
+import { drawnIcon, emojiIn, type OptionColour } from "@loom/contract";
+import { cn } from "@loom/ui/lib/class-names";
 import { Blocks, Database, FileText } from "lucide-react";
+import { drawnIcons } from "./drawn-icons.ts";
 
+/** These win over the colour that a row, a menu or a button gives its signs. */
+export const iconColours: Record<OptionColour, string> = {
+  red: "text-icon-red!",
+  orange: "text-icon-orange!",
+  yellow: "text-icon-yellow!",
+  green: "text-icon-green!",
+  teal: "text-icon-teal!",
+  blue: "text-icon-blue!",
+  purple: "text-icon-purple!",
+  pink: "text-icon-pink!",
+};
+
+/** Before a name, in a list, a row or the way to it. */
 export function PageIcon({
   icon,
   database = false,
@@ -11,19 +28,36 @@ export function PageIcon({
   database?: boolean | undefined;
   block?: boolean | undefined;
 }) {
-  if (icon !== null) return <Emoji>{icon}</Emoji>;
+  if (icon !== null) return <RowIcon icon={icon} />;
   if (block) return <Blocks aria-hidden />;
   return database ? <Database aria-hidden /> : <FileText aria-hidden />;
 }
 
-/** An emoji as large as the other signs beside a name. */
-export function Emoji({ children }: { children: string }) {
+/** One that was picked, as large as the other signs beside a name. */
+export function RowIcon({ icon }: { icon: string }) {
+  if (emojiIn(icon) === null) return <PickedIcon icon={icon} className="size-4 shrink-0" />;
   return (
     <span
       aria-hidden
       className="flex size-4 shrink-0 items-center justify-center text-row leading-none"
     >
-      {children}
+      {icon}
     </span>
   );
+}
+
+/** One that was picked, by itself: an emoji is as large as the text it stands in. */
+export function PickedIcon({
+  icon,
+  className,
+}: {
+  icon: string;
+  /** Of one of Loom's own: its size, where what holds it doesn't say. */
+  className?: string;
+}) {
+  if (emojiIn(icon) !== null) return icon;
+  const drawn = drawnIcon(icon);
+  // One that this Loom doesn't know has the plain sign.
+  const Sign = drawn ? drawnIcons[drawn.name] : FileText;
+  return <Sign aria-hidden className={cn(drawn?.colour && iconColours[drawn.colour], className)} />;
 }

@@ -4,6 +4,7 @@
 // (copied-page.ts).
 
 import {
+  emojiIn,
   linkedFilePath,
   rowsIn,
   type DatabaseSetup,
@@ -103,7 +104,8 @@ export function pageWritten(
   const pageOf: PageOf = (id) => link({ kind: "page", id });
   const said = (write: () => string): string => forThePerson(db, write);
 
-  const icon = page.icon === null ? "" : `${page.icon} `;
+  const emoji = emojiIn(page.icon);
+  const icon = emoji === null ? "" : `${emoji} `;
   const blocks: Block[] = [title(icon + said(() => titleInWords(page)))];
   const holder = page.parentId === null ? null : databaseOf(page.parentId);
   if (holder) {

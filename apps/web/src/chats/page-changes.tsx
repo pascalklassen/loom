@@ -21,7 +21,7 @@ import { use, useMemo, type ReactNode } from "react";
 import { FolderPath } from "../files/folder-path.tsx";
 import { CoverSample } from "../pages/cover-strip.tsx";
 import { ChangedLook, partsOf } from "../pages/look-words.tsx";
-import { PageIcon } from "../pages/page-icon.tsx";
+import { PageIcon, PickedIcon } from "../pages/page-icon.tsx";
 import { PageOfTextContext } from "../pages/linked.ts";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { MarkedText, MarkedWords } from "../pages/marked-text.tsx";
@@ -556,8 +556,16 @@ function ChangedIcon({ was, is }: { was: string | null; is: string | null }) {
   return (
     <p className="text-chat">
       <span className="text-muted-foreground">{t("chats.changed.icon")} </span>
-      {was && <del className="page-change">{was}</del>}
-      {is && <ins className="page-change">{is}</ins>}
+      {was && (
+        <del className="page-change">
+          <PickedIcon icon={was} className="inline size-4 align-text-bottom" />
+        </del>
+      )}
+      {is && (
+        <ins className="page-change">
+          <PickedIcon icon={is} className="inline size-4 align-text-bottom" />
+        </ins>
+      )}
     </p>
   );
 }

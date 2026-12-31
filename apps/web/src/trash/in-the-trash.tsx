@@ -9,6 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Database, FileText } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { backupDay } from "../backups/backup-words.ts";
+import { PickedIcon } from "../pages/page-icon.tsx";
 import { ProjectMark } from "../projects/project-mark.tsx";
 import { Page } from "../shell/page.tsx";
 import { useKnown } from "../shell/trail.ts";
@@ -58,7 +59,11 @@ export function InTheTrash({
       <div className="flex flex-col gap-2">
         {page ? (
           <span aria-hidden className="flex text-page-title leading-none [&>svg]:size-8">
-            {page.icon ?? <Sign className="text-muted-foreground" />}
+            {page.icon === null ? (
+              <Sign className="text-muted-foreground" />
+            ) : (
+              <PickedIcon icon={page.icon} />
+            )}
           </span>
         ) : (
           entry.kind === "project" && <ProjectMark project={entry.project} size="page" />

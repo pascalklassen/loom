@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 import { PageOfTextContext } from "../pages/linked.ts";
 import { MarkedText } from "../pages/marked-text.tsx";
 import { useOpening } from "../pages/opening-query.ts";
-import { Emoji } from "../pages/page-icon.tsx";
+import { RowIcon } from "../pages/page-icon.tsx";
 import { NewRowTitle } from "./new-row.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
@@ -105,7 +105,7 @@ function Post({
           className="-mx-2 -my-1 flex min-w-0 flex-1 flex-col gap-1 rounded-lg px-2 py-1 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="flex items-baseline gap-2 text-workspace-title wrap-anywhere text-strong">
-            {row.icon && <Emoji>{row.icon}</Emoji>}
+            {row.icon && <RowIcon icon={row.icon} />}
             {title}
           </span>
           {facts.length > 0 && (

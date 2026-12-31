@@ -69,6 +69,7 @@ import {
   changeType,
   giveTypeBack,
   press,
+  addOtherSide,
   removeProperty,
   restoreProperty,
   takeBack,
@@ -246,14 +247,16 @@ const answers = new Map<string, Answer>(
       [
         orpc.database.addProperty.mutationKey(),
         (client, input) => {
-          const { databaseId, name, type, formula, linksTo, single } = input as {
+          const { databaseId, name, type, formula, linksTo, single, mirrors } = input as {
             databaseId: string;
             name?: string;
             type: PropertyType;
             formula?: string;
             linksTo?: string;
             single?: boolean;
+            mirrors?: string;
           };
+          if (mirrors !== undefined) return addOtherSide(client, { databaseId, mirrors });
           const known = client.getQueryData(databaseQuery(databaseId).queryKey)!.setup;
           const property: Property = {
             id: crypto.randomUUID(),

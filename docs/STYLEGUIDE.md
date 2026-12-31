@@ -780,7 +780,9 @@ no Save button and nothing that says "saved".
   same three. Its one caption stands under it in secondary text and is its `alt`.
   A click shows it large in a dialog.
 - A file is a line on the sidebar's tone: sign, name, size. A PDF opens in the
-  browser, anything else is saved.
+  browser, anything else is saved. A video or a sound plays over its line with the browser's
+  own controls, never by itself; one the browser can't play has its line alone. So it is
+  too in a chat, on paper and in a picture of the Page.
 - Both stand in the text as soon as they are added. A line shows how far one is
   sent once that takes over a second, and what waits for a connection says "Not
   sent yet". What Loom or this device refuses has a line under it, "Not sent", with
@@ -1019,6 +1021,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   focus once such a line was added. A line without words yet counts for nothing. The day a
   Date is compared with is a button that says all of it, never "Tomorrow", and opens the panel
   of a row's day (`DayAsked`).
+- A link that leads to one Database has "Show in Topics too" in its panel, a `Switch` under its
+  limits. The other side is then a Property there, called after the Database that links, and
+  is filled in as any link is. Its own panel has its name, and a line that says where its Pages
+  come from in place of type and limits. Until the rows that link are known, its values are "…"
+  and can't be changed.
 - The titles can be asked about and sorted by as any Text, by their column's name. They stand
   first where a line is added.
 - Totals are a line under the table, each under its column: a caption for what it is, then

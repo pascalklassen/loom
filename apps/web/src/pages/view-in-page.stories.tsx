@@ -7,6 +7,7 @@ import { intoTheTrash } from "../../.storybook/database-answers.ts";
 import {
   body,
   dragging,
+  hasMadeRoom,
   known,
   phone,
   rowTitles,
@@ -875,7 +876,7 @@ export const RowDraggedInAPage = meta.story({
     const row = (name: string) => canvas.getByRole("rowheader", { name }).closest("tr")!;
     const drag = dragging(row(mended), row(pruned), { y: 3 });
     await drag.over();
-    await waitFor(() => expect(row(pruned)).toHaveAttribute("data-line", "start"));
+    await hasMadeRoom(row(pruned));
     drag.drop();
     await waitFor(() => expect(rowTitles(canvas).slice(0, 2)).toEqual([mended, pruned]));
     await becomes(loaded, before, aView, after);

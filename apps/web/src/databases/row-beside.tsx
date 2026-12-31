@@ -1,4 +1,4 @@
-// A row beside its list, in the panel a chat has: its page, whole, with the way to the next
+// A row beside its list, in the panel a chat has, or over it in the center: its page, whole, with the way to the next
 // row and the one before, so that a list is gone through without leaving it. What is done
 // to it there counts as done at its place in the list, where it stays meanwhile.
 
@@ -12,15 +12,27 @@ import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { useSettings } from "../settings/settings-query.ts";
 import { pageLink } from "../shell/links.ts";
 import { pageScroller } from "../pages/page-find.tsx";
+import { CenterPlace } from "../shell/center-place.tsx";
 import { SidePlace } from "../shell/side-place.tsx";
+import { useWideScreen } from "../shell/use-wide-screen.ts";
 import { isUnfocused } from "../unfocused.ts";
 import { tellsWhereOneIs } from "./at-view.ts";
 import { titleIn } from "./new-row.tsx";
-import { besideMark, closeRow, placeOf, stepRow, useOrders, type RowPlace } from "./rows-beside.ts";
+import { OpeningMenu } from "./opening-menu.tsx";
+import {
+  besideMark,
+  closeRow,
+  placeOf,
+  stepRow,
+  useOrders,
+  type BesideOpening,
+  type RowPlace,
+} from "./rows-beside.ts";
 
 export function RowBeside({
   page,
   row,
+  opens,
   ask,
   menu,
   children,
@@ -28,6 +40,8 @@ export function RowBeside({
   /** The Page its list stands on. */
   page: Page;
   row: Page;
+  /** Beside its list, or over it. */
+  opens: BesideOpening;
   /** Opens a chat about the row. */
   ask: () => void;
   /** Its "…". */
@@ -37,23 +51,34 @@ export function RowBeside({
   const router = useRouter();
   const orders = useOrders();
   const place = placeOf(row.id, orders);
-  const body = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    // The next one starts at its top.
-    body.current!.scrollTop = 0;
-  }, [row.id]);
-  useFocusWith(row.id, place?.next ?? place?.previous, body);
+  const wide = useWideScreen();
+  const Place = opens === "center" ? CenterPlace : SidePlace;
   const open = t("databases.beside.openNamed", { title: pageTitle(row) });
   return (
     <div {...besideMark(row.id)} {...tellsWhereOneIs} className="contents">
-      <SidePlace
+      <Place
         of="row"
         title={whereItIs(place)}
         close={() => closeRow(router, page)}
-        actions={
+        lead={
           <>
+            {/* On a phone it has the whole screen already. */}
+            {wide && (
+              <>
+                <Button variant="ghost" size="icon-sm" asChild>
+                  <Link {...pageLink(row)} aria-label={open} title={t("databases.beside.open")}>
+                    <Maximize2 />
+                  </Link>
+                </Button>
+                <OpeningMenu page={page} row={row} now={opens} />
+              </>
+            )}
             <Step by={-1} to={place?.previous} />
             <Step by={1} to={place?.next} />
+          </>
+        }
+        actions={
+          <>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -63,25 +88,42 @@ export function RowBeside({
             >
               <Sparkles />
             </Button>
-            {/* On a phone it has the whole screen already. */}
-            <Button variant="ghost" size="icon-sm" asChild className="max-md:hidden">
-              <Link {...pageLink(row)} aria-label={open} title={t("databases.beside.open")}>
-                <Maximize2 />
-              </Link>
-            </Button>
             {menu}
           </>
         }
       >
-        <div
-          ref={body}
-          data-page-column=""
-          tabIndex={-1}
-          className="isolate min-h-0 flex-1 scroll-room-0 overflow-y-auto outline-none"
-        >
+        <Body rowId={row.id} another={place?.next ?? place?.previous}>
           {children}
-        </div>
-      </SidePlace>
+        </Body>
+      </Place>
+    </div>
+  );
+}
+
+function Body({
+  rowId,
+  another,
+  children,
+}: {
+  rowId: string;
+  /** Where the list goes on if this one is deleted. */
+  another: string | undefined;
+  children: ReactNode;
+}) {
+  const body = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The next one starts at its top.
+    body.current!.scrollTop = 0;
+  }, [rowId]);
+  useFocusWith(rowId, another, body);
+  return (
+    <div
+      ref={body}
+      data-page-column=""
+      tabIndex={-1}
+      className="isolate min-h-0 flex-1 scroll-room-0 overflow-y-auto outline-none"
+    >
+      {children}
     </div>
   );
 }
@@ -158,9 +200,10 @@ function bringInSight(title: HTMLElement, beside: HTMLElement): void {
   const page = pageScroller(title);
   const { scrollLeft } = page;
   const { left } = title.getBoundingClientRect();
-  const isInSight =
-    left >= page.getBoundingClientRect().left &&
-    left + enough <= beside.getBoundingClientRect().left;
+  const seen = page.getBoundingClientRect();
+  // One in the center lies over the Page anywhere, and takes no room from it.
+  const end = beside.matches("[role=dialog]") ? seen.right : beside.getBoundingClientRect().left;
+  const isInSight = left >= seen.left && left + enough <= end;
   title.scrollIntoView({ block: "nearest", inline: "nearest" });
   if (isInSight) page.scrollLeft = scrollLeft;
 }

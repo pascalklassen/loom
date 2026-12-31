@@ -526,6 +526,20 @@ test("Claude makes a calendar show a week with its hours", async () => {
   expect(await no([{ view: "Table", calendar: { step: "week" } }])).toContain("“calendar”");
 });
 
+test("Claude says how the rows of a View open", async () => {
+  const { chat, databaseId, view, call } = await yard("Dinghies");
+  const no = async (views: Views) => refused(chat, ...call(views));
+  expect(view("Table")?.opens).toBeNull();
+  await did(chat, "read", { page: databaseId });
+  await did(chat, ...call([{ view: "Table", opens: "center" }]));
+  await vi.waitFor(() => expect(view("Table")?.opens).toBe("center"));
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain("a row opens in the center");
+  await did(chat, ...call([{ view: "Table", opens: null }]));
+  await vi.waitFor(() => expect(view("Table")?.opens).toBeNull());
+  expect(await no([{ name: "Sums", layout: "figures", opens: "page" }])).toContain("`opens`");
+});
+
 test("Claude makes a timeline from one Date to another", async () => {
   const { chat, databaseId, idOf, view, call } = await yard("Ketches");
   const no = async (views: Views) => refused(chat, ...call(views));

@@ -406,7 +406,7 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
 - What goes with a page opens beside it, in `SidePlace`
   (`apps/web/src/shell/side-place.tsx`): a panel as high as the window, with a hairline before
   it and no shadow. Its head is as high as the top bar, which ends at the panel: "»" closes it,
-  then come its name and, at the end, its own buttons; on a phone Close is an "✕" at the end.
+  then come its name and, at the end, its own buttons, though a row has some before its name; on a phone Close is an "✕" at the end.
   It leaves the page the larger part, and a list half, until the person drags its edge
   (`WidthEdge`), and never less than 30%; the width is kept on the device. In Code it is
   the chat Ask Claude opens, in the right sidebar's place; its sections come
@@ -1255,13 +1255,26 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   touch screen, and where the title can't be changed, it opens the row. The row stands in the
   panel a chat has, and nothing in the list moves: only for a card that starts under
   the panel, as in a gallery, does the page go sideways. The list marks it as
-  chosen and keeps it in sight. Over the row stand its place, "2 of 10", the arrows to the row
-  before and the next one (`Alt+K`, `Alt+J`), Ask Claude, "Open as a page", its "…" and Close.
+  chosen and keeps it in sight. Over the row stand, from the start, "Open as a page", "How it
+  opens", the arrows to the row before and the next one (`Alt+K`, `Alt+J`) and its place, "2 of
+  10"; at the end Ask Claude and its "…".
   The steps follow the View as it stands, column by column on a board and without what is
   folded. A row that doesn't fit the View any more says so in place of its number, and stays until
   the person has gone on. Esc closes it and gives the focus back to its title; a press on that
   while the row shows does nothing. Each layout takes `RowLink` for this. A row
   that is a Database itself, and one in a View inside such a panel, opens as a page.
+- A row opens in one of three ways, each with its sign (`OpeningSign`): "Side panel", "Centered" and
+  "Full page". Each View has its own, in "Open rows" of its "…"; until the person picks one it is
+  the usual one of the layout (`usualOpening`): centered in a calendar and a gallery, a page in a
+  View that a Custom block draws, else the side panel. Over an open row, "How it opens"
+  (`OpeningMenu`) turns that one alone, or opens it in a new tab, which is a new window in the
+  desktop app; "Always in “Board”" in it sets the View's. A phone has no such button: there a row
+  covers the list either way.
+- Centered (`CenterPlace`), a row lies over the whole window, 60rem wide at most, with the page
+  dimmed around it. Its head is that of the side panel, with an "✕" at its end. Esc, "✕" and a
+  press beside it close it. A menu or a panel that is open over it closes first.
+- In a calendar, a timeline and a gallery a new row opens as the View's rows do once Enter has kept its
+  title. In a table, a list and on a board it doesn't: there the next one is typed.
 - A row is a hairline and `h-list-row`. Its title is the way to it. The titles
   stay in sight at the left, "+" and a row's "…" at the right, the names of the
   Properties at the top; what scrolls goes on under them, and a line sets the titles

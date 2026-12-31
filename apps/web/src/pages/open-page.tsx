@@ -1,7 +1,7 @@
 // A Page, open: its title and its text, both typed where they stand and kept
 // by themselves. `PageSync` keeps this window's copy the same as the server's;
 // what changes elsewhere shows as it happens. Its history opens beside it, or a chat
-// about it, or a row of a list on it. A Database has its rows in the text's place, and a row its Properties under
+// about it, or a row of a list on it, which can also open over it in the center. A Database has its rows in the text's place, and a row its Properties under
 // the title; then come the Workspaces started from it.
 
 import { directlyIn, type Page, type PageSnapshot } from "@loom/contract";
@@ -19,11 +19,17 @@ import { DatabaseRows } from "../databases/database-rows.tsx";
 import { MakeItADatabase } from "../databases/make-it-a-database.tsx";
 import { RowBeside } from "../databases/row-beside.tsx";
 import { RowProperties, usePropertiesKnown } from "../databases/row-properties.tsx";
-import { openRow, RowsBeside, type PlaceBeside } from "../databases/rows-beside.ts";
+import {
+  openRow,
+  RowsBeside,
+  type BesideOpening,
+  type PlaceBeside,
+} from "../databases/rows-beside.ts";
 import { toNewRow } from "../databases/new-row-button.tsx";
 import { useShownPassage } from "../palette/passage-to-show.ts";
 import { PrintedPage } from "../print/printed-page.tsx";
 import { useProjects } from "../projects/projects-query.ts";
+import { Center } from "../shell/center-place.tsx";
 import { Note } from "../shell/note.tsx";
 import type { PageSearch } from "../search.ts";
 import { TopBarEnd } from "../shell/top-bar.tsx";
@@ -59,7 +65,7 @@ import { useUnsent } from "./unsent-store.ts";
 import { UnsentWords } from "./unsent-words.tsx";
 import { WithSide } from "./with-side.tsx";
 
-export function OpenPage({ pageId, history, view, chat, row }: { pageId: string } & PageSearch) {
+export function OpenPage({ pageId, ...search }: { pageId: string } & PageSearch) {
   const projects = useProjects();
   const pages = usePages();
   const trash = useTrash();
@@ -75,14 +81,21 @@ export function OpenPage({ pageId, history, view, chat, row }: { pageId: string 
   if (!page || !projects.some(({ id }) => id === page.projectId)) {
     return <GonePage pageId={pageId} />;
   }
-  return <WithWhatIsBeside page={page} history={history} view={view} chat={chat} row={row} />;
+  return <WithWhatIsBeside page={page} {...search} />;
 }
 
 /**
  * The Page, and beside it its history, a row of a list on it or a chat, once one is open, or
  * an old Version over it.
  */
-function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Page } & PageSearch) {
+function WithWhatIsBeside({
+  page,
+  history,
+  view,
+  chat,
+  row: rowId,
+  rowIn,
+}: { page: Page } & PageSearch) {
   const wide = useWideScreen();
   const asking = usePageChat(page);
   const [showsCode, setShowsCode] = useState(false);
@@ -90,11 +103,16 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
   // One in the Trash shows again once it is back.
   const row =
     history === undefined ? rows?.find(({ id }) => id === rowId && id !== page.id) : undefined;
+  /** A phone has no room around it: it covers the Page there as one beside it does. */
+  const centered = row !== undefined && wide && rowIn === "center";
   const chatShows = chat !== undefined && history === undefined && !row;
   const router = useRouter();
   const shown = row?.id;
   const beside = useMemo(
-    (): PlaceBeside => ({ shown, open: (id, viewId) => openRow(router, page, id, viewId) }),
+    (): PlaceBeside => ({
+      shown,
+      open: (id, viewId, opens) => openRow(router, page, id, viewId, opens),
+    }),
     [router, page, shown],
   );
   const version = typeof history === "number" ? history : undefined;
@@ -104,21 +122,19 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
       over={version !== undefined && <OldVersion key={version} page={page} versionId={version} />}
       // On a phone the list is a step of its own, before the Version.
       side={
-        row ? (
-          <RowInCard page={page} row={row} />
-        ) : history === undefined ? (
-          chatShows && (
-            <SideChat
-              checkout={asking.checkout}
-              chat={chat}
-              turnTo={asking.turnTo}
-              started={asking.show}
-              close={asking.close}
-            />
-          )
-        ) : (
-          (wide || !version) && <PageHistory page={page} chosen={version} />
-        )
+        row
+          ? !centered && <RowInCard page={page} row={row} opens="side" />
+          : history === undefined
+            ? chatShows && (
+                <SideChat
+                  checkout={asking.checkout}
+                  chat={chat}
+                  turnTo={asking.turnTo}
+                  started={asking.show}
+                  close={asking.close}
+                />
+              )
+            : (wide || !version) && <PageHistory page={page} chosen={version} />
       }
     >
       <TopBarEnd>
@@ -134,12 +150,12 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
         <PageMenu
           page={page}
           historyShows={history !== undefined}
-          coversEnd={chatShows || row !== undefined}
+          coversEnd={chatShows || (row !== undefined && !centered)}
           code={page.block && { shows: showsCode, show: setShowsCode }}
         />
       </TopBarEnd>
       <FindInPage pageId={page.id}>
-        {!chatShows && !row && <OutlineLines pageId={page.id} />}
+        {!chatShows && (!row || centered) && <OutlineLines pageId={page.id} />}
         <AskClaude value={asking.ask}>
           <RowsBeside value={beside}>
             {/* It starts anew as it becomes a Database, or none again: another thing to write in. */}
@@ -154,15 +170,20 @@ function WithWhatIsBeside({ page, history, view, chat, row: rowId }: { page: Pag
           </RowsBeside>
         </AskClaude>
       </FindInPage>
+      {centered && (
+        <Center>
+          <RowInCard page={page} row={row} opens="center" />
+        </Center>
+      )}
     </WithSide>
   );
 }
 
 /**
- * A row beside its list. A chat about it, and its history, stand beside its own page, and
+ * A row beside its list, or over it. A chat about it, and its history, stand beside its own page, and
  * closing them leads back here.
  */
-function RowInCard({ page, row }: { page: Page; row: Page }) {
+function RowInCard({ page, row, opens }: { page: Page; row: Page; opens: BesideOpening }) {
   const asking = usePageChat(row);
   /** The Custom block whose code shows. */
   const [codeOf, setCodeOf] = useState<string | null>(null);
@@ -172,6 +193,7 @@ function RowInCard({ page, row }: { page: Page; row: Page }) {
     <RowBeside
       page={page}
       row={row}
+      opens={opens}
       ask={() => asking.ask()}
       menu={
         <PageMenu

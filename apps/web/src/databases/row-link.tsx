@@ -1,21 +1,21 @@
-// The way to a row from a View: a press opens it beside its list, where there is a place
-// for that, and else as a page. The address is that of its page, so a press with Ctrl, or
+// The way to a row from a View: a press opens it beside its list or over it, as the View says,
+// where there is a place for that, and else as a page. The address is that of its page, so a press with Ctrl, or
 // "Copy link address", is about that. In a table a press on a title types it, as one on any
 // other value there does, and "Open" at the end of its cell opens the row.
 
-import { pageTitle, type Page } from "@loom/contract";
+import { pageTitle, type Page, type RowOpening } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { touchSized } from "@loom/ui/lib/touch";
-import { Link } from "@tanstack/react-router";
-import { PanelRight } from "lucide-react";
+import { Link, useRouter } from "@tanstack/react-router";
 import { use, type MouseEvent, type ReactNode } from "react";
 import { notText } from "../find/drawn-text.ts";
 import { pageLink } from "../shell/links.ts";
 import { titleMark } from "./new-row.tsx";
+import { OpeningSign } from "./opening-sign.tsx";
 import { useRename } from "./rename-row.tsx";
-import { RowsBeside } from "./rows-beside.ts";
+import { RowsBeside, RowsOpen } from "./rows-beside.ts";
 import { usePicking } from "./selected-rows.tsx";
 
 /** How the row that shows beside its list is marked in it. */
@@ -28,16 +28,27 @@ const shownAs = {
 /** For a `Link` to a row that isn't its title there. */
 export function useWayToRow(row: Page) {
   const beside = use(RowsBeside);
+  const opens = use(RowsOpen);
   return {
     ...pageLink(row),
     onClick: (event: MouseEvent<HTMLAnchorElement>) => {
       // A Database has rows of its own, which need the room.
-      if (!beside || row.database || event.button !== 0) return;
+      if (!beside || opens === "page" || row.database || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       const view = event.currentTarget.closest<HTMLElement>("[data-view-frame]");
-      beside.open(row.id, view?.dataset["viewFrame"] ?? null);
+      beside.open(row.id, view?.dataset["viewFrame"] ?? null, opens);
     },
+  };
+}
+
+/** The same without a link: opens a row of a View as its rows open. */
+export function useOpenRow(viewId: string, opens: RowOpening): (row: Page) => void {
+  const beside = use(RowsBeside);
+  const router = useRouter();
+  return (row) => {
+    if (beside && opens !== "page" && !row.database) beside.open(row.id, viewId, opens);
+    else void router.navigate(pageLink(row));
   };
 }
 
@@ -94,6 +105,7 @@ export function RowLink({
 /** Opens a row of a table under the pointer, where a press on its title types it. */
 export function OpenRow({ row }: { row: Page }) {
   const way = useWayToRow(row);
+  const opens = use(RowsBeside) && !row.database ? use(RowsOpen) : "page";
   if (!useRename(row)) return null;
   return (
     <span className="mr-1 hidden shrink-0 group-hover/row:flex touch:hidden">
@@ -107,7 +119,7 @@ export function OpenRow({ row }: { row: Page }) {
           draggable={false}
           aria-label={t("databases.view.openRow", { row: pageTitle(row) })}
         >
-          <PanelRight />
+          <OpeningSign opens={opens} />
           {t("common.open")}
         </Link>
       </Button>

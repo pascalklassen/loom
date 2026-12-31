@@ -397,6 +397,7 @@ test("a new Database has one table that shows its Properties", () => {
         tiles: [],
         block: null,
         colours: [],
+        opens: null,
       },
     ],
   });

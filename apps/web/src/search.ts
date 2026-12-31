@@ -33,7 +33,7 @@ export type CodeSearch = z.infer<typeof codeSearch>;
  * the list alone (`all`) or with the Version of that id in the Page's place; `chat` is
  * the chat beside it, a Session's id or `new`. With both, the history shows. `view` is
  * the View of a Database that shows, when it isn't the first; `row` is a row of a View on it
- * that shows beside it, in the chat's place.
+ * that shows beside it, in the chat's place, or with `rowIn` over it, in the center.
  */
 export const pageSearch = z.object({
   history: z
@@ -43,5 +43,6 @@ export const pageSearch = z.object({
   chat: z.string().min(1).optional().catch(undefined),
   view: z.string().min(1).optional().catch(undefined),
   row: z.string().min(1).optional().catch(undefined),
+  rowIn: z.literal("center").optional().catch(undefined),
 });
 export type PageSearch = z.infer<typeof pageSearch>;

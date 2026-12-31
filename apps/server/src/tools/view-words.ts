@@ -5,6 +5,7 @@ import {
   pageAddressOf,
   titleColumn,
   type DatabaseSetup,
+  type RowOpening,
   type View,
   type ViewChart,
   type ViewCondition,
@@ -17,6 +18,7 @@ import {
   daysFrom,
   foldedOf,
   groupsInWords,
+  opensRows,
   shownIn,
   skippedBecause,
   skippedGroups,
@@ -146,6 +148,12 @@ const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => st
   custom: customInWords,
 };
 
+const openedInWords: Record<RowOpening, string> = {
+  side: "a row opens at the side",
+  center: "a row opens in the center",
+  page: "a row opens as a page",
+};
+
 /** "Open: a table; rows where all of these are true: State is To do; …" */
 export function viewForAgent(setup: DatabaseSetup, view: View): string {
   const { name, layout, match, filters, sorts, widths, colours } = view;
@@ -185,6 +193,7 @@ export function viewForAgent(setup: DatabaseSetup, view: View): string {
           })
           .join(", then ")}`
       : "in the order by hand",
+    ...(view.opens !== null && opensRows(layout) ? [openedInWords[view.opens]] : []),
     `shows ${
       shownIn(setup, view)
         .map((property) => property.name)

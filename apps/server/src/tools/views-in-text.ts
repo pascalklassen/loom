@@ -50,6 +50,7 @@ import {
   hasGroups,
   hasTotals,
   isInLines,
+  opensRows,
   stepStart,
   tilesOf,
   totalsShown,
@@ -78,7 +79,7 @@ import { aboutNewRows, newRowWords } from "./new-row-in-text.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, under, chart, gallery, calendar, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, wrapped, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. “hidesControls: true”, right after the address, shows the rows alone, without the tabs, Filter, Sort and New over them: for a Page that is set up and only to be used. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, under, chart, gallery, calendar, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, wrapped, opens, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. “hidesControls: true”, right after the address, shows the rows alone, without the tabs, Filter, Sort and New over them: for a Page that is set up and only to be used. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
   `${aboutNewRows} ${aboutBlocksInText}`;
 
 type Line = keyof ViewInText;
@@ -410,6 +411,7 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
     shown: shownIn(setup, view).map(({ name }) => name),
     ...(widths.length > 0 ? { widths: Object.fromEntries(widths) } : {}),
     ...(wrapped.length > 0 ? { wrapped: wrapped.map(({ name }) => name) } : {}),
+    ...(view.opens !== null && opensRows(view.layout) ? { opens: view.opens } : {}),
   };
   return Object.entries(said).map(([name, value]) => [name as Line, JSON.stringify(value)]);
 }
@@ -484,7 +486,9 @@ function settingsIn(
     return written === undefined ? undefined : valueIn(name, written);
   };
   /** One setting: as it is kept there, or as it is given, or a plain View's. */
-  const setting = <Name extends "match" | "sorts" | "shown" | "widths" | "wrapped">(name: Name) =>
+  const setting = <Name extends "match" | "sorts" | "shown" | "widths" | "wrapped" | "opens">(
+    name: Name,
+  ) =>
     like && isAsThere(name)
       ? like.view[name]
       : (settingsGiven({ [name]: of(name) }, setup, { ...plain, sorts }, seen)[name] ??
@@ -579,6 +583,7 @@ function settingsIn(
     shown: setting("shown"),
     widths: setting("widths"),
     wrapped: setting("wrapped"),
+    opens: setting("opens"),
     filters: like && isAsThere("filters") ? like.view.filters : filters(),
     colours: like && isAsThere("colours") ? like.view.colours : colours(),
     ...(like && layoutLines.every(isAsThere)

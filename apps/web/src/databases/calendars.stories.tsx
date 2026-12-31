@@ -12,6 +12,7 @@ import {
 } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
+import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
 import { orpc } from "../rpc/client.ts";
 import {
@@ -447,8 +448,11 @@ export const NewOnADay = meta.story({
     await waitFor(() =>
       expect(rowsOn(canvas, "Wednesday, 23 December 2026")).toEqual(["Bring in the wood"]),
     );
-    await waitFor(() => expect(linkOf(canvas, "Bring in the wood")).toHaveFocus());
     await expect(known(loaded).rows.at(-1)!.values[due.id]).toBe("2026-12-23");
+    // It opens, and leads back to its day.
+    await canvas.findByRole("dialog", { name: "Row" });
+    await pressEsc();
+    await waitFor(() => expect(linkOf(canvas, "Bring in the wood")).toHaveFocus());
   },
 });
 

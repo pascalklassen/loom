@@ -467,6 +467,14 @@ export type CalendarStep = z.infer<typeof calendarStep>;
 /** How a calendar draws its days. */
 export const viewCalendar = z.object({ step: calendarStep });
 
+/**
+ * How a row of a View opens: in a panel at the side of its list, in the center over that, or
+ * as a page of its own.
+ */
+export const rowOpenings = ["side", "center", "page"] as const;
+export const rowOpening = z.enum(rowOpenings);
+export type RowOpening = z.infer<typeof rowOpening>;
+
 /** How much time a timeline shows at once. */
 export const timelineSteps = ["week", "month", "quarter", "year"] as const;
 export const timelineStep = z.enum(timelineSteps);
@@ -575,6 +583,8 @@ export const viewSettings = z.object({
   totals: z.array(viewTotal).max(100).default([]),
   /** Which rows have a colour. The first rule that holds for a row counts. */
   colours: z.array(viewColour).max(100).default([]),
+  /** How its rows open; null for the way that is usual for its layout. */
+  opens: rowOpening.nullable().default(null),
 });
 export type ViewSettings = z.infer<typeof viewSettings>;
 
@@ -813,6 +823,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("block"),
     viewSetting("totals"),
     viewSetting("colours"),
+    viewSetting("opens"),
   ]),
   /** What it is told by is the Database's, as every row it makes is. */
   z.discriminatedUnion("field", [setting("template", "repeat", repeat.nullable())]),

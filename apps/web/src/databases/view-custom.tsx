@@ -18,6 +18,8 @@ import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import type { OpenDatabase } from "./database-query.ts";
 import { NewRowTitle } from "./new-row.tsx";
 import { useSetupStays } from "./only-to-read.ts";
+import { useOpenRow } from "./row-link.tsx";
+import { RowsOpen } from "./rows-beside.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import type { ShownRows } from "./view-frame.tsx";
 
@@ -79,8 +81,10 @@ function DrawnBy({
   colourOf,
   unsure,
   today,
+  view,
 }: Shown & { block: Page }) {
   const router = useRouter();
+  const openRow = useOpenRow(view.id, use(RowsOpen));
   const { mayChange, mayAdd, whyNot, changeWith } = useBlockChanges({
     page,
     database,
@@ -107,7 +111,10 @@ function DrawnBy({
           showCode={() => void router.navigate(pageLink(block))}
           rows={given}
           hasRows
-          openRow={(id) => void router.navigate(pageLink({ id }))}
+          openRow={(id) => {
+            const row = rows.find((each) => each.id === id);
+            if (row) openRow(row);
+          }}
           whyNot={whyNot}
           change={given && changeWith?.(given)}
         />

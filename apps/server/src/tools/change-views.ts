@@ -52,6 +52,7 @@ import {
   hasGroups,
   hasTotals,
   isInLines,
+  opensRows,
   viewsOf,
   type GroupedBy,
   type ViewFault,
@@ -335,6 +336,14 @@ export function settingsGiven(
   }
   if (drawn !== "custom" && asked.block !== undefined) {
     throw new ToolRefusal("`block` is for a View whose `layout` is “custom”.");
+  }
+  if (asked.opens !== undefined) {
+    if (asked.opens !== null && !opensRows(drawn)) {
+      throw new ToolRefusal(
+        "`opens` is for a View that shows rows of its own. Those of a dashboard open as each of its `tiles` says.",
+      );
+    }
+    given.opens = asked.opens;
   }
   if (folded?.length && nothingToFold[drawn]) {
     throw new ToolRefusal(`${nothingToFold[drawn]} nothing to fold.`);

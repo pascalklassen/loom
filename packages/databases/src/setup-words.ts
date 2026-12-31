@@ -158,6 +158,8 @@ export function setupInWords(
           return t("databases.did.totals", { view });
         case "colours":
           return t("databases.did.colors", { view });
+        case "opens":
+          return t("databases.did.opens", { view });
       }
     // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "property":

@@ -2,6 +2,8 @@
 // (docs/adr/0011). What today is, and which rows there are, is the caller's to say.
 
 import {
+  firstDay,
+  lastDay,
   longestAhead,
   type DatabaseSetup,
   type Day,
@@ -258,13 +260,10 @@ export function takenValue(
  * it begins, or that ends before.
  */
 export function repeatFor({ each, ...repeat }: Repeat, held: RowValues): Repeat | null {
-  const dayOfIts = (id: string | undefined) => {
-    const its = id === undefined ? undefined : held[id];
-    return typeof its === "string" ? its : undefined;
-  };
-  const from = each?.begins === undefined ? repeat.from : dayOfIts(each.begins);
+  const its = (id: string | undefined) => (id === undefined ? undefined : held[id]);
+  const from = each?.begins === undefined ? repeat.from : (firstDay(its(each.begins)) ?? undefined);
   if (from === undefined) return null;
-  const ends = dayOfIts(each?.ends);
+  const ends = lastDay(its(each?.ends)) ?? undefined;
   const until = ends === undefined ? repeat.until : earlier(ends, repeat.until);
   if (until !== undefined && until < from) return null;
   return tidyRepeat({ ...repeat, from, ...(until === undefined ? {} : { until }) });

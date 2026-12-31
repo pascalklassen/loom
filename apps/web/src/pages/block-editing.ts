@@ -2,8 +2,8 @@
 // blocks and moving them from the keyboard, and which block the grip holds. What
 // is drawn for it is in add-list.tsx and block-grip.tsx.
 
-import type { DatabaseSetup, View } from "@loom/contract";
-import { databaseIn } from "@loom/pages";
+import type { DatabaseSetup, Page, View } from "@loom/contract";
+import { databaseIn, linkNode } from "@loom/pages";
 import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node, Schema } from "@tiptap/pm/model";
@@ -20,11 +20,19 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { editorKeys } from "../keyboard/chords.ts";
 import { kindKeys } from "../keyboard/text-keys.ts";
 import { pickFiles } from "./adding-files.ts";
-import { kindsFor, turnsInto, type BlockKind, type LineKind, type OwnKind } from "./block-kinds.ts";
+import {
+  isListKind,
+  kindsFor,
+  turnsInto,
+  type BlockKind,
+  type LineKind,
+  type OwnKind,
+} from "./block-kinds.ts";
 import {
   addBelow,
   blockAt,
   held,
+  heldForList,
   isSolid,
   kindsIn,
   mark,
@@ -35,9 +43,11 @@ import {
   remove,
   turnInto,
   unmark,
+  type Held,
 } from "./blocks.ts";
 import { caretIn, listHeld, signTyped, typedSince, type CaretTyping } from "./caret-typing.ts";
 import { isOpen } from "./folds.ts";
+import type { PagesAround } from "./linked-pages.ts";
 import { cellIn } from "./table-editing.ts";
 import type { DatabasesAround, ViewChoice, ViewStep } from "./view-choices.ts";
 
@@ -57,8 +67,11 @@ export const blockChoices = (words: string): AddChoice[] =>
 /** The block the grip holds, for its menu or in a drag. */
 export interface Gripped {
   at: number;
-  /** `corner` is the button on a picture or a file itself, `caption` a caption being written. */
-  by: "menu" | "drag" | "corner" | "caption";
+  /**
+   * `corner` is the button on a picture or a file itself, `caption` a caption being written.
+   * `where` asks which Page it goes to, and `leaving` is on its way there (sending-blocks.ts).
+   */
+  by: "menu" | "drag" | "corner" | "caption" | "where" | "leaving";
 }
 
 interface Editing {
@@ -126,30 +139,40 @@ function goTo(view: EditorView, { from, to }: Adding, step: ViewStep): void {
   view.dispatch(set(tr, { adding }).scrollIntoView());
 }
 
+/** What is around the text, which some blocks show or make. */
+export interface AroundBlocks {
+  pages: PagesAround;
+  databases: DatabasesAround;
+}
+
 /** Takes what was picked, in place of what was typed to find it. */
-export function pick(view: EditorView, choice: AddChoice, around: DatabasesAround): void {
+export function pick(view: EditorView, choice: AddChoice, around: AroundBlocks): void {
   const adding = addingIn(view.state);
   if (!adding) return;
   switch (choice.kind) {
     case "block":
-      return pickKind(view, adding, choice.block);
+      return pickKind(view, adding, choice.block, around.pages);
     case "database":
       return adding.step?.is === "databases" && adding.step.puts === "newRow"
         ? putNode(view, adding, newRowNode(choice.id))
-        : pickDatabase(view, adding, choice.id, around);
+        : pickDatabase(view, adding, choice.id, around.databases);
     case "view":
       if (adding.step?.is === "views") putView(view, adding.step.of, choice.view);
       return;
     case "new-database":
-      if (choice.withheld === null) makeDatabase(view, choice.title, around);
+      if (choice.withheld === null) makeDatabase(view, choice.title, around.databases);
   }
 }
 
-function pickKind(view: EditorView, adding: Adding, kind: BlockKind): void {
+function pickKind(view: EditorView, adding: Adding, kind: BlockKind, pages: PagesAround): void {
   if ("leadsTo" in kind) return goTo(view, adding, { is: kind.leadsTo, puts: kind.puts });
   const { tr } = view.state;
   tr.delete(adding.from, adding.to);
-  if (!("accept" in kind)) change(tr, held(tr)!, kind);
+  if ("makes" in kind) {
+    if (pages.whyNoPage() === null) void startPage(view, tr, adding.from, pages);
+    return;
+  }
+  if (!("accept" in kind)) change(tr, (isListKind(kind) ? heldForList(tr) : held(tr))!, kind);
   view.dispatch(set(closeHistory(tr), { adding: null }).scrollIntoView());
   if ("accept" in kind) pickFiles(view, kind.accept);
 }
@@ -205,32 +228,54 @@ function makeDatabase(view: EditorView, title: string, around: DatabasesAround):
   const isButton = adding.step?.is === "databases" && adding.step.puts === "newRow";
   const { tr } = view.state;
   tr.delete(adding.from, adding.to);
+  void putOnceMade(view, tr, adding.from, async () => {
+    const page = await around.make(title);
+    if (!page) return null;
+    const setup = await around.setupOf(page.id);
+    return isButton ? newRowNode(page.id) : viewNode(page.id, setup.views[0]!);
+  });
+}
+
+/** Makes an empty Page inside this one, puts a link to it at `at`, and opens it at its title. */
+async function startPage(
+  view: EditorView,
+  tr: Transaction,
+  at: number,
+  around: PagesAround,
+): Promise<void> {
+  let page: Page | null = null;
+  await putOnceMade(view, tr, at, async () => {
+    page = await around.makeEmpty();
+    const to = page && { kind: "page" as const, id: page.id };
+    return to && ((schema) => schema.nodes["paragraph"]!.create(null, linkNode(schema, to)));
+  });
+  if (page) around.openNew(page);
+}
+
+/** Dispatches `tr`, and puts a block at `at` once what it shows is made; null when that failed. */
+async function putOnceMade(
+  view: EditorView,
+  tr: Transaction,
+  at: number,
+  make: () => Promise<((schema: Schema) => Node) | null>,
+): Promise<void> {
   const id = globalThis.crypto.randomUUID();
   const { making } = key.getState(view.state)!;
-  view.dispatch(
-    set(closeHistory(tr), { adding: null, making: [...making, { id, at: adding.from }] }),
-  );
-  void around
-    .make(title)
-    .then(async (page) => page && { page, setup: await around.setupOf(page.id) })
-    .then((made) => {
-      if (view.isDestroyed) return;
-      const { state } = view;
-      const all = key.getState(state)!.making;
-      const at = all.find((each) => each.id === id)?.at;
-      const done = set(state.tr, { making: all.filter((each) => each.id !== id) });
-      const block = at === undefined ? null : blockAt(state.doc, at);
-      if (!made || block === null) return view.dispatch(done);
-      const { selection } = state;
-      const isHere = blockAt(state.doc, selection.from) === block;
-      const node = isButton
-        ? newRowNode(made.page.id)
-        : viewNode(made.page.id, made.setup.views[0]!);
-      put(done, held(done, block)!, node(state.schema));
-      // Whoever writes elsewhere by now goes on there.
-      if (!isHere) done.setSelection(selection.map(done.doc, done.mapping));
-      view.dispatch(isHere ? closeHistory(done).scrollIntoView() : closeHistory(done));
-    });
+  view.dispatch(set(closeHistory(tr), { adding: null, making: [...making, { id, at }] }));
+  const node = await make();
+  if (view.isDestroyed) return;
+  const { state } = view;
+  const all = key.getState(state)!.making;
+  const now = all.find((each) => each.id === id)?.at;
+  const done = set(state.tr, { making: all.filter((each) => each.id !== id) });
+  const block = now === undefined ? null : blockAt(state.doc, now);
+  if (!node || block === null) return view.dispatch(done);
+  const { selection } = state;
+  const isHere = blockAt(state.doc, selection.from) === block;
+  put(done, held(done, block)!, node(state.schema));
+  // Whoever writes elsewhere by now goes on there.
+  if (!isHere) done.setSelection(selection.map(done.doc, done.mapping));
+  view.dispatch(isHere ? closeHistory(done).scrollIntoView() : closeHistory(done));
 }
 
 function change(
@@ -243,7 +288,7 @@ function change(
 }
 
 /** Makes a block of this kind below the one the caret is in, or in its place while that has no words. */
-export function addHere(view: EditorView, kind: BlockKind): void {
+export function addHere(view: EditorView, kind: BlockKind, pages: PagesAround): void {
   if ("accept" in kind) {
     // Files find their own place once they are picked, and none may be.
     pickFiles(view, kind.accept);
@@ -258,6 +303,7 @@ export function addHere(view: EditorView, kind: BlockKind): void {
     return;
   }
   addBelow(tr, at);
+  if ("makes" in kind) return void startPage(view, tr, tr.selection.from, pages);
   change(tr, held(tr)!, kind);
   view.dispatch(closeHistory(tr).scrollIntoView());
 }
@@ -276,7 +322,7 @@ function listKey(
   view: EditorView,
   adding: Adding,
   event: KeyboardEvent,
-  around: DatabasesAround,
+  around: AroundBlocks,
 ): boolean {
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false;
   if (event.key === "Escape") {
@@ -285,7 +331,7 @@ function listKey(
     else closeList(view);
     return true;
   }
-  const choices = choicesIn(adding, around);
+  const choices = choicesIn(adding, around.databases);
   // They come in a moment, and `Enter` is meant for them.
   if (!choices) return ["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(event.key);
   if (choices.length === 0) return false;
@@ -313,6 +359,18 @@ export function grip(view: EditorView, gripped: Gripped | null): void {
   view.dispatch(set(view.state.tr, { gripped, adding: null }));
 }
 
+/** Holds blocks that go elsewhere, all of them, until they have. */
+export function setAside(view: EditorView, { from, to }: Held, by: "where" | "leaving"): void {
+  const { tr } = view.state;
+  const last = to - tr.doc.resolve(to).nodeBefore!.nodeSize;
+  if (last !== from) tr.setSelection(new MarkedBlocks(tr.doc, from, last));
+  view.dispatch(set(tr, { gripped: { at: from, by }, adding: null }));
+}
+
+/** Whether what a menu was left for goes on without it. */
+export const goesOn = (state: EditorState): boolean =>
+  ["caption", "where", "leaving"].includes(grippedIn(state)?.by ?? "");
+
 /** One block that was marked for its menu gives the caret back; several stay marked. */
 export function giveCaretBack(tr: Transaction): void {
   const { selection } = tr;
@@ -323,9 +381,7 @@ export function giveCaretBack(tr: Transaction): void {
 export function closeMenu(view: EditorView): void {
   const { tr } = view.state;
   giveCaretBack(tr);
-  // What the menu was left for goes on.
-  const stays = grippedIn(view.state)?.by === "caption";
-  view.dispatch(stays ? tr : set(tr, { gripped: null }));
+  view.dispatch(goesOn(view.state) ? tr : set(tr, { gripped: null }));
 }
 
 /** Does something to the blocks the grip holds, as a step of its own to take back. */
@@ -454,7 +510,7 @@ function marks(state: EditorState): DecorationSet | null {
   return DecorationSet.create(state.doc, drawn);
 }
 
-export const BlockEditing = Extension.create<{ databases: DatabasesAround }>({
+export const BlockEditing = Extension.create<{ around: AroundBlocks }>({
   name: "blockEditing",
   // Before the keys of the kinds of block.
   priority: 1000,
@@ -465,18 +521,20 @@ export const BlockEditing = Extension.create<{ databases: DatabasesAround }>({
         const keys = kindKeys[id];
         if (!keys) return [];
         const turn = ({ editor: { state, view } }: { editor: Editor }) => {
-          const blocks = held(state);
+          const blocks = isListKind(kind) ? heldForList(state) : held(state);
           if (!blocks) return false;
           const now = kindsIn(state.doc, blocks).every(({ block, list }) => is(block, list));
           // Once more makes it text again.
-          act(view, (tr, each) => turnInto(tr, each, now ? turnsInto[0]! : kind));
+          const { tr } = state;
+          turnInto(tr, blocks, now ? turnsInto[0]! : kind);
+          if (tr.docChanged) view.dispatch(closeHistory(tr));
           return true;
         };
         return [[editorKeys(keys), turn]];
       }),
     ),
   addProseMirrorPlugins() {
-    const { databases: around } = this.options;
+    const { around } = this.options;
     return [
       new Plugin<Editing>({
         key,
@@ -502,7 +560,7 @@ export const BlockEditing = Extension.create<{ databases: DatabasesAround }>({
           decorations: marks,
           attributes(state): Record<string, string> {
             const adding = addingIn(state);
-            const choices = adding && choicesIn(adding, around);
+            const choices = adding && choicesIn(adding, around.databases);
             const choice = choices?.[Math.min(adding!.at, choices.length - 1)];
             return choice
               ? { "aria-controls": addListId, "aria-activedescendant": addOptionId(choice) }

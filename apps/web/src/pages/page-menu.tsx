@@ -24,6 +24,7 @@ import { deletePage } from "../trash/deleting.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import type { PageSearch } from "../search.ts";
 import { useSettings } from "../settings/settings-query.ts";
+import { printItems } from "../print/print-store.ts";
 import { copyLinkItem } from "../shell/copy-link.ts";
 import { newWindowItems } from "../shell/open-in-window.ts";
 import { pageLink } from "../shell/links.ts";
@@ -50,20 +51,23 @@ export function useClosedWorkspaceOf(page: Page) {
 
 export function PageMenu({
   page,
-  historyShows,
-  chatShows,
+  historyShows = false,
+  coversEnd,
+  isBeside = false,
   code,
 }: {
   page: Page;
-  historyShows: boolean;
-  /** It floats over the Page's right part, where the outline would be. */
-  chatShows: boolean;
+  historyShows?: boolean;
+  /** Something floats over the Page's right part, where the outline would be. */
+  coversEnd: boolean;
+  /** It is a row beside its list, which has no top bar of its own. */
+  isBeside?: boolean;
   /** Of a Custom block: whether its code shows in place of what it draws. */
   code?: { shows: boolean; show: (shows: boolean) => void } | undefined;
 }) {
   // Then there are no words in sight to find.
   const covered = useContext(Covered);
-  const find = useFindItem();
+  const find = useFindItem({ beside: isBeside });
   const outline = useOutline(page.id);
   const router = useRouter();
   const keybindings = useSettings()?.keybindings;
@@ -88,8 +92,8 @@ export function PageMenu({
       <TreeDropdownItems
         items={[
           ...(covered ? [] : [find]),
-          ...((isPhone || chatShows) && !covered && outline ? [outlineItem(outline)] : []),
-          ...(isPhone && !covered && start ? [start] : []),
+          ...((isPhone || coversEnd) && !covered && outline ? [outlineItem(outline)] : []),
+          ...((isPhone || isBeside) && !covered && start ? [start] : []),
           // What is inside a Database are its rows, which its own New makes.
           ...(page.database
             ? []
@@ -128,8 +132,8 @@ export function PageMenu({
                 },
               ]
             : []),
-          // A phone shows every Page in all its width.
-          ...(isPhone
+          // A phone shows every Page in all its width, and a card is as wide as it is dragged.
+          ...(isPhone || isBeside
             ? []
             : [
                 {
@@ -154,6 +158,8 @@ export function PageMenu({
               ]
             : []),
           exportItem({ kind: "page", id: page.id }),
+          // What covers it isn't the Page.
+          ...(covered ? [] : printItems(page, shortcutLabel("page.print", keybindings))),
           {
             label: t("shell.delete"),
             run: () => void deletePage(router.options.context.queryClient, page),

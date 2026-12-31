@@ -187,6 +187,25 @@ test("a row holds values of each type, and none that doesn't fit", async () => {
   expect((await open(books)).holds(row)).toEqual(left);
 });
 
+test("a Date holds a time and an end, each written in one way", async () => {
+  const trips = await newDatabase("Trips");
+  const when = await add(trips, "When", "date");
+  const row = await newRow(trips, "Dentist", { [when.id]: "2027-01-05T14:30" });
+  const held = async () => (await open(trips)).holds(row)["When"];
+  expect(await held()).toBe("2027-01-05T14:30");
+  await fill(row, { [when.id]: "2027-01-05/2027-01-08" });
+  expect(await held()).toBe("2027-01-05/2027-01-08");
+  await fill(row, { [when.id]: "2027-01-05/2027-01-05" });
+  expect(await held()).toBe("2027-01-05");
+  for (const wrong of [
+    "2027-01-05/2027-01-01",
+    "2027-01-05T25:00",
+    "2027-01-05T14:30/2027-01-06",
+  ]) {
+    await expect(fill(row, { [when.id]: wrong })).rejects.toThrow("the type Date");
+  }
+});
+
 test("many rows changed at once are one delta", async () => {
   const books = await newDatabase("Books");
   const read = await add(books, "Read", "checkbox");

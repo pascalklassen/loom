@@ -101,7 +101,7 @@ const givenValue = z.union([
 const saysWhenDue =
   "says when each row is due. The person sees every row with a Status that isn't done under All tasks, by that day.";
 const howValues =
-  "A Date is a day such as 2026-12-28, a Checkbox true or false, a Number a number, a Web address the address; a Choice or a Status is the name of one of its values, Tags a list of such names, Pages a list of addresses such as /pages/<id>; null for empty.";
+  "A Date is a day such as 2026-12-28, with a time where there is one, 2026-12-28T14:30, and with its end after a slash, 2026-12-28/2026-12-30 or 2026-12-28T14:30/2026-12-28T15:30, a Checkbox true or false, a Number a number, a Web address the address; a Choice or a Status is the name of one of its values, Tags a list of such names, Pages a list of addresses such as /pages/<id>; null for empty.";
 const values = z.record(propertyName, givenValue.nullable());
 
 const optionName = z.string().max(maxOptionName);
@@ -564,7 +564,7 @@ export const loomToolInputs = {
       .literal(true)
       .optional()
       .describe(
-        "Of a Custom block: pictures of what it draws, in light, in dark and on a phone, and what failed in its code. Gives you that instead of the code.",
+        "Of a Custom block: pictures of what it draws, with the rows of the View that uses it, in light, in dark and on a phone, and what failed in its code. Gives you that instead of the code.",
       ),
     attachment: z
       .string()

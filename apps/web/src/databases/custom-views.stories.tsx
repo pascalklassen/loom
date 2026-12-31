@@ -6,7 +6,7 @@ import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { blockCodeQuery } from "../blocks/block-query.ts";
-import { faulty, habits, jobTiles } from "../blocks/block-samples.ts";
+import { eager, faulty, habits, jobTiles } from "../blocks/block-samples.ts";
 import { samplePage } from "../pages/page-samples.ts";
 import { trashQuery } from "../trash/trash-query.ts";
 import {
@@ -130,6 +130,19 @@ export const WithAFault = meta.story({
   play: async ({ canvas }) => {
     const says = await canvas.findByText(/^Something in this block failed/);
     await expect(says).toHaveTextContent(/reading 'map'/);
+  },
+});
+
+/** Its code sets a value as soon as it has the rows, which only the person's press may do. */
+export const ChangesWithoutAPress = meta.story({
+  ...drawnBy(jobTiles + eager),
+  play: async ({ canvas, loaded }) => {
+    const before = known(loaded).rows;
+    await frameOver(canvas, 200);
+    const says = await body().findByText(/^Nothing changed: a Custom block/);
+    // It fades in.
+    await waitFor(() => expect(says).toBeVisible());
+    await expect(known(loaded).rows).toEqual(before);
   },
 });
 

@@ -1,0 +1,116 @@
+/*
+ * Paper. A Page is printed as the sheet that is drawn for it
+ * (apps/web/src/print/printed-page.tsx): on the screen out of sight, on paper alone. Any
+ * other place is printed as it shows, without the sidebar and the top bar. It is always the
+ * Theme's light side (lib/document-theme.ts).
+ */
+@page {
+  margin: 16mm 15mm;
+}
+
+[data-print-sheet] {
+  /* An A4 sheet within its margins. */
+  width: 180mm;
+  /* Callouts, code and coloured rows keep their fills, which a browser leaves out by itself. */
+  print-color-adjust: exact;
+}
+@media screen {
+  [data-print-sheet] {
+    position: fixed;
+    top: 0;
+    left: -300mm;
+  }
+}
+
+/* Nothing on it can be scrolled, and names over a table are the table's own, on each sheet again. */
+[data-print-sheet] :is(.truncate:not([data-unbroken]), :is(td, th) a) {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+/* The titles take what room they need, as the other columns do, and stay where they are. A
+   fill of their own would lie on the line of the row above. */
+[data-print-sheet] th:is([scope="row"], [scope="rowgroup"]) {
+  position: static;
+  max-width: none;
+  background: none;
+}
+[data-print-sheet] .page-text :is(td, th):not([style]) {
+  min-width: 0;
+}
+[data-print-sheet] tr:has(> th[scope="row"]) > * {
+  padding-block: 0.125rem;
+}
+/* Nothing is pressed there. What says something all the same is marked to stay. */
+[data-print-sheet] :is([data-on-screen], [data-slot="button"]:not([data-on-paper])) {
+  display: none;
+}
+/* A tag on more than one line grows with it; in a table it stays on its one. */
+[data-print-sheet] [data-slot="status-tag"] {
+  height: auto;
+  min-height: 1.375rem;
+}
+[data-print-sheet] :is(td [data-slot="status-tag"], tfoot) .truncate {
+  white-space: nowrap;
+}
+[data-print-sheet] tfoot .truncate {
+  flex-shrink: 0;
+}
+/* A shadow would show on the sheet before, too. */
+[data-print-sheet] .shadow-card {
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+[data-print-sheet] thead th {
+  padding: 0.25rem 0.625rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+[data-print-sheet] thead th > span {
+  height: auto;
+  padding: 0;
+  overflow: visible;
+}
+[data-print-sheet] thead th > span + span {
+  display: none;
+}
+[data-print-sheet] tfoot {
+  display: table-row-group;
+}
+[data-print-sheet] .page-text {
+  min-height: 0;
+  padding-bottom: 0;
+}
+[data-print-sheet] .page-text .code-block pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media print {
+  html,
+  body {
+    height: auto;
+    overflow: visible;
+  }
+  body:has(> [data-print-sheet]) > :not([data-print-sheet]) {
+    display: none;
+  }
+  [data-print-sheet] {
+    width: auto;
+  }
+
+  /* What belongs together stays on one sheet where it fits on one. */
+  [data-print-sheet] :is(h1, h2, h3, .fold-title) {
+    break-after: avoid;
+  }
+  [data-print-sheet]
+    :is(tr, figure, .callout, .code-block, .file-line, blockquote, [data-view-frame] li) {
+    break-inside: avoid;
+  }
+  [data-print-sheet] p {
+    orphans: 2;
+    widows: 2;
+  }
+}

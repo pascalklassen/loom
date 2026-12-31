@@ -14,7 +14,7 @@ import {
 import type { Option } from "@loom/contract";
 import { useMemo, useState } from "react";
 import { usePageNames } from "../pages/linked.ts";
-import { useShownRows } from "./shown-rows.ts";
+import { useAskedRows } from "./shown-rows.ts";
 import { cardsOf } from "./use-board-columns.ts";
 
 /** How many rows of a group show at first, and how many more each time. */
@@ -75,7 +75,7 @@ export function useRowGroups({
   newIn: string | undefined;
 }): RowGroups | null {
   const titleOf = usePageNames();
-  const most = useShownRows((state) => state.most);
+  const most = useAskedRows();
   /** That row stays in its group too, whatever is done to its value, until they are elsewhere. */
   const [held, setHeld] = useState<{ id: string; by: string; value: StoredValue | null } | null>(
     null,
@@ -107,7 +107,7 @@ export function useRowGroups({
     into: groupsToPutInto(from, there),
     hold: (id, value) => setHeld({ id, by: from.by.id, value }),
     all: there.map((group): RowGroup => {
-      const first = most[cardsOf(view.id, group.id)] ?? atOnce;
+      const first = most(cardsOf(view.id, group.id)) ?? atOnce;
       const shows = ({ id }: Page, index: number) =>
         index < first || id === staying || typed.includes(id);
       return {

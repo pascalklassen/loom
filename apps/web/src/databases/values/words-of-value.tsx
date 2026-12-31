@@ -6,6 +6,7 @@ import { heldValue, optionOf, shownType, valueInWords, type Failure } from "@loo
 import { cn } from "@loom/ui/lib/class-names";
 import { usePageNames } from "../../pages/linked.ts";
 import { Bar, barBeside } from "../row-bars.tsx";
+import { useSaidFrom } from "../shown-rows.ts";
 import { OptionTag } from "./option-tag.tsx";
 
 export function WordsOfValue({
@@ -20,17 +21,19 @@ export function WordsOfValue({
   today: Day;
 }) {
   const titleOf = usePageNames();
+  const from = useSaidFrom(today);
   const isPicked = property.options !== undefined;
   // One of a Choice or a Status, a list of Tags.
   const picked = isPicked ? [heldValue(property, value)].flat() : [];
   const bar = failure ? null : barBeside(property, value);
-  const words = failure?.error ?? valueInWords(property, value, { today, titleOf });
+  const shown = shownType(property);
+  const words = failure?.error ?? valueInWords(property, value, { today: from, titleOf });
   return (
     <span
       title={(failure?.why ?? words) || undefined}
       className={cn(
         "flex min-h-7.5 min-w-10 items-center gap-1.5 px-2",
-        shownType(property) === "number" && "in-[td]:justify-end tabular-nums",
+        shown === "number" && "in-[td]:justify-end tabular-nums",
       )}
     >
       {isPicked ? (
@@ -43,6 +46,8 @@ export function WordsOfValue({
           {bar && <Bar full={bar.full} className="w-20 in-[td]:grow" />}
           <span
             style={bar?.number}
+            // On paper, where long words break, a day and a number don't.
+            data-unbroken={shown === "date" || shown === "number" || undefined}
             className={cn(
               "truncate in-[td:not([data-set])]:max-w-56",
               failure && "text-muted-foreground",

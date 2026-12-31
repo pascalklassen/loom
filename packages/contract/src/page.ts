@@ -271,6 +271,22 @@ export type BesidePage = z.infer<typeof besidePage>;
 export const pageTarget = z.union([z.object({ in: pagePlace }), besidePage]);
 export type PageTarget = z.infer<typeof pageTarget>;
 
+/** Blocks that go from one Page's text to another's, both at once. */
+export const pageSendBlocksInput = z.object({
+  pageId,
+  /** The version `steps` were made against, and that of the snapshot it goes on from. */
+  version: z.int().nonnegative(),
+  restoredAt: pageRestoredAt.optional(),
+  /** Take them out of the text, and may leave a link to where they go. */
+  steps: z.array(pageStep).min(1),
+  /** They alone, as a text of their own. */
+  blocks: pageDoc,
+  /** To the end of this Page, or into a new one inside the Page they are from. */
+  to: z.union([z.object({ pageId }), z.object({ newPage: pageId, title: typedTitle })]),
+});
+
+export type PageSendBlocks = z.infer<typeof pageSendBlocksInput>;
+
 /** A Page that was moved, where it is now. */
 export const movedPage = page.extend({
   /** Of a row: the Properties it held something for that its new place hasn't, by name. It has the values again once it is back. */
@@ -414,6 +430,19 @@ export const pageContract = defineContract({
   write: procedure({ permission: "operate", callers: ["person"] })
     .input(pageWriteInput)
     .output(z.object({ accepted: z.boolean() })),
+  /**
+   * Takes blocks out of a Page's text and puts them into another's: both, or neither. Not
+   * `accepted`, as with `write`, when others came first.
+   */
+  sendBlocks: procedure({ permission: "operate", callers: ["person"] })
+    .input(pageSendBlocksInput)
+    .output(
+      z.object({
+        accepted: z.boolean(),
+        /** The single changes that did it (`database.takeBack`). */
+        changes: z.array(z.int().positive()),
+      }),
+    ),
   /** The changes to the text since `version`, or null when they can't be had: take the whole Page. */
   changesSince: procedure({ permission: "read", callers: ["person"] })
     .input(

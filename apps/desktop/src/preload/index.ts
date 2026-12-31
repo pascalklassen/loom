@@ -53,6 +53,12 @@ contextBridge.exposeInMainWorld("loomHost", {
   onOpen: (listener: (path: string) => void): void => {
     ipcRenderer.on("loom:open", (_event: unknown, path: string) => listener(path));
   },
+  /** Opens the system's print dialog for what is on paper in this window; done once it is closed. */
+  print: (): Promise<void> => ipcRenderer.invoke("loom:print"),
+  /** Writes it into a PDF, where the person picks: that file, or null when cancelled. */
+  savePdf: (name: string): Promise<string | null> => ipcRenderer.invoke("loom:save-pdf", name),
+  /** Opens the one saved last, in the system's own program. */
+  openPdf: (): Promise<void> => ipcRenderer.invoke("loom:open-pdf"),
   /** Input anywhere on the computer, and the lock: for presence. */
   systemPresence: (): Promise<SystemPresence> => ipcRenderer.invoke("loom:system-presence"),
   /** Calls `listener` when the screen locks or unlocks, or the computer sleeps or wakes. */

@@ -11,7 +11,7 @@ import { RowButtons } from "./row-buttons.tsx";
 import { useRowFacts } from "./row-facts.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
-import { useShownRows } from "./shown-rows.ts";
+import { useAskedRows, useShownRows } from "./shown-rows.ts";
 import { dayMark, type DayMoves } from "./use-day-moves.tsx";
 import type { useStayingRow } from "./use-staying-row.ts";
 import type { ShownRows } from "./view-frame.tsx";
@@ -60,7 +60,7 @@ export function WithoutDay({
 }: MonthProps) {
   const factsOf = useRowFacts(shown);
   const key = `${viewId}:none`;
-  const most = useShownRows((state) => state.most[key]);
+  const most = useAskedRows()(key);
   const newRow = naming?.day === null ? naming : null;
   if (none.length === 0 && !newRow) return null;
   const isOpen = most !== undefined;
@@ -76,6 +76,7 @@ export function WithoutDay({
           variant="ghost"
           size="sm"
           {...dayMark(null)}
+          data-on-paper=""
           aria-expanded={isOpen}
           className={cn("self-start", narrow && "-ml-2.5 touch:-ml-3.5")}
           onClick={() => useShownRows.getState().show(key, isOpen ? undefined : withoutAtOnce)}

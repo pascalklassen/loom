@@ -64,6 +64,7 @@ export {
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { misfitsCounted, rowsCounted, whatComes, withCommas } from "./import-words.ts";
 export { oneCalled, sameName, typeName } from "@loom/formula";
+export { clockInWords, dateInWords, endingOn, isWithin, movedTo, readDate } from "./dates.ts";
 export { addDays, dayInWords, longDay, readDay, weekdayNames } from "./days.ts";
 export {
   groupNamed,
@@ -80,6 +81,7 @@ export {
   stepName,
   stepStart,
   valueOfNew,
+  valuePutInto,
   type Group,
   type GroupedBy,
   type NamedGroup,
@@ -118,6 +120,7 @@ export {
   type WorkedOut,
 } from "./formulas.ts";
 export { blockRows } from "./block-rows.ts";
+export { blockValues, readsElsewhere } from "./block-changes.ts";
 export { addsUp, hasDays, hasGroups, hasTotals, isInLines } from "./layout-kinds.ts";
 export { tilesOf, viewsForTiles } from "./dashboards.ts";
 export { layoutSet, rowsAsDrawn, toldIn } from "./layouts.ts";
@@ -219,6 +222,7 @@ export {
 } from "./setup-words.ts";
 export {
   dueDateOf,
+  isDueBy,
   taskGroupOf,
   taskGroups,
   tasksInOrder,

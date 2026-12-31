@@ -19,8 +19,8 @@ import { useBlockActions, type BlockAction } from "./block-actions.ts";
 export function BlockMenuItems({ editor }: { editor: Editor }) {
   const actions = useBlockActions(editor, "click");
   if (!actions) return null;
-  const { own, columns, turnInto, duplicate, moves, ask, remove } = actions;
-  const groups = [own, columns, [turnInto], [duplicate, ...moves, ask], [remove]]
+  const { own, columns, turnInto, duplicate, moveTo, moves, ask, remove } = actions;
+  const groups = [own, columns, [turnInto], [duplicate, moveTo, ...moves, ask], [remove]]
     .map((group) => group.filter((action) => action !== null))
     .filter((group) => group.length > 0);
   return groups.flatMap((group, at) => [
@@ -40,9 +40,17 @@ function Item({ action }: { action: BlockAction }) {
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="min-w-48">
           {action.choices.map((choice) => (
-            <DropdownMenuItem key={choice.name} onSelect={choice.run}>
+            <DropdownMenuItem
+              key={choice.name}
+              disabled={Boolean(choice.withheld)}
+              onSelect={choice.run}
+            >
               {choice.sign && <choice.sign />}
-              {choice.name}
+              {choice.withheld ? (
+                <Withheld why={choice.withheld}>{choice.name}</Withheld>
+              ) : (
+                choice.name
+              )}
               {choice.isNow && <Check aria-label={t("shell.now")} className="ml-auto" />}
             </DropdownMenuItem>
           ))}

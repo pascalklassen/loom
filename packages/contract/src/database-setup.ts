@@ -4,6 +4,7 @@
 // in page.ts (`pageEdit`).
 
 import { z } from "zod";
+import { clockTime, longestBefore } from "./date-value.ts";
 
 /** A day, without a time, as "2026-12-28". */
 export const day = z.iso.date();
@@ -31,7 +32,7 @@ export const maxInValue = 1000;
 
 /**
  * A row's value for a Property: a text in one line, a number, `true` for a
- * ticked Checkbox, a day, or a web address. Of a Choice and a Status it is the id
+ * ticked Checkbox, a day with what else a Date says (date-value.ts), or a web address. Of a Choice and a Status it is the id
  * of one of their options, of Tags a list of those, and of Pages a list of the ids of
  * Pages, some of which may be in the Trash or gone for good. An empty one is
  * null, or not there at all; so are an unticked Checkbox and a list of nothing.
@@ -111,13 +112,11 @@ const buttonSets = z.array(buttonSet).max(maxSets);
 
 /** How many reminders a Date can have. */
 export const maxReminders = 5;
-/** How many days before one can be. */
-export const longestBefore = 365;
 export const reminder = z.strictObject({
   /** So many days before the day; 0 for on it. */
   before: z.int().min(0).max(longestBefore),
   /** At which time, by the clock of the computer Loom runs on. */
-  at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, { error: "A time is like 09:00" }),
+  at: clockTime,
 });
 export type Reminder = z.infer<typeof reminder>;
 export const reminders = z.array(reminder).max(maxReminders);

@@ -194,6 +194,16 @@ export class PageSync {
     if (this.#pending()) this.#schedule(0);
   }
 
+  /**
+   * What the text goes on from at the server, while that has all that was typed: for a call
+   * that says what it is about by its places. Null as long as something isn't sent.
+   */
+  get asSent(): { version: number; restoredAt: number | null } | null {
+    const { base } = this.#copy;
+    if (!this.#text || !base || this.#over || this.#hasUnsent()) return null;
+    return { version: getVersion(this.#text.state()), restoredAt: base.restoredAt };
+  }
+
   /** The text as it is now, also once the window is closed: for what comes into it late (`hold`). */
   get text(): PageText | null {
     const text = this.#moving?.from?.text ?? this.#text;

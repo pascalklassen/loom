@@ -1,12 +1,13 @@
 // The row the person is at stays where it was, though what they just changed may have
 // it sorted elsewhere or fit the View no more. It goes once they are at another row or
 // anywhere else on the page. Menus, panels and toasts are over the page, and count as
-// where they were opened.
+// where they were opened, and a row beside its list as its place there.
 
 import type { BesidePage, Page } from "@loom/contract";
 import { withStaying, type Staying } from "@loom/databases";
 import { useEffect, useEffectEvent, useState } from "react";
 import { isInView } from "./at-view.ts";
+import { rowBesideOf } from "./rows-beside.ts";
 import { inFrontOf } from "./use-drag-order.tsx";
 
 /** Marks a row, whatever it is drawn as. */
@@ -57,7 +58,7 @@ export function useStayingRow(
     if (target === document.documentElement || target.closest(overThePage)) return;
     const drawn = target.closest<HTMLElement>("[data-row]");
     // The same row in another View isn't this one's.
-    const id = drawn && isInView(drawn, viewId) ? drawn.dataset["row"] : undefined;
+    const id = drawn && isInView(drawn, viewId) ? drawn.dataset["row"] : rowBesideOf(target);
     if (id === staying?.id) return;
     // The next one is typed under them.
     if (target.closest("[data-new-title]") && isInView(target, viewId)) return;

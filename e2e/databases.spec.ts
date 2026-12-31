@@ -2,6 +2,7 @@
 // Then one with Tasks, whose statuses and links the person and Claude set up, and one
 // seen in several Views, one on a board, and one in a Page's text.
 
+import type { Page } from "@playwright/test";
 import {
   addDatabase,
   addPlainProject,
@@ -13,6 +14,14 @@ import {
   topBar,
   treeRow,
 } from "./fixtures.ts";
+
+/** A press on its title would open it beside the list. */
+async function openAsPage(window: Page, title: string): Promise<void> {
+  const main = window.getByRole("main");
+  await main.getByRole("link", { name: title, exact: true }).hover();
+  await main.getByRole("button", { name: `More for ${title}` }).click();
+  await window.getByRole("menuitem", { name: "Open as a page" }).click();
+}
 
 test("a Database takes rows from the person and from Claude, whose turn is undone", async ({
   window,
@@ -49,7 +58,7 @@ test("a Database takes rows from the person and from Claude, whose turn is undon
     main.getByRole("row").filter({ has: window.getByRole("link", { name, exact: true }) });
   await expect(row("Mend the fence")).toContainText("Kim");
   await expect(row("Mend the fence").getByRole("button", { name: /^Hours/ })).toHaveText("3");
-  await main.getByRole("link", { name: "Mend the fence" }).click();
+  await openAsPage(window, "Mend the fence");
   await expect(window.getByRole("textbox", { name: "Page title" })).toHaveValue("Mend the fence");
   const fence = new URL(window.url()).pathname;
 
@@ -441,7 +450,7 @@ test("a Database and a row go back to a Version, which asks first", async ({ win
   await expect(main.getByText("a day", { exact: true })).toBeVisible();
 
   // The row's own history has its value, too.
-  await main.getByRole("link", { name: "Lay the path" }).click();
+  await openAsPage(window, "Lay the path");
   await claudes("Lay the path");
   await expect(old.getByText("a day", { exact: true })).toHaveRole("deletion");
   await old.getByRole("button", { name: "Restore this Version" }).click();
@@ -771,7 +780,7 @@ test("rows and Pages start from Templates, which are in no list of Pages", async
   await window.keyboard.press("Tab");
   await window.keyboard.type("Kim");
   await window.keyboard.press("Enter");
-  await main.getByRole("link", { name: "Prune the pear" }).click();
+  await openAsPage(window, "Prune the pear");
   await expect(title).toHaveValue("Prune the pear");
   await text.click();
   await window.keyboard.type("Sharpen the shears");
@@ -800,7 +809,7 @@ test("rows and Pages start from Templates, which are in no list of Pages", async
   await window.keyboard.press("Enter");
   await expect(row("Rake the leaves")).toBeVisible();
   await expect(row("Rake the leaves")).not.toContainText("Kim");
-  await main.getByRole("link", { name: "Prune the plum" }).click();
+  await openAsPage(window, "Prune the plum");
   await expect(title).toHaveValue("Prune the plum");
   await expect(text).toHaveText("Sharpen the shears");
 });

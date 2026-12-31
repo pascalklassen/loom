@@ -65,6 +65,10 @@ export function withNew<Row extends { id: string }>(
 export const titleMark = (rowId: string) => ({ "data-row-title": rowId });
 export const titleOf = (rowId: string) => inView(`[data-row-title="${rowId}"]`);
 
+/** The same in one certain View. */
+export const titleIn = (viewId: string, rowId: string) =>
+  document.querySelector<HTMLElement>(`[data-view-frame="${viewId}"] [data-row-title="${rowId}"]`);
+
 export function NewRowTitle({ naming }: { naming: Naming }) {
   if (!naming.making) return <TitleField naming={naming} />;
   return <span className="truncate px-2 font-medium text-strong">{pageTitle(naming)}</span>;

@@ -12,6 +12,7 @@ import {
   type LoomTemplate,
   type Page,
   type PagePlace,
+  type PageSendBlocks,
   type Repeat,
   type RowValues,
 } from "@loom/contract";
@@ -130,4 +131,21 @@ export function startFrom(client: QueryClient, input: unknown): { changes: numbe
     change(client, page.parentId, (known) => withRow(known, pageId, values));
   }
   return { changes: [30] };
+}
+
+/** Blocks go to the end of another Page, or into a new one inside the one they were in. */
+export async function sendBlocks(client: QueryClient, input: unknown) {
+  const { pageId, version, steps, blocks, to } = input as PageSendBlocks;
+  const servers = SamplePageServers.in(client);
+  const write = { client: "elsewhere", nth: 0, version, restoredAt: null, steps };
+  const { accepted } = await servers.of(pageId).write(write);
+  if (!accepted) return { accepted, changes: [] };
+  if ("pageId" in to) servers.of(to.pageId).addElsewhere(blocks);
+  else {
+    const { newPage: id, title } = to;
+    const page = samplePage(id, title, 0, insideOf(pageOf(client, pageId)));
+    client.setQueryData(pagesQuery.queryKey, [...pagesOf(client), page]);
+    servers.put(id, new SamplePageServer(title, blocks));
+  }
+  return { accepted, changes: [31] };
 }

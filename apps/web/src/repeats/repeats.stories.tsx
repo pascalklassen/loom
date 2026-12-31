@@ -202,6 +202,12 @@ export const WithAnEnd = meta.story({
     const its = await open(canvas, userEvent);
     await nextIs(its, "Next: 1 Jan 2027.");
     await expect(its.getByRole("button", { name: "Until which day: 31 Jan 2027" })).toBeVisible();
+    // It is about whole days, whatever a Date can hold.
+    await userEvent.click(its.getByRole("button", { name: "Until which day: 31 Jan 2027" }));
+    const field = await body().findByRole("textbox", { name: "Until which day" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "5 Jan 14:30{Enter}");
+    await expect(await body().findByRole("alert")).toHaveTextContent("This isn't a day.");
   },
 });
 

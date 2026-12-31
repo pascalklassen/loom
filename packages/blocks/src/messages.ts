@@ -21,23 +21,43 @@ export type ToBlock =
 
 const maxTrouble = 2000;
 
+/** Values by the names of the Properties, as `BlockRow` has them; null empties one. */
+const values = z.record(
+  z.string(),
+  z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]),
+);
+export type BlockValues = z.infer<typeof values>;
+/** As many as Loom changes in one act. */
+const rowsAtOnce = 1000;
+
 export const fromBlock = z.discriminatedUnion("type", [
   /** How tall what it draws is, in pixels. */
   z.object({ type: z.literal("height"), height: z.number().nonnegative() }),
   /**
-   * The person pressed one of Loom's keys while in the block: Esc, Search or Find. These
-   * alone, as a block could say it of any: they change nothing.
+   * The person pressed one of Loom's keys while in the block: Esc, Search, Find, or Undo and
+   * Redo. These alone, as a block could say it of any.
    */
   z.object({
     type: z.literal("key"),
-    key: z.enum(["Escape", "f", "k"]),
+    key: z.enum(["Escape", "f", "k", "z"]),
     ctrlKey: z.boolean(),
     metaKey: z.boolean(),
+    shiftKey: z.boolean(),
   }),
   /** Its code asks for rows: a block that never does draws what is in it alone. */
   z.object({ type: z.literal("wants-rows") }),
   /** The person pressed something that leads to a row's page. */
   z.object({ type: z.literal("open"), id: z.uuid() }),
+  /** The person did something that gives rows other values, all of it one act. */
+  z.object({
+    type: z.literal("set"),
+    rows: z
+      .array(z.object({ id: z.uuid(), values }))
+      .min(1)
+      .max(rowsAtOnce),
+  }),
+  /** The same for a new row. */
+  z.object({ type: z.literal("add"), title: z.string(), values }),
   /** Something in its code failed, or was refused by the lock. */
   z.object({
     type: z.literal("trouble"),
@@ -47,3 +67,5 @@ export const fromBlock = z.discriminatedUnion("type", [
   }),
 ]);
 export type FromBlock = z.infer<typeof fromBlock>;
+/** What a block wants changed. */
+export type BlockChange = Extract<FromBlock, { type: "set" | "add" }>;

@@ -18,14 +18,7 @@ import {
   type PagePlace,
 } from "@loom/contract";
 import { t } from "@loom/language";
-import {
-  Command,
-  CommandDialog,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@loom/ui/components/command";
+import { CommandDialog } from "@loom/ui/components/command";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { useProjects } from "../projects/projects-query.ts";
@@ -36,6 +29,7 @@ import { step, useKnown, type Known } from "../shell/trail.ts";
 import { orderWorkspaces } from "../workspaces/workspace-order.ts";
 import { useMovePage } from "./move-page-store.ts";
 import { movePageTo } from "./pages-query.ts";
+import { PlaceList } from "./place-list.tsx";
 
 const close = () => useMovePage.setState({ open: false });
 
@@ -77,49 +71,24 @@ function Places({ page, known }: { page: Page; known: Known }) {
     .filter((place) => fit(place, search) > 0)
     .toSorted((a, b) => fit(b, search) - fit(a, search));
   return (
-    <Command shouldFilter={false}>
-      <CommandInput
-        placeholder={t("pages.move.to", { title: pageTitle(page) })}
-        aria-label={t("pages.move.search")}
-        value={search}
-        onValueChange={setSearch}
-      />
-      <CommandList>
-        <CommandGroup>
-          {/* An option, since a list box without any is none. */}
-          {places.length === 0 && (
-            <CommandItem disabled value="none">
-              {t("pages.move.none")}
-            </CommandItem>
-          )}
-          {places.map(({ key, way, title, within, icon, place }) => {
-            const here = pageHolder(place) === pageHolder(page);
-            return (
-              <CommandItem
-                key={key}
-                value={key}
-                disabled={here}
-                onSelect={() => {
-                  close();
-                  void movePageTo(queryClient, page.id, { in: place });
-                  // So that its row shows where it went.
-                  useSidebar.getState().setUnfolded([...way, key], true);
-                }}
-              >
-                {icon}
-                <span className="truncate">{title}</span>
-                <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground group-data-[selected=true]/command-item:text-foreground">
-                  {here ? t("pages.move.here") : within.join(" › ")}
-                </span>
-              </CommandItem>
-            );
-          })}
-        </CommandGroup>
-      </CommandList>
-      <span role="status" className="sr-only">
-        {search.trim() !== "" && t("pages.found", { count: places.length })}
-      </span>
-    </Command>
+    <PlaceList
+      prompt={t("pages.move.to", { title: pageTitle(page) })}
+      label={t("pages.move.search")}
+      nothing={t("pages.move.none")}
+      places={places.map((to) => {
+        const isHere = pageHolder(to.place) === pageHolder(page);
+        const aside = isHere ? t("pages.move.here") : to.within.join(" › ");
+        return { ...to, aside, disabled: isHere };
+      })}
+      search={search}
+      onSearch={setSearch}
+      onPick={({ key, way, place }) => {
+        close();
+        void movePageTo(queryClient, page.id, { in: place });
+        // So that its row shows where it went.
+        useSidebar.getState().setUnfolded([...way, key], true);
+      }}
+    />
   );
 }
 

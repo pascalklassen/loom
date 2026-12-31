@@ -75,7 +75,7 @@ export async function pressButton(
     {
       databaseId: row.parentId!,
       apply: (known) => withRow(known, row.id, values),
-      gives: { page: row.id, values },
+      gives: [{ page: row.id, values }],
     },
     async () => {
       const answer = await pressing.mutate({ page: row.id, propertyId: button.id });

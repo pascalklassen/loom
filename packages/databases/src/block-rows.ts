@@ -15,6 +15,7 @@ import { sameName } from "@loom/formula";
 import type { Gives } from "./formulas.ts";
 import { heldValue, optionOf, optionsOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
+import { withoutReminder } from "./dates.ts";
 import { listIn, shownType, valueInWords } from "./values.ts";
 
 export function blockRows({
@@ -24,6 +25,8 @@ export function blockRows({
   colourOf,
   titleOf,
   today,
+  mayChange,
+  mayAdd,
 }: {
   setup: Pick<DatabaseSetup, "properties">;
   /** Those the View shows, in its order. */
@@ -34,11 +37,13 @@ export function blockRows({
   /** What a Page is called that a row links to. */
   titleOf: (pageId: string) => string;
   today: Day;
-}): BlockRows {
+} & Pick<BlockRows, "mayChange" | "mayAdd">): BlockRows {
   const properties = propertiesOf(setup).filter(({ type }) => type !== "button");
   const inWords = { today, titleOf };
   return {
     today,
+    mayChange,
+    mayAdd,
     properties: Object.fromEntries(
       properties.map((property) => [
         property.name,
@@ -69,6 +74,11 @@ export function blockRows({
             valueInWords(property, value, inWords),
           ]),
         ),
+        links: Object.fromEntries(
+          there.flatMap(({ property, value }) =>
+            shownType(property) === "pages" ? [[property.name, [...listIn(value)]]] : [],
+          ),
+        ),
       };
     }),
   };
@@ -95,6 +105,8 @@ function valueByName(
       return listIn(value).flatMap((id) => optionOf(property, id)?.name ?? []);
     case "pages":
       return listIn(value).map(titleOf);
+    case "date":
+      return withoutReminder(String(value));
     default:
       return Array.isArray(value) ? [...value] : value;
   }

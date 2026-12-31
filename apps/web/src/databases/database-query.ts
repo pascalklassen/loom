@@ -100,8 +100,8 @@ interface Ahead {
   databaseId: string;
   /** Makes the change. Made to what has it already, it changes nothing. */
   apply: (known: DatabaseSnapshot) => DatabaseSnapshot;
-  /** The values it gives a row, for the list of open Tasks. */
-  gives?: Given;
+  /** The values it gives rows, for the list of open Tasks. */
+  gives?: readonly Given[];
 }
 export const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: [] }));
 
@@ -329,7 +329,10 @@ export async function aheadOf<Answer>(
   change(queryClient, ahead.databaseId, ahead.apply);
   const { gives } = ahead;
   if (gives) {
-    queryClient.setQueryData(openTasksQuery.queryKey, (list) => list && withStatus(list, gives));
+    queryClient.setQueryData(
+      openTasksQuery.queryKey,
+      (list) => list && gives.reduce(withStatus, list),
+    );
   }
   over();
   return answer;
@@ -382,7 +385,7 @@ export async function setValues(
     {
       databaseId: row.parentId!,
       apply: (known) => withRow(known, row.id, values),
-      gives: { page: row.id, values },
+      gives: [{ page: row.id, values }],
     },
     () => setting.mutate({ rows: [{ page: row.id, values, ...(to ? { to } : {}) }] }),
     t("databases.failed.value", { property: property.name, row: pageTitle(row) }),
@@ -390,6 +393,33 @@ export async function setValues(
   );
   if (!answer) putBack?.();
   return answer !== null;
+}
+
+/** Gives several rows of a Database values in one act. */
+export async function setRows(
+  queryClient: QueryClient,
+  databaseId: string,
+  rows: readonly Given[],
+  failed: string,
+): Promise<void> {
+  const setting = new MutationObserver(
+    queryClient,
+    orpc.database.setValues.mutationOptions(atOnce),
+  );
+  const apply = (known: DatabaseSnapshot) => {
+    const held = new Map(known.rows.map(({ page, values }) => [page, values]));
+    const now = rows.map(({ page, values }) => ({
+      page,
+      values: withValues(held.get(page), values),
+    }));
+    return withDelta(known, { rows: now });
+  };
+  await aheadOf(
+    queryClient,
+    { databaseId, apply, gives: rows },
+    () => setting.mutate({ rows: [...rows] }),
+    failed,
+  );
 }
 const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date", "web"]);
 

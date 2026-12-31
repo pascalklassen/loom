@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@loom/ui/components/dropdown-menu";
 import { Kbd } from "@loom/ui/components/kbd";
+import { Withheld } from "@loom/ui/components/withheld";
 import { isActive } from "@tiptap/core";
 import type { EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -26,6 +27,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
+  use,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -43,6 +45,7 @@ import { kindOf, nameOfKind } from "./block-kinds.ts";
 import { held } from "./blocks.ts";
 import { addressingIn, askForAddress, selectedWords } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
+import { SendingBlocksContext } from "./sending-blocks.ts";
 import { seenOf } from "./seen-of.ts";
 
 /** Between the words and the bar, and at least between the bar and the page's edge. */
@@ -212,6 +215,7 @@ function KindMenu({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const sending = use(SendingBlocksContext);
   const blocks = held(state);
   const kind = blocks && kindOf(state, blocks);
   if (!kind) return null;
@@ -242,10 +246,10 @@ function KindMenu({
           view.focus();
         }}
       >
-        {kindChoices(view, kind).map(({ id, name, sign: Sign, isNow, run }) => (
-          <DropdownMenuItem key={id} onSelect={run}>
+        {kindChoices(view, kind, sending).map(({ id, name, sign: Sign, isNow, withheld, run }) => (
+          <DropdownMenuItem key={id} disabled={Boolean(withheld)} onSelect={run}>
             <Sign />
-            {name}
+            {withheld ? <Withheld why={withheld}>{name}</Withheld> : name}
             {isNow && <Check aria-label={t("shell.now")} />}
             {kindKeys[id] && (
               <span className="ml-auto flex pl-4 touch:hidden">

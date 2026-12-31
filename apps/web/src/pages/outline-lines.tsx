@@ -1,7 +1,7 @@
 // The outline of an open Page at its right edge: a thin line for each heading, as long as
 // the heading is large, the one the person is reading under in ink. Pointed at or pressed,
 // they become the list of the headings, and a press on one goes there. They stay in sight
-// as the Page scrolls. A phone has no room for them, nor has a Page with a chat over it:
+// as the Page scrolls. A phone has no room for them, nor has a Page with a chat or a row over it:
 // there the list is in the Page's "…".
 
 import { t } from "@loom/language";

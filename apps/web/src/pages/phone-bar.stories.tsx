@@ -643,13 +643,17 @@ export const ATablesPanel = meta.story({
     await caretAfter(canvas, "In May");
     await userEvent.click(await tool(canvas, "This block"));
     const box = await canvas.findByRole("group", { name: "This block" });
-    await expect(labels(box).slice(0, 4)).toEqual([
+    await expect(labels(box).slice(0, 7)).toEqual([
       "Add a row below",
       "Add a column after",
       "Remove this row",
       "Remove this column",
+      "Move row up",
+      "Move row down",
+      "Move column left",
     ]);
-    await expect(heights(within(box).getAllByRole("button"))).toEqual([48]);
+    // One that says why it can't be done now may take a second line.
+    await expect(Math.min(...heights(within(box).getAllByRole("button")))).toBe(48);
     await expect(await marked(canvas)).toEqual([expect.stringContaining("Peas"), "In May"]);
   },
 });

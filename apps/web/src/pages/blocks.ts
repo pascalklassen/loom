@@ -320,7 +320,11 @@ export function markNext(
 // ---------------------------------------------------------------- moving, adding, deleting
 
 /** Puts the selection back after a change that `placed` says where its words went. */
-function reselect(tr: Transaction, before: Selection, placed: (pos: number) => number): void {
+export function reselect(
+  tr: Transaction,
+  before: Selection,
+  placed: (pos: number) => number,
+): void {
   const { doc } = tr;
   if (before instanceof MarkedBlocks) {
     const caret = before.caret === null ? null : placed(before.caret);

@@ -29,6 +29,8 @@ import {
   FileOutput,
   Minus,
   MoveDown,
+  MoveLeft,
+  MoveRight,
   MoveUp,
   PaintBucket,
   Plus,
@@ -64,7 +66,16 @@ import {
 import { areBeside, columnOf } from "./drawn-blocks.ts";
 import { StyleAround } from "./page-look.tsx";
 import { SendingBlocksContext, type SendingBlocks } from "./sending-blocks.ts";
-import { cellIn, changeTable, type TableChange } from "./table-editing.ts";
+import {
+  canMoveLine,
+  cellIn,
+  changeTable,
+  linesIn,
+  moveLine,
+  placeInTable,
+  type Line,
+  type TableChange,
+} from "./table-editing.ts";
 
 interface Named {
   name: string;
@@ -239,6 +250,37 @@ const tableChanges = (): (Named & { change: TableChange })[] => [
   { change: "remove-column", name: t("pages.block.removeColumn"), sign: Minus },
 ];
 
+const tableMoves = (): (Named & { line: Line; by: -1 | 1; atEnd: string })[] => [
+  {
+    line: "row",
+    by: -1,
+    name: t("pages.block.moveRowUp"),
+    sign: MoveUp,
+    atEnd: t("pages.block.firstRow"),
+  },
+  {
+    line: "row",
+    by: 1,
+    name: t("pages.block.moveRowDown"),
+    sign: MoveDown,
+    atEnd: t("pages.block.lastRow"),
+  },
+  {
+    line: "column",
+    by: -1,
+    name: t("pages.block.moveColumnLeft"),
+    sign: MoveLeft,
+    atEnd: t("pages.block.firstColumn"),
+  },
+  {
+    line: "column",
+    by: 1,
+    name: t("pages.block.moveColumnRight"),
+    sign: MoveRight,
+    atEnd: t("pages.block.lastColumn"),
+  },
+];
+
 /** They are about the cell the caret is in, which is marked meanwhile. */
 function tableActions(
   state: EditorState,
@@ -247,12 +289,28 @@ function tableActions(
   press: Press,
 ): DoingAction[] {
   const cell = cellIn(state, table);
-  return tableChanges().map(({ change, name, sign }) => ({
-    name,
-    sign,
-    withheld: cell === null ? t(`pages.block.${press}Cell`) : null,
-    run: () => act(view, (tr) => changeTable(tr, table, cell!, change)),
-  }));
+  const noCell = cell === null ? t(`pages.block.${press}Cell`) : null;
+  const node = state.doc.nodeAt(table)!;
+  const place = cell === null ? null : placeInTable(node, table, cell);
+  return [
+    ...tableChanges().map(({ change, name, sign }) => ({
+      name,
+      sign,
+      withheld: noCell,
+      run: () => act(view, (tr) => changeTable(tr, table, cell!, change)),
+    })),
+    ...tableMoves().map(({ line, by, name, sign, atEnd }) => {
+      const from = place?.[line] ?? 0;
+      const isAtEnd = by < 0 ? from === 0 : from === linesIn(node, line) - 1;
+      const isHeld = !canMoveLine(node, line, from, from + by);
+      return {
+        name,
+        sign,
+        withheld: noCell ?? (isAtEnd ? atEnd : isHeld ? t("pages.block.mergedCells") : null),
+        run: () => act(view, (tr) => moveLine(tr, table, line, from, from + by)),
+      };
+    }),
+  ];
 }
 
 /** The widths a column can be given by name, in the parts of `widthsOf`. */

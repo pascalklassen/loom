@@ -55,6 +55,10 @@ const buttonVariants = cva(
         // When a Workspace landed and as what, on its line in a Page, which folds open
         // under it (apps/web/src/pages/workspace-result.tsx).
         fold: "font-normal text-muted-foreground tabular-nums hover:bg-accent hover:text-accent-foreground aria-expanded:text-foreground",
+        // On the edge of a table in a Page, to move a row or column (apps/web/src/pages/
+        // table-grips.tsx): opaque, as the edge goes on under it.
+        "table-grip":
+          "rounded-sm border-border bg-popover text-muted-foreground hover:bg-[color-mix(in_srgb,var(--popover-foreground)_8%,var(--popover))] active:not-aria-[haspopup]:translate-y-[-50%]",
       },
       // Dense under a mouse, by the theme's density. On a touch screen each is a thumb's 44 px, with the
       // room, the icon and (but for `xs`) the type that fit it.
@@ -96,6 +100,8 @@ const buttonVariants = cva(
         // A row of what opens in place of a phone's keyboard (apps/web/src/pages/phone-bar.tsx).
         "panel-row":
           "min-h-12 w-full justify-start gap-2.5 px-3 text-left font-normal whitespace-normal touch:min-h-12",
+        // The same grip: as narrow as the room beside a cell's words.
+        "table-grip": "h-5 w-2.5 touch:min-h-5 [&_svg:not([class*='size-'])]:size-3",
         // A Page's icon over its title (apps/web/src/pages/page-head-icon.tsx).
         "page-icon":
           "size-15 text-page-icon text-muted-foreground [&_svg]:stroke-1 [&_svg:not([class*='size-'])]:size-11",

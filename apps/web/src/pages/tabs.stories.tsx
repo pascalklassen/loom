@@ -395,6 +395,7 @@ export const AnIconForATab = meta.story({
   play: async ({ canvas, loaded, userEvent }) => {
     await userEvent.click(await tab(canvas, "Beds"));
     await userEvent.click(await itemNamed("Add an icon"));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Search icons" }), "seedling");
     await userEvent.click(await screen.findByRole("button", { name: "seedling garden plant" }));
     await waitFor(async () => expect(names(canvas)[0]).toBe("🌱Beds"));
     await waitFor(() =>

@@ -30,11 +30,10 @@ export function EmbedView({ editor, node, getPos }: ReactNodeViewProps) {
   const isRead = [use(TextOf) === null, use(OnlyToRead)].some(Boolean);
   const site = siteOf(address);
   const isAsked = !useIsShown(address);
+  const shows = !isRead && isElsewhere(address);
   return (
-    <NodeViewWrapper data-embed={height} data-asked={isAsked || undefined}>
-      {!isRead && isElsewhere(address) && (
-        <Website key={address} address={address} site={site} isAsked={isAsked} />
-      )}
+    <NodeViewWrapper data-embed={height} data-whole={isAsked || isRead || undefined}>
+      {shows && <Website key={address} address={address} site={site} isAsked={isAsked} />}
       <div className="relative">
         <a
           className="file-line"
@@ -46,10 +45,22 @@ export function EmbedView({ editor, node, getPos }: ReactNodeViewProps) {
         >
           <Globe aria-hidden />
           <span className="website-address">
-            {site}
+            <span>{site}</span>
             <span {...notText}>{afterSite(address)}</span>
           </span>
         </a>
+        {/* Its menu hides it otherwise. */}
+        {shows && !isAsked && !editable && (
+          <div className="website-hide">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => useShownWebsites.getState().hide(address)}
+            >
+              {t("pages.embed.hideIt")}
+            </Button>
+          </div>
+        )}
         {editable && (
           <AttachmentCorner
             editor={editor}
@@ -84,19 +95,27 @@ function Website({
   if (!isAsked && !blockRuns) return <Shown as={embeddedAs(address)} site={site} />;
   return (
     <div {...notText} className="website-asked">
-      {isAsked ? (
+      {blockRuns ? (
+        <p role="status">{t("pages.embed.besideBlock")}</p>
+      ) : (
         <>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => useShownWebsites.getState().show(address)}
+            className="max-w-full"
+            onClick={({ currentTarget }) => {
+              // The button goes, and the keys go on at the line under it.
+              currentTarget
+                .closest("[data-embed]")
+                ?.querySelector<HTMLElement>("a.file-line")
+                ?.focus({ preventScroll: true });
+              useShownWebsites.getState().show(address);
+            }}
           >
-            {t("pages.embed.show", { site })}
+            <span className="truncate">{t("pages.embed.show", { site })}</span>
           </Button>
-          <p>{t("pages.embed.asked", { site })}</p>
+          <p>{t("pages.embed.asked")}</p>
         </>
-      ) : (
-        <p role="status">{t("pages.embed.besideBlock")}</p>
       )}
     </div>
   );
@@ -115,7 +134,12 @@ function Shown({ as: { source, shape, saysWhere = false }, site }: { as: Embedde
       loading="lazy"
       allowFullScreen
       onLoad={() => {
-        const show: ToEmbedFrame = { type: "show-website", source, saysWhere };
+        const show: ToEmbedFrame = {
+          type: "show-website",
+          source,
+          saysWhere,
+          waiting: t("pages.embed.loading", { site }),
+        };
         frame.current!.contentWindow!.postMessage(show, globalThis.location.origin);
       }}
     />

@@ -17,6 +17,8 @@ export interface ToEmbedFrame {
   source: string;
   /** Whether the website learns the address Loom is opened under. */
   saysWhere: boolean;
+  /** What a screen reader says until the website is there. */
+  waiting: string;
 }
 
 const policy = [
@@ -41,6 +43,18 @@ export const embedFrameHeaders: Readonly<Record<string, string>> = {
  */
 const mayDo = "allow-scripts allow-same-origin allow-forms allow-presentation";
 
+/**
+ * What stands under the website until it is drawn, which takes as long as that takes to
+ * answer. A website may be drawn for a light page alone, so all of it stands on white.
+ */
+export const waitingStyle = `html,body{height:100%;margin:0;background:#fff}
+iframe{position:relative;display:block;width:100%;height:100%;border:0}
+[role=status]{position:fixed;inset:0;margin:auto;width:20px;height:20px;box-sizing:border-box;
+border:2px solid #d5d5d2;border-top-color:#6b6a66;border-radius:50%;
+animation:turn 1s linear infinite,appear 0s 200ms both}
+@keyframes turn{to{transform:rotate(1turn)}}@keyframes appear{from{visibility:hidden}}
+@media (prefers-reduced-motion:reduce){[role=status]{animation:appear 0s 200ms both}}`;
+
 const script = `"use strict";
 addEventListener("message", ({ source, origin, data }) => {
   if (source !== parent || origin !== location.origin) return;
@@ -52,9 +66,13 @@ addEventListener("message", ({ source, origin, data }) => {
   website.setAttribute("sandbox", ${JSON.stringify(mayDo)});
   website.allow = "fullscreen; encrypted-media; picture-in-picture";
   website.referrerPolicy = data.saysWhere ? "strict-origin" : "no-referrer";
+  const waits = document.createElement("div");
+  waits.setAttribute("role", "status");
+  waits.ariaLabel = data.waiting;
+  website.onload = () => waits.remove();
   website.src = href;
-  document.body.replaceChildren(website);
+  document.body.replaceChildren(waits, website);
 });
 `;
 
-export const embedFramePage = `<!doctype html><meta charset="utf-8"><title>Website</title><style>html,body{height:100%;margin:0}iframe{display:block;width:100%;height:100%;border:0}</style><body><script>${script}</script>`;
+export const embedFramePage = `<!doctype html><meta charset="utf-8"><title>Website</title><style>${waitingStyle}</style><body><script>${script}</script>`;

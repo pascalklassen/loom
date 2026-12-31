@@ -8,6 +8,7 @@ import { t } from "@loom/language";
 import { syncedIdOf } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { Withheld } from "@loom/ui/components/withheld";
+import { ColourSwatch } from "@loom/ui/components/status";
 import { useNavigate } from "@tanstack/react-router";
 import { isActive } from "@tiptap/core";
 import { redoDepth, undoDepth } from "@tiptap/pm/history";
@@ -449,7 +450,7 @@ function Choices({
   return of.map((choice) => (
     <Row
       key={choice.name}
-      sign={(choice.sign ?? sign)!}
+      sign={choice.swatch ? <ColourSwatch colour={choice.swatch} /> : (choice.sign ?? sign)!}
       withheld={choice.withheld ?? null}
       aria-pressed={choice.isNow}
       onClick={() => onPick(choice)}
@@ -506,8 +507,20 @@ function ThisBlock({
   const syncedId = syncedAt === null ? null : syncedIdOf(state.doc.nodeAt(syncedAt));
   const actions = useBlockActions(editor, "tap");
   if (!actions) return null;
-  const { own, columns, look, turnInto, duplicate, copyLink, synced, moveTo, moves, ask, remove } =
-    actions;
+  const {
+    own,
+    columns,
+    look,
+    card,
+    turnInto,
+    duplicate,
+    copyLink,
+    synced,
+    moveTo,
+    moves,
+    ask,
+    remove,
+  } = actions;
   const pick = (from: string | null) => {
     // The row that was pressed goes, and would take the focus along.
     document.getElementById(panelId)!.focus({ preventScroll: true });
@@ -526,7 +539,9 @@ function ThisBlock({
       </>
     );
   }
-  const picked = [...own, turnInto, look, ...columns].find((action) => action?.name === picking);
+  const picked = [...own, turnInto, look, ...card, ...columns].find(
+    (action) => action?.name === picking,
+  );
   if (picked && "choices" in picked) {
     return (
       <>
@@ -593,9 +608,18 @@ function ThisBlock({
         </>
       )}
       {syncedId !== null && <SyncedRow id={syncedId} onOpen={() => pick(syncedPages)} />}
-      {[turnInto, look, ...columns, duplicate, copyLink, ...synced, moveTo, ask, remove].map(
-        (action) => action && rowOf(action),
-      )}
+      {[
+        turnInto,
+        look,
+        ...card,
+        ...columns,
+        duplicate,
+        copyLink,
+        ...synced,
+        moveTo,
+        ask,
+        remove,
+      ].map((action) => action && rowOf(action))}
     </>
   );
 }

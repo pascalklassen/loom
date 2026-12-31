@@ -388,7 +388,7 @@ export const ATablesMenu = meta.story({
     await caretAfter(canvas, "Peas");
     const menu = within(await openMenu(canvas, "Peas"));
     const items = menu.getAllByRole("menuitem").map((each) => each.textContent);
-    await expect(items.slice(0, 10)).toEqual([
+    await expect(items.slice(0, 11)).toEqual([
       "Add a row below",
       "Add a column after",
       "Remove this row",
@@ -399,6 +399,7 @@ export const ATablesMenu = meta.story({
       expect.stringMatching(/^Move column left.*It's the first column\.$/),
       "Move column right",
       "Turn into a Database",
+      "Put in a card",
       "Duplicate",
     ]);
     const cell = (await textOf(canvas)).querySelector("td[data-marked]");

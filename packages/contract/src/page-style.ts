@@ -4,6 +4,7 @@
 
 import { z } from "zod";
 import { attachmentId } from "./attachment.ts";
+import { optionColours } from "./database-setup.ts";
 import { photoCredit } from "./photo.ts";
 
 /** Such as #3d7ea6. */
@@ -92,6 +93,10 @@ export const boxLook = z.object({
   words: z.enum(["theme", "coloured"]),
 });
 export type BoxLook = z.infer<typeof boxLook>;
+
+/** What a card in the text can be filled with (packages/pages/src/card-block.ts), in the order they are offered. */
+export const cardColours = ["gray", ...optionColours] as const;
+export type CardColour = (typeof cardColours)[number];
 
 export const maxLookName = 40;
 /** What a look is called that Claude makes for a Page, such as "Warning". */

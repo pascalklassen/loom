@@ -1,5 +1,6 @@
 // Loom's own windows: the first one, and each that the person opens beside it
-// (docs/adr/0004-one-page-at-a-time.md). Closing one of several closes it; the last one
+// (docs/adr/0004-one-page-at-a-time.md). A link opens in a tab of its window, which the page
+// has (apps/web/src/shell/window-tabs.ts). Closing one of several closes it; the last one
 // only hides, and Loom goes on in the tray.
 
 import { app, BrowserWindow, nativeTheme, screen } from "electron";
@@ -56,7 +57,12 @@ export function loomWindows({
     // Shown, so it paints at full speed, but without taking the focus.
     if (offScreen) window.showInactive();
     windows.push(window);
-    keepInLoom(window, origin, open);
+    keepInLoom(window, origin, (place, how) => {
+      if (how === "new-window") return open(place);
+      const { pathname, search, hash } = new URL(place);
+      const behind = how === "background-tab";
+      window.webContents.send("loom:open-tab", pathname + search + hash, behind);
+    });
     offerTextMenu(window);
 
     window.on("focus", () => {

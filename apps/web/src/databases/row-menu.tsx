@@ -14,7 +14,7 @@ import { detectPlatform } from "../keyboard/platform.ts";
 import { duplicatePage, whyNoDuplicate } from "../pages/copies.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { pageLink } from "../shell/links.ts";
-import { newWindowItems } from "../shell/open-in-window.ts";
+import { elsewhereItems } from "../shell/open-in-window.ts";
 import { askRepeat } from "../repeats/repeat-store.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { deletePage } from "../trash/deleting.ts";
@@ -72,7 +72,7 @@ export function RowMenu({
             label: beside ? t("databases.beside.open") : t("common.open"),
             run: () => void router.navigate(pageLink(row)),
           },
-          ...newWindowItems(router, pageLink(row)),
+          ...elsewhereItems(router, pageLink(row)),
           ...(renames
             ? [
                 {

@@ -8,7 +8,7 @@ const capabilities: readonly string[] = Object.freeze([
   "folderPicker",
   "systemPresence",
   "filePaths",
-  // The page's top bar is the title bar (main/title-bar.ts): on Windows only.
+  // The page draws the title bar (main/title-bar.ts): on Windows only.
   ...(process.platform === "win32" ? ["titleBar"] : []),
 ]);
 
@@ -52,6 +52,15 @@ contextBridge.exposeInMainWorld("loomHost", {
   /** Calls `listener` with a place in Loom that the person opened from a notification. */
   onOpen: (listener: (path: string) => void): void => {
     ipcRenderer.on("loom:open", (_event: unknown, path: string) => listener(path));
+  },
+  /**
+   * Calls `listener` with a place in Loom that is to open in a tab of this window, and whether
+   * it stays behind the one that shows.
+   */
+  onOpenTab: (listener: (path: string, behind: boolean) => void): void => {
+    ipcRenderer.on("loom:open-tab", (_event: unknown, path: string, behind: boolean) =>
+      listener(path, behind),
+    );
   },
   /** Opens the system's print dialog for what is on paper in this window; done once it is closed. */
   print: (): Promise<void> => ipcRenderer.invoke("loom:print"),

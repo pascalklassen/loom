@@ -229,8 +229,8 @@ export function ViewFrame({
   const queryClient = useQueryClient();
   const router = useRouter();
   const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
-  const { ref, narrow, cut, tight } = useRoom(tile !== undefined);
-  const room = useMemo(() => ({ cut, tight }), [cut, tight]);
+  const { ref, narrow, cut, tight, tell } = useRoom(tile !== undefined);
+  const room = useMemo(() => ({ cut, tight, tell }), [cut, tight, tell]);
   // One that is only read says how it is set up, so it keeps that line.
   const hidesControls = inPage?.hidesControls === true && !onlyToRead;
   const pages = usePages();
@@ -894,6 +894,7 @@ export function ViewFrame({
           nameOnPaper && <div className="pb-1 font-medium text-strong">{nameOnPaper}</div>
         ) : (
           <div
+            ref={tell}
             className={cn(
               hidesControls ? alone : "flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5",
               cut && !hidesControls && inSight,

@@ -58,6 +58,8 @@ const step = (beside: HTMLElement, name: "Next row" | "Previous row") =>
   within(beside).getByRole("button", { name });
 const rowOf = (canvas: Canvas, title: string) => canvas.findByRole("link", { name: title });
 
+const whole = (element: Element) => getComputedStyle(element).getPropertyValue("--view-whole");
+
 /** "Open" at a title opens the row, the list stays as it was, and Esc goes back to it. */
 export const BesideATable = meta.story({
   ...gardenJobs(),
@@ -70,6 +72,14 @@ export const BesideATable = meta.story({
     await expect((await table(canvas)).offsetWidth).toBe(width);
     await expect(await rowOf(canvas, mended)).toHaveAttribute("aria-current", "true");
     await expect(beside).toContainElement(document.activeElement as HTMLElement);
+    await part(
+      "The table alone has its width, so a drag of an edge styles no row anew",
+      async () => {
+        const rows = (await rowOf(canvas, mended)).closest("table")!;
+        await expect(whole(rows)).toMatch(/px$/);
+        await expect([...rows.querySelectorAll("*")].filter(whole)).toEqual([]);
+      },
+    );
     await part("The next one, and back", async () => {
       await userEvent.click(step(beside, "Next row"));
       await shows(beside, ordered, "3 of 10");

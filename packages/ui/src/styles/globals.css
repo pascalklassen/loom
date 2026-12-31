@@ -581,3 +581,20 @@ body:has([data-sheet]) [data-sonner-toaster] {
     bottom: auto;
   }
 }
+
+/*
+ * How much of a View is in sight, and how wide it is (apps/web/src/databases/use-room.ts). They
+ * are for the element they stand on alone, so that a change of them styles nothing in it anew.
+ */
+@property --view-seen {
+  syntax: "*";
+  inherits: false;
+}
+@property --view-to-panel {
+  syntax: "*";
+  inherits: false;
+}
+@property --view-whole {
+  syntax: "*";
+  inherits: false;
+}

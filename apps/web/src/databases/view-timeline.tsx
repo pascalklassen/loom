@@ -24,10 +24,10 @@ import { inFigures, t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
 import { weekdays } from "@loom/ui/lib/month";
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useRef, type DragEvent } from "react";
 import { Emoji } from "../pages/page-icon.tsx";
-import { TodayButton, WithoutDay, type CalendarProps } from "./month-parts.tsx";
+import { StretchShown, WithoutDay, type CalendarProps } from "./month-parts.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
 import { useRowFacts } from "./row-facts.ts";
@@ -67,7 +67,7 @@ export function ViewTimeline({
   until,
   step,
   ...props
-}: CalendarProps & { until: Property | null; step: TimelineStep }) {
+}: Omit<CalendarProps, "step"> & { until: Property | null; step: TimelineStep }) {
   const { label, viewId, on, rows, valuesOf, today, stay, letGo, narrow, naming, unsure } = props;
   const at = useShownRows((state) => state.day[viewId]) ?? today;
   const goTo = (day: Day) => useShownRows.getState().goTo(viewId, day);
@@ -106,28 +106,19 @@ export function ViewTimeline({
   const { aimed } = moves;
   return (
     <div role="region" aria-label={label} className="relative flex flex-col">
-      <div className={cn("flex items-center gap-0.5 pb-1.5", !narrow && "pl-2")}>
-        <span aria-live="polite" className="mr-1.5 font-medium text-strong">
-          {stepInWords(stretch.from, step)}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("databases.view.stretch.before")}
-          onClick={() => goTo(addDays(stretch.from, -1))}
-        >
-          <ChevronLeft />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("databases.view.stretch.after")}
-          onClick={() => goTo(addDays(stretch.to, 1))}
-        >
-          <ChevronRight />
-        </Button>
-        <TodayButton onClick={() => goTo(today)} />
-      </div>
+      <StretchShown
+        name={stepInWords(stretch.from, step)}
+        before={{
+          label: t("databases.view.stretch.before"),
+          run: () => goTo(addDays(stretch.from, -1)),
+        }}
+        after={{
+          label: t("databases.view.stretch.after"),
+          run: () => goTo(addDays(stretch.to, 1)),
+        }}
+        goToToday={() => goTo(today)}
+        className={narrow ? undefined : "pl-2"}
+      />
       {newRow && (
         <ul className={cn("flex flex-col border-t", !narrow && "mx-2")}>
           <NewListRow naming={newRow} />

@@ -654,6 +654,7 @@ export const plainView: Omit<ViewSettings, "shown"> = {
   under: null,
   chart: { kind: "bars", running: false },
   gallery: { size: "medium", preview: true },
+  calendar: { step: "month" },
   timeline: { until: null, step: "month" },
   tiles: [],
   block: null,

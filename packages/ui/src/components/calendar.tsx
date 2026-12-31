@@ -8,7 +8,16 @@ import * as React from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@loom/ui/components/button";
 import { cn } from "@loom/ui/lib/class-names";
-import { inFull, ledBy, monthName, monthsOn, weekdays, weeksOf } from "@loom/ui/lib/month";
+import {
+  daysOn,
+  inFull,
+  ledBy,
+  monthName,
+  monthsOn,
+  weekdays,
+  weekOf,
+  weeksOf,
+} from "@loom/ui/lib/month";
 
 interface CalendarHandle {
   /** Puts the focus on the day it is at. */
@@ -29,6 +38,8 @@ interface CalendarProps {
   at: string;
   onAt: (day: string) => void;
   onPick: (day: string) => void;
+  /** Only the week of the day it is at, where that is all there is room for. */
+  shows?: "month" | "week";
   /** What is on a day, in words: it has a mark then. */
   marks?: (day: string) => string | null;
   /** For what is dropped on a day; `data-over` while it would go there. */
@@ -47,6 +58,7 @@ function Calendar({
   at,
   onAt,
   onPick,
+  shows = "month",
   marks,
   target,
   action,
@@ -63,6 +75,8 @@ function Calendar({
     led.current = false;
   }, [at]);
   const month = monthName(at);
+  const isWeek = shows === "week";
+  const goOn = (by: 1 | -1) => onAt(isWeek ? daysOn(at, by * 7) : monthsOn(at, by));
   return (
     <div data-slot="calendar" className={cn("flex flex-col", className)}>
       <div className="flex items-center pl-1.5 font-medium text-strong">
@@ -73,16 +87,16 @@ function Calendar({
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={t("ui.monthBefore")}
-          onClick={() => onAt(monthsOn(at, -1))}
+          aria-label={t(isWeek ? "ui.weekBefore" : "ui.monthBefore")}
+          onClick={() => goOn(-1)}
         >
           <ChevronLeft />
         </Button>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={t("ui.monthAfter")}
-          onClick={() => onAt(monthsOn(at, 1))}
+          aria-label={t(isWeek ? "ui.weekAfter" : "ui.monthAfter")}
+          onClick={() => goOn(1)}
         >
           <ChevronRight />
         </Button>
@@ -114,7 +128,7 @@ function Calendar({
           </tr>
         </thead>
         <tbody>
-          {weeksOf(at).map((week) => (
+          {(isWeek ? [weekOf(at)] : weeksOf(at)).map((week) => (
             <tr key={week[0]}>
               {week.map((day) => {
                 const mark = marks?.(day);
@@ -131,7 +145,7 @@ function Calendar({
                       onClick={() => onPick(day)}
                       className={cn(
                         "relative h-8 w-full rounded-lg tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring group-data-over/day:ring-2 group-data-over/day:ring-strong touch:min-h-11",
-                        !day.startsWith(at.slice(0, 7)) && "text-muted-foreground",
+                        !isWeek && !day.startsWith(at.slice(0, 7)) && "text-muted-foreground",
                         day === today && "font-semibold text-strong ring-1 ring-input ring-inset",
                         isBetween && "rounded-none bg-chosen text-chosen-foreground",
                         isPicked && "bg-primary text-primary-foreground hover:bg-primary-hover",

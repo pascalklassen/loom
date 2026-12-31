@@ -134,6 +134,8 @@ export function setupInWords(
           return drawnNow(view, edit.to as ViewChart);
         case "gallery":
           return t("databases.did.gallery", { view });
+        case "calendar":
+          return t("databases.did.calendar", { view });
         case "timeline":
           return t("databases.did.timeline", { view });
         case "tiles":

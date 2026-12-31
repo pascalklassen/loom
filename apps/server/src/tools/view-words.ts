@@ -69,10 +69,13 @@ function tableInWords(setup: DatabaseSetup, view: View): string {
   ].join(", ");
 }
 
-/** "a calendar with its rows on the days of Due" */
+/** "a calendar with its rows on the days of Due", "a calendar that shows a week with its hours, its rows …" */
 function calendarInWords(setup: DatabaseSetup, view: View): string {
   const from = daysFrom(setup, view);
-  if (from.on) return `a calendar with its rows on the days of ${from.on.name}`;
+  if (from.on) {
+    const shows = view.calendar.step === "week" ? "that shows a week with its hours, " : "with ";
+    return `a calendar ${shows}its rows on the days of ${from.on.name}`;
+  }
   return from.lost
     ? `a calendar without days [skipped: ${from.lost.name} was deleted, or gives no day now]`
     : "a calendar without days [it takes them from no Property]";

@@ -25,6 +25,7 @@ import {
   maxFollowed,
   maxNewRowAsks,
   newRowSettings,
+  calendarStep,
   cardSize,
   chartKind,
   groupStep,
@@ -376,7 +377,7 @@ const changedView = z.strictObject({
   layout: viewLayout
     .optional()
     .describe(
-      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month with the rows on their days, “timeline”: a bar for each row from the day it begins to the day it ends, “feed”: one row under the other, each with what it shows and the beginning of its Page to read, “figures”: its `totals` alone as large numbers, each with its name under it, “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says, “dashboard”: other Views of this Database side by side, those in its `tiles`, each with the rows that fit both its own filters and the dashboard's, or “custom”: the rows as the Custom block in `block` draws them, for what no other layout can show. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it other days.",
+      "“table”, which a new one is, “list”: each row a line with its title and what else it shows at its end, with `groups` and `totals` as a table has them, “board”: a column for each value of a Status or a Choice, with the rows as cards, “gallery”: the rows as cards side by side, each with the first picture in its Page, “calendar”: a month, or a week with its hours, with the rows on their days, “timeline”: a bar for each row from the day it begins to the day it ends, “feed”: one row under the other, each with what it shows and the beginning of its Page to read, “figures”: its `totals` alone as large numbers, each with its name under it, “chart”: what its `totals` come to for each of its `groups`, drawn as `chart` says, “dashboard”: other Views of this Database side by side, those in its `tiles`, each with the rows that fit both its own filters and the dashboard's, or “custom”: the rows as the Custom block in `block` draws them, for what no other layout can show. Figures and a chart count the rows while they have no totals. Another value for a row, by edit, moves its card or gives it other days.",
     ),
   columnsFrom: propertyName
     .optional()
@@ -438,6 +439,14 @@ const changedView = z.strictObject({
     })
     .optional()
     .describe("Of a gallery: how its cards are drawn."),
+  calendar: z
+    .strictObject({
+      step: calendarStep.describe(
+        "How much of it shows at once: a “month”, as in a new one, or a “week”, where each row with a time stands at its hours.",
+      ),
+    })
+    .optional()
+    .describe("Of a calendar, beside `on`."),
   timeline: z
     .strictObject({
       until: propertyName
@@ -573,6 +582,7 @@ export const viewInText = changedView
     under: true,
     chart: true,
     gallery: true,
+    calendar: true,
     timeline: true,
     tiles: true,
     block: true,

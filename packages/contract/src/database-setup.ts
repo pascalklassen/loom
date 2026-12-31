@@ -398,6 +398,14 @@ export const viewGallery = z.object({
 });
 export type ViewGallery = z.infer<typeof viewGallery>;
 
+/** How much time a calendar shows at once: a week has the hours of its days. */
+export const calendarSteps = ["month", "week"] as const;
+export const calendarStep = z.enum(calendarSteps);
+export type CalendarStep = z.infer<typeof calendarStep>;
+
+/** How a calendar draws its days. */
+export const viewCalendar = z.object({ step: calendarStep });
+
 /** How much time a timeline shows at once. */
 export const timelineSteps = ["week", "month", "quarter", "year"] as const;
 export const timelineStep = z.enum(timelineSteps);
@@ -491,6 +499,8 @@ export const viewSettings = z.object({
   chart: viewChart.default({ kind: "bars", running: false }),
   /** Of a gallery: how it draws its cards. */
   gallery: viewGallery.default({ size: "medium", preview: true }),
+  /** Of a calendar: how much of it shows. */
+  calendar: viewCalendar.default({ step: "month" }),
   /** Of a timeline: until when its rows go on, and how much of it shows. */
   timeline: viewTimeline.default({ until: null, step: "month" }),
   /** Of a dashboard: the Views it shows, in order. One that is gone, or a dashboard too by now, is skipped. */
@@ -716,6 +726,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("under"),
     viewSetting("chart"),
     viewSetting("gallery"),
+    viewSetting("calendar"),
     viewSetting("timeline"),
     viewSetting("tiles"),
     viewSetting("block"),

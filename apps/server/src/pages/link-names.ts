@@ -6,9 +6,13 @@ import type { Database } from "../db/database.ts";
 
 const tables = { page: "pages", workspace: "workspaces", chat: "sessions" } as const;
 
-/** Null for what was deleted for good, and its name with it. */
-export function linkNameIn(db: Pick<Database, "get">, to: LinkTarget): string | null {
+/** Null for what was deleted for good, and its name with it. `titled` says what one without a title is called. */
+export function linkNameIn(
+  db: Pick<Database, "get">,
+  to: LinkTarget,
+  titled: (row: { title: string }) => string = pageTitle,
+): string | null {
   if (to.kind === "file") return linkedFileName(to);
   const row = db.get<{ title: string }>(`SELECT title FROM ${tables[to.kind]} WHERE id = ?`, to.id);
-  return row ? pageTitle(row) : null;
+  return row ? titled(row) : null;
 }

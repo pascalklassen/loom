@@ -7,13 +7,25 @@ import { attachmentId } from "./attachment.ts";
 import { defineContract, procedure } from "./procedure.ts";
 import { projectId } from "./project.ts";
 
+/** What Search can be narrowed to, all of it at once. */
+export const searchNarrowing = z.object({
+  /** What is in this Project, and the Project itself. */
+  projectId: projectId.optional(),
+  /** "chat" takes a Workspace too, as that stands for its current chat. */
+  kind: z.enum(["page", "chat", "workspace"]).optional(),
+  /** What was changed at this moment or after it. A Project has no such moment. */
+  changedSince: z.int().nonnegative().optional(),
+});
+export type SearchNarrowing = z.infer<typeof searchNarrowing>;
+
 export const searchInput = z.object({
-  /** As typed. */
+  /** As typed. Without words, all that `only` leaves is found, what was changed last first. */
   text: z.string().max(500),
   /** The Project the person is in: its matches come before their equals. */
   projectId: projectId.nullable(),
   /** What this device opened last, the newest first, each as `<kind>:<id>`. */
   recent: z.array(z.string().max(100)).max(50),
+  only: searchNarrowing.default({}),
   /** How many of the results the window has already. */
   after: z.int().nonnegative().default(0),
 });

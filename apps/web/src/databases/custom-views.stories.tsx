@@ -165,10 +165,17 @@ const says = async (words: RegExp) => {
   // It fades in.
   await waitFor(() => expect(said).toBeVisible());
 };
+/**
+ * Until the browser counts no press any more. Taking a story's picture counts as one, so the
+ * story after it would still have it.
+ */
+const longAfterAPress = () =>
+  waitFor(() => expect(navigator.userActivation.isActive).toBe(false), { timeout: 8000 });
 /** As after a drag that took longer than the browser counts a press. */
 export const PressedTooLongAgo = meta.story({
   ...drawnBy(jobTiles + onFocus),
   play: async ({ canvas }) => {
+    await longAfterAPress();
     await intoIt(canvas);
     await says(/^Nothing changed: the last press/);
   },
@@ -178,6 +185,7 @@ export const PressedTooLongAgoInGerman = meta.story({
   ...drawnBy(jobTiles + onFocus),
   globals: { language: "de-DE", ...phone },
   play: async ({ canvas }) => {
+    await longAfterAPress();
     await intoIt(canvas);
     await says(/^Nichts geändert: Du hast/);
   },

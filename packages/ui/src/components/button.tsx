@@ -28,7 +28,8 @@ const buttonVariants = cva(
           "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-pressed:text-foreground",
         // A few choices side by side, the picked one pressed: Settings' Appearance
         // and branch prefix (apps/web/src/settings). Alone, Ask Claude while its chat
-        // shows (apps/web/src/workbench/code-actions.tsx).
+        // shows (apps/web/src/workbench/code-actions.tsx). A menu under Search's box,
+        // pressed while it narrows (apps/web/src/palette/narrow-search.tsx).
         choice:
           "hover:bg-accent hover:text-accent-foreground aria-pressed:bg-chosen aria-pressed:text-chosen-foreground",
         // New Workspace's Create From tabs (apps/web/src/workspaces/create-from.tsx),
@@ -72,7 +73,8 @@ const buttonVariants = cva(
         // four stand in one line of a narrow panel, in equal parts for a thumb.
         share: "h-control-sm px-2 text-xs touch:flex-1 touch:px-0 touch:text-row",
         // What a quick note becomes (apps/web/src/quick-note/quick-note-box.tsx): three stand
-        // between the clip and Save on a phone.
+        // between the clip and Save on a phone. What Search is narrowed to
+        // (apps/web/src/palette/narrow-search.tsx): three menus share a phone's line.
         kind: "h-control-sm px-2.5 text-xs touch:text-row",
         lg: "h-control-lg gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 touch:px-3.5",
         pill: "h-control-pill gap-1.5 px-3 text-xs touch:px-4 touch:text-row",

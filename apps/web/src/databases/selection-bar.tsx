@@ -2,7 +2,7 @@
 // with all of them in one act, which one Undo takes back.
 
 import type { Page, Property, StoredValue } from "@loom/contract";
-import { isSettable, newSet, propertiesOf, sameValue, setsToday } from "@loom/databases";
+import { isSettable, isWorkedOut, newSet, propertiesOf, sameValue } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
@@ -187,7 +187,7 @@ function ChangeInAll({
     // What they all hold, or for one that is only ticked what is most likely meant.
     if (!differ && !(isTicked && !held[0])) return held[0]!;
     const { to } = newSet(property);
-    return isTicked && !setsToday(to) ? to : null;
+    return isTicked && !isWorkedOut(to) ? to : null;
   });
   const [isPicked, setIsPicked] = useState(isTicked);
   const now = useRef(value);

@@ -89,6 +89,21 @@ test("a row that holds all of it stays as it is, also on another day", async () 
   expect((await press()).values).toEqual({ [ids.last]: "2026-07-16" });
 });
 
+test("one that counts goes on from what the row holds, by Loom's own clock", async () => {
+  const { ids, add, set, press, fill } = await plants();
+  const { id: times } = await add("Times", "number");
+  await set([
+    { property: ids.last, to: { today: true, plus: 1 } },
+    { property: times, to: { add: 1 } },
+  ]);
+  const next = new Date(clock + 24 * 60 * 60_000).toISOString().slice(0, 10);
+  expect((await press()).values).toEqual({ [ids.last]: next, [times]: 1 });
+  expect((await press()).values).toEqual({ [times]: 2 });
+  await fill({ [ids.last]: "2026-01-01T14:30" });
+  expect((await press()).values).toEqual({ [ids.last]: `${next}T14:30`, [times]: 3 });
+  await expect(set([{ property: ids.last, to: { add: 1 } }])).rejects.toThrow("can't hold that");
+});
+
 test("what was deleted is skipped, and counts again once it is back", async () => {
   const { databaseId, ids, option, press, set } = await plants();
   const { client } = loom;

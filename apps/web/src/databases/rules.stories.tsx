@@ -78,6 +78,23 @@ export const OfACheckbox = meta.story({
   },
 });
 
+/** A day so many days on, as for what comes round again. */
+export const SomeDaysLater = meta.story({
+  ...byItself([{ becomes: done, sets: [toToday] }]),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "State");
+    await userEvent.click(
+      await panel.findByRole("button", { name: "Which day Finished is set to: Today" }),
+    );
+    await userEvent.click(await item("Days from today"));
+    await waitFor(() =>
+      expect(rulesNow(loaded)).toEqual([
+        { becomes: done, sets: [{ property: finished.id, to: { today: true, plus: 7 } }] },
+      ]),
+    );
+  },
+});
+
 /** What it sets was deleted: it is skipped, and comes back from there. */
 export const WhatItSetsWasDeleted = meta.story({
   ...byItself([{ becomes: done, sets: [toToday] }], [{ ...finished, deleted: true }, jobs.who]),

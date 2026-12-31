@@ -1410,6 +1410,11 @@ one line with the buttons.
   Project with its name, and last "New Database", which goes inside this Page; then that
   one's Views. A Database with a single View is placed at once. Esc goes a list back. On
   a phone both stand over the bar.
+- "Hide controls" in its "…" leaves the rows alone, for a Page that is set up: the pills, Find
+  rows, Filter, Sort, New and the "+" after the last column go. "…" is left, over the end of
+  the rows under the pointer or with the focus, and on a line of its own under touch. It has a
+  new row, the other Views and the way to the Database then, and "Show controls" where "Hide
+  controls" was. It holds for the whole block, for everyone, and in a locked Page too.
 - Ten rows show, then "Show 10 more", as the text goes on under them.
 - Its "…" ends with Move up, Move down and Remove from this Page.
 - A press beside its rows and controls does nothing and marks nothing. The grip holds it,

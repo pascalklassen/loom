@@ -205,7 +205,7 @@ function ChangeInAll({
   };
   return (
     <Panel open anchor={at} title={property.name} onClose={close}>
-      <div {...valuesTogether} className="rounded-lg border border-input">
+      <div {...valuesTogether} className="rounded-lg border border-field-line bg-field">
         <Way
           row={database}
           property={property}

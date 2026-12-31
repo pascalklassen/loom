@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@loom/ui/lib/class-names";
 
 const inputVariants = cva(
-  "h-control w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-row file:font-medium file:text-foreground placeholder:text-muted-foreground focus:border-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 computer:text-row touch:min-h-11",
+  "h-control w-full min-w-0 rounded-lg border border-field-line bg-field px-2.5 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-row file:font-medium file:text-foreground placeholder:text-muted-foreground focus:border-field-focus disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 computer:text-row touch:min-h-11",
   {
     variants: {
       variant: {
@@ -25,7 +25,7 @@ const inputVariants = cva(
         // One of a list of names, changed where it stands: the values of a Choice or a
         // Status in its panel (apps/web/src/databases/property-options.tsx). Its edge
         // shows once a pointer or the caret is on it.
-        listed: "border-transparent px-2 hover:border-input",
+        listed: "border-transparent bg-transparent px-2 hover:border-field-line",
         // A row's value or title, typed where it stands in a table, a list or on the
         // row's page (apps/web/src/databases): it lies on the row it covers.
         inPlace: "h-7.5 bg-popover px-2 shadow-float",

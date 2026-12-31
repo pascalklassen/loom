@@ -402,6 +402,7 @@ export const en = {
       chosenRow: "a chosen row",
       selected: "something selected",
       chip: "a chip",
+      field: "a field",
       mark: "a Project's mark",
       codeBlock: "a code block",
       addedWord: "an added word",

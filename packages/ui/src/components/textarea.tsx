@@ -3,11 +3,11 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@loom/ui/lib/class-names";
 
 const textareaVariants = cva(
-  "flex field-sizing-content min-h-16 w-full border border-input bg-transparent text-base transition-colors outline-none placeholder:text-muted-foreground focus:border-muted-foreground disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
+  "flex field-sizing-content min-h-16 w-full border border-field-line bg-transparent text-base transition-colors outline-none placeholder:text-muted-foreground focus:border-field-focus disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
   {
     variants: {
       variant: {
-        default: "rounded-lg px-2.5 py-2 computer:text-row",
+        default: "rounded-lg bg-field px-2.5 py-2 computer:text-row",
         // A Page's title (apps/web/src/pages/page-title.tsx): the title itself, typed
         // where it stands. The caret alone says where the person is.
         title:

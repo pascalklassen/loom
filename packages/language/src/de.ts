@@ -410,6 +410,7 @@ export const de = {
       chosenRow: "einer ausgewählten Zeile",
       selected: "etwas Markiertem",
       chip: "einem Chip",
+      field: "einem Feld",
       mark: "dem Zeichen eines Projekts",
       codeBlock: "einem Codeblock",
       addedWord: "einem hinzugefügten Wort",

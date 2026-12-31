@@ -14,6 +14,7 @@ import {
   type LinearRgb,
 } from "./colour.ts";
 import {
+  fieldText,
   highlightedText,
   readable,
   rowFills,
@@ -115,6 +116,7 @@ function coloursAt(
     ...pages,
     ...filled("accent"),
     ...(name === "foreground" ? filled("chip") : []),
+    ...(fieldText.includes(name) ? filled("field") : []),
     ...(highlightedText.includes(name) ? [solid("highlight")] : []),
     ...(name === "muted-foreground"
       ? ["added-line", "removed-line"].map(solid)
@@ -156,6 +158,8 @@ function coloursAt(
     ...words,
     border: toned("border", tint * lines),
     input: toned("input", tint * lines),
+    "field-line": toned("field-line", tint * lines),
+    "field-focus": toned("field-focus", tint * lines),
     ...(main
       ? {
           primary: tone,
@@ -234,6 +238,8 @@ const boxNames: readonly string[] = [
   "background",
   "border",
   "input",
+  "field-line",
+  "field-focus",
   "primary",
   "primary-foreground",
   "primary-hover",

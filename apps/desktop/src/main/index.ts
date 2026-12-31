@@ -19,6 +19,7 @@ import { installHostCapabilities } from "./host-capabilities.ts";
 import { appIcon, keepInLoom, loadWithRetry, pagePreferences } from "./loom-page.ts";
 import { keepQuickNoteShortcut, withWindowReady } from "./quick-note-shortcut.ts";
 import { quickNoteWindow } from "./quick-note-window.ts";
+import { nameForNotifications, showReminder } from "./reminders.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { onSessionEnd } from "./session-end.ts";
 import { installShellUi, type ShellUi } from "./shell-ui.ts";
@@ -56,6 +57,8 @@ if (offScreen) {
   app.commandLine.appendSwitch("disable-renderer-backgrounding");
 }
 
+nameForNotifications();
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -69,8 +72,8 @@ async function run(): Promise<void> {
   let quitting = false;
   /** Started at sign-in: no window until the person asks for one. */
   let inTray = process.argv.includes(inTrayFlag);
-  /** Opens the window or brings it to the front; set once the server runs. */
-  let showWindow: (() => void) | null = null;
+  /** Opens the window or brings it to the front, at a place of Loom's; set once the server runs. */
+  let showWindow: ((path?: string) => void) | null = null;
   /** Kept referenced: a collected Tray disappears. */
   let shellUi: ShellUi | null = null;
 
@@ -96,6 +99,14 @@ async function run(): Promise<void> {
       if (language === spoken()) return;
       speak(language);
       shellUi?.say();
+    },
+    onRemind: (reminder) => {
+      if (window?.isFocused()) return;
+      showReminder(reminder, ({ id, path }) => {
+        inTray = false;
+        server.reminderSeen(id);
+        showWindow?.(path);
+      });
     },
     onReady: async (info) => {
       appOrigin = devOrigin ?? `http://127.0.0.1:${info.port}`;
@@ -142,7 +153,7 @@ async function run(): Promise<void> {
   /** Once Loom's own window has loaded, or stays away: it goes first. */
   const prepareQuickNote = () => void quickNoteShortcut.read();
 
-  const openWindow = () => {
+  const openWindow = (path = "/") => {
     const opened = createWindow(() => appOrigin);
     window = opened;
     opened.on("closed", () => (window = null));
@@ -151,12 +162,16 @@ async function run(): Promise<void> {
       event.preventDefault();
       void closeToTray(opened);
     });
-    loadWithRetry(opened, appOrigin).then(prepareQuickNote, (error: unknown) => {
-      if (!opened.isDestroyed()) throw error;
-    });
+    loadWithRetry(opened, new URL(path, appOrigin).href).then(
+      prepareQuickNote,
+      (error: unknown) => {
+        if (!opened.isDestroyed()) throw error;
+      },
+    );
   };
-  showWindow = () => {
-    if (!window) return openWindow();
+  showWindow = (path) => {
+    if (!window) return openWindow(path);
+    if (path !== undefined) window.webContents.send("loom:open", path);
     if (window.isMinimized()) window.restore();
     if (offScreen) return window.showInactive();
     window.show();
@@ -171,7 +186,7 @@ async function run(): Promise<void> {
 
   let updater: Updater | null = null;
   shellUi = installShellUi({
-    showWindow,
+    showWindow: () => showWindow?.(),
     openInBrowser: () => void openInBrowser(server, appOrigin),
     restartToUpdate: () =>
       void updater?.restartToUpdate().then((why) => {

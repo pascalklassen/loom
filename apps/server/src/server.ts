@@ -10,6 +10,7 @@ import {
   serverFileName,
   workspaceStateFacts,
   type DatabaseTrouble,
+  type HostReminder,
   type Settings,
   type ProjectWithRepository,
   type FileNowInput,
@@ -109,6 +110,8 @@ export interface LoomServerOptions {
   publicOrigins?: readonly string[];
   /** Hears of each language the person picks. */
   onLanguage?: (language: Settings["language"]) => void;
+  /** Hears of each reminder, to show it on this computer. */
+  onRemind?: (reminder: HostReminder) => void;
   /** Where children's PATH came from, for the Doctor (login-shell.ts). */
   pathSource?: PathSource;
   /** The time everything stored goes by. Default: the system's. */
@@ -133,6 +136,8 @@ export interface LoomServer {
    * person, a workspace being set up, landed or closed, a restore), or null.
    */
   busy(): string | null;
+  /** The person has seen a reminder, elsewhere than in Loom. */
+  reminderSeen(id: string): void;
   close(): Promise<void>;
 }
 
@@ -230,6 +235,7 @@ export async function startLoomServer(options: LoomServerOptions): Promise<LoomS
       restarting
         ? inKeptLanguage(options.dataDir, () => t("server.busy.restoring"))
         : running.busy(),
+    reminderSeen: (id) => running.reminderSeen(id),
     close: async () => {
       await restarting;
       await running.close();
@@ -303,6 +309,7 @@ async function startRecovery(
     linkOrigin: () =>
       publicOrigins[0] ?? options.extraOrigins?.[0] ?? `http://127.0.0.1:${front.port}`,
     busy: () => null,
+    reminderSeen: () => {},
     close: async () => {
       await front.close();
       signIns.close();
@@ -561,6 +568,7 @@ async function startLoom(
   const vapidKeys = await loadVapidKeys(options.dataDir);
   const notifier = new Notifier({
     say: (write) => forThePerson(stores.db, write),
+    host: options.onRemind,
     sessions,
     projects,
     presence,
@@ -666,6 +674,7 @@ async function startLoom(
     credentials,
     publicOrigins,
     linkOrigin,
+    reminderSeen: (id) => void reminders.seen(id),
     busy: () =>
       forThePerson(stores.db, () => {
         const working = sessions.list().filter((session) => midTurn(session.state));

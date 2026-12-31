@@ -297,7 +297,7 @@ test("a reminder reaches every Device, also while the person is here, and the lo
     tag: "remind:due:2027-01-11",
     path: "/pages/books",
   };
-  w.notifier.remind(message, 3600);
+  w.notifier.remind("due:2027-01-11", message, 3600);
   await w.notifier.settled();
   expect(phone.pushes()).toEqual([{ ...message, open: [] }]);
   expect(tablet.pushes()).toHaveLength(1);

@@ -134,7 +134,7 @@ The Date Property that says when a Database's Tasks are due, or a Formula that g
 _Avoid_: deadline
 
 **Reminder**:
-That a Date Property, or a Formula that gives a Date, says when a row's day is near, so many days before and at a time. It goes once to each Device with notifications on, and stays in an open Loom until the person has seen it. A row that is done has none.
+That a Date Property, or a Formula that gives a Date, says when a row's day is near, so many days before and at a time. It goes once to each Device with notifications on and to the desktop app, and stays in an open Loom until the person has seen it. A row that is done has none.
 _Avoid_: alarm, alert, notification (that is how it reaches a Device)
 
 **Trial**:

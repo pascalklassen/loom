@@ -49,6 +49,10 @@ contextBridge.exposeInMainWorld("loomHost", {
     ipcRenderer.invoke("loom:quick-note-painted", background),
   /** Closes the Quick note window: the program from before has the focus again. */
   closeQuickNote: (): Promise<void> => ipcRenderer.invoke("loom:close-quick-note"),
+  /** Calls `listener` with a place in Loom that the person opened from a notification. */
+  onOpen: (listener: (path: string) => void): void => {
+    ipcRenderer.on("loom:open", (_event: unknown, path: string) => listener(path));
+  },
   /** Input anywhere on the computer, and the lock: for presence. */
   systemPresence: (): Promise<SystemPresence> => ipcRenderer.invoke("loom:system-presence"),
   /** Calls `listener` when the screen locks or unlocks, or the computer sleeps or wakes. */

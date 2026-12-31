@@ -740,7 +740,7 @@ export const en = {
       title: "Devices",
       note: "Browsers signed in to this Loom. Each stays signed in until you revoke it, or until it goes unused for 30 days.",
       loading: "Loading devices…",
-      none: "No browsers yet. The desktop window doesn't count as one.",
+      none: "No browsers yet. The desktop app doesn't count as one: it notifies you of reminders by itself.",
       thisBrowser: "This browser",
       seen: "Signed in {{day}} · last seen {{ago}}",
       seenFrom: "Signed in {{day}} · last seen {{ago}} from {{address}}",
@@ -1525,7 +1525,8 @@ export const en = {
         daysTrouble: "A number of days, from 0 to {{most}}.",
         timeTrouble: "It needs a time, such as 09:00.",
         remove: "Remove the reminder {{when}}",
-        nowhere: "No device has notifications on, so it only shows in an open Loom. {{settings}}",
+        nowhere:
+          "No device has notifications on, so it only shows in the desktop app and in an open Loom. {{settings}}",
         turnOn: "Turn them on in Settings",
       },
       formula: {

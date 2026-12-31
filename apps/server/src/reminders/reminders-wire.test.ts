@@ -134,6 +134,22 @@ test("on the day a row's reminder reaches the phone and an open Loom, once", asy
   expect(titles()).toHaveLength(1);
 });
 
+test("the desktop app is told it too, and says when the person opened it", async () => {
+  const { row } = await loans(theDay);
+  const books = await row("Return the books", "2027-01-10");
+  await server.setClock(at("2027-01-10T09:00"));
+  const [told, ...others] = server.reminded;
+  expect(told).toMatchObject({
+    title: "Today: Return the books",
+    body: "Loans",
+    path: `/pages/${books.id}`,
+  });
+  expect(others).toEqual([]);
+  expect(await open()).toMatchObject([{ id: told!.id }]);
+  server.child.send({ type: "reminder-seen", id: told!.id });
+  await vi.waitFor(async () => expect(await shown()).toEqual([]));
+});
+
 test("several at one moment are one message, which leads to their Database", async () => {
   const { database, row } = await loans(theEvening);
   await row("Books", "2027-01-11");

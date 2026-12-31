@@ -5,7 +5,13 @@
 
 import { randomUUID } from "node:crypto";
 import { utilityProcess, type UtilityProcess } from "electron";
-import { serverToHost, type HostToServer, type ServerToHost, type Settings } from "@loom/contract";
+import {
+  serverToHost,
+  type HostReminder,
+  type HostToServer,
+  type ServerToHost,
+  type Settings,
+} from "@loom/contract";
 
 export interface ServerInfo {
   port: number;
@@ -20,6 +26,8 @@ export interface ServerHostOptions {
   extraArgs: readonly string[];
   /** The language Loom speaks, before anything else and whenever that changes. */
   onLanguage: (language: Settings["language"]) => void;
+  /** A day is near. It may come before the server is ready. */
+  onRemind: (reminder: HostReminder) => void;
   /** Called after every start, the first included, before anything else talks to it. */
   onReady: (info: ServerInfo) => Promise<void> | void;
 }
@@ -89,6 +97,8 @@ export class ServerHost {
           }, reject);
         } else if (message.data.type === "language") {
           this.#options.onLanguage(message.data.language);
+        } else if (message.data.type === "remind") {
+          this.#options.onRemind(message.data);
         } else if (message.data.type === "refused") {
           this.#stopping = true;
           const error = new ServerRefusedError(message.data.reason);
@@ -128,7 +138,15 @@ export class ServerHost {
     return reply.token;
   }
 
-  #request(type: Exclude<HostToServer["type"], "clock">): Promise<ServerToHost> {
+  /** The person opened what a reminder is about, so it goes from every window. */
+  reminderSeen(id: string): void {
+    const message: HostToServer = { type: "reminder-seen", id };
+    // As in #request.
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin
+    this.#child?.postMessage(message);
+  }
+
+  #request(type: Exclude<HostToServer["type"], "clock" | "reminder-seen">): Promise<ServerToHost> {
     const child = this.#child;
     if (!child) return Promise.reject(new Error("The server is not running"));
     const requestId = randomUUID();

@@ -50,6 +50,7 @@ registerServiceWorker(
   (path) => void router.navigate({ href: path }),
   () => client.session.openWaiting(),
 );
+host.onOpen((path) => void router.navigate({ href: path }));
 startPresenceReporter({
   send: (report) => client.presence.report(report),
   onReconnect: onSocketOpen,

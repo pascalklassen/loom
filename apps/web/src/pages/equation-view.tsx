@@ -15,6 +15,8 @@ import { NodeViewWrapper, useEditorState, type ReactNodeViewProps } from "@tipta
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { notText } from "../find/drawn-text.ts";
+import { formatChord } from "../keyboard/chords.ts";
+import { detectPlatform } from "../keyboard/platform.ts";
 import { useDraw } from "./katex.ts";
 import { opensItself } from "./opening-itself.ts";
 
@@ -162,7 +164,8 @@ function EquationPanel({
       {/* A phone's sheet lies over the text it is drawn in. */}
       <div
         className={cn(
-          "max-h-40 shrink-0 overflow-auto px-1 text-document md:hidden",
+          // TeX that can't be drawn is in the field already.
+          "max-h-40 shrink-0 overflow-auto px-1 text-document has-[code]:hidden md:hidden",
           inBlock && "equation-block",
         )}
       >
@@ -187,7 +190,10 @@ function EquationPanel({
         }}
       />
       <p id={why} role="status" className="px-1 text-xs text-muted-foreground">
-        {wrong ? t("pages.equation.wrong") : !touchSized() && t("pages.equation.keys")}
+        {wrong
+          ? t("pages.equation.wrong")
+          : !touchSized() &&
+            t("pages.equation.keys", { newLine: formatChord("Shift+Enter", detectPlatform()) })}
       </p>
     </Panel>
   );

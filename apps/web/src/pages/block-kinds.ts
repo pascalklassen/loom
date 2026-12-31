@@ -41,6 +41,7 @@ import {
   Table2,
   TextQuote,
   Type,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 import type { EditorState } from "@tiptap/pm/state";
@@ -68,6 +69,7 @@ type KindId =
   | "quote"
   | "callout"
   | "code"
+  | "diagram"
   | "fold"
   | "fold-1"
   | "fold-2"
@@ -328,6 +330,15 @@ const ownKinds: readonly OwnKind[] = [
     id: "divider",
     sign: Minus,
     put: ({ nodes }) => nodes["horizontalRule"]!.create(),
+  },
+  {
+    id: "diagram",
+    sign: Workflow,
+    put: (schema) =>
+      schema.nodes["codeBlock"]!.create(
+        { language: "mermaid" },
+        schema.text(t("pages.diagram.first")),
+      ),
   },
   { id: "equation", sign: Sigma, put: (schema) => openingItself(equationBlockNode(schema, "")) },
 ];

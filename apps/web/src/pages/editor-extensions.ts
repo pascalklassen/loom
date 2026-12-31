@@ -47,6 +47,7 @@ import { columnsView } from "./columns-view.ts";
 import { DateInTextView } from "./date-in-text.tsx";
 import { EquationTyping } from "./equation-typing.ts";
 import { EquationView } from "./equation-view.tsx";
+import { DiagramKeys } from "./diagram.ts";
 import { EmbedView } from "./embed-view.tsx";
 import { fetchingPictures } from "./fetching-pictures.ts";
 import { linesSaid } from "./lines-said.ts";
@@ -302,6 +303,7 @@ export function editorExtensions(
     LineBreaks,
     EquationTyping,
     CodeEditing,
+    DiagramKeys,
     TableEditing,
     StillUnderPointer,
     Placeholder.configure({

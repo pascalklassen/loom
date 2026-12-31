@@ -170,6 +170,52 @@ export const Added = meta.story({
   },
 });
 
+/** "/" with both kinds of it. */
+export const InTheList = meta.story({
+  ...writing(line("So:")),
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "So:");
+    await userEvent.keyboard("{Enter}/equation");
+    await expect(await screen.findAllByRole("option", { name: /^Equation/ })).toHaveLength(2);
+  },
+});
+
+/** A new one in a line, with its panel open: an example, and what the keys do. */
+export const New = meta.story({
+  ...writing(line("So:")),
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "So:");
+    await userEvent.keyboard(" /equation in{Enter}");
+    await waitFor(async () => expect(await field()).toHaveFocus());
+    await expect(
+      within(await panel()).getByText(/^Enter keeps it, (Shift\+Enter|⇧↵|⇧⏎) starts a new line\.$/),
+    ).toBeVisible();
+  },
+});
+
+export const NewInGerman = meta.story({
+  ...writing(line("So:")),
+  globals: { language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await caretAfter(canvas, "So:");
+    await userEvent.keyboard("{Enter}/gleichung{Enter}");
+    const box = await screen.findByRole("dialog", { name: "Gleichung" });
+    await expect(within(box).getByText(/beginnt eine neue Zeile\.$/)).toBeVisible();
+  },
+});
+
+/** What can't be drawn, on a phone: the sheet has it once, in its field. */
+export const CantBeDrawnOnAPhone = meta.story({
+  ...writing(equationBlock("\\begin{matrix} a & b \\\\\nc & d")),
+  globals: phone,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByText(/begin{matrix}/, { selector: "code" }));
+    const sheet = await panel();
+    await within(sheet).findByText("Loom can't draw this yet.");
+    await expect(within(sheet).getByText(/begin{matrix}/, { selector: "code" })).not.toBeVisible();
+  },
+});
+
 /** A new one that gets no TeX goes again. */
 export const LeftEmpty = meta.story({
   ...writing(line("So:")),

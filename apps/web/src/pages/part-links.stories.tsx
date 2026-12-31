@@ -144,6 +144,15 @@ export const CopyingALinkToABlock = meta.story({
   },
 });
 
+/** Where it stands in that menu. */
+export const InTheMenuOfABlock = meta.story({
+  ...at(`/pages/${plan.id}`, docOf(heading(1, "What to sow first"), line("Peas"))),
+  play: async ({ canvas }) => {
+    await openMenu(canvas, "What to sow first");
+    await expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeVisible();
+  },
+});
+
 /** On a phone it is among what can be done to the block. */
 export const CopyingALinkToABlockOnAPhone = meta.story({
   ...at(`/pages/${plan.id}`),

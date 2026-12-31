@@ -19,6 +19,7 @@ import { installHostCapabilities } from "./host-capabilities.ts";
 import { appIcon, keepInLoom, loadWithRetry, pagePreferences } from "./loom-page.ts";
 import { keepQuickNoteShortcut, withWindowReady } from "./quick-note-shortcut.ts";
 import { quickNoteWindow } from "./quick-note-window.ts";
+import { checkSpelling, offerTextMenu } from "./right-click.ts";
 import { ServerHost, ServerRefusedError, type ServerInfo } from "./server-host.ts";
 import { onSessionEnd } from "./session-end.ts";
 import { installShellUi, type ShellUi } from "./shell-ui.ts";
@@ -82,6 +83,7 @@ async function run(): Promise<void> {
   });
 
   await app.whenReady();
+  checkSpelling(session.defaultSession);
 
   const server = new ServerHost({
     entry: serverEntry(),
@@ -259,5 +261,6 @@ function createWindow(origin: () => string): BrowserWindow {
   if (offScreen) window.showInactive();
 
   keepInLoom(window, origin);
+  offerTextMenu(window);
   return window;
 }

@@ -352,6 +352,10 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   section leads to the same note, once a Project was picked.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
+- In the desktop app a right-click on text opens the system's own menu
+  (`apps/desktop/src/main/text-menu.ts`), as a browser does: corrections for a word that is
+  spelled wrong in both German and English, Cut, Copy and Paste. A menu of Loom's own for a
+  place, as a file's in Code, goes before it.
 - `Ctrl+F` finds words in the open Page or chat (`FindBar`,
   `apps/web/src/find`): a floating bar at its top right, which takes a row there
   rather than cover what is at the top. Every match has a tint of ink, and the

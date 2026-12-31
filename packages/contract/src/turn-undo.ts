@@ -4,6 +4,7 @@
 // (docs/adr/0008-pages-live-in-looms-database.md).
 
 import { z } from "zod";
+import { wordedParts } from "./page-style.ts";
 
 /** Something of a turn's that an Undo or a Redo left as it is, because it was changed since. */
 export const leftAlone = z.discriminatedUnion("what", [
@@ -16,6 +17,8 @@ export const leftAlone = z.discriminatedUnion("what", [
   z.object({ what: z.literal("icon") }),
   /** The picture or the colours across its top. */
   z.object({ what: z.literal("cover") }),
+  /** Another part of how it looks. */
+  z.object({ what: z.literal("style"), part: z.enum(wordedParts) }),
   /** Where the Page is; also when the place it would go back to is gone. */
   z.object({ what: z.literal("place") }),
   /** A row's value, by its Property's name. */

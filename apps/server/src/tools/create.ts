@@ -8,6 +8,7 @@ import {
   pageTitle,
   type DatabaseSetup,
   type Page,
+  type PageStyle,
   type ToolPageChange,
 } from "@loom/contract";
 import { blockCode, linkTargetOf, pageFormat, saysBreak, type PageDoc } from "@loom/pages";
@@ -21,6 +22,7 @@ import { coverFrom, coversBrought } from "./cover.ts";
 import { iconIn } from "./icon.ts";
 import { aboutFiles, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
+import { newStyle } from "./page-look.ts";
 import { rememberLines } from "./lines-said.ts";
 import {
   knownValues,
@@ -80,6 +82,7 @@ export function createTool(tools: SessionTools): AgentTool {
           .map((each) =>
             part(each.about, () => {
               const { title, text, icon, cover, in: where, database, block, from, template } = each;
+              const looks = newStyle(cover ? coverFrom(cover, null) : null, each.style);
               const { values = {} } = each;
               const own = typeof from === "string" ? loomTemplateNamed(from) : undefined;
               if ((database || own) && text.trim() !== "") {
@@ -116,7 +119,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 ...place,
                 title: asTitle(title),
                 icon: iconIn(icon ?? null) ?? ready?.icon,
-                style: cover ? { cover: coverFrom(cover, null) } : undefined,
+                style: looks,
                 doc,
                 setup,
                 block,
@@ -158,7 +161,7 @@ export function createTool(tools: SessionTools): AgentTool {
               type: "created",
               in: now.of(page, seen),
               ...startOf(doc),
-              ...(page.style?.cover ? { cover: page.style.cover } : {}),
+              ...withLooks(page.style),
               ...(setup
                 ? { properties: setup.properties.map(({ name, type }) => ({ name, type })) }
                 : {}),
@@ -194,6 +197,14 @@ export function createTool(tools: SessionTools): AgentTool {
       );
     },
   });
+}
+
+/** Its cover, and the rest of its look, for the chat. */
+function withLooks({ cover, ...style }: PageStyle = {}): Pick<
+  Extract<ToolPageChange, { type: "created" }>,
+  "cover" | "style"
+> {
+  return { ...(cover ? { cover } : {}), ...(Object.keys(style).length > 0 ? { style } : {}) };
 }
 
 /** Refuses a Custom block without code, or one that is to be something else besides. */

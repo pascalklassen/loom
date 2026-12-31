@@ -11,7 +11,8 @@ const textareaVariants = cva(
         // A Page's title (apps/web/src/pages/page-title.tsx): the title itself, typed
         // where it stands. The caret alone says where the person is.
         title:
-          "min-h-0 resize-none rounded-none border-0 p-0 font-page text-page-title text-strong touch:min-h-11",
+          // A serif's tails reach below its line, where the field would cut them off.
+          "-mb-1 min-h-0 resize-none rounded-none border-0 p-0 pb-1 font-page text-page-title text-strong touch:min-h-11",
         // A picture's caption in a Page (apps/web/src/pages/picture-view.tsx), as
         // it stands there when it isn't typed.
         caption:

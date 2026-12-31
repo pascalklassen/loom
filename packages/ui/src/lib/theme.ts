@@ -116,6 +116,12 @@ const family = (name: string) =>
   `"${Object.hasOwn(bundledFonts, name) ? bundledFonts[name] : name}"`;
 const interfaceFont = `${family("Inter")}, ui-sans-serif, system-ui, sans-serif`;
 const codeFont = `${family("JetBrains Mono")}, ui-monospace, monospace`;
+/** The fonts a Page may have by its own look: those Loom brings. */
+export const pageFonts = {
+  sans: interfaceFont,
+  serif: `${family("Literata")}, ui-serif, Georgia, serif`,
+  mono: codeFont,
+} as const;
 /** A font, and Loom's own for a device without it. */
 const fontOr = (name: string | undefined, own: string) =>
   name === undefined || own.startsWith(family(name)) ? own : `${family(name)}, ${own}`;
@@ -210,7 +216,7 @@ function coloursOf(own: ThemeSide, side: Side): Required<ThemeSide> {
  * What is written on a button's colour: white where that reads well (WCAG AA), else black,
  * which then does. Under the pointer the button moves away from its text, so it reads no worse.
  */
-function onButton(button: string): { text: string; hover: string } {
+export function onButton(button: string): { text: string; hover: string } {
   const [white, black] = ["#ffffff", "#000000"] as const;
   const isWhite = contrastRatio(linearSrgbOf(white), linearSrgbOf(button)) >= 4.5;
   return { text: isWhite ? white : black, hover: mix(button, isWhite ? black : white, 0.12) };

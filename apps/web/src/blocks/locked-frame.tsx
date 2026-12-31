@@ -14,6 +14,7 @@ import { spoken } from "@loom/language";
 import { bareFonts, bareTokens } from "@loom/ui/lib/bare-look";
 import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
 import { useQuery } from "@tanstack/react-query";
+import { LookAround } from "../pages/page-look.tsx";
 import { use, useEffect, useEffectEvent, useRef, useState } from "react";
 import { OnPaper } from "../databases/shown-rows.ts";
 
@@ -93,7 +94,8 @@ export function LockedFrame({
     queryFn: () => bareFonts(theme),
     staleTime: Infinity,
   }).data;
-  const css = fonts === undefined ? undefined : fonts + bareTokens(theme, side);
+  const ofPage = use(LookAround);
+  const css = fonts === undefined ? undefined : fonts + bareTokens(theme, side, ofPage);
   const [height, setHeight] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);

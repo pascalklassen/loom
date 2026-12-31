@@ -778,6 +778,13 @@ no Save button and nothing that says "saved".
   place of the gradients until it is cleared (`PhotoSearch`). A picture is
   moved with the pointer or the arrow keys, saved with "Save position". No words of the Page
   ever stand on a cover, but for who took a photo from Pexels, on a ground of its own (`CoverCredit`).
+- Its style lays tokens of its own over the Theme's (`InItsLook`, from `lib/page-look.ts`), for
+  what is inside the Page alone. So whatever is drawn there takes its colors from the tokens, as
+  everywhere, and what floats over it stays the Theme's. A tint fills all the room the Page
+  scrolls in. Any color can be picked: it gets lighter or darker until words in it read well.
+  Headings and cards are drawn in `page.css`; a card in another is not drawn.
+- "Style" in its "…" opens `StylePanel`: the color, its tint, the font, the size of the text
+  and one switch for cards. What else a style has is Claude's to set, and a line there says so.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".

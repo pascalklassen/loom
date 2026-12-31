@@ -37,7 +37,20 @@ import {
   viewLayout,
 } from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
-import { coverHeight, gradientColours, pageCover, styleColour } from "./page-style.ts";
+import {
+  cardsOn,
+  coverHeight,
+  gradientColours,
+  pageCards,
+  pageCover,
+  pageHeadings,
+  pageStyle,
+  styleColour,
+  styleEdit,
+  styleFont,
+  styleSize,
+  styleTint,
+} from "./page-style.ts";
 import { maxPhotoWords, photoColours, photoId } from "./photo.ts";
 
 /** Loom's MCP server, as an agent knows it. */
@@ -86,6 +99,51 @@ const cover = z.strictObject({
     .describe(
       "Which part of a picture shows, since it is cut to a wide strip: 0 its top, 50 its middle, 100 its bottom. Look at the picture first.",
     ),
+});
+const howItLooks = z.strictObject({
+  color: styleColour
+    .nullable()
+    .optional()
+    .describe(
+      "Its main color, of links, buttons, charts and what is tinted: “#3d7ea6”. Null for the Theme's. Any will do: Loom makes it lighter or darker where words would be hard to read, in light and in dark.",
+    ),
+  tint: styleTint
+    .optional()
+    .describe("How much of that color lies in the page behind the words; “soft” by default."),
+  font: styleFont.optional().describe("Of its title and its text; “theme” for the Theme's."),
+  textSize: styleSize.optional(),
+  headings: z
+    .strictObject({
+      color: pageHeadings.shape.colour
+        .optional()
+        .describe("“theme”, “main” for the main color, “quiet”, or a color."),
+      size: styleSize.optional(),
+      weight: pageHeadings.shape.weight.optional(),
+      mark: pageHeadings.shape.mark
+        .optional()
+        .describe("A line under each, a band behind it, or none."),
+    })
+    .nullable()
+    .optional()
+    .describe("The headings in its text; null for the Theme's."),
+  cards: z
+    .strictObject({
+      on: z
+        .array(cardsOn)
+        .min(1)
+        .max(3)
+        .optional()
+        .describe(
+          "What stands in cards: columns, folds (sections that fold) and views (of Databases, in the text); columns and views by default.",
+        ),
+      fill: pageCards.shape.fill.optional(),
+      edge: pageCards.shape.edge.optional(),
+      corners: pageCards.shape.corners.optional().describe("How round they are, in pixels."),
+      spacing: pageCards.shape.spacing.optional(),
+    })
+    .nullable()
+    .optional()
+    .describe("Null for no cards."),
 });
 const insideOf = z
   .string()
@@ -596,6 +654,11 @@ export const loomToolInputs = {
             .describe(
               "What stands across its top, over the title. Give one when the person asks for it or for a Page that looks good.",
             ),
+          style: howItLooks
+            .optional()
+            .describe(
+              "How it looks, where that isn't the Theme's. Give it when the person asks for a look: one color and little else is often best.",
+            ),
           database: z
             .strictObject({
               properties: z
@@ -655,6 +718,12 @@ export const loomToolInputs = {
             .optional()
             .describe(
               "What stands across its top, over the title. What you leave out of it stays as it is; null takes it away.",
+            ),
+          style: howItLooks
+            .nullable()
+            .optional()
+            .describe(
+              "How it looks. What you leave out stays as it is; null for all of it as the Theme has it. The cover isn't part of it.",
             ),
           values: values
             .optional()
@@ -1003,6 +1072,8 @@ export const toolPageChange = z.discriminatedUnion("type", [
     format: z.int().positive(),
     cut: z.boolean(),
     cover: pageCover.optional(),
+    /** All of its look but the cover. */
+    style: pageStyle.optional(),
     /** For a Database: its Properties. */
     properties: z.array(z.object({ name: z.string(), type: propertyType })).optional(),
     /** For a row: the values it was made with. */
@@ -1019,6 +1090,8 @@ export const toolPageChange = z.discriminatedUnion("type", [
     title: changed(z.string()).optional(),
     icon: changed(z.string().nullable()).optional(),
     cover: changed(pageCover.nullable()).optional(),
+    /** The other parts of its look that changed. */
+    style: z.array(styleEdit).optional(),
     /** For a row: its values, in words, as they were and are; empty is "". */
     values: z
       .array(z.object({ property: z.string(), type: propertyType, ...changed(z.string()).shape }))

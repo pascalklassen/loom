@@ -9,9 +9,9 @@ import {
   type ListDelta,
   type LoomTemplate,
   type Page,
-  type PageCover,
   type PagePlace,
   type PageTarget,
+  type StylePart,
   withStylePart,
 } from "@loom/contract";
 import { listed, t } from "@loom/language";
@@ -153,19 +153,23 @@ export async function setWide(queryClient: QueryClient, page: Page, wide: boolea
   await aheadOf(queryClient, [{ ...page, wide }], call, t("pages.failed.width"));
 }
 
-/** Gives a Page another cover, or none, before the server has answered. False when it was refused. */
-export async function setCover(
+/** Changes parts of how a Page looks before the server has answered. False when it was refused. */
+export async function setLook(
   queryClient: QueryClient,
   page: Page,
-  cover: PageCover | null,
+  changes: readonly StylePart[],
 ): Promise<boolean> {
   const setting = new MutationObserver(queryClient, orpc.page.setStyle.mutationOptions());
-  const change = { part: "cover", to: cover } as const;
   const { style: before, ...others } = page;
-  const style = withStylePart(before, change);
-  const call = () => setting.mutate({ pageId: page.id, change });
+  const style = changes.reduce(withStylePart, before);
+  // One after the other, as each is a change of its own in the Page's history.
+  const call = async () => {
+    for (const change of changes) await setting.mutate({ pageId: page.id, change });
+  };
   const changed = { ...others, ...(style ? { style } : {}) };
-  return (await aheadOf(queryClient, [changed], call, t("pages.failed.cover"))) !== null;
+  const isCover = changes.some(({ part }) => part === "cover");
+  const failed = t(isCover ? "pages.failed.cover" : "pages.failed.style");
+  return (await aheadOf(queryClient, [changed], call, failed)) !== null;
 }
 
 const pagesNow = (queryClient: QueryClient): Page[] =>

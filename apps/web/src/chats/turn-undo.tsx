@@ -169,6 +169,8 @@ function partInWords(left: LeftAlone): string[] {
       return [left.view ? t("chats.left.view", { view: left.view }) : t("chats.left.viewGone")];
     case "value":
       return [left.property || t("chats.left.valueGone")];
+    case "style":
+      return [t(`chats.leftStyle.${left.part}`)];
     default:
       return [
         "property" in left

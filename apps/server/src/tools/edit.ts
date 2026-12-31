@@ -1,4 +1,4 @@
-// Claude's Edit: passages, a title, an icon or a cover of Pages, never a whole Page. What
+// Claude's Edit: passages, a title, an icon and the look of Pages, never a whole Page. What
 // was changed since the Session read it isn't written over: the call is refused,
 // and the agent reads again.
 
@@ -7,8 +7,10 @@ import {
   isTemplate,
   pagesAtOnce,
   type LoomToolInput,
+  partOf,
   type Page,
   type StoredValue,
+  type StyleEdit,
   type ToolPageChange,
 } from "@loom/contract";
 import { oneCalled, propertiesOf, sameValue } from "@loom/databases";
@@ -46,6 +48,7 @@ import {
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
+import { partsFrom, styleForAgent } from "./page-look.ts";
 import { titleTold } from "./template-titles.ts";
 import { aboutViews, areOfView, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
@@ -57,7 +60,7 @@ type Edited = Extract<ToolPageChange, { type: "edited" }>;
 export function editTool(tools: SessionTools): AgentTool {
   const { sight, known, wroteOn } = tools;
   return loomTool("edit", {
-    description: `Changes Pages: passages of their text, their title, their icon, their cover, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
+    description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
     readOnly: false,
     run: async ({ edits: given }) => {
       const texts = await placed(
@@ -138,8 +141,12 @@ function refuseUnread({ sight, known, databases }: SessionTools, edits: readonly
     if (!setup || page.parentId === null) {
       known.saw(page);
       // Its title is all that this call may write over.
-      const cover = page.style?.cover ? `. ${coverForAgent(page.style.cover)}` : "";
-      return `- ${linkToPage(page)}${page.icon === null ? "" : `, with the icon ${page.icon}`}${cover}`;
+      const looks = [
+        page.style?.cover ? coverForAgent(page.style.cover) : "",
+        styleForAgent(page.style),
+      ];
+      const said = looks.flatMap((look) => (look ? `. ${look.slice(0, -1)}` : "")).join("");
+      return `- ${linkToPage(page)}${page.icon === null ? "" : `, with the icon ${page.icon}`}${said}`;
     }
     const worked = databases.workedOut(page.parentId, { sees: sight.seeing() })!;
     const values = knownValues(setup, databases.values(page.id), { cut: true });
@@ -157,18 +164,20 @@ function edit(
   tools: SessionTools,
   pages: TogetherPages,
   page: Page,
-  { title: given, icon: givenIcon, cover: givenCover, values = {}, passages = [] }: Asked,
+  { title: given, icon: givenIcon, cover: givenCover, style, values = {}, passages = [] }: Asked,
   knows: KnownPage,
 ): { change: Edited; knows: KnownPage; days: string } {
   const { sight, pages: kept, databases, today } = tools;
   const names = Object.keys(values);
-  const isBeside = given !== undefined || givenIcon !== undefined || givenCover !== undefined;
+  const isBeside = [given, givenIcon, givenCover, style].some((each) => each !== undefined);
   if (!isBeside && !passages.length && !names.length) {
-    throw new ToolRefusal("Say what to change: `passages`, `title`, `icon`, `cover` or `values`.");
+    throw new ToolRefusal(
+      "Say what to change: `passages`, `title`, `icon`, `cover`, `style` or `values`.",
+    );
   }
   if (page.database && passages.length > 0) {
     throw new ToolRefusal(
-      "A Database has no text of its own. Its title, icon and cover can be changed here, and each of its rows.",
+      "A Database has no text of its own. Its title, icon, cover and style can be changed here, and each of its rows.",
     );
   }
   const change: Edited = { type: "edited", passages: [], format: pageFormat };
@@ -197,6 +206,15 @@ function edit(
       pages.setStyle(page.id, { part: "cover", to: cover });
       change.cover = { from: was, to: cover };
     }
+  }
+  if (style !== undefined) {
+    const changed = partsFrom(style, page.style).flatMap((to) => {
+      const before = partOf(page.style, to.part);
+      if (isDeepStrictEqual(to, before)) return [];
+      pages.setStyle(page.id, to);
+      return { type: "style", ...to, before: before.to } as StyleEdit;
+    });
+    if (changed.length > 0) change.style = changed;
   }
   const valuesKnown = new Map(knows.values);
   let days = "";

@@ -7,8 +7,9 @@ import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Panel } from "@loom/ui/components/panel";
 import { ImageUp } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { PhotoSearch } from "../photos/photo-search.tsx";
+import { Choices } from "./choices.tsx";
 import { coverGradients, gradientImage, isSameGradient } from "./cover-gradients.ts";
 
 /** The parts of a picture that are picked without a mouse; anything between them is dragged. */
@@ -90,33 +91,19 @@ export function CoverPanel({
       )}
       {cover && (
         <>
-          <Choices name={t("pages.cover.height")}>
-            {coverHeight.options.map((each) => (
-              <Button
-                key={each}
-                variant="choice"
-                size="share"
-                aria-pressed={each === cover.height}
-                onClick={() => onPick({ ...cover, height: each })}
-              >
-                {t(`pages.cover.heights.${each}`)}
-              </Button>
-            ))}
-          </Choices>
+          <Choices
+            name={t("pages.cover.height")}
+            of={coverHeight.options.map((is) => ({ is, name: t(`pages.cover.heights.${is}`) }))}
+            picked={cover.height}
+            onPick={(to) => onPick({ ...cover, height: to })}
+          />
           {cover.of.type === "picture" && (
-            <Choices name={t("pages.cover.shows")}>
-              {parts.map(({ at, name }) => (
-                <Button
-                  key={name}
-                  variant="choice"
-                  size="share"
-                  aria-pressed={at === cover.at}
-                  onClick={() => onPick({ ...cover, at })}
-                >
-                  {t(name)}
-                </Button>
-              ))}
-            </Choices>
+            <Choices
+              name={t("pages.cover.shows")}
+              of={parts.map(({ at, name }) => ({ is: at, name: t(name) }))}
+              picked={cover.at}
+              onPick={(at) => onPick({ ...cover, at })}
+            />
           )}
           <Button variant="ghost" className="-ml-1.5 justify-start" onClick={() => onPick(null)}>
             {t("pages.cover.remove")}
@@ -124,18 +111,5 @@ export function CoverPanel({
         </>
       )}
     </Panel>
-  );
-}
-
-function Choices({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span aria-hidden className="w-16 shrink-0 pl-1 text-xs text-muted-foreground">
-        {name}
-      </span>
-      <div role="group" aria-label={name} className="flex flex-1">
-        {children}
-      </div>
-    </div>
   );
 }

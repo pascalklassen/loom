@@ -445,7 +445,7 @@ export const FromACodeEditor = meta.story({
   },
 });
 
-/** A cell, a quote and a callout take the lines of what is pasted, and stay whole. */
+/** A cell takes the lines of what is pasted, a quote and a callout its lists too, and all stay whole. */
 export const IntoACell = meta.story({
   ...writingOn(
     page,
@@ -464,11 +464,13 @@ export const IntoACell = meta.story({
     await pasteAt("Quoted");
     await pasteAt("Called out");
     const two = '<p>One</p><p><a href="https://garden.example/two">Two</a></p>';
+    const list =
+      '<ul><li><p>One</p></li><li><p><a href="https://garden.example/two">Two</a></p></li></ul>';
     await becomes(
       loaded,
       `<table><tbody><tr><th><p>Bed</p></th></tr><tr><td><p>BeansPeas</p>${two}</td></tr></tbody></table>`,
-      `<blockquote><p>QuotedPeas</p>${two}</blockquote>`,
-      `<div data-callout="💡"><span>💡</span><div><p>Called outPeas</p>${two}</div></div>`,
+      `<blockquote><p>QuotedPeas</p>${list}</blockquote>`,
+      `<div data-callout="💡"><span>💡</span><div><p>Called outPeas</p>${list}</div></div>`,
       "<p>End</p>",
     );
   },

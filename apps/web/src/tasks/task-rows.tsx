@@ -2,7 +2,7 @@
 // status is changed right there.
 
 import { pageTitle, type Day } from "@loom/contract";
-import { dayInWords } from "@loom/databases";
+import { dateInWords } from "@loom/databases";
 import { Link } from "@tanstack/react-router";
 import { viewMark } from "../databases/at-view.ts";
 import { titleMark } from "../databases/new-row.tsx";
@@ -68,7 +68,7 @@ function TaskRow({
           </span>
           {/* Its place stays where there is none, so that the others stand in line. */}
           <span className="shrink-0 tabular-nums empty:max-sm:hidden sm:w-24">
-            {due && <time dateTime={due}>{dayInWords(due, today)}</time>}
+            {due && <time dateTime={due}>{dateInWords(due, today)}</time>}
           </span>
         </span>
       </span>

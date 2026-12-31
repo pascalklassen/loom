@@ -312,10 +312,10 @@ export function QuickNoteBox({
               {goesTo.hasDueDate && today && (
                 <DayButton
                   property={{ ...dueDate, name: t("quickNote.dueDate") }}
-                  day={due}
+                  value={due}
                   today={today}
                   disabled={saving}
-                  keep={(day) => useQuickNote.setState({ due: day })}
+                  keep={(value) => useQuickNote.setState({ due: value })}
                 />
               )}
             </MessageBoxBar>

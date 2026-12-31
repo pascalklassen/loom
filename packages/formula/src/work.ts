@@ -152,7 +152,8 @@ export function reading(property: PropertySetup): Run {
     case "checkbox":
       return read((stored) => stored === true);
     case "date":
-      return read((stored) => (typeof stored === "string" ? dayFrom(stored) : null));
+      // Its first day: a time, an end and a reminder come after that in the same text.
+      return read((stored) => (typeof stored === "string" ? dayFrom(stored.slice(0, 10)) : null));
     case "choice":
     case "status": {
       const names = namesOf(property);

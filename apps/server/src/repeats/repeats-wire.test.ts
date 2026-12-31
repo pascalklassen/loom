@@ -325,6 +325,27 @@ test("a row that repeats stands for its first day, and stays as it is", async ()
   await expectDue(those, "2027-01-12");
 });
 
+test("a row that repeats gives its time and its end to all that come, and its Template can change them", async () => {
+  const those = await bills();
+  const { databaseId, template, ids, firsts, fill, repeat } = those;
+  const { client } = loom;
+  const row = await client.page.create({ ...within(databaseId), title: "Standup" });
+  await fill(row.id, { [ids.due]: "2027-01-12T09:00/2027-01-12T09:15" });
+  const { template: own } = await client.database.repeatRow({
+    pageId: row.id,
+    repeat: { ...firsts, monthday: 12, from: "2027-01-12", ahead: 40 },
+  });
+  await expectDue(those, "2027-01-12T09:00/2027-01-12T09:15", "2027-02-12T09:00/2027-02-12T09:15");
+  await fill(own.id, { [ids.due]: "2027-01-12T10:00" });
+  await expectDue(those, "2027-01-12T09:00/2027-01-12T09:15", "2027-02-12T10:00");
+  await repeat(null, own.id);
+
+  // A Template with a plain day says nothing of a time.
+  await fill(template.id, { [ids.due]: "2026-05-05" });
+  await repeat({ ...firsts, ahead: 30 });
+  await vi.waitFor(async () => expect(await those.days()).toContain("2027-02-01"));
+});
+
 test("an option or a Property that goes changes no row in anyone's name", async () => {
   const those = await bills();
   const { databaseId, ids, firsts, repeat, todo } = those;

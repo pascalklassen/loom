@@ -1,7 +1,8 @@
-// A Date: a day, typed as "5 Jan" or picked in a calendar, in a panel at its place.
+// A Date: a day, typed as "5 Jan" or picked in a calendar, in a panel at its place. A time
+// and an end are typed, "5 Jan 14:30 to 15:30", and stay when another day is picked.
 
-import type { Day } from "@loom/contract";
-import { addDays, readDay, readValue, valueInWords, valueToEdit } from "@loom/databases";
+import { firstDay, type Day } from "@loom/contract";
+import { addDays, movedTo, readDate, readValue, valueInWords, valueToEdit } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { Calendar, type CalendarHandle } from "@loom/ui/components/calendar";
@@ -63,22 +64,25 @@ export function DayPanel({
   keep,
   close,
   goOn,
+  onlyDays = false,
 }: Pick<ValueProps, "property" | "today" | "label" | "keep"> & {
-  value: Day | null;
+  value: string | null;
   at: HTMLElement;
   close: () => void;
   /** To the value beside it. Without one Tab stays in the panel. */
   goOn?: (by: 1 | -1) => void;
+  /** It is about whole days, as with the day a Repeat begins on: no time and no end. */
+  onlyDays?: boolean;
 }) {
   // As it was then: the value may change while the panel is open.
   const [typedAtFirst] = useState(() => valueToEdit(property, value));
   const [words, setWords] = useState(typedAtFirst);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [shown, setShown] = useState(value ?? today);
+  const [shown, setShown] = useState(firstDay(value) ?? today);
   const calendar = useRef<CalendarHandle>(null);
   const why = useId();
   const pick = (day: Day | null) => {
-    keep(day);
+    keep(day && value ? movedTo(value, day) : day);
     close();
   };
   /** Keeps what is typed, as a field that is left does; what can't be read holds the panel open. */
@@ -87,6 +91,10 @@ export function DayPanel({
     const read = readValue(property, words, today);
     if ("trouble" in read) {
       setTrouble(read.trouble);
+      return false;
+    }
+    if (onlyDays && read.value !== null && firstDay(read.value) !== read.value) {
+      setTrouble(t("databases.trouble.notADay"));
       return false;
     }
     keep(read.value);
@@ -123,7 +131,7 @@ export function DayPanel({
         onChange={(event) => {
           setWords(event.target.value);
           setTrouble(null);
-          const typed = readDay(event.target.value, today);
+          const typed = firstDay(readDate(event.target.value, today));
           if (typed) setShown(typed);
         }}
         onKeyDown={(event) => {
@@ -156,7 +164,7 @@ export function DayPanel({
             key={name}
             variant="choice"
             size="share"
-            aria-pressed={value === day}
+            aria-pressed={firstDay(value) === day}
             onClick={() => pick(day)}
           >
             {name}
@@ -165,7 +173,7 @@ export function DayPanel({
       </div>
       <Calendar
         ref={calendar}
-        value={value}
+        value={firstDay(value)}
         today={today}
         at={shown}
         onAt={setShown}

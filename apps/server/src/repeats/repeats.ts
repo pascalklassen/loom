@@ -5,6 +5,7 @@
 // to a Template or to its Database, and what comes out of the Trash.
 
 import {
+  firstDay,
   insideOf,
   isTemplate,
   rowsIn,
@@ -22,6 +23,7 @@ import {
   eachIn,
   eachOf,
   listIn,
+  movedTo,
   nextDays,
   propertiesOf,
   repeatDateOf,
@@ -162,14 +164,18 @@ export class Repeats {
         throw new PageError("invalid", () => t("refused.databases.repeatType"));
       }
       const template = pages.saveAsTemplate(pageId, by);
-      const { changes } = pages.together(by, (together) => {
-        setRepeatOf(db, together, row.parentId!, template.id, repeat);
-        return { changes: together.changes() };
-      });
       const date = repeatDateOf(setup, repeat);
       const held = valuesOf(db, pageId);
       const its = date && held[date.id];
-      const day = typeof its === "string" ? its : nextDays(repeat, repeat.from, 1)[0]!;
+      const { changes } = pages.together(by, (together) => {
+        // The time and the end that each of its rows is to have.
+        if (its !== undefined && firstDay(its) !== its) {
+          together.setValue(template.id, date!.id, its);
+        }
+        setRepeatOf(db, together, row.parentId!, template.id, repeat);
+        return { changes: together.changes() };
+      });
+      const day = firstDay(its) ?? nextDays(repeat, repeat.from, 1)[0]!;
       const [linked = itself] = repeat.each ? listIn(held[repeat.each.by] ?? null) : [];
       const madeFor = { template: template.id, page: linked };
       keepRow(tx, madeFor, { day, pageId, state: "theirs", madeWith: null });
@@ -219,7 +225,10 @@ export class Repeats {
         madeFor: { template: templateId, page },
         repeat: one?.repeat ?? null,
         given: its && givenEachDay({ ...its, ...one?.gets }, date, titled),
-        ownOn: (day) => ({ ...one?.gets, ...(date ? { [date.id]: day } : {}) }),
+        ownOn: (day) => ({
+          ...one?.gets,
+          ...(date ? { [date.id]: onDay(its?.[date.id], day) } : {}),
+        }),
       });
     }
   }
@@ -459,6 +468,10 @@ export class Repeats {
   }
 }
 
+/** What its Date holds on that day: with the time and the end that the Template's has. */
+const onDay = (its: StoredValue | null | undefined, day: Day): string =>
+  typeof its === "string" ? movedTo(its, day) : day;
+
 /** What the row of each day is given, worked out once: the day, and the title it makes. */
 function givenEachDay(
   its: Given,
@@ -470,7 +483,7 @@ function givenEachDay(
     const before = known.get(day);
     if (before) return before;
     const { title, icon, cover, ...values } = its;
-    const held = date ? { ...values, [date.id]: day } : values;
+    const held = date ? { ...values, [date.id]: onDay(values[date.id], day) } : values;
     const given = {
       ...held,
       icon: icon ?? null,

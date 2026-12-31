@@ -560,6 +560,7 @@ function wayOf(
   }
   reads.property(property.id);
   if (property.type === "formula") return throughFormula(property, token, around);
+  if (property.mirrors !== undefined) return otherSide(property, property.mirrors, around);
   if (property.type === "pages") reads.link(property.id, "out");
   const several =
     property.type === "tags" ||
@@ -576,6 +577,19 @@ function wayOf(
     run: reading(property),
     height: 1,
   };
+}
+
+/** The Pages that link to one by the Property that this is the other side of; none once that is gone. */
+function otherSide({ linksTo }: PropertySetup, of: string, { names, reads }: Surroundings): Way {
+  const by = names.property(of)?.property;
+  const isThere = by !== undefined && !by.deleted;
+  if (isThere) reads.link(of, "in");
+  const run: Run = (work, page) => {
+    const pages = isThere ? work.source.linksTo(page, of) : [];
+    work.spend(pages.length + 1);
+    return pages;
+  };
+  return { kind: { of: "pages", database: linksTo }, several: true, run, height: 1 };
 }
 
 const isChoice = ({ type }: PropertySetup) =>

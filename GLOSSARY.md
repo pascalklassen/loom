@@ -100,6 +100,10 @@ _Avoid_: field, column, attribute
 A Property that Loom works out for each row, from the row's other Properties, those of the Pages it links to or that link to it, and all the rows of any Database. It always gives one kind of value, such as a number or a date.
 _Avoid_: rollup, calculated field
 
+**Other side**:
+A Property that shows which rows of a Database link to its own row by one Property of theirs. It holds nothing itself: a link that is added or taken away there is changed in the row that links. The person switches it on at the link, with "Show in Topics too".
+_Avoid_: two-way relation, mirror, backlink, reverse link
+
 **Button**:
 A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed, or a day so many days later. It can also add to a Number. Once a row holds all that its Button sets, the Button shows as done there; one that adds never does. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
 
@@ -284,6 +288,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Row           | die Zeile                  |                                                       |
 | Property      | die Eigenschaft            | never Spalte, which is what a Table View shows one in |
 | Formula       | die Formel                 | its functions keep their English names                |
+| Other side    | die Gegenseite             | of a link; "Auch in Themen anzeigen" switches it on   |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
 | Rule          | die Regel                  |                                                       |
 | Created, Last edited | Erstellt, Zuletzt bearbeitet | the two types that say when, and what a Property of them is called at first |

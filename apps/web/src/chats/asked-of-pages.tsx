@@ -219,6 +219,8 @@ function wanted(tool: Exclude<LoomToolName, OnlyLooks>, input: unknown): ReactNo
             <p key={`add ${at}`}>
               {t("chats.asked.addProperty", { property: newInWords(property) })}
               {property.linksTo !== undefined && <OnlyFrom database={property.linksTo} />}
+              {property.otherSideOf !== undefined &&
+                t("chats.asked.otherSideOf", { property: property.otherSideOf })}
             </p>
           ))}
           {asked.change?.flatMap(({ property, choices = [], ...to }, at) =>

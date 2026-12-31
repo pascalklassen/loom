@@ -568,6 +568,18 @@
   height: 1rem;
   color: var(--muted-foreground);
 }
+/* Before it is known how large a video is, it has the room of most. */
+.page-text .file-player {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.375rem;
+}
+.page-text video.file-player {
+  aspect-ratio: auto 16 / 9;
+  max-height: 28rem;
+  border-radius: var(--radius-lg);
+  background-color: black;
+}
 .page-text .file-name {
   min-width: 0;
 }

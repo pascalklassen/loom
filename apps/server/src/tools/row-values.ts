@@ -66,6 +66,8 @@ import {
   tidyTodayWhen,
   todayWhenInWords,
   isFollowable,
+  isMirror,
+  otherSidesOf,
   readValue,
   repeatDateOf,
   eachIn,
@@ -209,6 +211,11 @@ export function valuesGiven(
         `Loom notes this by itself, so nothing can be given for it.\n${asContent(property.name)}`,
       );
     }
+    if (isMirror(property)) {
+      throw new ToolRefusal(
+        `This shows which rows link here, and is kept in those: change the link there.\n${asContent(property.name)}`,
+      );
+    }
     const value = valueGiven(property, given, reading);
     if (value === null && property.type === "status" && !reading.ofTemplate) {
       throw new ToolRefusal("A Task always has a status: give it another one, or leave it out.");
@@ -320,6 +327,7 @@ export function propertyGiven(
     statuses,
     linksTo,
     single,
+    otherSideOf,
     look,
     decimals,
     bar,
@@ -374,12 +382,16 @@ export function propertyGiven(
     ((linksTo !== undefined || single !== undefined) &&
       type !== "pages" &&
       "`linksTo` and `single` are for Pages") ||
+    (otherSideOf !== undefined &&
+      (type !== "pages" || linksTo === undefined || single) &&
+      "`otherSideOf` is for Pages, with the Database it is in as `linksTo` and without `single`") ||
     ((look !== undefined || decimals !== undefined || bar !== undefined) &&
       (worked?.gives ?? type) !== "number" &&
       "`look`, `decimals` and `bar` are for a Number, or a Formula that gives one");
   if (odd) throw new ToolRefusal(`${which}: ${odd}.`);
   const todayWhen = setToToday && todayWhenGiven(setToToday, beside);
   const options = optionsGiven({ type, choices, statuses }, which);
+  const from = linksTo === undefined ? undefined : databaseSeen(linksTo, reading.sight).id;
   return {
     name,
     type,
@@ -387,7 +399,10 @@ export function propertyGiven(
     ...(rules?.length
       ? { rules: rulesGiven(rules, { type, name, ...options }, beside, reading) }
       : {}),
-    ...(linksTo === undefined ? {} : { linksTo: databaseSeen(linksTo, reading.sight).id }),
+    ...(from === undefined ? {} : { linksTo: from }),
+    ...(from === undefined || otherSideOf === undefined
+      ? {}
+      : { mirrors: linkNamed(otherSideOf, from, which, home) }),
     ...(single ? { single } : {}),
     ...(look === undefined ? {} : { look }),
     ...(decimals === undefined ? {} : { decimals }),
@@ -401,6 +416,21 @@ export function propertyGiven(
   };
 }
 
+/** The Property of this name in the Database `from`, for a new one that is to show its other side. */
+function linkNamed(name: string, from: string, which: string, home: FormulaHome): string {
+  const link = propertyNamed(propertiesOf(home.all.find(({ id }) => id === from)!), name);
+  if (link.type !== "pages" || link.linksTo !== home.database || isMirror(link)) {
+    throw new ToolRefusal(
+      `${which}: only a Property for Pages that links to this Database alone has another side here. Give that one \`linksTo\` first.\n${asContent(link.name)}`,
+    );
+  }
+  const [other] = otherSidesOf(home.all, link.id);
+  if (!other) return link.id;
+  throw new ToolRefusal(
+    `${which}: another Property shows the other side of it already.\n${asContent(other.property.name)}`,
+  );
+}
+
 /** When Loom is to put today in a Date, by the names of these Properties; null for never. */
 export function todayWhenGiven(
   { newRows, whenChanged }: NonNullable<GivenProperty["setToToday"]>,
@@ -411,7 +441,7 @@ export function todayWhenGiven(
     const property = propertyNamed(properties, name);
     if (!isFollowable(property, { id: own ?? "" })) {
       throw new ToolRefusal(
-        `A Date can't go by itself, a Formula, a Button, or when the row was made or changed.\n${asContent(property.name)}`,
+        `A Date can't go by itself, a Formula, a Button, the other side of a link, or when the row was made or changed.\n${asContent(property.name)}`,
       );
     }
     return property.id;
@@ -466,7 +496,7 @@ export function setsGiven(
     const property = propertyNamed(properties, name);
     if (!isSettable(property)) {
       throw new ToolRefusal(
-        `Nothing sets a Formula, a Button, or when the row was made or changed.\n${asContent(property.name)}`,
+        `Nothing sets a Formula, a Button, the other side of a link, or when the row was made or changed.\n${asContent(property.name)}`,
       );
     }
     if (to === null && property.type === "status") {
@@ -615,7 +645,12 @@ export function propertyForAgent(
   if (hasOptions(type)) about.push(optionsInWords(property) || "no values yet");
   if (linksTo !== undefined) {
     const home = seen.find((page) => page.id === linksTo);
-    about.push(`only from ${home ? linkToPage(home) : "a Database this chat doesn't see"}`);
+    const from = home ? linkToPage(home) : "a Database this chat doesn't see";
+    about.push(
+      isMirror(property)
+        ? `the other side of a link: the rows of ${from} that link here, where it is changed`
+        : `only from ${from}`,
+    );
   }
   if (single) about.push("one at most");
   if (id === dueDateOf(worked.setup)?.id) about.push("the due date");

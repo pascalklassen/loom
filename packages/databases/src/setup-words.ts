@@ -25,7 +25,7 @@ import { groupsFrom } from "./groups.ts";
 import { addsUp, hasDays, hasGroups, hasTotals } from "./layout-kinds.ts";
 import { idInWords } from "./numbers.ts";
 import { hasOptions, optionsOf, partName } from "./options.ts";
-import { isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts";
+import { isMirror, isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts";
 import { remindersInWords } from "./reminder-words.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
@@ -349,6 +349,9 @@ export function heldInWords(
       .join("; ");
   }
   if (type === "pages") {
+    if (isMirror(property)) {
+      return t("databases.holds.otherSide", { database: titleOf(linksTo ?? "") });
+    }
     if (linksTo === undefined) {
       return t(single ? "databases.holds.onePage" : "databases.holds.anyPage");
     }

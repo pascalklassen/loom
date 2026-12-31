@@ -67,6 +67,8 @@ export class Names {
         const owned = { property, database };
         this.#properties.set(property.id, owned);
         if (property.type !== "pages" || property.linksTo === undefined) continue;
+        // The other side of a link is no link of its own that leads in.
+        if (property.mirrors !== undefined) continue;
         const ways = this.#linksTo.get(property.linksTo);
         if (ways) ways.push(owned);
         else this.#linksTo.set(property.linksTo, [owned]);

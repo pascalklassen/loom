@@ -210,6 +210,12 @@ export const property = z.object({
   linksTo: z.uuid().optional(),
   /** Of Pages: whether a row links to one Page at most. */
   single: z.boolean().optional(),
+  /**
+   * Of Pages: the Property it is the other side of, one of the Database it links to. It
+   * holds nothing itself: what it shows are the rows that link here by that one, and what
+   * someone gives it is kept in those (`workedOut` of `@loom/databases`).
+   */
+  mirrors: propertyId.optional(),
   /** Of a Number, or a Formula that gives one: what it stands for. */
   look: numberLook.optional(),
   /** The same: how many decimals it shows; without it all that there are. */

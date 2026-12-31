@@ -347,8 +347,12 @@ function askedByProperty({
   sets = [],
   todayWhen,
   rules = [],
-}: Partial<Pick<Property, "id" | "formula" | "sets" | "todayWhen" | "rules">>): Asked[] {
+  mirrors,
+}: Partial<
+  Pick<Property, "id" | "formula" | "sets" | "todayWhen" | "rules" | "mirrors">
+>): Asked[] {
   return [
+    ...(mirrors === undefined ? [] : [{ property: mirrors }]),
     ...namedIn(formula).map((property) => ({ property })),
     ...valuesNamedIn(formula),
     ...(todayWhen?.changed ?? []).map((property) => ({ property })),

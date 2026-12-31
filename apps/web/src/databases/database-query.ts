@@ -32,6 +32,7 @@ import {
   isReckoned,
   isStamp,
   linksThrough,
+  linksToSprints,
   listIn,
   valueInWords,
   workedOut,
@@ -140,8 +141,12 @@ const withAhead = (data: DatabaseSnapshot, changes: readonly Ahead[], databaseId
     .filter((each) => each.databaseId === databaseId)
     .reduce((so, { apply }) => apply(so), data);
 
-/** Whether something in it is worked out, which can be only once every Database is known. */
-export const hasReckoned = ({ setup }: DatabaseSnapshot) => setup.properties.some(isReckoned);
+/**
+ * Whether something in it is worked out, as which sprint is the current one is: that can be
+ * only once every Database is known.
+ */
+export const hasReckoned = ({ setup }: DatabaseSnapshot) =>
+  setup.properties.some((each) => isReckoned(each) || linksToSprints(each));
 
 /** Every other Database, by its title today, to read Formulas with; undefined until they are known. */
 export function useOtherDatabases(databaseId: string): readonly NamedDatabase[] | undefined {
@@ -235,7 +240,7 @@ export function useDatabase(
     const formulas = formulasAmong([...named, own]);
     return properties.flatMap((property) => {
       if (property.deleted) return [];
-      if (isMirror(property)) return property.linksTo ?? [];
+      if (isMirror(property) || linksToSprints(property)) return property.linksTo ?? [];
       const formula = property.type === "formula" && formulas.of(property.id).formula;
       return formula ? databasesRead(formula) : [];
     });

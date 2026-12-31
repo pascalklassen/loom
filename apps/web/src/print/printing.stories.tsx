@@ -92,6 +92,23 @@ export const APage = meta.story({
   },
 });
 
+/** A website is a link there, with all of its address. */
+export const AWebsite = meta.story({
+  ...writingOn(
+    page,
+    docOf(
+      line("How the beds are built:"),
+      { type: "embed", attrs: { address: "https://garden.example/raised-beds", height: "medium" } },
+      line("The boards come in March."),
+    ),
+  ),
+  play: async ({ canvas }) => {
+    const paper = await printed(canvas);
+    await expect(paper.getByRole("link", { name: /raised-beds/, hidden: true })).toBeVisible();
+    await expect(sheet()!.querySelector("iframe, button")).toBeNull();
+  },
+});
+
 const covered = samplePage(pageIds.plan, "What a Page holds", 50, {
   icon: "🌱",
   style: {

@@ -387,6 +387,7 @@ function withoutThoseOfLaterTypes(changes: PageSince["changes"], edits: readonly
 const ofItsType: ReadonlySet<string> = new Set([
   "linksTo",
   "single",
+  "sprints",
   "look",
   "decimals",
   "bar",
@@ -591,6 +592,7 @@ const leftOfProperty = {
   prefix: "look",
   linksTo: "limit",
   single: "limit",
+  sprints: "limit",
   formula: "formula",
   sets: "sets",
   remind: "remind",

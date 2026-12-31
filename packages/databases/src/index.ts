@@ -120,7 +120,15 @@ export {
   withoutHours,
   type HourBlock,
 } from "./hours.ts";
-export { addDays, dayInWords, longDay, readDay, weekdayNames } from "./days.ts";
+export {
+  addDays,
+  dayInWords,
+  dayWithoutYear,
+  longDay,
+  readDay,
+  weekdayNames,
+  weekdayOf,
+} from "./days.ts";
 export {
   groupNamed,
   groupOf,
@@ -371,7 +379,7 @@ export {
   sortsOf,
   sortWays,
   testsFor,
-  testsInPage,
+  testsOf,
   testInWords,
   valuesOfNew,
   valuesOverTemplate,
@@ -392,6 +400,19 @@ export {
   type ThisPage,
   type ViewFault,
 } from "./views.ts";
+export {
+  asksForSprint,
+  inSprint,
+  leftOver,
+  linksToSprints,
+  longestSprint,
+  sprintDays,
+  sprintProperty,
+  sprintRepeat,
+  sprintsNow,
+  type KnowsSprints,
+  type SprintsNow,
+} from "./sprints.ts";
 export {
   daysTooEarly,
   makesWait,

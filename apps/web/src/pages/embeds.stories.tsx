@@ -1,4 +1,5 @@
 import { embedIn, type EmbedAttrs, type PageDoc } from "@loom/pages";
+import type { Page } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, screen, waitFor, within } from "storybook/test";
 import {
@@ -27,11 +28,24 @@ const meta = preview.meta({ parameters: { layout: "fullscreen" } });
 const page = samplePage(pageIds.plan, "Beds for next year", 50);
 const phone = { viewport: { value: "phone" } };
 const guide = "https://garden.example/raised-beds?from=loom";
+const song = "https://open.spotify.com/track/7x";
+const slow = "https://garden.example/slow";
 const talk = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const embed = (address: string, height: EmbedAttrs["height"] = "medium"): PageDoc => ({
   type: "embed",
   attrs: { address, height },
 });
+/** So long that no line of a phone, and no card, has room for it. */
+const longAddress = `${guide}&${"soil-".repeat(20)}`;
+const longHost = `https://loom-reimagined-preview-for-the-garden.vercel.app/beds?${"soil-".repeat(12)}`;
+const linkTo = (address: string): PageDoc => ({
+  type: "paragraph",
+  content: [
+    { type: "text", text: "the guide", marks: [{ type: "link", attrs: { href: address } }] },
+  ],
+});
+type Click = (element: Element) => Promise<void>;
+type Keys = (keys: string) => Promise<unknown>;
 const before = line("How the beds are built:");
 const after = line("The boards come in March.");
 
@@ -40,10 +54,15 @@ function pageWith(
   doc: PageDoc,
   {
     shown = [],
+    of = page,
     more,
-  }: { shown?: string[]; more?: (queryClient: QueryClient, loaded: Loaded) => void } = {},
+  }: {
+    shown?: string[];
+    of?: Page;
+    more?: (queryClient: QueryClient, loaded: Loaded) => void;
+  } = {},
 ) {
-  const story = writingOn(page, doc);
+  const story = writingOn(of, doc);
   return {
     ...story,
     beforeEach: ({ loaded }: { loaded: Loaded }) => {
@@ -126,6 +145,45 @@ export const PutIn = meta.story({
   },
 });
 
+const emptyLine = pageWith(docOf(before, line(""), after));
+async function askForAddress(canvas: Canvas, user: { click: Click; keyboard: Keys }) {
+  await user.click((await textOf(canvas)).children[1]!);
+  await user.keyboard("/embed{Enter}");
+  await canvas.findByText(/^Paste or type the address/);
+}
+
+/** The list asks for the address. */
+export const AskingForTheAddress = meta.story({
+  ...emptyLine,
+  play: ({ canvas, userEvent }) => askForAddress(canvas, userEvent),
+});
+
+/** It offers the website as soon as the words are its address. */
+export const OfferingTheWebsite = meta.story({
+  ...emptyLine,
+  play: async ({ canvas, userEvent }) => {
+    await askForAddress(canvas, userEvent);
+    // On the way there nothing is wrong with it yet.
+    await userEvent.keyboard("youtu");
+    await expect(canvas.getByText(/^Paste or type the address/)).toBeVisible();
+    await userEvent.keyboard(".be/dQw4w9WgXcQ");
+    await expect(await canvas.findByRole("option")).toHaveTextContent("Show youtu.be");
+  },
+});
+
+/** Why some can't be shown: without encryption, and Loom's own. */
+export const NotShownFromThere = meta.story({
+  ...emptyLine,
+  play: async ({ canvas, userEvent }) => {
+    await askForAddress(canvas, userEvent);
+    await paste(canvas, { "text/plain": `${window.location.origin}/today` });
+    await expect(await canvas.findByText(/^That is in Loom itself/)).toBeVisible();
+    await userEvent.keyboard("{Escape}{Enter}/embed{Enter}http://fritz.box");
+    await expect(await canvas.findByText(/address starts with https/)).toBeVisible();
+    await expect(canvas.queryByRole("option")).toBeNull();
+  },
+});
+
 /** The code a site gives to copy has the address in it. */
 export const PutInByItsCode = meta.story({
   ...pageWith(docOf(before, line(""), after)),
@@ -151,19 +209,26 @@ export const NoAddress = meta.story({
     const text = await textOf(canvas);
     await userEvent.click(text.children[1]!);
     await userEvent.keyboard("/embed{Enter}my garden");
-    await expect(await canvas.findByText(/^Loom can't show that here/)).toBeVisible();
+    await expect(await canvas.findByText(/^That isn't an address/)).toBeVisible();
     await expect(canvas.queryByRole("option")).toBeNull();
   },
 });
 
-const itsLink: PageDoc = {
-  type: "paragraph",
-  content: [{ type: "text", text: "the guide", marks: [{ type: "link", attrs: { href: guide } }] }],
-};
+/** The card of such a link has all of the address, to be read before its website is contacted. */
+export const TheCardOfALink = meta.story({
+  ...pageWith(docOf(before, linkTo(longAddress), after)),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.hover(await canvas.findByRole("link", { name: "the guide" }));
+    const card = await canvas.findByRole("group", { name: "Link" });
+    await expect(within(card).getByRole("button", { name: "Show it here" })).toBeVisible();
+    const address = within(card).getByText(longAddress.replace("https://", ""));
+    await expect(address.scrollWidth).toBeLessThanOrEqual(address.clientWidth);
+  },
+});
 
 /** A link that is all of its line can become the website it leads to. */
 export const FromALink = meta.story({
-  ...pageWith(docOf(before, itsLink, linked("Or read ", "this", guide))),
+  ...pageWith(docOf(before, linkTo(guide), linked("Or read ", "this", guide))),
   play: async ({ canvas, loaded, userEvent }) => {
     await userEvent.hover(await canvas.findByRole("link", { name: "this" }));
     const card = await canvas.findByRole("group", { name: "Link" });
@@ -176,6 +241,72 @@ export const FromALink = meta.story({
       expect(websitesNow(loaded)).toEqual([{ address: guide, height: "medium" }]),
     );
     await loads(canvas, "garden.example", guide);
+  },
+});
+
+/** Low, for a short one, and high. */
+export const LowAndHigh = meta.story({
+  ...pageWith(docOf(embed(guide, "low"), embed(`${guide}&high`, "high")), {
+    shown: [guide, `${guide}&high`],
+  }),
+  play: async ({ canvas }) => {
+    const [low, high] = await waitFor(async () => {
+      const both = canvas.getAllByTitle("garden.example");
+      await expect(both).toHaveLength(2);
+      return both;
+    });
+    await expect(low!.clientHeight).toBeLessThan(high!.clientHeight);
+  },
+});
+
+/** A player of sound is as high as its site says. */
+export const Sound = meta.story({
+  ...pageWith(docOf(before, embed(song), after), { shown: [song] }),
+  play: async ({ canvas }) => {
+    await loads(canvas, "open.spotify.com", "https://open.spotify.com/embed/track/7x");
+    await expect(frame(canvas, "open.spotify.com")!.offsetHeight).toBe(152);
+  },
+});
+
+/** While the website is on its way. */
+export const OnItsWay = meta.story({
+  ...pageWith(docOf(before, embed(slow), after), { shown: [slow] }),
+  play: async ({ canvas }) => {
+    await waitFor(() =>
+      expect(
+        frame(canvas, "garden.example")
+          ?.contentDocument?.querySelector("[role=status]")
+          ?.getAttribute("aria-label"),
+      ).toBe("Loading garden.example…"),
+    );
+  },
+});
+
+/** On a locked Page it shows and is hidden again as anywhere: that is no change to the Page. */
+export const OnALockedPage = meta.story({
+  ...pageWith(docOf(before, embed(guide), after), { of: { ...page, locked: true } }),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await asks(canvas, "garden.example"));
+    await loads(canvas, "garden.example", guide);
+    // The keys go on at its line.
+    await expect(canvas.getByRole("link", { name: /garden\.example/ })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: "Hide" }));
+    await userEvent.click(await asks(canvas, "garden.example"));
+    await expect(await canvas.findByRole("button", { name: "Hide" })).toBeVisible();
+  },
+});
+
+/** The heights, with the one it has marked. */
+export const HeightMenu = meta.story({
+  ...pageWith(docOf(before, embed(guide), after), { shown: [guide] }),
+  play: async ({ canvas, userEvent }) => {
+    await loads(canvas, "garden.example", guide);
+    await openMenu(canvas, "garden.example");
+    await expect(await screen.findByRole("menuitem", { name: "Hide the website" })).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    await expect(
+      within(await screen.findByRole("menuitem", { name: /Medium/ })).getByLabelText("Now"),
+    ).toBeVisible();
   },
 });
 
@@ -202,7 +333,6 @@ const week = samplePage(idOf("ba", 9400), "Habits this week", 10, { block: true 
 /** It gives way to a Custom block, which could tell it what is in its rows. */
 export const BesideACustomBlock = meta.story({
   ...pageWith(docOf(before, embed(guide), { type: "customBlock", attrs: { block: week.id } }), {
-    shown: [guide],
     more: (queryClient) => {
       queryClient.setQueryData(pagesQuery.queryKey, [page, week]);
       queryClient.setQueryData(blockCodeQuery(week).queryKey, habits);
@@ -210,7 +340,7 @@ export const BesideACustomBlock = meta.story({
     },
   }),
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText(/while a Custom block runs beside it/)).toBeVisible();
+    await expect(await canvas.findByText(/while a Custom block runs in this window/)).toBeVisible();
     await waitFor(() => expect(frame(canvas, "Habits this week")).toBeDefined());
     await expect(frame(canvas, "garden.example")).toBeUndefined();
   },
@@ -248,16 +378,29 @@ export const InAnOldVersion = meta.story({
 
 /** On a phone, one that shows and one that is asked for, whose address is long. */
 export const OnAPhone = meta.story({
-  ...pageWith(docOf(before, embed(talk), embed(`${guide}&${"soil-".repeat(20)}`), after), {
+  ...pageWith(docOf(before, embed(talk), embed(longHost), after), {
     shown: [talk],
   }),
   globals: phone,
   play: async ({ canvas }) => {
     await loads(canvas, "youtube.com", "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
-    await expect(await asks(canvas, "garden.example")).toBeVisible();
+    await expect(await canvas.findByRole("button", { name: /^Show loom-/ })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "More for youtube.com" })).toBeVisible();
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+/** One that is no video, on a phone. */
+export const AWebsiteOnAPhone = meta.story({
+  ...pageWith(docOf(before, embed(guide, "high"), after), { shown: [guide] }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await loads(canvas, "garden.example", guide);
+    // Something of the Page is left to scroll by.
+    await expect(frame(canvas, "garden.example")!.offsetHeight).toBeLessThan(
+      canvas.getByRole("main").clientHeight * 0.85,
+    );
   },
 });
 
@@ -269,6 +412,6 @@ export const InGerman = meta.story({
     await expect(
       await canvas.findByRole("button", { name: "garden.example zeigen" }),
     ).toBeVisible();
-    await expect(canvas.getByText(/^Vorher nimmt Loom keinen Kontakt/)).toBeVisible();
+    await expect(canvas.getByText(/^Loom nimmt erst Kontakt/)).toBeVisible();
   },
 });

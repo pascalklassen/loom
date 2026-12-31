@@ -189,7 +189,7 @@ export function did(
 export function didWithPages(
   queryClient: QueryClient,
   databaseId: string,
-  { words, description, changes }: { words: string; description: string; changes: number[] },
+  { words, description, changes }: { words: string; description?: string; changes: number[] },
 ): void {
   const way = wayBackFrom(queryClient, changes, { withPages: true });
   const act = remember(queryClient, databaseId, Promise.resolve(way));

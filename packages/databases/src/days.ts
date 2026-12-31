@@ -37,6 +37,8 @@ const weekday = inUtc({ weekday: "long" });
 /** "Monday" first, or "Montag": 1970 began on a Thursday. */
 export const weekdayNames = (): string[] =>
   Array.from({ length: 7 }, (_, index) => weekday(index + 4));
+/** "Monday" for a day that is one. */
+export const weekdayOf = (day: Day): string => by(weekday)(day);
 const withYear = inUtc({ day: "numeric", month: "short", year: "numeric" });
 const withoutYear = inUtc({ day: "numeric", month: "short" });
 const inFull = inUtc({ weekday: "long", day: "numeric", month: "long", year: "numeric" });

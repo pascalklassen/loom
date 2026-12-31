@@ -813,9 +813,10 @@ no Save button and nothing that says "saved".
   a dashed box with that button in the website's place, the line has the whole address, and
   nobody is contacted. A video stands 16 to 9, a player of sound as high as its site says, and
   any other website low, medium or high, in its menu. Whoever puts one in sees it at once. "/" asks for the
-  address in the list itself. In a chat, on paper and in a picture of the Page it is the line alone.
-- When marked, they get a line in ink around them instead of the fill. "…" in
-  their corner opens their menu under touch and from the keyboard.
+  address in the list itself, and the card of a link that is all of its line has "Show it here"
+  under the whole address. A spinner on white stands there while the website is on its way. Where
+  the Page can't be changed, "Hide" stands at the end of the line. In a chat, on paper and in a picture of the Page it is the line alone.
+- "…" in their corner opens their menu under touch and from the keyboard.
 - What is pasted keeps its shape and takes the Page's look. Nothing in a
   Page is loaded from another website by itself: Loom gets its own copy of a picture in
   what is pasted (`fetching-pictures.ts`). An empty box of its size stands there meanwhile,
@@ -1010,8 +1011,13 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   under a calendar. Once rows wait for others ("Dependencies" in the View's "…"), an arrow in
   `muted-foreground` leads from the end of a bar to each that waits for it, behind the bars and
   their words (`WaitArrows`). It is `destructive` where that one begins too early, and its line says so in words. The
-  dot that shows after a bar under the pointer is dragged onto the row that is to wait for it.
+  dot that shows after a bar under the pointer is dragged onto the row that is to wait for it, and
+  the "…" of that row has "Waits for…" for the same.
   A line says how many rows moved along with one, with Undo.
+- "Add sprints" stands in the "…" of a View of Tasks until there are any. Its panel
+  (`AddSprintsPanel`) asks for the length and the weekday, and says the days of the first one before anything is
+  made. After that the same place has "Move 3 open Tasks to the current sprint", or to the next, only
+  while there are such Tasks. Which sprint is the current one shows by a filter, and by no mark of its own.
 - A feed is its rows one under the other between hairlines, as wide as a Page's text: the title
   in `text-workspace-title`, the values under it, then the beginning of the Page as that
   draws it, in a message's size (`MarkedText` with `isCompact`). "Read on" stands there when the Page has more.

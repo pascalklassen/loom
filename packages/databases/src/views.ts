@@ -40,6 +40,7 @@ import { placedAmong } from "./order.ts";
 import { askedTitle, propertiesOf } from "./properties.ts";
 import type { Gives } from "./formulas.ts";
 import { makesGroups, nextStep, stepStart } from "./groups.ts";
+import { asksForSprint, linksToSprints, sprintAsked, sprintTests } from "./sprints.ts";
 import { makesSubItems } from "./sub-items.ts";
 import { totalsOfColumn, withTotal } from "./totals.ts";
 import { givesDays, isStamp, shownType, siteOf, valueInWords } from "./values.ts";
@@ -95,9 +96,19 @@ export const testsFor: Record<PropertyType, readonly ConditionTest[]> = {
 /** The Page a View in a text stands in; one with its Database has none. */
 export type ThisPage = Pick<Page, "id" | "parentId">;
 
-/** The same for a View that stands in a Page's text, where a link can be to that Page. */
-export const testsInPage = (type: PropertyType): readonly ConditionTest[] =>
-  type === "pages" ? ["this-page", ...testsFor.pages] : testsFor[type];
+/**
+ * What can be asked of this one: of links to sprints also whether it is the current one, and
+ * in a View that stands in a Page's text (`inPage`) whether it is that Page.
+ */
+export const testsOf = (property: Property, inPage: boolean): readonly ConditionTest[] => {
+  const type = shownType(property);
+  if (type !== "pages") return testsFor[type];
+  return [
+    ...(linksToSprints(property) ? sprintTests : []),
+    ...(inPage ? (["this-page"] as const) : []),
+    ...testsFor.pages,
+  ];
+};
 
 /** As they stand after a Property's name. */
 export const testInWords = (test: ConditionTest): string => t(`databases.tests.${test}`);
@@ -158,9 +169,7 @@ export const isAskable = (property: Property): boolean => testsFor[shownType(pro
 /** What the first condition on a Property asks, until the person says otherwise. */
 export function newCondition(property: Property, inPage = false): ViewCondition {
   const [first] = optionsOf(property);
-  const type = shownType(property);
-  const tests = inPage ? testsInPage(type) : testsFor[type];
-  const test = tests.find((each) => first || !asksForValue(each))!;
+  const test = testsOf(property, inPage).find((each) => first || !asksForValue(each))!;
   return {
     property: property.id,
     test,
@@ -205,7 +214,7 @@ function conditionFault(
   if (!property) return { is: "gone" };
   const type = shownType(property);
   if (type === "formula") return { is: "broken", in: "filters", property };
-  const tests = inPage ? testsInPage(type) : testsFor[type];
+  const tests = testsOf(property, inPage);
   if (!tests.includes(test)) return { is: "test", property, tests };
   if (asksForNumber(test)) return typeof value === "number" ? null : { is: "number", property };
   if (asksForWords(test)) return typeof value === "string" ? null : { is: "words", property };
@@ -378,6 +387,10 @@ function holds(
 ): boolean {
   if (test === "this-page") {
     return page !== undefined && Array.isArray(held) && held.includes(page.id);
+  }
+  if (asksForSprint(test)) {
+    const sprint = sprintAsked(property, test);
+    return sprint !== undefined && Array.isArray(held) && held.includes(sprint);
   }
   if (asksForNumber(test)) {
     if (typeof held !== "number" || typeof value !== "number") return false;
@@ -629,6 +642,8 @@ export function valuesOfNew(
       const { linksTo } = propertyIn(setup, id)!;
       if (linksTo === undefined || linksTo === page.parentId) values[id] = [page.id];
     }
+    const sprint = asksForSprint(test) ? sprintAsked(propertyIn(setup, id)!, test) : undefined;
+    if (sprint !== undefined) values[id] = [sprint];
     if (test !== "is" || typeof value !== "string" || isPart(value)) continue;
     const isTags = propertyIn(setup, id)!.type === "tags";
     values[id] = isTags ? [...new Set([values[id] ?? []].flat() as string[]), value] : value;

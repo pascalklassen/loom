@@ -15,9 +15,7 @@ import {
   asksForWords,
   conditionValueInWords,
   optionsOf,
-  shownType,
-  testsFor,
-  testsInPage,
+  testsOf as allTestsOf,
   testInWords,
 } from "@loom/databases";
 import { t } from "@loom/language";
@@ -85,12 +83,10 @@ export function ConditionAsked({
 }
 
 /** Without values there is none that it could be. */
-const testsOf = (property: Property, inPage: boolean): ConditionTest[] => {
-  const type = shownType(property);
-  return (inPage ? testsInPage(type) : testsFor[type]).filter(
+const testsOf = (property: Property, inPage: boolean): ConditionTest[] =>
+  allTestsOf(property, inPage).filter(
     (test) => !asksForValue(test) || optionsOf(property).length > 0,
   );
-};
 
 /** The same condition with another question, and the value it had if that takes one. */
 function retested(

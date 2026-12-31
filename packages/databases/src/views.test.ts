@@ -19,7 +19,7 @@ import {
   newCondition,
   rowsOf,
   skippedBecause,
-  testsInPage,
+  testsOf,
   valuesOfNew,
   valuesOverTemplate,
   viewNamed,
@@ -618,7 +618,12 @@ describe("this Page", () => {
     const plans = setup.properties.find(({ id }) => id === "plans")!;
     expect(newCondition(plans)).toEqual({ property: "plans", test: "empty" });
     expect(newCondition(plans, true)).toEqual({ property: "plans", test: "this-page" });
-    expect(testsInPage("tags")).not.toContain("this-page");
+    expect(
+      testsOf(
+        setup.properties.find(({ type }) => type === "tags")!,
+        true,
+      ),
+    ).not.toContain("this-page");
     expect(skippedBecause(setup, { property: "size", test: "this-page" })?.why).toMatch(/type/);
     expect(viewTrouble(setup, { filters: [], sorts: [] }, { filters })).toBe(
       "Only a View in a Page's text can ask for this Page.",

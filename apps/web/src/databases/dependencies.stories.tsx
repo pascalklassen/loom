@@ -1,11 +1,12 @@
 import type { StoredValue } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, fireEvent, waitFor, within } from "storybook/test";
+import { expect, fireEvent, waitFor, within, type userEvent as user } from "storybook/test";
 import { body, gardenJobs, known, phone, valueOf } from "../../.storybook/database-story.ts";
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
-import type { Canvas } from "../../.storybook/page-story.ts";
+import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import { orpc } from "../rpc/client.ts";
+import { change, withRows } from "./database-query.ts";
 import {
   databasePage,
   jobs,
@@ -111,17 +112,30 @@ export const OnAPhone = meta.story({ ...onTimeline(), globals: phone });
 export const MovedAlong = meta.story({
   ...onTimeline(),
   play: async ({ canvas, loaded }) => {
-    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.database.setValues.mutationKey(), {
-      mutationFn: () =>
-        Promise.resolve({ changes: [5, 6, 7], along: [fence!.page.id, seeds!.page.id] }),
+    const queryClient = loaded.queryClient as QueryClient;
+    const along: [SampleRow, string][] = [
+      [fence!, "2026-12-07/2026-12-14"],
+      [greenhouse!, "2026-12-15/2026-12-22"],
+      [compost!, "2026-12-23/2026-12-25"],
+    ];
+    queryClient.setMutationDefaults(orpc.database.setValues.mutationKey(), {
+      mutationFn: () => {
+        const moved = along.map(([{ page }, days]) => ({
+          page: page.id,
+          values: { [on.id]: days },
+        }));
+        change(queryClient, databasePage.id, withRows(moved));
+        return Promise.resolve({ changes: [5, 6, 7], along: moved.map(({ page }) => page) });
+      },
     });
     const link = await line(canvas, /^Prune the apple trees/);
     link.focus();
     await fireEvent.keyDown(link, { key: "ArrowRight", altKey: true });
     await waitFor(() => expect(valueOf(loaded, prune!, on)).toBe("2026-12-03/2026-12-06"));
-    const said = await body().findByText("2 rows that wait for it moved along.");
+    const said = await body().findByText("3 rows that wait for it moved along.");
     await waitFor(() => expect(said).toBeVisible());
     await expect(body().getByRole("button", { name: "Undo" })).toBeVisible();
+    await expect(valueOf(loaded, greenhouse!, on)).toBe("2026-12-15/2026-12-22");
   },
 });
 
@@ -154,6 +168,75 @@ export const LinkedByDragging = meta.story({
       letGo: false,
     });
     await expect(await barOf(/^Lay the new path/)).toHaveClass("ring-2");
+  },
+});
+
+/** Esc lets go of it, and nothing is linked where the pointer is then. */
+export const LetGoWithEsc = meta.story({
+  ...onTimeline(),
+  play: async ({ canvas, canvasElement, userEvent, loaded }) => {
+    const seedsLine = (await line(canvas, /^Order seed potatoes/)).closest("li")!;
+    const over = (await line(canvas, /^Lay the new path/)).querySelector("[data-bar]")!;
+    const dot = seedsLine.querySelector("[data-link-dot]")!;
+    await drop(dot, over, { letGo: false });
+    await expect(canvasElement.querySelector("line")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvasElement.querySelector("line")).toBeNull());
+    await fireEvent.pointerUp(dot, { pointerId: 1, button: 0 });
+    await expect(valueOf(loaded, path!, by)).toBeUndefined();
+  },
+});
+
+/** The "…" of a row says as well what it waits for, for the keys and for a thumb. */
+const pickedInItsMenu = async (
+  canvas: Canvas,
+  userEvent: Pick<typeof user, "click" | "type">,
+  loaded: Loaded,
+) => {
+  await userEvent.click(await canvas.findByRole("button", { name: "More for Lay the new path" }));
+  await userEvent.click(await body().findByRole("menuitem", { name: "Waits for…" }));
+  await userEvent.type(await body().findByRole("combobox"), "seed{Enter}");
+  await waitFor(() => expect(valueOf(loaded, path!, by)).toEqual([seeds!.page.id]));
+  await expect(await body().findByRole("list", { name: "Linked now" })).toBeVisible();
+};
+export const PickedInItsMenu = meta.story({
+  ...onTimeline(),
+  play: ({ canvas, userEvent, loaded }) => pickedInItsMenu(canvas, userEvent, loaded),
+});
+export const PickedOnAPhone = meta.story({
+  ...onTimeline(),
+  globals: phone,
+  play: ({ canvas, userEvent, loaded }) => pickedInItsMenu(canvas, userEvent, loaded),
+});
+
+/** What is done is late for nothing, whenever that was. */
+export const DoneEarly = meta.story({
+  ...onTimeline(
+    {},
+    {
+      rows: rows.map((row) =>
+        row.page === compost!.page
+          ? { ...row, values: { ...row.values, [on.id]: "2026-12-11/2026-12-12" } }
+          : row,
+      ),
+    },
+  ),
+  play: async ({ canvas, canvasElement }) => {
+    await expect(
+      await line(canvas, /Turn the compost.*waits for Clean out .* and Order seed potatoes$/),
+    ).toBeVisible();
+    await expect(canvasElement.querySelectorAll("[data-arrow]")).toHaveLength(7);
+    await expect(canvasElement.querySelectorAll("[data-arrow=early]")).toHaveLength(2);
+  },
+});
+
+export const InGerman = meta.story({
+  ...onTimeline(),
+  globals: { language: "de-DE" },
+  play: async ({ canvas }) => {
+    await expect(
+      await line(canvas, /^Clean out .*beginnt aber, bevor das vorbei ist$/),
+    ).toBeVisible();
   },
 });
 

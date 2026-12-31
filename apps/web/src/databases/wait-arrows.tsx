@@ -10,8 +10,9 @@ import type { CSSProperties } from "react";
 export interface BarPlace {
   start: number;
   end: number;
-  /** Its words stand before it, so an arrow comes from above or below. */
+  /** Its words stand before it, so an arrow comes and goes above or below. */
   wordsBefore: boolean;
+  wordsAfter: boolean;
 }
 
 export interface WaitArrow {
@@ -73,6 +74,16 @@ function drawn({ from, to, fromLine, toLine }: WaitArrow): {
       headAt: isDown ? "bottom-0 translate-y-1/2" : "top-0 -translate-y-1/2",
     };
   }
+  if (isBefore && from.wordsBefore && !to.wordsAfter) {
+    return {
+      left: percent(to.end),
+      right: nearStart(from),
+      ...on(edge(fromLine, isDown), middle(toLine)),
+      edges: isDown ? "rounded-br-md border-r border-b" : "rounded-tr-md border-t border-r",
+      head: "left",
+      headAt: isDown ? "bottom-0 translate-y-1/2" : "top-0 -translate-y-1/2",
+    };
+  }
   if (isAfter || isBefore) {
     const [left, right] = isAfter
       ? [percent(from.end), nearStart(to)]
@@ -93,6 +104,7 @@ function drawn({ from, to, fromLine, toLine }: WaitArrow): {
     start: Math.max(from.start, to.start),
     end: Math.min(from.end, to.end),
     wordsBefore: false,
+    wordsAfter: false,
   });
   return {
     left: x,

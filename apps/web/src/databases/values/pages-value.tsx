@@ -12,7 +12,7 @@ import { touchSized } from "@loom/ui/lib/touch";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
-import { Fragment, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useRef, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { usePageNames } from "../../pages/linked.ts";
 import { pagesToLink, whyNoNewPage } from "../../pages/linked-pages.ts";
@@ -29,7 +29,7 @@ import { ValueButton } from "./value-button.tsx";
 import { wrapping } from "./wrapping.ts";
 
 export function PagesValue(props: ValueProps) {
-  const { property, value, label, spot, empty } = props;
+  const { value, label, spot, empty } = props;
   const [at, setAt] = useState<HTMLElement | null>(null);
   const nameOf = usePageNames();
   const linked = listIn(value);
@@ -56,24 +56,41 @@ export function PagesValue(props: ValueProps) {
           ))}
       </ValueButton>
       {at && (
-        <Panel
-          open
-          kind="value"
-          anchor={at}
-          title={property.name}
-          label={label}
-          onClose={close}
+        <PagesPanel
+          {...props}
+          at={at}
+          close={close}
           onTab={(by) => {
             close();
             goToValue(spot, by);
           }}
-        >
-          <Pages {...props} linked={linked} close={close} />
-        </Panel>
+        />
       )}
     </>
   );
 }
+
+type Held = Pick<ValueProps, "row" | "property" | "value" | "label" | "keep" | "inSetup">;
+
+/** Where the links of a row are picked, at what opened it. */
+export const PagesPanel = ({
+  at,
+  close,
+  onTab,
+  ...held
+}: Held & Pick<ComponentProps<typeof Panel>, "onTab"> & { at: HTMLElement; close: () => void }) => (
+  <Panel
+    open
+    kind="value"
+    anchor={at}
+    title={held.property.name}
+    label={held.label}
+    onClose={close}
+    onTab={onTab}
+  >
+    <Pages {...held} linked={listIn(held.value)} close={close} />
+  </Panel>
+);
 
 /** What a Page is called now, with its icon; of one in the Trash too. */
 function PageName({ id }: { id: string }) {
@@ -95,7 +112,7 @@ function Pages({
   linked,
   close,
   inSetup,
-}: ValueProps & { linked: readonly string[]; close: () => void }) {
+}: Held & { linked: readonly string[]; close: () => void }) {
   const queryClient = useQueryClient();
   const nameOf = usePageNames();
   const pages = usePages() ?? [];

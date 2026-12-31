@@ -42,6 +42,8 @@ import {
   formulasAmong,
   plansDays,
   hasOptions,
+  linksToSprints,
+  type KnowsSprints,
   heldValue,
   holdsValues,
   isSettable,
@@ -329,6 +331,7 @@ export function propertyGiven(
     statuses,
     linksTo,
     single,
+    sprintsBy,
     otherSideOf,
     look,
     decimals,
@@ -386,6 +389,9 @@ export function propertyGiven(
     ((linksTo !== undefined || single !== undefined) &&
       type !== "pages" &&
       "`linksTo` and `single` are for Pages") ||
+    (sprintsBy !== undefined &&
+      (type !== "pages" || linksTo === undefined || otherSideOf !== undefined) &&
+      "`sprintsBy` is for Pages, with the Database of the sprints as `linksTo`") ||
     (otherSideOf !== undefined &&
       (type !== "pages" || linksTo === undefined || single) &&
       "`otherSideOf` is for Pages, with the Database it is in as `linksTo` and without `single`") ||
@@ -408,6 +414,9 @@ export function propertyGiven(
       ? {}
       : { mirrors: linkNamed(otherSideOf, from, which, home) }),
     ...(single ? { single } : {}),
+    ...(from === undefined || sprintsBy === undefined
+      ? {}
+      : { sprints: sprintDateNamed(sprintsBy, from, home.all) }),
     ...(look === undefined ? {} : { look }),
     ...(decimals === undefined ? {} : { decimals }),
     ...(bar === undefined ? {} : { bar }),
@@ -419,6 +428,23 @@ export function propertyGiven(
     ...(filledByClaude === undefined ? {} : { fill: { ask: filledByClaude } }),
     ...(hidden ? { hidden } : {}),
   };
+}
+
+/** The Date of this name in the Database that a Property links to, whose rows are to be sprints by it. */
+export function sprintDateNamed(
+  name: string,
+  linksTo: string | undefined,
+  all: FormulaHome["all"],
+): string {
+  const there = all.find(({ id }) => id === linksTo);
+  if (!there) {
+    throw new ToolRefusal("`sprintsBy` needs `linksTo`: the Database whose rows are the sprints.");
+  }
+  const date = propertyNamed(propertiesOf(there), name);
+  if (date.type === "date") return date.id;
+  throw new ToolRefusal(
+    `Only a Date there can say when its sprints are, and this Property is a ${typeName(date.type)}:\n${asContent(date.name)}`,
+  );
 }
 
 export const onlyFills =
@@ -661,6 +687,7 @@ export function propertyForAgent(
     );
   }
   if (single) about.push("one at most");
+  if (linksToSprints(property)) about.push(sprintsForAgent(property, seen));
   const waits = linksTo === undefined ? null : waitsOf(worked.setup, linksTo);
   if (waits?.by.id === id) about.push(waitsForAgent(waits));
   if (id === dueDateOf(worked.setup)?.id) about.push("the due date");
@@ -687,6 +714,19 @@ function waitsForAgent({ moves }: NonNullable<ReturnType<typeof waitsOf>>): stri
   const { from, until } = moves;
   const by = until ? `begins on ${from.name} and ends on ${until.name}` : `goes by ${from.name}`;
   return `${says}: when one of them comes to end later, Loom moves the row on to begin after it. It ${by}`;
+}
+
+/** That what it links to are sprints, and which one is the current one and the next. */
+function sprintsForAgent(
+  { sprintsNow = {} }: Property & KnowsSprints,
+  seen: readonly Page[],
+): string {
+  const titleOf = titleFor(seen);
+  const said = (["last", "current", "next"] as const).flatMap((which) => {
+    const id = sprintsNow[which];
+    return id === undefined ? [] : `the ${which} one is ${titleOf(id)}`;
+  });
+  return ["these are sprints", ...said].join(", ");
 }
 
 /** What Quick note asks for, where that was picked. */

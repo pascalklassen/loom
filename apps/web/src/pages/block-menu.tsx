@@ -12,12 +12,19 @@ import { ColourSwatch } from "@loom/ui/components/status";
 import { Kbd } from "@loom/ui/components/kbd";
 import { Withheld } from "@loom/ui/components/withheld";
 import type { Editor } from "@tiptap/react";
-import { Check } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { useBlockActions, type BlockAction } from "./block-actions.ts";
 
-export function BlockMenuItems({ editor }: { editor: Editor }) {
+export function BlockMenuItems({
+  editor,
+  addBelow,
+}: {
+  editor: Editor;
+  /** What "+" does, where there is no room for it beside the grip. */
+  addBelow?: (() => void) | undefined;
+}) {
   const actions = useBlockActions(editor, "click");
   if (!actions) return null;
   const {
@@ -34,11 +41,14 @@ export function BlockMenuItems({ editor }: { editor: Editor }) {
     ask,
     remove,
   } = actions;
+  const add: BlockAction | null = addBelow
+    ? { name: t("pages.block.addBelow"), sign: Plus, run: addBelow }
+    : null;
   const groups = [
     own,
     columns,
     [turnInto, look, ...card],
-    [duplicate, copyLink, ...synced, moveTo, ...moves, ask],
+    [add, duplicate, copyLink, ...synced, moveTo, ...moves, ask],
     [remove],
   ]
     .map((group) => group.filter((action) => action !== null))

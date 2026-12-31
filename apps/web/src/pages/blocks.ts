@@ -44,6 +44,7 @@ export const fitsInBox = (block: Node): boolean => isList(block) || block.type.n
 /** Columns or tabs: a block that holds nothing but its parts, each of which holds blocks. */
 const isInParts = ({ type }: Node): boolean => type.name === "columns" || type.name === "tabs";
 const isPart = ({ type }: Node): boolean => type.name === "column" || type.name === "tab";
+export const isColumn = ({ type }: Node): boolean => type.name === "column";
 /** Blocks in a box that a look of the Page draws. */
 const isStyled = ({ type }: Node): boolean => type.name === "styled";
 /** Around blocks, and nothing more: such a box, a card, or what holds those that stand in other Pages too. */
@@ -108,6 +109,18 @@ export function around(doc: Node, pos: number, is: string): number | null {
     if ($pos.node(depth).type.name === is) return $pos.before(depth);
   }
   return null;
+}
+
+/** The boxes around the block at `pos`, by where they start, from the inside out: all that may have an edge and room in it. */
+export function boxesAround(doc: Node, pos: number): number[] {
+  const $pos = doc.resolve(pos);
+  const found: number[] = [];
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    const node = $pos.node(depth);
+    const isOne = isBox(node) || isAroundThem(node) || isInParts(node) || isColumn(node);
+    if (isOne) found.push($pos.before(depth));
+  }
+  return found;
 }
 
 /** The block that the one at `$at` is in: an item, a section, columns or tabs, or the list if no item is around it. */

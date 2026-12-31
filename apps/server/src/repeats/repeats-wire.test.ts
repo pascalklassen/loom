@@ -169,7 +169,8 @@ test("what was planned while Loom was off is there when it starts", async () => 
   await quit();
   await start("2027-01-30");
   expect(await those.rows()).toEqual(made);
-});
+  // Loom starts three times in it.
+}, 20_000);
 
 test("rows to come take over what changes in their Template, but for what someone changed", async () => {
   const those = await bills();

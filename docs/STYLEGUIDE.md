@@ -937,8 +937,8 @@ no Save button and nothing that says "saved".
   before the name, through `PageIcon`; by itself it is a `PickedIcon`. Without a color it has
   that of the words or signs around it. How it is kept: `docs/adr/0026-an-icon-is-one-text.md`.
 - A cover stands across the whole width over the icon and the title (`CoverStrip`), low, medium
-  or high, and lower on a phone. An emoji overlaps its lower edge; the plain sign, one of
-  Loom's own icons, whose lines a picture would swallow, and any
+  or high, and lower on a phone. The icon that was picked overlaps its lower edge, an emoji or
+  one of Loom's own; the plain sign and any
   line above the title stay below it. Without one, "Add cover" stands beside the icon when
   the pointer or the focus is on the head, and always under touch. "Change cover" and
   "Reposition" stand on it in the same way. "Add cover" and "Change cover" open

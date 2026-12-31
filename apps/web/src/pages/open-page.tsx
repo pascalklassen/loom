@@ -4,7 +4,7 @@
 // about it, or a row of a list on it, which can also open over it in the center. A Database has its rows in the text's place, and a row its Properties under
 // the title; then come the Workspaces started from it.
 
-import { directlyIn, emojiIn, type Page, type PageSnapshot } from "@loom/contract";
+import { directlyIn, type Page, type PageSnapshot } from "@loom/contract";
 import { t } from "@loom/language";
 import { blockCode, type PageSync, type StoppedBecause } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
@@ -358,9 +358,8 @@ function Writing({
         <div
           className={cn(
             "group/head flex flex-col gap-4",
-            // An emoji overlaps the cover's lower edge, unless a line stands between them. The lines of
-            // one of Loom's own icons would be lost in a picture.
-            page.style?.cover && emojiIn(icon) !== null && "relative first:-mt-12",
+            // One that was picked overlaps the cover's lower edge, unless a line stands between them.
+            page.style?.cover && icon !== null && "relative first:-mt-12",
           )}
         >
           <div className="flex items-center gap-2">
@@ -379,7 +378,7 @@ function Writing({
             {saysLocked && (
               <LockedSign
                 page={page}
-                onPicture={page.style?.cover !== undefined && emojiIn(icon) !== null}
+                onPicture={page.style?.cover !== undefined && icon !== null}
               />
             )}
           </div>

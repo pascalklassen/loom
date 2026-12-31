@@ -19,6 +19,7 @@
 //               "/pages/made" is the first Page this turn made: only the fake adapter
 //               knows which, as a model reads it in the answer
 //   told        what the agent was told of Loom's tools from the start
+//   instructed  what the person wants of every chat, as it was told: "Instructed: …"
 //   reasoning   how much the agent was told to reason: "Reasoning: high."
 //   ask …       a question with two options, then "You chose <answer>."
 //   hang …      counts "1 2 3 …" until the turn is stopped
@@ -58,6 +59,8 @@ export type FakeStep =
   | { kind: "say-answer" }
   /** Says the instructions that came with Loom's tools, or what it is told of that one. */
   | { kind: "say-told"; tool?: string }
+  /** Says what the person wants of every chat, by `instructedTo`. */
+  | { kind: "say-instructed" }
   /** Says how much it was told to reason, by `reasonsAt`. */
   | { kind: "say-reasoning" }
   /** Streams "1 2 3 …" until the turn is stopped. */
@@ -81,6 +84,10 @@ export function heard(text: string, images: number, files: readonly string[] = [
 
 /** What the fake agents say of how much they were told to reason; null for nothing told. */
 export const reasonsAt = (level: string | null): string => `Reasoning: ${level ?? "default"}.`;
+
+/** What the fake agents say of the instructions they started with. */
+export const instructedTo = (instructions: string | undefined): string =>
+  `Instructed: ${instructions || "nothing"}`;
 
 export function fakeTurn(message: string): FakeStep[] {
   const spoken = withoutMentions(message);
@@ -207,6 +214,8 @@ export function fakeTurn(message: string): FakeStep[] {
       const tool = message.trim().slice(word.length).trim();
       return [{ kind: "say-told", ...(tool ? { tool } : {}) }];
     }
+    case "instructed":
+      return [{ kind: "say-instructed" }];
     case "reasoning":
       return [{ kind: "say-reasoning" }];
     case "ask":

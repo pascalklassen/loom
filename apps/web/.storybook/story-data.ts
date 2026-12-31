@@ -94,6 +94,7 @@ export const sampleProjects = [
     addedAt: 0,
     setupCommand: null,
     checkCommand: null,
+    instructions: null,
   },
   {
     id: "docs",
@@ -103,6 +104,7 @@ export const sampleProjects = [
     addedAt: 1,
     setupCommand: null,
     checkCommand: null,
+    instructions: null,
   },
 ];
 

@@ -359,6 +359,30 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       expect(finalTexts(second)).toEqual(["Reasoning: low."]);
     });
 
+    /** Starts a session, asks what the person wants of every chat, and ends it. */
+    const saysInstructed = async (more: { instructions?: string; resume?: ProviderHandle }) => {
+      const log = new EventLog();
+      const session = await adapter.start(
+        { cwd, permissionMode: "ask", toolSet: "pages-and-web", ...more },
+        log.emit,
+      );
+      sessions.push(session);
+      await session.send("instructed");
+      await log.until("turn-ended");
+      await session.close();
+      return { said: finalTexts(log), resume: session.handle };
+    };
+
+    test("the person's instructions hold from the start, and a resumed session has those of now", async () => {
+      const first = await saysInstructed({ instructions: "Write German." });
+      expect(first.said).toEqual(["Instructed: Write German."]);
+      const { resume } = first;
+      expect((await saysInstructed({ resume, instructions: "Write French." })).said).toEqual([
+        "Instructed: Write French.",
+      ]);
+      expect((await saysInstructed({ resume })).said).toEqual(["Instructed: nothing"]);
+    });
+
     test("stop ends a running turn as cancelled, and the session goes on", async () => {
       const { session, log } = await open();
       await session.send("hang");

@@ -165,6 +165,10 @@ _Avoid_: recurring, series, schedule
 A row in a Database that has a Status, a Property whose values the person names and sorts into To do, In progress and Done. A Database has at most one Status, and a Task always has a value for it. A checkbox in a Page's body is not a Task.
 _Avoid_: to-do, ticket, task (for a Workspace)
 
+**Dependency**:
+That a row waits for another one of its Database: it begins once that one is over. A Property for Pages that links to rows of the same Database says so, "Waits for" at first, which the person picks in the "…" of a timeline. When a row comes to end later, those that wait for it move on with it, in the same change, unless the person switches that off; none ever moves to an earlier day, and none that is done.
+_Avoid_: blocker, blocked by, predecessor, link (alone)
+
 **Due date**:
 The Date Property that says when a Database's Tasks are due, or a Formula that gives a Date. The person marks it, and a Database has at most one; without one its Tasks have no due date, however many Dates they hold.
 _Avoid_: deadline
@@ -316,6 +320,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Template      | die Vorlage                |                                                       |
 | Repeat        | die Wiederholung           |                                                       |
 | Task          | die Aufgabe                |                                                       |
+| Dependency    | die Abhängigkeit           | the Property that says it: "Wartet auf"               |
 | Due date      | die Fälligkeit             | "fällig am 5. Januar"                                 |
 | Reminder      | die Erinnerung             |                                                       |
 | Daily note    | die Tagesnotiz             |                                                       |

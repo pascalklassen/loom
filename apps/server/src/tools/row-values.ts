@@ -33,6 +33,7 @@ import {
   type ToolPageChange,
 } from "@loom/contract";
 import {
+  waitsOf,
   asLine,
   dueDateOf,
   filesHeld,
@@ -653,6 +654,8 @@ export function propertyForAgent(
     );
   }
   if (single) about.push("one at most");
+  const waits = linksTo === undefined ? null : waitsOf(worked.setup, linksTo);
+  if (waits?.by.id === id) about.push(waitsForAgent(waits));
   if (id === dueDateOf(worked.setup)?.id) about.push("the due date");
   if (property.remind?.length) about.push(`reminds ${remindersInWords(property.remind)}`);
   const today = todayWhenInWords(property, worked.setup.properties);
@@ -664,6 +667,15 @@ export function propertyForAgent(
   if (bar !== undefined) about.push(`with a bar that is full at ${bar}`);
   if (property.hidden) about.push("hidden on a row's page");
   return `${name} (${about.join("; ")})`;
+}
+
+/** That a row waits for those it links to, and whether it moves along with them. */
+function waitsForAgent({ moves }: NonNullable<ReturnType<typeof waitsOf>>): string {
+  const says = "a row waits for those it links to here";
+  if (!moves) return says;
+  const { from, until } = moves;
+  const by = until ? `begins on ${from.name} and ends on ${until.name}` : `goes by ${from.name}`;
+  return `${says}: when one of them comes to end later, Loom moves the row on to begin after it. It ${by}`;
 }
 
 /** What Quick note asks for, where that was picked. */

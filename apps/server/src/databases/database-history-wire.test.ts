@@ -352,6 +352,43 @@ test("what Quick note asks for is in the history, goes back with a Version, and 
   expect(setup!.quickEntry).not.toEqual([ids["Seen"]]);
 });
 
+test("how rows wait for each other is in the history, and goes back with a Version", async () => {
+  const { client } = loom;
+  const { database, databaseId, ids, now } = await databaseOf({ On: "date" });
+  const { property: after } = await client.database.addProperty({
+    databaseId,
+    name: "After",
+    type: "pages",
+    linksTo: databaseId,
+  });
+  const set = (waits: Parameters<typeof client.database.setWaits>[0]["waits"]) =>
+    client.database.setWaits({ databaseId, waits });
+  const waits = { by: after.id, moves: { from: ids["On"]!, until: null } };
+  await later();
+  await set(waits);
+  const waiting = await newest(database);
+  expect(waiting.did).toEqual(["Had rows wait for others by After"]);
+  await later();
+  await set({ ...waits, moves: null });
+  expect((await newest(database)).did).toEqual([
+    "Had rows that wait for others stay where they are",
+  ]);
+  await later();
+  await set(null);
+  expect((await newest(database)).did).toEqual(["Had rows no longer wait for others by After"]);
+
+  const done = await restore(database, waiting.id);
+  expect(done).toMatchObject({ restored: true, left: [] });
+  expect((await now()).waits).toEqual(waits);
+  await takeBack(done.changes);
+  expect((await now()).waits).toBeUndefined();
+
+  // Its Date is gone for good.
+  await client.database.removeProperty({ databaseId, propertyId: ids["On"]! });
+  await client.trash.deleteForGood({ ids: [ids["On"]!] });
+  expect((await restore(database, waiting.id)).left).toContainEqual({ what: "waits" });
+});
+
 test("what the rows' titles are called goes back with a Version, also where a Property took the name", async () => {
   const { client } = loom;
   const { database, databaseId, of, now } = await databaseOf({ Boat: "text" });

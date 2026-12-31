@@ -525,6 +525,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
     move: { moves: [{ moves: [{ page: out, in: out }] }, { moves: [{ page: page.id, in: out }] }] },
     delete: { pages: [{ pages: [out] }] },
     change_database: {
+      waits: [{ database: list, waits: { by: out } }],
       database: [{ database: out, add: [{ name: "Kind", type: "text" }] }],
       add: [
         { database: list, add: [{ name: out, type: "text" }] },

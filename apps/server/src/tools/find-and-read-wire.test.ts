@@ -783,6 +783,7 @@ describe("a Session sees nothing of another Project", () => {
           change: [{ property: "Links", linksTo }],
         })),
       dueDate: () => elsewhere().map((database) => ({ database, dueDate: null })),
+      waits: () => elsewhere().map((database) => ({ database, waits: null })),
       views: () => elsewhere().map((database) => ({ database, views: [{ name: "Mine" }] })),
       newRowsFrom: () =>
         elsewhere().map((address) => ({ database: list.id, newRowsFrom: address })),

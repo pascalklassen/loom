@@ -51,6 +51,7 @@ import {
   setTrouble,
   tidyRules,
   todayWhenTrouble,
+  waitsTrouble,
   staysAsItIs,
   typeTrouble,
   viewNameTrouble,
@@ -584,6 +585,14 @@ export function changeSetup(
     const { properties: _p, views: _v, quickEntry = null, ...own } = setup;
     writeOwnSetup(tx, pageId, { ...own, quickEntry: change.to ?? undefined });
     return { ...change, before: quickEntry };
+  }
+  if (change.of === "database" && change.field === "waits") {
+    if (!setup) throw notADatabase();
+    const { properties: _p, views: _v, waits = null, ...own } = setup;
+    const { to } = change;
+    refuseFor(() => to && waitsTrouble(setup, pageId, to));
+    writeOwnSetup(tx, pageId, { ...own, waits: to ?? undefined });
+    return { ...change, before: waits };
   }
   if (change.of === "template") {
     if (!setup) throw notADatabase();

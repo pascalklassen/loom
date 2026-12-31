@@ -318,6 +318,7 @@ const answers = new Map<string, Answer>(
       [orpc.page.update.mutationKey(), () => ({ changeId: 16 })],
       [orpc.database.press.mutationKey(), press],
       [orpc.database.setDueDate.mutationKey(), () => ({ changes: [12] })],
+      [orpc.database.setWaits.mutationKey(), () => ({ changes: [19] })],
       [orpc.database.renameTitle.mutationKey(), () => ({ changes: [13] })],
       [
         orpc.database.addView.mutationKey(),

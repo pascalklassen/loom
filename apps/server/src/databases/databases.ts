@@ -25,6 +25,7 @@ import {
   type StatusPart,
   type StoredValue,
   type View,
+  type Waits,
 } from "@loom/contract";
 import { t } from "@loom/language";
 import {
@@ -387,6 +388,14 @@ export class Databases {
     });
   }
 
+  /** Has rows wait for others of the Database, or with null no more. */
+  setWaits({ databaseId, waits }: Asked<"setWaits">, by: ChangedBy): Did {
+    return this.#pages.together(by, (pages) => {
+      setWaitsOf(pages, databaseId, waits);
+      return { changes: pages.changes() };
+    });
+  }
+
   /** Has the column of the rows' titles go by another name. An empty one leaves what it has. */
   renameTitle({ databaseId, name }: Asked<"renameTitle">, by: ChangedBy): Did {
     return this.#pages.together(by, (pages) => {
@@ -464,7 +473,7 @@ export class Databases {
   }
 
   /** Has rows hold these values, all or none; null empties one. Some also go beside another row. */
-  setValues(rows: Asked<"setValues">["rows"], by: ChangedBy): Did {
+  setValues(rows: Asked<"setValues">["rows"], by: ChangedBy): Did & { along?: string[] } {
     return this.#pages.together(by, (pages) => {
       for (const { page, values, to } of rows) {
         if (to) {
@@ -475,7 +484,8 @@ export class Databases {
         }
         pages.giveValues(page, values);
       }
-      return { changes: pages.changes() };
+      const along = pages.moveAlong();
+      return { changes: pages.changes(), ...(along.length > 0 ? { along } : {}) };
     });
   }
 
@@ -505,6 +515,7 @@ export class Databases {
         if (title !== undefined) pages.retitle(page, asLine(title));
         pages.giveValues(page, byId(values));
       }
+      pages.moveAlong();
       // Each goes right under that row, or on top, so the first comes last.
       for (const { title, values } of added.toReversed()) {
         const row = { ...insideOf(database), title: asLine(title), values: byId(values) };
@@ -519,7 +530,7 @@ export class Databases {
   press(
     { page, propertyId }: Asked<"press">,
     by: ChangedBy,
-  ): Did & { values: Record<string, StoredValue | null> } {
+  ): Did & { values: Record<string, StoredValue | null>; along?: string[] } {
     return this.#pages.together(by, (pages) => {
       const homeOf = homeIn(this.#db);
       const databaseId = homeOf(page);
@@ -531,7 +542,8 @@ export class Databases {
       if (press.is === "empty") throw new PageError("conflict", () => emptyButton(button));
       const values = press.is === "ready" ? press.values : {};
       pages.giveValues(page, values);
-      return { changes: pages.changes(), values };
+      const along = pages.moveAlong();
+      return { changes: pages.changes(), values, ...(along.length > 0 ? { along } : {}) };
     });
   }
 
@@ -785,6 +797,12 @@ export function setQuickEntryOf(
   if (isDeepStrictEqual(pages.setup(databaseId).quickEntry ?? null, to)) return;
   const setting = { type: "setup", of: "database", id: databaseId } as const;
   pages.setUp(databaseId, { ...setting, field: "quickEntry", to });
+}
+
+/** Has rows wait for others by this, or with null no more, where that isn't so already. */
+export function setWaitsOf(pages: TogetherPages, databaseId: string, to: Waits | null): void {
+  if (isDeepStrictEqual(pages.setup(databaseId).waits ?? null, to)) return;
+  pages.setUp(databaseId, { type: "setup", of: "database", id: databaseId, field: "waits", to });
 }
 
 /** Has the column of the rows' titles go by this name, where it doesn't already. */

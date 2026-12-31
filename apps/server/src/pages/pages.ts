@@ -102,7 +102,12 @@ import {
   settledSince,
   statusOf,
   followingFrom,
+  isDone,
+  movedAlong,
   typeName,
+  waitingFor,
+  waitsOf,
+  type GivenValues,
 } from "@loom/databases";
 import {
   dailyDatabase,
@@ -388,6 +393,11 @@ export interface TogetherPages {
     pageId: string,
     values: Readonly<Record<string, StoredValue | null>>,
   ): Record<string, StoredValue | null>;
+  /**
+   * Has the rows that wait for those that got another end so far begin after that, where
+   * their Database wants it. Called once, after all that is given. Answers with their ids.
+   */
+  moveAlong(): string[];
   /** Changes one setting of a Database, and with it what its rows hold where that has to follow. */
   setUp(databaseId: string, change: SetupChange): SetupEdit;
   /** How a Database is set up by now. */
@@ -931,6 +941,11 @@ export class Pages {
         move: (pageId, to) => this.#moveRow(pageId, to, (id, edit) => change(id, edit, by)),
         setValue: (pageId, property, value) => void setValue(pageId, property, value),
         giveValues,
+        moveAlong: () => {
+          const along = [...this.#movedAlong(made)];
+          for (const [pageId, values] of along) giveValues(pageId, values);
+          return along.map(([pageId]) => pageId);
+        },
         setUp: (databaseId, setting) => {
           const set = () => change(databaseId, setting, by).change.edit as SetupEdit;
           if (setting.of === "property" && setting.field === "deleted") {
@@ -1054,6 +1069,49 @@ export class Pages {
     return Object.fromEntries(
       Object.entries(values).filter(([id, value]) => !isTakenDay(this.#db, page, id, value)),
     );
+  }
+
+  /** The new days of the rows that wait for some of those that were changed, by their ids. */
+  #movedAlong(made: readonly Saved[]): Map<string, GivenValues> {
+    const changed = made.flatMap(({ page, change: { edit }, away }) =>
+      edit.type === "value" && !away && !isTemplate(page) ? [{ page, edit }] : [],
+    );
+    const all = new Map<string, GivenValues>();
+    for (const [databaseId, edits] of Map.groupBy(changed, ({ page }) => page.parentId)) {
+      const setup = databaseId === null ? null : setupOf(this.#db, databaseId);
+      const waits = setup && waitsOf(setup, databaseId!);
+      if (!setup || !waits?.moves) continue;
+      const { from, until } = waits.moves;
+      const dated = edits.filter(({ edit }) => [from.id, until?.id].includes(edit.property));
+      if (dated.length === 0) continue;
+      const known = new Map<string, RowValues>();
+      const held = (id: string) => {
+        if (!known.has(id)) known.set(id, valuesOf(this.#db, id));
+        return known.get(id)!;
+      };
+      /** What each held before the first change of it. */
+      const given = new Map<string, RowValues>();
+      for (const { page, edit } of dated.toReversed()) {
+        const { [edit.property]: _now, ...others } = given.get(page.id) ?? held(page.id);
+        const before = edit.before ?? null;
+        given.set(page.id, before === null ? others : { ...others, [edit.property]: before });
+      }
+      const rows = rowsHolding(this.#db, databaseId!, waits.by.id).filter((row) => !row.isTemplate);
+      const links = new Map(rows.map(({ page, value }) => [page, { [waits.by.id]: value ?? [] }]));
+      const waiting = waitingFor(
+        rows.map(({ page }) => ({ id: page })),
+        waits.by,
+        (id) => links.get(id)!,
+      );
+      const along = movedAlong(waits.moves, {
+        given,
+        waiting,
+        valuesOf: held,
+        isDone: (id) => isDone(setup, held(id)),
+      });
+      for (const [id, values] of along) all.set(id, values);
+    }
+    return all;
   }
 
   /** Gives a Property another name, and so the titles of Templates that take its value. */

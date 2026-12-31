@@ -29,6 +29,7 @@ import {
   totalLabel,
   view,
   viewId,
+  waits,
   viewLayout,
   viewSettings,
   reminders,
@@ -183,6 +184,9 @@ export type ViewColumn = z.infer<typeof viewColumn>;
 const changes = z.array(z.int().positive());
 const did = z.object({ changes });
 
+/** The rows that moved on because they wait for those that were changed (docs/adr/0022). */
+const along = z.array(pageId).optional();
+
 export const databaseContract = defineContract({
   /** One Database's setup and values, kept live: one delta for each act. */
   subscribe: procedure({ permission: "read", callers: ["person"] })
@@ -285,6 +289,10 @@ export const databaseContract = defineContract({
    */
   setDueDate: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ databaseId: pageId, propertyId: propertyId.nullable() }))
+    .output(did),
+  /** Has rows wait for others of the Database, and says whether they move on; null for no more. */
+  setWaits: procedure({ permission: "operate", callers: ["person"] })
+    .input(z.object({ databaseId: pageId, waits: waits.nullable() }))
     .output(did),
   /** Gives the column of the rows' titles another name, which is no Property's. */
   renameTitle: procedure({ permission: "operate", callers: ["person"] })
@@ -430,7 +438,7 @@ export const databaseContract = defineContract({
           .max(rowsAtOnce),
       }),
     )
-    .output(did),
+    .output(did.extend({ along })),
   /**
    * Fills cells of a table, as they are pasted: titles too, rows for what goes on under the
    * last one, and values that a Choice or Tags lack. A cell that gets such a value has its
@@ -462,7 +470,7 @@ export const databaseContract = defineContract({
         under: pageId.optional(),
       }),
     )
-    .output(did),
+    .output(did.extend({ along })),
   /**
    * Presses a Button of a row: the row holds all that it sets, today by the clock of the
    * computer Loom runs on. `values` are those that are another now, by Property: none for
@@ -470,7 +478,7 @@ export const databaseContract = defineContract({
    */
   press: procedure({ permission: "operate", callers: ["person"] })
     .input(z.object({ page: pageId, propertyId }))
-    .output(did.extend({ values: z.record(propertyId, storedValue.nullable()) })),
+    .output(did.extend({ values: z.record(propertyId, storedValue.nullable()), along })),
   /**
    * Takes back what an act changed, by the ids it answered with. What was
    * changed again since stays as it is, and is named in `left`, by Page. The

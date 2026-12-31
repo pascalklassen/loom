@@ -4,6 +4,7 @@
 
 import { isTemplate, type DatabaseSetup, type LoomToolInput, type Page } from "@loom/contract";
 import {
+  waitsOf,
   becomesInWords,
   dueDateOf,
   eachIn,
@@ -186,6 +187,16 @@ function sideEffects(
   const due = dueDateOf(before);
   if (due && after.dueDate === due.id && !dueDateOf(after)) {
     lines.push(`No Date is the due date anymore, which ${due.name} was`);
+  }
+  const waited = waitsOf(before, page.id);
+  const waits = waitsOf(after, page.id);
+  if (waited && after.waits?.by === waited.by.id && !waits) {
+    lines.push(`Rows no longer wait for others, which they did by ${waited.by.name}`);
+  }
+  if (waited?.moves && after.waits?.moves && waits && !waits.moves) {
+    lines.push(
+      `Rows that wait for others no longer move along, as ${waited.moves.from.name} had their days`,
+    );
   }
   for (const template of seen) {
     const repeat = repeatOf(after, template.id);

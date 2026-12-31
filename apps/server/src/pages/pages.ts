@@ -121,6 +121,7 @@ import {
   linkBehind,
   rowsLinking,
   linksWithin,
+  nextId,
   linkTrouble,
   noSuchOption,
   noSuchProperty,
@@ -344,9 +345,10 @@ export type NewPage = PagePlace & {
    * Template, not in its place, and one for every new row that is a Database is passed over.
    */
   addsToTemplate?: boolean | undefined;
-  /** Of a copy: its id, what the Page held that it is one of, and where it stands, unless on top. */
+  /** Of a copy: its id, and what the Page held that it is one of. */
   id?: string | undefined;
   copied?: RowValues | undefined;
+  /** Where it stands, unless on top. */
   position?: number | undefined;
   /** From a Template: the title that a row without its own gets, by what it holds. */
   titled?: TitleOf | undefined;
@@ -368,6 +370,8 @@ interface Giving {
 export interface TogetherPages {
   /** Makes a Page, and says which Template it was made from, if it was. */
   create(page: NewPage): Page & { from?: Page };
+  /** Where so many new Pages stand that go on top of a place together: the first one first. */
+  onTop(place: PagePlace, many: number): number[];
   write(pageId: string, steps: readonly Step[]): void;
   retitle(pageId: string, title: string): void;
   setIcon(pageId: string, icon: string | null): void;
@@ -785,7 +789,7 @@ export class Pages {
       const [top, ...inside] = withIdsOfTheirOwn(this.#toCopy(page, { withRows: false }));
       const { copied } = top!;
       for (const { id, type } of setup?.properties ?? []) {
-        if (type === "status" || type === "date") delete copied[id];
+        if (type === "status" || type === "date" || type === "id") delete copied[id];
       }
       const made = make(
         {
@@ -810,7 +814,7 @@ export class Pages {
 
   /**
    * Makes a copy of a Page with everything inside it, right after it: a row with all its
-   * values, a Database with its rows. The ids say what in it was copied from what.
+   * values but its ID, a Database with its rows. The ids say what in it was copied from what.
    */
   duplicate(pageId: string, by: ChangedBy): { page: Page; ids: IdsInCopy } {
     return this.#change((_change, _tx, make) => {
@@ -826,6 +830,10 @@ export class Pages {
       const next = beside.find(({ position }) => position > page.position);
       const { copies, ids } = copiesOf(this.#toCopy(page));
       const [top, ...inside] = copies;
+      const home = parentId === null ? null : setupOf(this.#db, parentId);
+      for (const { id, type } of home?.properties ?? []) {
+        if (type === "id") delete top!.copied[id];
+      }
       const made = make(
         {
           ...insideCopy(top!, page),
@@ -909,6 +917,10 @@ export class Pages {
             ...this.#start(make, page, template, by, giveValues),
             ...(template ? { from: template } : {}),
           };
+        },
+        onTop: (place, many) => {
+          const next = this.#nextOnTop(this.#placeOf({ in: place }));
+          return Array.from({ length: many }, (_, index) => next - (many - 1 - index));
         },
         write: (pageId, steps) => {
           if (steps.length > 0) change(pageId, { type: "steps", steps }, by);
@@ -1076,7 +1088,9 @@ export class Pages {
       throw noSuchProperty();
     }
     const fitting = fittingValue(found.property, value, before);
-    if (fitting === undefined) throw this.#misfit(found.property, value);
+    // Its number came with the row, and stays.
+    const isOther = found.property.type === "id" && !sameValue(value, before);
+    if (fitting === undefined || isOther) throw this.#misfit(found.property, value);
     if (found.property.type === "pages") {
       const links = listIn(fitting).filter((id) => !listIn(before).includes(id));
       const trouble = linkTrouble(this.#db, found.property, links, page);
@@ -1087,6 +1101,9 @@ export class Pages {
 
   #misfit(property: Property, value: StoredValue | null): PageError {
     if (hasOptions(property.type)) return noSuchOption();
+    if (property.type === "id") {
+      return new PageError("invalid", () => t("refused.databases.idValue"));
+    }
     if (property.type === "formula") {
       return new PageError("invalid", () => t("refused.databases.formulaValue"));
     }
@@ -1124,7 +1141,7 @@ export class Pages {
     const today = dayAt(this.#now());
     for (const property of propertiesOf(setup)) {
       const held = kept.get(property.id) ?? null;
-      const now = refittedIn(page, property, held, today);
+      const now = this.#withId(page, property, refittedIn(page, property, held, today));
       // A day whose daily note was made meanwhile keeps that one.
       const value = isTakenDay(this.#db, page, property.id, now) ? null : now;
       if (!sameValue(held, value)) change(pageId, settling(property, value));
@@ -1150,11 +1167,17 @@ export class Pages {
     const settle = (
       fittedTo: (held: StoredValue | null) => StoredValue | null = (held) => held,
     ) => {
-      const rows = [rowsHolding, rowsAway].flatMap((of) => of(this.#db, databaseOrRow, propertyId));
+      const rows = [
+        ...rowsHolding(this.#db, databaseOrRow, propertyId, { byAge: property.type === "id" }),
+        ...rowsAway(this.#db, databaseOrRow, propertyId),
+      ];
       for (const { page, ...row } of rows) {
         if (passOver?.has(page)) continue;
         const fitting = fittedTo(row.value);
-        const value = fitting === null && row.isTemplate ? null : settled(property, fitting);
+        const value =
+          fitting === null && row.isTemplate
+            ? null
+            : this.#withId({ id: page }, property, settled(property, fitting));
         if (!sameValue(row.value, value)) change(page, settling(property, value));
       }
     };
@@ -1173,9 +1196,21 @@ export class Pages {
       });
     }
     const optionGoes = edit.of === "option" && edit.field === "there" && !edit.to;
-    if (optionGoes || (comesOrGoes(edit) && property.type === "status")) {
+    if (
+      optionGoes ||
+      (comesOrGoes(edit) && (property.type === "status" || property.type === "id"))
+    ) {
       settle();
     }
+  }
+
+  /** The number of a row for an ID: the one it has, or else the next. Any other value as it is. */
+  #withId(
+    page: Pick<Page, "id" | "template">,
+    { id, type }: Property,
+    value: StoredValue | null,
+  ): StoredValue | null {
+    return type === "id" && value === null && !isTemplate(page) ? nextId(this.#db, id) : value;
   }
 
   /**
@@ -1255,6 +1290,8 @@ export class Pages {
       const moved = { ...fromRow(row), ...place };
       const kept = valuesKept(this.#db, pageId);
       for (const property of keptIn(setup)) {
+        // Its number is one of that Database: here the row gets another, back there its own again.
+        if (property.type === "id") continue;
         const same =
           there &&
           oneCalled(
@@ -1592,6 +1629,16 @@ export class Pages {
     return othersWrote(this.#history.since(this.#readableRow(pageId), after + 1, isOurs));
   }
 
+  /** Where the next new Page in a place goes. */
+  #nextOnTop(place: PagePlace): number {
+    return positionOnTop(
+      this.#db.all<Pick<Page, "position">>(
+        `SELECT position FROM pages WHERE ${isIn(place)} ORDER BY position LIMIT 1`,
+        ...idsOf(place),
+      ),
+    );
+  }
+
   #make(
     tx: WriteTransaction,
     {
@@ -1628,14 +1675,7 @@ export class Pages {
     const at = this.#now();
     const page: Page = {
       ...place,
-      position:
-        position ??
-        positionOnTop(
-          this.#db.all<Pick<Page, "position">>(
-            `SELECT position FROM pages WHERE ${isIn(place)} ORDER BY position LIMIT 1`,
-            ...idsOf(place),
-          ),
-        ),
+      position: position ?? this.#nextOnTop(place),
       id,
       title: given,
       icon,
@@ -1670,6 +1710,10 @@ export class Pages {
     const status = around && !template ? statusOf(around) : null;
     const picked = status && held[status.id] !== undefined;
     if (status) held[status.id] ??= settled(status, null)!;
+    for (const property of around ? propertiesOf(around) : []) {
+      const value = this.#withId(page, property, held[property.id] ?? null);
+      if (value !== null) held[property.id] = value;
+    }
     const title = given || (titled?.(held) ?? "");
     page.title = title;
     const kept = doc.toJSON() as PageDoc;

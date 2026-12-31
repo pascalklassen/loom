@@ -110,7 +110,10 @@ const inTitle = (
   value: StoredValue | null,
   titleOf: (pageId: string) => string,
 ): string =>
-  typeof value === "number" && property.look === undefined && property.decimals === undefined
+  typeof value === "number" &&
+  property.type !== "id" &&
+  property.look === undefined &&
+  property.decimals === undefined
     ? inLook(value, undefined, { useGrouping: false, maximumSignificantDigits: 15 })
     : valueInWords(property, value, { titleOf });
 

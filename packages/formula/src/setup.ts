@@ -16,6 +16,7 @@ export type PropertyType =
   | "files"
   | "formula"
   | "button"
+  | "id"
   | "created"
   | "edited";
 

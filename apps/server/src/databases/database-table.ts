@@ -262,6 +262,11 @@ const held = `property_values
     AND properties.database_id = pages.parent_id AND properties.taken_back = 0
     AND NOT ${propertyInTrash}`;
 
+/** The next number of an ID, which no row ever had, nor one that is gone for good by now. */
+export const nextId = (db: Reader, propertyId: string): number =>
+  (db.get<{ last: number }>("SELECT last FROM last_ids WHERE property_id = ?", propertyId)?.last ??
+    0) + 1;
+
 /** What a row holds; nothing for a Page that is none. */
 export function valuesOf(db: Reader, pageId: string): RowValues {
   const rows = db.all<{ id: string; value: string }>(
@@ -416,12 +421,15 @@ export function rowsHolding(
   db: Reader,
   databaseId: string,
   propertyId: string,
+  /** Oldest first, instead of as they stand. */
+  { byAge = false }: { byAge?: boolean } = {},
 ): { page: string; isTemplate: boolean; value: StoredValue | null }[] {
   return db
     .all<{ page: string; is_row: number; value: string | null }>(
       `SELECT pages.id AS page, ${isRow} AS is_row, value FROM pages
        LEFT JOIN property_values ON page_id = pages.id AND property_id = ?
-       WHERE pages.parent_id = ? AND NOT ${pageInTrash} ORDER BY pages.position`,
+       WHERE pages.parent_id = ? AND NOT ${pageInTrash}
+       ORDER BY ${byAge ? "pages.created_at, " : ""}pages.position`,
       propertyId,
       databaseId,
     )
@@ -699,6 +707,12 @@ function changeProperty(
       refuseLook(before);
       writeSetup(tx, { ...before, decimals: change.to ?? undefined });
       return { ...change, before: before.decimals ?? null };
+    case "prefix":
+      if (before.type !== "id") {
+        throw new PageError("invalid", () => t("refused.databases.prefixType"));
+      }
+      writeSetup(tx, { ...before, prefix: change.to ?? undefined });
+      return { ...change, before: before.prefix ?? null };
     case "bar":
       refuseLook(before);
       writeSetup(tx, { ...before, bar: change.to ?? undefined });
@@ -845,6 +859,7 @@ export function staysAsItWas(from: PropertyType, to: PropertyType): (() => strin
   const stays = [from, to].find(staysAsItIs);
   if (!stays) return undefined;
   if (stays === "pages") return () => t("refused.databases.pagesStay");
+  if (stays === "id") return () => t("refused.databases.idStays");
   if (stays === "files") return () => t("refused.databases.filesStay");
   if (stays === "formula") return () => t("refused.databases.formulaStays");
   return isStamp({ type: stays })

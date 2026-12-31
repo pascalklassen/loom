@@ -391,6 +391,9 @@ function changeProperty(
   const sets = asked && setsGiven(asked, beside, { sight, today: today() });
   const todayWhen = setToToday && (todayWhenGiven(setToToday, beside, id) ?? never);
   const typed = told.property(id);
+  if (settings.prefix !== undefined && typed.type !== "id") {
+    throw new ToolRefusal("`prefix` is for an ID.");
+  }
   if (askedRules && !takesRules(typed)) {
     throw new ToolRefusal("`rules` are for a Status, a Choice or a Checkbox.");
   }

@@ -67,6 +67,7 @@ import { trashQuery } from "../src/trash/trash-query.ts";
 import {
   answered,
   changeType,
+  countRows,
   giveTypeBack,
   press,
   addOtherSide,
@@ -269,6 +270,7 @@ const answers = new Map<string, Answer>(
             ...(single === undefined ? {} : { single }),
             deleted: false,
           };
+          if (type === "id") countRows(client, databaseId, property.id);
           return { changes: [3], property };
         },
       ],

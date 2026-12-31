@@ -24,6 +24,7 @@ export const propertyTypes = [
   "files",
   "formula",
   "button",
+  "id",
   "created",
   "edited",
 ] as const;
@@ -41,6 +42,7 @@ export const maxInValue = 1000;
  * Pages, some of which may be in the Trash or gone for good. Of files it is a list too, each
  * an Attachment with its name (`heldFile`). An empty one is
  * null, or not there at all; so are an unticked Checkbox and a list of nothing.
+ * What an ID holds is the number Loom gave the row, which nobody changes.
  * What a Formula gives is worked out by whoever looks (`@loom/databases`) and is
  * never a value that is kept or sent, nor is when a row was made or last changed: its Page
  * says that. A Button has none.
@@ -104,6 +106,11 @@ export const option = z.object({
   deleted: z.boolean(),
 });
 export type Option = z.infer<typeof option>;
+
+/** How long the letters before a row's ID can be. */
+export const longestPrefix = 10;
+/** What stands before the number of an ID, as TASK does in TASK-12. */
+export const idPrefix = z.string().max(longestPrefix);
 
 /** How a Number is shown; one without a look is a plain number. */
 export const numberLooks = ["percent", "euro", "dollar", "pound"] as const;
@@ -215,6 +222,8 @@ export const property = z.object({
   decimals: decimals.optional(),
   /** The same: the number at which the bar beside it is full; without it there is no bar. */
   bar: barFull.optional(),
+  /** Of an ID: what stands before its number; without it that stands alone. */
+  prefix: idPrefix.optional(),
   /** Of a Formula, and each has one. */
   formula: formulaLine.optional(),
   /**
@@ -252,6 +261,7 @@ export const propertyKind = property.pick({
   single: true,
   look: true,
   decimals: true,
+  prefix: true,
   bar: true,
   formula: true,
   sets: true,
@@ -720,6 +730,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "deleted", z.boolean()),
     setting("property", "look", numberLook.nullable()),
     setting("property", "decimals", decimals.nullable()),
+    setting("property", "prefix", idPrefix.nullable()),
     setting("property", "bar", barFull.nullable()),
     setting("property", "formula", formulaLine),
     setting("property", "linksTo", z.uuid().nullable()),

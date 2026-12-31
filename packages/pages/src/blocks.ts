@@ -20,6 +20,7 @@ import { Strike } from "@tiptap/extension-strike";
 import { Text } from "@tiptap/extension-text";
 import { attachmentBlocks } from "./attachment-blocks.ts";
 import { DateInText } from "./dates-in-text.ts";
+import { equationKinds } from "./equations.ts";
 import { Highlight } from "./highlight.ts";
 import { Embed } from "./embed-block.ts";
 import { LineBreak } from "./line-break.ts";
@@ -237,6 +238,7 @@ export const pageBlocks: Extensions = [
   }),
   ...linkBlocks,
   DateInText,
+  ...equationKinds,
   WebLink,
   Highlight,
   ...looks,

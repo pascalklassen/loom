@@ -16,6 +16,14 @@ export {
 } from "./column-widths.ts";
 export * from "./dates-in-text.ts";
 export {
+  equationAttribute,
+  equationBlockNode,
+  equationIn,
+  equationNode,
+  equationsIn,
+  type EquationInText,
+} from "./equations.ts";
+export {
   embedAddress,
   embedHeights,
   embedIn,

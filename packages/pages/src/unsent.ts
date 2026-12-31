@@ -21,6 +21,7 @@ import {
 import { attachmentOf, type FileAttrs, type PictureAttrs } from "./attachment-blocks.ts";
 import { embedIn } from "./embed-block.ts";
 import { dateValueOf } from "./dates-in-text.ts";
+import { equationOf } from "./equations.ts";
 import { markedChanges } from "./marked-changes.ts";
 import { linkedBy, type NameOf } from "./links.ts";
 import { receive } from "./receive.ts";
@@ -309,8 +310,10 @@ function linesOf(node: Block, nameOf: NameOf): string[] {
     const to = linkedBy(type, attrs);
     if (to) return nameOf(to);
     const date = dateValueOf(type, attrs);
-    return date === null ? (type === "hardBreak" ? "\n" : text) : dateInWords(date);
+    if (date !== null) return dateInWords(date);
+    return equationOf(type, attrs) ?? (type === "hardBreak" ? "\n" : text);
   });
+  if (node.type === "equationBlock") return [String(node.attrs?.["tex"])];
   if (words.some((each) => each !== undefined)) return [words.join("")];
   return inside.flatMap((each) => linesOf(each, nameOf));
 }

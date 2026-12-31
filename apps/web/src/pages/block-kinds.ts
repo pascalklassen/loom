@@ -5,7 +5,13 @@
 import { fold, type Day } from "@loom/contract";
 import { addDays, remindedOf } from "@loom/databases";
 import { inEnglish, t } from "@loom/language";
-import { headingLevelOf, type FoldLevel } from "@loom/pages";
+import {
+  dateNode,
+  equationBlockNode,
+  equationNode,
+  headingLevelOf,
+  type FoldLevel,
+} from "@loom/pages";
 import { Fragment, type Node, type NodeType, type Schema } from "@tiptap/pm/model";
 import {
   Bell,
@@ -27,6 +33,8 @@ import {
   ListOrdered,
   Minus,
   Paperclip,
+  Radical,
+  Sigma,
   RefreshCw,
   SquarePlus,
   Table,
@@ -45,6 +53,7 @@ import {
   type Line,
   type Make,
 } from "./blocks.ts";
+import { openingItself } from "./opening-itself.ts";
 import type { ViewStep } from "./view-choices.ts";
 
 /** Its name is `pages.kinds` in packages/language, and `kindWords` what else it is found by. */
@@ -69,6 +78,8 @@ type KindId =
   | "synced"
   | "table"
   | "divider"
+  | "equation"
+  | "equation-in-line"
   | "picture"
   | "file"
   | "date"
@@ -114,12 +125,13 @@ export interface LeadingKind extends Named {
   leadsTo: ViewStep;
 }
 
-/** A Date in the line that is written in, not a block of its own. */
-export interface DateKind extends Named {
-  dated: (today: Day) => string;
+/** Stands in the line that is written in, and is no block of its own. */
+export interface InLineKind extends Named {
+  /** Null while today isn't known. */
+  inLine: (schema: Schema, today: Day | undefined) => Node | null;
 }
 
-export type BlockKind = DateKind | LineKind | OwnKind | PickedKind | LeadingKind | MakingKind;
+export type BlockKind = InLineKind | LineKind | OwnKind | PickedKind | LeadingKind | MakingKind;
 
 const textMade =
   (type: string, attrs?: Record<string, unknown>): Make =>
@@ -317,6 +329,7 @@ const ownKinds: readonly OwnKind[] = [
     sign: Minus,
     put: ({ nodes }) => nodes["horizontalRule"]!.create(),
   },
+  { id: "equation", sign: Sigma, put: (schema) => openingItself(equationBlockNode(schema, "")) },
 ];
 
 const pickedKinds: readonly PickedKind[] = [
@@ -324,12 +337,22 @@ const pickedKinds: readonly PickedKind[] = [
   { id: "file", sign: Paperclip, accept: "" },
 ];
 
-const dateKinds: readonly DateKind[] = [
-  { id: "date", sign: CalendarDays, dated: (today) => today },
+const dated =
+  (value: (today: Day) => string): InLineKind["inLine"] =>
+  (schema, today) =>
+    today === undefined ? null : dateNode(schema, value(today));
+
+const inLineKinds: readonly InLineKind[] = [
+  {
+    id: "equation-in-line",
+    sign: Radical,
+    inLine: (schema) => openingItself(equationNode(schema, "")),
+  },
+  { id: "date", sign: CalendarDays, inLine: dated((today) => today) },
   {
     id: "reminder",
     sign: Bell,
-    dated: (today) => remindedOf(addDays(today, 1), { before: 0, at: "09:00" }),
+    inLine: dated((today) => remindedOf(addDays(today, 1), { before: 0, at: "09:00" })),
   },
 ];
 
@@ -398,7 +421,7 @@ export function kindsFor(words: string): BlockKind[] {
     ...pickedKinds,
     embedKind,
     ...ownKinds,
-    ...dateKinds,
+    ...inLineKinds,
     viewKind,
     newRowKind,
     customBlockKind,

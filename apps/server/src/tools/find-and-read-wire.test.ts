@@ -308,6 +308,12 @@ test("Read gives every kind of block as Markdown", async () => {
         { type: "column", content: [line("Sun")] },
       ],
     },
+    lineOf(
+      styled("It costs $5, for "),
+      { type: "equation", attrs: { tex: "\\pi r^2" } },
+      styled("."),
+    ),
+    { type: "equationBlock", attrs: { tex: "V = \\frac{A}{2}" } },
     // What it says of one it sees: new-row-in-text-wire.test.ts and views-in-text-wire.test.ts.
     { type: "newRow", attrs: { database: nowhere } },
     { type: "view", attrs: { database: nowhere } },
@@ -409,6 +415,12 @@ Sun
 
 </column>
 </columns>
+
+It costs $5, for $\\pi r^2$.
+
+$$
+V = \\frac{A}{2}
+$$
 
 \`\`\`new-row
 database: /pages/${nowhere}

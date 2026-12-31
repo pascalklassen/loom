@@ -161,6 +161,8 @@ function linesOf(node: Node): string[] {
       return [(attrs["caption"] as string) || (attrs["name"] as string)];
     case "file":
       return [attrs["name"] as string];
+    case "equationBlock":
+      return textContent.split("\n");
     case "embed":
       return [attrs["address"] as string];
     case "view":

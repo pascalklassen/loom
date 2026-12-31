@@ -12,11 +12,11 @@ import {
 } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { DragHandle } from "@loom/ui/components/drag-handle";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
 import { Panel } from "@loom/ui/components/panel";
 import { cn } from "@loom/ui/lib/class-names";
-import { touchSized } from "@loom/ui/lib/touch";
-import { Ellipsis, GripVertical } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { useRef } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
@@ -100,6 +100,7 @@ function Colours({ setup, view, change, inPage }: Of) {
     const lines = list.current!.children;
     const at = partsOf(lines[Number(id)]).findIndex((part) => part === document.activeElement);
     focusAfter(() => partsOf(lines[Number(id) + by]).at(at));
+    order.glides();
     place(id, before);
   };
   const drop = (index: number) => {
@@ -137,13 +138,8 @@ function Colours({ setup, view, change, inPage }: Of) {
                 start={
                   <>
                     <DropLine edge={order.lineAt(id)} />
-                    <span
-                      aria-hidden
-                      {...order.source(id)}
-                      draggable={!touchSized()}
-                      className="-ml-1 flex h-control-sm w-4 shrink-0 cursor-grab items-center justify-center text-muted-foreground touch:hidden"
-                    >
-                      <GripVertical className="size-3.5" />
+                    <span className="-ml-1 flex h-control-sm items-center touch:hidden">
+                      <DragHandle {...order.source(id)} />
                     </span>
                   </>
                 }

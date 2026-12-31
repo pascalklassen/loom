@@ -28,6 +28,7 @@ import { useSetupStays } from "./only-to-read.ts";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { RenamePencil, RowTitleField, useIsRenamed } from "./rename-row.tsx";
 import { colouredRow } from "./row-colours.ts";
+import { RowHandles } from "./row-handle.tsx";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { RowTick, SelectButton } from "./selected-rows.tsx";
@@ -40,7 +41,6 @@ import { cardsOf } from "./use-board-columns.ts";
 import { useCells } from "./use-cells.tsx";
 import { useDragOrder, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
 import { groupRowsAtOnce, type RowGroup } from "./use-row-groups.ts";
-import { notFromFields } from "./use-row-order.ts";
 import { rowMark } from "./use-staying-row.ts";
 import { RowValue } from "./values/row-value.tsx";
 import type { SubItems } from "./use-sub-items.ts";
@@ -103,6 +103,7 @@ export function ViewTable({
   const names = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const panels = usePropertyPanel({
     databaseId,
     database,
@@ -124,7 +125,21 @@ export function ViewTable({
   useNamesOverTable(table, foot, `${ids.join(" ")} ${hasFoot}`);
   const focusAfter = useFocusAfter(ids);
   const place = (id: string, before: string | null) => change({ column: { id, before } });
-  const columns = useDragOrder({ ids, across: true, withheld: stays, place });
+  const columns = useDragOrder({
+    ids,
+    across: true,
+    withheld: stays,
+    place,
+    // With its name goes all that is under it.
+    drawn: (id) => {
+      const at = ids.indexOf(id) + 1;
+      const lines = table.current?.querySelectorAll("tr") ?? [];
+      return [
+        ...[...lines].map((line) => line.cells[at]),
+        foot.current?.firstElementChild?.children[at],
+      ];
+    },
+  });
 
   /** The column whose edge is held: its width is on its own cell until it is let go. */
   const [resized, setResized] = useState<string | null>(null);
@@ -173,7 +188,8 @@ export function ViewTable({
 
   const totalOf = (column: string) => totals.all.find((total) => total.column === column);
   /** A row, with what moves it: by itself, or in and out of a group. */
-  const drawn = (row: Page, { line, depth, isDragged, menu, ...moving }: Moving) => {
+  const drawn = (row: Page, { line, depth, isDragged, menu, grab, ...moving }: Moving) => {
+    const { "data-place": itsPlace, ...ofTitle } = grab;
     const values = valuesOf(row.id);
     const colour = colourOf(row.id);
     return (
@@ -181,6 +197,7 @@ export function ViewTable({
         key={row.id}
         {...rowMark(row.id)}
         {...moving}
+        {...(itsPlace && { "data-place": itsPlace })}
         data-line={line ?? undefined}
         className={cn(
           rowByItself,
@@ -196,14 +213,16 @@ export function ViewTable({
           row={row.id}
           column={titleColumn}
           {...wraps(titleColumn)}
+          {...ofTitle}
           className={cn(sub ? plainCell : cell, atLeft, "max-w-0")}
         >
           {sub && line && (
             <span
               aria-hidden
+              data-slot="landing"
               style={{ left: `${startOf(depth)}rem` }}
               className={cn(
-                "pointer-events-none absolute right-0 h-0.5 bg-strong",
+                "pointer-events-none absolute right-0 h-0.75 bg-landing",
                 line === "start" ? "top-0" : "bottom-0",
               )}
             />
@@ -244,7 +263,8 @@ export function ViewTable({
 
   return (
     <>
-      <div className="group/table">
+      <div ref={frame} className="group/table relative">
+        <RowHandles frame={frame} source={groups ? moves.source : order.source} />
         <div
           ref={names}
           role="group"
@@ -374,7 +394,7 @@ export function ViewTable({
                           newHere,
                           (row) =>
                             drawn(row, {
-                              ...notFromFields(moves.source(row.id)),
+                              grab: moves.source(row.id),
                               onKeyDown: moves.onKeyDown(row.id),
                               line: moves.lineAt(row.id),
                               depth: moves.depthAt(row.id),
@@ -415,7 +435,7 @@ export function ViewTable({
                   naming,
                   (row) =>
                     drawn(row, {
-                      ...order.source(row.id),
+                      grab: order.source(row.id),
                       ...order.target(row.id),
                       onKeyDown: order.onKeyDown(row.id),
                       line: order.lineAt(row.id),
@@ -492,13 +512,14 @@ const plainCell =
 /** A line at its upper or lower edge says where a dragged row goes. */
 const cell = cn(
   plainCell,
-  "group-data-[line=end]/row:shadow-mark-below group-data-[line=start]/row:shadow-mark-above",
+  "group-data-[line=end]/row:shadow-landing-below group-data-[line=start]/row:shadow-landing-above",
 );
 
 /** What has a row move, and its "…". */
-type Moving = Pick<ComponentProps<"tr">, "onKeyDown" | "onPointerDown"> &
-  ReturnType<DragOrder["source"]> &
+type Moving = Pick<ComponentProps<"tr">, "onKeyDown"> &
   Partial<ReturnType<DragOrder["target"]>> & {
+    /** For its title: in the other cells the mouse picks them. */
+    grab: ReturnType<DragOrder["source"]> & { "data-place"?: string };
     line: Edge | null;
     /** How deep it would stand there: the line starts as far in. */
     depth: number;

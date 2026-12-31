@@ -26,7 +26,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Hover | `accent` | the row or button under the pointer |
 | Chosen | `chosen`, through `chosen-row` or `focus:bg-chosen` | the row, tile or menu item in use or picked; in Code, the tab that shows |
 | Selected | `selected` | what is selected to be moved or changed, over all of it: blocks of a Page and cells of a table |
-| Landing | `landing` | the line where a dragged block goes |
+| Landing | `landing` | the line where what is dragged goes, and the one around picked cells |
 | Links | `link` | links, and nothing else |
 | Focus | `ring` | focus rings, for the keyboard, and nothing else |
 | Needs you | `needs-you` | a Session waiting on the person: its tag, its mark, its open card; a second copy of the backups that is late; the sign at a Formula that stopped working, and at what a Custom block says went wrong in it |
@@ -121,8 +121,8 @@ The body is `text-row`. A Theme can set its size; every step follows in proporti
 | `rounded-full` | the Send button, dots, switches, counts |
 | `shadow-card` | a card on a page |
 | `shadow-float` | what floats: dialogs, menus, Search, toasts, a dragged tab |
-| `shadow-mark-below` | the ink line under New Workspace's tab that shows, and under the row a dragged one goes after |
-| `shadow-mark-above` | the same line over the row a dragged one goes before |
+| `shadow-mark-below` | the ink line under New Workspace's tab that shows |
+| `shadow-landing-below`, `shadow-landing-above` | the line in `landing` after or before a table's row, where a dragged one goes |
 | `h-row` | a row in a side area |
 | `min-h-list-row` | a row in a list on a page |
 | `h-control`, `size-control`, and `-sm`, `-lg`, `-pill` | a button or a field, which the kit sizes; on a page only for what stands beside one and is as tall |
@@ -965,7 +965,7 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   address, and Back doesn't go through them. Filter, Sort, "…" and New stand at the
   right, and wrap under the pills where it is narrow; there Filter and Sort have their
   count in place of their sign. A pill, a column's name and a row
-  are dragged, or moved with `Alt` and an arrow, or from their menu.
+  are dragged (Dragging, below), or moved with `Alt` and an arrow, or from their menu.
 - A list is a line of `h-list-row` for each row: its title, and at the end the values the View
   shows, in words, as many as have room. It has the Groups, the totals and the order by hand
   that a table has, and no names of columns. On a narrow screen it is what a table is there.
@@ -1223,8 +1223,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
 - In a table the arrow keys go from cell to cell, with `Mod` to the end of the row or column, and
   typing at a Text, a Number or a Web address writes over what is there (`useCells`). `Shift`
   with an arrow or a press, `Mod+A`, or dragging with the mouse from a value picks a range,
-  filled in `chosen` with one line in ink around it (`picked-cell`), and a bar like that of the picked rows has Copy, Fill
-  down, Fill right and Empty (`FloatingBar`). So a row is dragged by its title there. Either
+  filled in `selected` with one line in `landing` around it (`picked-cell`), and a bar like that of the picked rows has Copy, Fill
+  down, Fill right and Empty (`FloatingBar`). So a row is dragged by its dots or its title there. Either
   cells or rows are picked, never both, and Esc ends it.
 - Cells are copied as a table that a spreadsheet reads, and as their exact values for Loom. What is
   pasted goes on from the first cell, over the columns that show, into the rows under "Show 50
@@ -1425,13 +1425,19 @@ so its keys show in Settings and in the row's menu.
 - A drag shows what a drop will do before the drop: a group's edge lights the
   half it would split into, its centre lights the whole group, and a gap
   between tabs shows a line, all in ink. In the tree a line shows the place
-  between two rows, and an outline the row the Page goes into.
-- What is put in another order is taken hold of by its six dots, `DragHandle` in the kit, at
-  its left.
-- In a Page the block stays where it is while a faint copy of it follows the pointer
+  between two rows, and an outline the row the Page goes into. Everything else shows its
+  place by a line in `landing` (`DropLine`), 4 px wide.
+- What stands one under the other is taken hold of by its six dots, `DragHandle` in the kit, at
+  its left: always there in a panel's list, and under the pointer beside a block and a row
+  (`RowHandle`), in the room beside them. What stands side by side, and a card, is dragged as a
+  whole: View tabs, columns, tiles.
+- What is dragged stays where it is, faint, while a copy of it follows the pointer
   (`lift` in `packages/ui/src/lib/motion.ts`). Let go, it glides from there to its place, and
   what makes room for it glides too (`glide`); so it does when a key moves it. Esc sends the
   copy back. For someone who asked for less motion all of it is there at once.
+- Whatever has an order gets all of that from `useDragging` (`apps/web/src/dragging`), a list
+  from `useDragOrder`. The browser's own dragging is for what leaves Loom's page or comes to
+  it: files, code, a dock's tabs.
 - Every drag has a menu entry and a keyboard action that does the same.
 - A drop that Loom doesn't accept (bare text, say) does nothing, and says
   nothing.

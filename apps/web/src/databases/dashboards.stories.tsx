@@ -165,7 +165,7 @@ export const Dragged = meta.story({
     const from = (await heading(canvas, "Up next")).parentElement!;
     const drag = dragging(from, chartTile, { x: 4, y: 20 });
     await drag.over();
-    await waitFor(() => expect(chartTile.querySelector(".bg-strong")).toBeInTheDocument());
+    await waitFor(() => expect(chartTile.querySelector("[data-slot=landing]")).toBeInTheDocument());
     drag.drop();
     await waitFor(() =>
       expect(tilesNow(loaded).map(({ view }) => view)).toEqual([figures, open, chart, board]),

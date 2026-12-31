@@ -5,6 +5,7 @@
 import type { Property } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
+import { DragHandle } from "@loom/ui/components/drag-handle";
 import { Switch } from "@loom/ui/components/switch";
 import { cn } from "@loom/ui/lib/class-names";
 import { ArrowDown, ArrowUp } from "lucide-react";
@@ -65,6 +66,7 @@ export function PropertyLines({
         ? activeElement
         : partOf(id, "button:enabled"),
     );
+    order.glides();
     place?.(id, before);
   };
 
@@ -94,6 +96,7 @@ export function PropertyLines({
         }}
       >
         <DropLine edge={order.lineAt(id)} />
+        {moves && <DragHandle {...order.source(id)} className="-mr-1.5" />}
         {open ? (
           <button
             type="button"

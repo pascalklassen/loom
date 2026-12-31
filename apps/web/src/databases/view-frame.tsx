@@ -143,6 +143,13 @@ import { dayOfNewIn, ViewTimeline } from "./view-timeline.tsx";
 const rowsAtOnce = 50;
 const rowsAtOnceInPage = 10;
 
+/**
+ * "…" by itself, over the end of the rows and what stands above them: under the pointer, with
+ * the focus and while its menu is open. Under touch it always shows, and has a line of its own.
+ */
+const alone =
+  "pointer-events-none absolute right-0 bottom-full z-30 flex rounded-lg bg-background opacity-0 group-focus-within/view:pointer-events-auto group-focus-within/view:opacity-100 group-hover/view:pointer-events-auto group-hover/view:opacity-100 has-data-[state=open]:pointer-events-auto has-data-[state=open]:opacity-100 touch:pointer-events-auto touch:static touch:opacity-100";
+
 /** What a View has of its own where it stands in another Page's text. */
 export interface InPage {
   /** That Page: a filter can ask for links to it. */
@@ -153,6 +160,8 @@ export interface InPage {
   said?: ReactNode;
   /** What else its "…" has. */
   items: readonly TreeMenuItem[];
+  /** Whether only the rows show: of the line over them "…" is left, which comes with the pointer. */
+  hidesControls: boolean;
 }
 
 /** What a View has of its own as a tile of a dashboard. */
@@ -221,6 +230,8 @@ export function ViewFrame({
   const router = useRouter();
   const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
   const { ref, narrow } = useNarrow();
+  // One that is only read says how it is set up, so it keeps that line.
+  const hidesControls = inPage?.hidesControls === true && !onlyToRead;
   const pages = usePages();
   const { setup, valuesOf, waits } = database;
   const all = useMemo(() => rowsIn(pages ?? [], page), [pages, page]);
@@ -267,7 +278,13 @@ export function ViewFrame({
   }, [setup, view]);
   const fitting = useFoundRows(inFilter, { typed, properties: says, valuesOf, today });
   const isNarrowed = typed !== null && typed.trim() !== "";
-  const findRows = useFindRows({ viewId: view.id, typed, found: fitting.length, narrow, more });
+  const findRows = useFindRows({
+    viewId: view.id,
+    typed,
+    found: fitting.length,
+    narrow: narrow || hidesControls,
+    more,
+  });
   const slow = useAfter(unsure, spinnerAfterMs);
   const daysWait = hasDays(view.layout) && view.on !== null && waits(view.on);
   const slowDays = useAfter(daysWait, spinnerAfterMs);
@@ -722,10 +739,28 @@ export function ViewFrame({
         },
       ]
     : [];
-  const wayOut: TreeMenuItem[] = narrow && inPage ? [{ ...inPage.open.item, separated: true }] : [];
+  const wayOut: TreeMenuItem[] =
+    (narrow || hidesControls) && inPage ? [{ ...inPage.open.item, separated: true }] : [];
+  /** A board without columns has no place for a card, nor a calendar without days. */
+  const takesNew = mayAdd && isLaidOut;
+  /** What stands over the rows otherwise. */
+  const fromTheBar: TreeMenuLine[] = hidesControls
+    ? [
+        ...(takesNew
+          ? [{ label: t("databases.view.newRow"), run: () => startNew(more.current!) }]
+          : []),
+        ...(tabs?.menu ? [tabs.menu] : []),
+      ]
+    : [];
   /** What is there to do where it stays as it is set up. */
-  const withoutSetup = [...(finds ? findRows.items : []), ...drawnAsTable, ...wayOut];
+  const withoutSetup = [
+    ...fromTheBar,
+    ...(finds ? findRows.items : []),
+    ...drawnAsTable,
+    ...wayOut,
+  ];
   const everything = [
+    ...fromTheBar,
     ...(finds ? findRows.items : []),
     { label: t("things.properties"), run: () => panels.openList(more.current!) },
     layouts,
@@ -765,15 +800,16 @@ export function ViewFrame({
     ...(keepsDailyNotes
       ? []
       : [{ label: t("actions.titles.quickNoteOpen"), run: () => setQuickAt(more.current) }]),
-    ...(tabs?.items ?? []),
+    // They are about its pill.
+    ...(hidesControls ? [] : (tabs?.items ?? [])),
     ...wayOut,
     ...(inPage?.items ?? []),
   ];
   const tools = (
     <div className="ml-auto flex items-center gap-0.5">
-      {finds && findRows.inBar}
+      {finds && !hidesControls && findRows.inBar}
       {/* The panel of a View that goes meanwhile isn't the next one's. */}
-      {!setupStays && (
+      {!setupStays && !hidesControls && (
         <FilterButton
           key={`filter ${view.id}`}
           setup={setup}
@@ -784,7 +820,7 @@ export function ViewFrame({
         />
       )}
       {/* What a figure adds up has no order, a chart has that of its groups, and each tile its own. */}
-      {!setupStays && !isFigures && !isChart && !isDashboard && (
+      {!setupStays && !hidesControls && !isFigures && !isChart && !isDashboard && (
         <SortButton
           key={`sort ${view.id}`}
           databaseId={page.id}
@@ -794,7 +830,7 @@ export function ViewFrame({
           narrow={narrow}
         />
       )}
-      {!narrow && inPage?.open.button}
+      {!narrow && !hidesControls && inPage?.open.button}
       {(!setupStays || withoutSetup.length > 0) && (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
@@ -811,15 +847,14 @@ export function ViewFrame({
           <TreeDropdownItems items={setupStays ? withoutSetup : everything} />
         </DropdownMenu>
       )}
-      {/* A board without columns has no place for a card, nor a calendar without days. */}
-      {mayAdd && isLaidOut && (
+      {takesNew && !hidesControls && (
         <NewRowButton database={page} templates={templates} every={every} start={startNew} />
       )}
     </div>
   );
   const tileTools = tile && (
     <div className="ml-auto flex items-center gap-0.5">
-      {mayAdd && isLaidOut && (
+      {takesNew && (
         <Button
           variant="ghost"
           size="icon-sm"
@@ -845,21 +880,39 @@ export function ViewFrame({
       </DropdownMenu>
     </div>
   );
-  const nameOnPaper = tile?.name ?? tabs?.shownName;
+  const nameOnPaper = tile?.name ?? (hidesControls ? null : tabs?.shownName);
   return (
-    <div ref={ref} {...viewMark(view.id)} {...tellsWhereOneIs} className="flex flex-col">
+    <div
+      ref={ref}
+      {...viewMark(view.id)}
+      {...tellsWhereOneIs}
+      className="group/view relative flex flex-col"
+    >
       {onPaper ? (
         nameOnPaper && <div className="pb-1 font-medium text-strong">{nameOnPaper}</div>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5">
-          {tabs?.pills}
+        <div
+          className={
+            hidesControls ? alone : "flex flex-wrap items-center gap-x-0.5 gap-y-1.5 pb-2.5"
+          }
+        >
+          {!hidesControls && tabs?.pills}
           {tile?.name}
           {onlyToRead
             ? !tile && <div className="ml-auto">{inPage?.open.button}</div>
             : (tileTools ?? tools)}
-          {findRows.under}
-          {inPage?.said && <div className="basis-full">{inPage.said}</div>}
+          {!hidesControls && findRows.under}
+          {!hidesControls && inPage?.said && <div className="basis-full">{inPage.said}</div>}
         </div>
+      )}
+      {hidesControls && findRows.under && <div className="flex pb-2.5">{findRows.under}</div>}
+      {/* The grip of the block stands beside the first line, which is one of the rows' own now. */}
+      {hidesControls && !onPaper && (
+        <span
+          aria-hidden
+          data-first-line=""
+          className="pointer-events-none absolute inset-x-0 top-0 h-control-sm touch:hidden"
+        />
       )}
       {panels.panel}
       <TotalsPanel
@@ -1030,6 +1083,7 @@ export function ViewFrame({
                 databaseId={page.id}
                 database={database}
                 goesOn={standing.slice(most).map(({ id }) => id)}
+                hidesControls={hidesControls}
                 newRow={mayStart && !unsure ? () => newValues(every ?? null) : null}
               />
             </RenamesRows>

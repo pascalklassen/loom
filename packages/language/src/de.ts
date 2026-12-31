@@ -4278,6 +4278,8 @@ export const de = {
       viewsOf: "Ansichten von {{title}}",
       viewNamed: "{{name}}: {{view}}",
       copyFrom: "Kopie aus {{title}}",
+      hideControls: "Bedienleiste ausblenden",
+      showControls: "Bedienleiste einblenden",
       openDatabase: "{{title}} öffnen",
       viewDeleted: "Die Datenbank dieser Ansicht wurde gelöscht.",
       viewDeletedNamed: "Die Datenbank dieser Ansicht, „{{title}}“, wurde gelöscht.",

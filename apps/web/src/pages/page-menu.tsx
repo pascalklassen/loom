@@ -24,6 +24,7 @@ import { deletePage } from "../trash/deleting.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import type { PageSearch } from "../search.ts";
 import { useSettings } from "../settings/settings-query.ts";
+import { printItems } from "../print/print-store.ts";
 import { copyLinkItem } from "../shell/copy-link.ts";
 import { newWindowItems } from "../shell/open-in-window.ts";
 import { pageLink } from "../shell/links.ts";
@@ -154,6 +155,8 @@ export function PageMenu({
               ]
             : []),
           exportItem({ kind: "page", id: page.id }),
+          // What covers it isn't the Page.
+          ...(covered ? [] : printItems(page, shortcutLabel("page.print", keybindings))),
           {
             label: t("shell.delete"),
             run: () => void deletePage(router.options.context.queryClient, page),

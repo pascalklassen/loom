@@ -19,6 +19,7 @@ import { MakeItADatabase } from "../databases/make-it-a-database.tsx";
 import { RowProperties, usePropertiesKnown } from "../databases/row-properties.tsx";
 import { toNewRow } from "../databases/new-row-button.tsx";
 import { useShownPassage } from "../palette/passage-to-show.ts";
+import { PrintedPage } from "../print/printed-page.tsx";
 import { useProjects } from "../projects/projects-query.ts";
 import { Note } from "../shell/note.tsx";
 import type { PageSearch } from "../search.ts";
@@ -284,6 +285,16 @@ function Writing({
         />
       )}
       {opened && <PageEnd page={page} />}
+      {opened && copy && (
+        <PrintedPage
+          page={page}
+          title={title}
+          icon={picked ? picked.icon : page.icon}
+          text={() => text.current?.doc()}
+          code={page.block && !showsCode ? code : undefined}
+          view={view}
+        />
+      )}
     </article>
   );
 }

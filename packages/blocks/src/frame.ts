@@ -88,7 +88,7 @@ addEventListener("message", function start(event) {
   document.open();
   const before =
     '<!doctype html><html><head><meta charset="utf-8"><style id="loom-look"></style>' +
-    "<style>" + ${JSON.stringify("html{background:var(--background);color:var(--foreground);font:var(--text-row,0.875rem)/1.5 var(--interface-font)}body{margin:0}*,::before,::after{box-sizing:border-box}")} + "</style></head><body>";
+    "<style>" + ${JSON.stringify("html{background:var(--background);color:var(--foreground);font:var(--text-row,0.875rem)/1.5 var(--interface-font);print-color-adjust:exact}body{margin:0}*,::before,::after{box-sizing:border-box}")} + "</style></head><body>";
   const trouble = (words, line) =>
     say({ type: "trouble", words: String(words), ...(line > 0 ? { line } : {}) });
   // What counts a script's lines starts at its tag.

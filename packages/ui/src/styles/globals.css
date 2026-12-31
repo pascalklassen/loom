@@ -17,6 +17,8 @@
 @import "./page.css";
 /* What is found in an open Page or chat. */
 @import "./find.css";
+/* What goes on paper. */
+@import "./print.css";
 
 /* The app scans its own sources; the kit's are outside its root. */
 @source "../";
@@ -64,6 +66,8 @@
  */
 @custom-variant focus-visible (:where(:root[data-keyboard]) &:focus-visible);
 @custom-variant keys (:where(:root[data-keyboard]) &);
+/* On the sheet that a Page is printed as (print.css), also while it is drawn and measured. */
+@custom-variant paper (&:is([data-print-sheet] *));
 
 /* Layer 2: the raw tokens as utilities. */
 @theme inline {

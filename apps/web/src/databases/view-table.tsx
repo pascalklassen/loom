@@ -31,7 +31,7 @@ import { usePropertyPanel } from "./property-panel.tsx";
 import { colouredRow } from "./row-colours.ts";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
-import { useShownRows } from "./shown-rows.ts";
+import { OnPaper, useShownRows } from "./shown-rows.ts";
 import { TotalCell, TotalWords } from "./table-totals.tsx";
 import { cardsOf } from "./use-board-columns.ts";
 import { useDragOrder, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
@@ -81,6 +81,7 @@ export function ViewTable({
 }: ShownRows & InGroups & { databaseId: string; database: OpenDatabase }) {
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
+  const onPaper = use(OnPaper);
   const names = useRef<HTMLDivElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const table = useRef<HTMLDivElement>(null);
@@ -182,7 +183,7 @@ export function ViewTable({
             />
           </td>
         ))}
-        <td className={cn(cell, atRight)}>{menu}</td>
+        {!onPaper && <td className={cn(cell, atRight)}>{menu}</td>}
       </tr>
     );
   };
@@ -193,6 +194,7 @@ export function ViewTable({
         ref={names}
         role="group"
         aria-label={t("things.properties")}
+        data-on-screen=""
         className="sticky top-0 z-20 overflow-clip border-b bg-background"
       >
         <div className="grid">
@@ -265,13 +267,16 @@ export function ViewTable({
               <ColumnHead
                 {...columnMark(titleColumn)}
                 style={widthStyle(view.widths[titleColumn])}
-                className={cn(!isSet(titleColumn) && "w-[45%] min-w-56")}
+                className={cn(
+                  !isSet(titleColumn) && "w-[45%] min-w-56 paper:w-[30%] paper:min-w-32",
+                )}
               >
                 {titleName}
               </ColumnHead>
-              {properties.map(({ id, name }) => (
+              {properties.map(({ id, name, ...property }) => (
                 <ColumnHead
                   key={id}
+                  className={cn(shownType(property) === "number" && "paper:text-right")}
                   {...columnMark(id)}
                   style={widthStyle(view.widths[id])}
                   total={totalOf(id)}
@@ -280,10 +285,12 @@ export function ViewTable({
                   {broken.has(id) && <span className="inline-block w-5" />}
                 </ColumnHead>
               ))}
-              <td className={cn("p-0", !allSet && "w-10")}>
-                {/* Held open for "+": without rows nothing else in this column is as wide. */}
-                <span className="block w-10" />
-              </td>
+              {!onPaper && (
+                <td className={cn("p-0", !allSet && "w-10")}>
+                  {/* Held open for "+": without rows nothing else in this column is as wide. */}
+                  <span className="block w-10" />
+                </td>
+              )}
             </tr>
           </thead>
           {groups ? (
@@ -345,6 +352,24 @@ export function ViewTable({
               )}
             </tbody>
           )}
+          {/* Where nothing stays in sight, the totals are the table's own last line. */}
+          {onPaper && hasFoot && (
+            <tfoot>
+              <tr>
+                {[titleColumn, ...ids].map((column) => (
+                  <td key={column} className="px-0.5 py-1">
+                    <TotalCell
+                      total={totalOf(column)}
+                      property={properties.find(({ id }) => id === column)}
+                      name=""
+                      view={view}
+                      change={change}
+                    />
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
       {hasFoot && (
@@ -352,6 +377,7 @@ export function ViewTable({
           ref={foot}
           role="group"
           aria-label={t("databases.lines.totals")}
+          data-on-screen=""
           // Its line lies on that of the last row.
           className="sticky bottom-0 z-20 -mt-px overflow-clip border-t bg-background"
         >
@@ -428,6 +454,7 @@ function GroupRow({
     totals: readonly ShownTotal[];
     isOver: boolean;
   }) {
+  const onPaper = use(OnPaper);
   const inGroup = "h-12 border-b px-0.5 pt-3 pb-0.5 align-bottom font-normal";
   return (
     <tr className={cn(rowByItself, "group/head")}>
@@ -454,9 +481,11 @@ function GroupRow({
           </td>
         );
       })}
-      <td className={cn(inGroup, atRight)}>
-        {startIn && <NewInGroup group={group} startIn={startIn} />}
-      </td>
+      {!onPaper && (
+        <td className={cn(inGroup, atRight)}>
+          {startIn && <NewInGroup group={group} startIn={startIn} />}
+        </td>
+      )}
     </tr>
   );
 }

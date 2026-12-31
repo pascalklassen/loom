@@ -127,7 +127,7 @@ export function ViewBoard({
           <div
             key={id}
             {...moves.target(column)}
-            className="max-w-80 min-w-52 flex-1 self-stretch touch:min-w-72"
+            className="max-w-80 min-w-52 flex-1 paper:min-w-32 self-stretch touch:min-w-72"
           >
             <section aria-label={name} className={cn("group/column rounded-xl p-2", over)}>
               <div className="flex min-h-7 items-center gap-1.5 pl-1">

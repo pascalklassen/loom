@@ -13,7 +13,8 @@ import { spoken } from "@loom/language";
 import { bareFonts, bareTokens } from "@loom/ui/lib/bare-look";
 import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState } from "react";
+import { OnPaper } from "../databases/shown-rows.ts";
 
 type Trouble = Extract<FromBlock, { type: "trouble" }>;
 
@@ -61,7 +62,8 @@ export function LockedFrame({
   onOpen?: ((rowId: string) => void) | undefined;
 }) {
   const theme = useShownTheme();
-  const side = useShownSide();
+  const shown = useShownSide();
+  const side = use(OnPaper) ? "light" : shown;
   // Asked again by nobody: they are Loom's own files.
   const fonts = useQuery({
     queryKey: ["block-fonts", theme.name],

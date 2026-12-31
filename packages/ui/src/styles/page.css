@@ -334,6 +334,8 @@
  */
 .page-text [data-columns] {
   --column-gap: 2rem;
+  /* Beside the line between two (.column-edge) there is room for what stands beside rows. */
+  --gap-beside-rows: 3.75rem;
   position: relative;
   container-type: inline-size;
   margin-bottom: 1.25rem;
@@ -344,6 +346,9 @@
 .page-text [data-columns] > div {
   display: grid;
   gap: 0.75rem var(--column-gap);
+}
+.page-text [data-columns]:has(> div > [data-column] + [data-column] [data-rows-beside]) {
+  --column-gap: var(--gap-beside-rows);
 }
 @container (min-width: 28rem) {
   .page-text [data-columns] > div:not(:has(> :nth-child(3))) {
@@ -362,8 +367,9 @@
   }
 }
 /*
- * The edge between two, dragged to size. It takes the gap but for a little beside the text on
- * its right, and a little more above and below, where the grip of a single line leaves it free.
+ * The edge between two, dragged to size. Its line is right beside the column on its left, since
+ * the rest of the gap is for the grip of the blocks on its right, and the dots and ticks of their
+ * rows. It goes a little further above and below than they do.
  */
 .page-text .column-edge {
   display: none;
@@ -372,7 +378,7 @@
   left: calc(
     (100% - var(--gaps) * var(--column-gap)) * var(--before) + var(--index) * var(--column-gap)
   );
-  width: calc(var(--column-gap) - 0.25rem);
+  width: min(1rem, var(--column-gap));
   cursor: col-resize;
   touch-action: none;
   user-select: none;
@@ -380,7 +386,7 @@
 .page-text .column-edge::after {
   position: absolute;
   inset-block: 0;
-  left: calc(var(--column-gap) / 2 - 0.125rem);
+  left: min(0.25rem, var(--column-gap) / 2 - 0.125rem);
   width: 0.25rem;
   border-radius: 999px;
   content: "";
@@ -1277,6 +1283,8 @@ del.page-change + ins.page-change {
 }
 [data-cards~="columns"] .page-text [data-columns] {
   --column-gap: var(--card-gap);
+  /* A part of what stands beside rows is within their card. */
+  --gap-beside-rows: max(var(--card-gap), 3.75rem - var(--card-room));
 }
 [data-cards~="columns"] .page-text [data-columns] > div {
   row-gap: var(--card-gap);

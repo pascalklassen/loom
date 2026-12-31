@@ -813,7 +813,10 @@ no Save button and nothing that says "saved".
   in the outline: "Folding heading" in "/" and "Turn into", or "# " at the title's start. A
   heading turned into a section takes in what is under it, up to the next one that isn't smaller.
 - Columns are two or three beside each other, equally wide at first, 2rem apart and without a
-  line between them. Under a mouse the gap shows an edge (`columns-view.ts`), which goes
+  line between them. Under a mouse the gap shows an edge (`columns-view.ts`), right beside the
+  column on its left: the rest of the gap is for the grip, the dots and the ticks beside what
+  stands on its right, and none of them lies on that line. For a table or a list there the gap is
+  3.75rem, in cards too as far as their padding doesn't have that room. The edge goes
   along with the pointer. Let go, it glides to the nearest twelfth of the room, and no column
   gets less than two of them; a double-click makes them equal again, and Esc lets go. "Column width" in the menu of a block in one has the quarters, thirds and half. Where the text is narrower than 28rem, or 40rem for three, they stand under
   each other in the same order, so also on a phone. "Add a column" and "Stack the columns" are
@@ -1296,7 +1299,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   (`SelectsRows`): by the tick that comes at the left of the row under the pointer, between its
   six dots and its title, with "Select" in its "…", Space on its title, or a press with Shift,
   which takes all up to there. The ticks stand in the room beside the rows, as the dots do, so
-  nothing in a row moves (`BesideRows` for a table, `ListTick` for a list); only on a touch screen
+  nothing in a row moves (`BesideRows` for a table, `ListTick` for a list), and as far from the
+  row's fill as that is from its words, 0.5rem; only on a touch screen
   do they stand in the row. While one is picked every row shows its tick, a press on a title picks
   too, and a bar floats at the foot of the rows, at their start (`SelectionBar`): how many, "All
   40", Change, "Move to…" and Delete. The tick beside a table's names picks all of them or none, and is

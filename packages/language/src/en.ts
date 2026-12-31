@@ -1707,8 +1707,10 @@ export const en = {
       newSubItem: "New sub-item",
       goUnder: "Put under the row above",
       goOut: "Take out one level",
-      noneAbove: "No row is above it there",
-      underNone: "It stands under no row",
+      noneAbove: "No row is above it on its level.",
+      underNone: "It stands under no row.",
+      firstOnLevel: "It is the first one on its level.",
+      lastOnLevel: "It is the last one on its level.",
       /** What a screen reader says after a row's title. */
       subItemsOf_one: "{{count}} sub-item",
       subItemsOf_other: "{{count}} sub-items",
@@ -2300,6 +2302,7 @@ export const en = {
     lastNotSent: "What you typed last isn't sent yet.",
     saved: "Saved as a Template for {{home}}.",
     itsProject: "its Project",
+    saving: "Saving it as a Template…",
     saveFailed: "Couldn't save it as a Template",
     started: "Started from the Template “{{template}}”",
     startFailed: "Couldn't start from “{{template}}”",
@@ -3568,6 +3571,7 @@ export const en = {
       search: "Search Pages",
       none: "No Page by that name.",
     },
+    duplicating: "Duplicating “{{title}}”…",
     duplicated: "Duplicated as “{{title}}”",
     movedWithout: "“{{title}}” moved without {{names}}",
     movedWithoutWhy_one:

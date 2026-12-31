@@ -629,7 +629,9 @@ no Save button and nothing that says "saved".
 - "Duplicate" stands after "Move to…" in the "…" of a Page and of a row, and in the
   sidebar's (`duplicatePage`). The copy stands right under it with all that is in it, and is
   called "Plan (2)". From the Page itself, or the card of a row, the copy opens in its
-  place; from a list the person stays there. A line names it and offers Undo.
+  place, and Undo shows the first one again; from a list the person stays there. A line
+  names it and offers Undo, and says "Duplicating…" while a large one takes longer than
+  `spinnerAfterMs`. In a closed Workspace it is withheld with the reason (`whyNoDuplicate`).
 - The editor draws the blocks, so their look is in one sheet,
   `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
   look there.

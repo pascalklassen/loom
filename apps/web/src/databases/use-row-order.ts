@@ -17,6 +17,8 @@ export interface RowOrder extends DragOrder {
   source: (id: string) => ReturnType<DragOrder["source"]> & {
     onPointerDown: (event: PointerEvent<HTMLElement>) => void;
   };
+  /** How deep the row would stand that is dropped at the line this one has. */
+  depthAt: (id: string) => number;
   /** Why a row can't go one up or down, or null. */
   withheld: (id: string, by: 1 | -1) => string | null;
   step: (id: string, by: 1 | -1) => void;
@@ -110,7 +112,7 @@ export function useRowOrder({
     if (sorted) return t("databases.view.sorted");
     if (among) {
       if (among.stepOf(id, by)) return null;
-      return t(by === -1 ? "databases.view.first" : "databases.view.last");
+      return t(by === -1 ? "databases.view.firstOnLevel" : "databases.view.lastOnLevel");
     }
     if (stepped(ids, id, by) !== undefined) return null;
     if (by === -1) return t("databases.view.first");
@@ -132,6 +134,10 @@ export function useRowOrder({
   return {
     ...drag,
     source: (id) => notFromFields(drag.source(id)),
+    depthAt: (id) => {
+      const beside = drag.lineAt(id) === "end" ? next : id;
+      return (beside !== null && sub?.placeOf(beside)?.depth) || 0;
+    },
     withheld,
     step,
     onKeyDown: (id) => (event) => {

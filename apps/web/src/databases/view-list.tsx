@@ -19,7 +19,7 @@ import { useFactsAndBars, useRowFacts } from "./row-facts.ts";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
-import { AtItsPlace, FoldedAway, NewAtItsPlace } from "./sub-item-parts.tsx";
+import { AtItsPlace, FoldedAway, NewAtItsPlace, startOf } from "./sub-item-parts.tsx";
 import { cardsOf } from "./use-board-columns.ts";
 import type { CardMoves } from "./use-card-moves.ts";
 import { DropLine, type Edge } from "./use-drag-order.tsx";
@@ -137,6 +137,7 @@ export function ViewList({
                           colour={colourOf(row.id)}
                           isDragged={moves.isDragged(row.id)}
                           line={moves.lineAt(row.id)}
+                          depth={moves.depthAt(row.id)}
                           {...moves.source(row.id)}
                           onKeyDown={moves.onKeyDown(row.id)}
                         >
@@ -185,6 +186,7 @@ export function ViewList({
             colour={colourOf(row.id)}
             isDragged={order.isDragged(row.id)}
             line={order.lineAt(row.id)}
+            depth={order.depthAt(row.id)}
             {...order.source(row.id)}
             {...order.target(row.id)}
             onKeyDown={order.onKeyDown(row.id)}
@@ -220,6 +222,7 @@ export function ListRow({
   colour,
   isDragged,
   line,
+  depth = 0,
   sub = null,
   children,
   ...props
@@ -234,6 +237,8 @@ export function ListRow({
   isDragged: boolean;
   /** Where a dragged one would go. */
   line: Edge | null;
+  /** How deep it would stand there. */
+  depth?: number;
   sub?: SubItems | null;
 }) {
   const isRenamed = useIsRenamed(row.id);
@@ -247,7 +252,7 @@ export function ListRow({
         isDragged && "opacity-50",
       )}
     >
-      <DropLine edge={line} />
+      <DropLine edge={line} start={startOf(depth)} />
       <AtItsPlace row={row} sub={sub}>
         {isRenamed ? (
           <div
@@ -277,8 +282,18 @@ export function ListRow({
               )}
             >
               {row.icon && <Emoji>{row.icon}</Emoji>}
-              {isOneLine ? <span className="truncate">{pageTitle(row)}</span> : pageTitle(row)}
-              <FoldedAway row={row} sub={sub} />
+              {isOneLine ? (
+                <>
+                  <span className="truncate">{pageTitle(row)}</span>
+                  <FoldedAway row={row} sub={sub} />
+                </>
+              ) : (
+                // The number goes with the title's last word.
+                <span className="min-w-0">
+                  {pageTitle(row)}
+                  <FoldedAway row={row} sub={sub} inline />
+                </span>
+              )}
             </span>
             {facts.length > 0 &&
               (isOneLine ? (

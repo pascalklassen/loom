@@ -32,7 +32,7 @@ import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { OnPaper, useShownRows } from "./shown-rows.ts";
-import { AtItsPlace, FoldedAway, NewAtItsPlace } from "./sub-item-parts.tsx";
+import { AtItsPlace, FoldedAway, NewAtItsPlace, startOf } from "./sub-item-parts.tsx";
 import { TotalCell, TotalWords } from "./table-totals.tsx";
 import { cardsOf } from "./use-board-columns.ts";
 import { useDragOrder, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
@@ -142,7 +142,7 @@ export function ViewTable({
 
   const totalOf = (column: string) => totals.all.find((total) => total.column === column);
   /** A row, with what moves it: by itself, or in and out of a group. */
-  const drawn = (row: Page, { line, isDragged, menu, ...moving }: Moving) => {
+  const drawn = (row: Page, { line, depth, isDragged, menu, ...moving }: Moving) => {
     const values = valuesOf(row.id);
     const colour = colourOf(row.id);
     return (
@@ -158,7 +158,17 @@ export function ViewTable({
           isDragged && "opacity-50",
         )}
       >
-        <th scope="row" className={cn(cell, atLeft, "max-w-0")}>
+        <th scope="row" className={cn(sub ? plainCell : cell, atLeft, "max-w-0")}>
+          {sub && line && (
+            <span
+              aria-hidden
+              style={{ left: `${startOf(depth)}rem` }}
+              className={cn(
+                "pointer-events-none absolute right-0 h-0.5 bg-strong",
+                line === "start" ? "top-0" : "bottom-0",
+              )}
+            />
+          )}
           <AtItsPlace row={row} sub={sub}>
             <RowTitle row={row} sub={sub} />
           </AtItsPlace>
@@ -315,6 +325,7 @@ export function ViewTable({
                             ...notFromFields(moves.source(row.id)),
                             onKeyDown: moves.onKeyDown(row.id),
                             line: moves.lineAt(row.id),
+                            depth: moves.depthAt(row.id),
                             isDragged: moves.isDragged(row.id),
                             menu: (
                               <RowMenu
@@ -356,6 +367,7 @@ export function ViewTable({
                     ...order.target(row.id),
                     onKeyDown: order.onKeyDown(row.id),
                     line: order.lineAt(row.id),
+                    depth: order.depthAt(row.id),
                     isDragged: order.isDragged(row.id),
                     menu: <RowMenu row={row} order={order} sub={subItemsOf(row)} />,
                   }),
@@ -421,15 +433,20 @@ export function ViewTable({
   );
 }
 
+const plainCell = "h-list-row border-b px-0.5 py-0 font-normal";
 /** A line at its upper or lower edge says where a dragged row goes. */
-const cell =
-  "h-list-row border-b px-0.5 py-0 font-normal group-data-[line=end]/row:shadow-mark-below group-data-[line=start]/row:shadow-mark-above";
+const cell = cn(
+  plainCell,
+  "group-data-[line=end]/row:shadow-mark-below group-data-[line=start]/row:shadow-mark-above",
+);
 
 /** What has a row move, and its "…". */
 type Moving = Pick<ComponentProps<"tr">, "onKeyDown" | "onPointerDown"> &
   ReturnType<DragOrder["source"]> &
   Partial<ReturnType<DragOrder["target"]>> & {
     line: Edge | null;
+    /** How deep it would stand there: the line starts as far in. */
+    depth: number;
     isDragged: boolean;
     menu: ReactNode;
   };

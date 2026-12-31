@@ -524,6 +524,48 @@ export const AChangedStyle = meta.story({
   },
 });
 
+const warning = {
+  name: "Warning",
+  colour: "#b3541e",
+  fill: "soft",
+  edge: "side",
+  words: "theme",
+} as const;
+const aside = { ...warning, name: "Aside", colour: "quiet" } as const;
+const looksSince: SampleVersion[] = [
+  {
+    at: at(12, 9, 18, 40),
+    content: { title: titled.now, doc: first, style: { looks: [warning, aside] } },
+  },
+  {
+    at: at(12, 11, 9, 5),
+    content: {
+      title: titled.now,
+      doc: first,
+      style: {
+        looks: [{ ...warning, edge: "none" }, aside],
+        dividers: { colour: "main", line: "dashed" },
+        figures: { colour: "theme", standsOut: "Free" },
+      },
+    },
+  },
+];
+
+/** Of the looks for single blocks only those are said that changed. */
+export const AChangedLook = meta.story({
+  ...withHistory(looksSince, "?history=2"),
+  play: async ({ canvas }) => {
+    const version = within(await oldVersion(canvas));
+    const said = (await version.findByText(/changed the style/)).parentElement!;
+    await expect(said).toHaveTextContent(
+      /Looks:\s*Warning \(#b3541e, soft fill, thick line at the side\)\s*Warning \(#b3541e, soft fill\)/,
+    );
+    await expect(said).not.toHaveTextContent("Aside");
+    await expect(said).toHaveTextContent(/Dividers:\s*main color, dashed/);
+    await expect(said).toHaveTextContent(/Figures:\s*Free stands out/);
+  },
+});
+
 /** Esc, Close, the menu and Back lead back to now, with the Page as it was left. */
 export const BackToNow = meta.story({
   ...withHistory([

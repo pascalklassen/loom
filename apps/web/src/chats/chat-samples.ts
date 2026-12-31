@@ -1431,7 +1431,12 @@ export const chatsChangingPages = {
           {
             page: quayWall.id,
             cover: { gradient: dusk.colours, angle: dusk.angle, height: "low" },
-            style: { color: "#8d6b94", tint: "soft", cards: { on: ["views"], corners: 14 } },
+            style: {
+              color: "#8d6b94",
+              tint: "soft",
+              cards: { on: ["views"], corners: 14 },
+              looks: { Warning: { color: "#b3541e", edge: "side" }, Old: null },
+            },
           },
         ],
       }),

@@ -54,6 +54,8 @@ export interface TreeNode {
     down?: () => void;
     /** Asks where else it should go. */
     to?: () => void;
+    /** Puts a copy right after it. */
+    copy?: TreeMenuItem;
   };
   /**
    * What dropping a Page on the row does, the Page by its row's key: into what the
@@ -236,6 +238,7 @@ function Row({ node, ...tree }: RowProps) {
     ...(node.order?.to
       ? [{ label: t("shell.moveTo"), run: node.order.to, keys: tree.moveKeys.to }]
       : []),
+    ...(node.order?.copy ? [node.order.copy] : []),
     ...(favourite
       ? [
           {

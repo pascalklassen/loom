@@ -4,6 +4,7 @@
 
 import { isTemplate, type DatabaseSetup, type LoomToolInput, type Page } from "@loom/contract";
 import {
+  becomesInWords,
   dueDateOf,
   eachIn,
   eachOf,
@@ -28,6 +29,12 @@ import { readsOtherwise } from "./views-in-text.ts";
 
 type Worked = WorkedOut<DatabaseSetup>;
 type Changes = { was: Worked; now: Worked };
+
+/** What of a Button or a rule is skipped as a Database is set up, each with why. */
+const skippedOf = (setup: DatabaseSetup, sets: Parameters<typeof setsOf>[1]) =>
+  setsOf(setup, sets).flatMap(({ property, skipped }) =>
+    skipped ? `${property?.name ?? "a Property"} ${skipped}` : [],
+  );
 
 /** How many Pages are named that have a View of the Database. */
 const pagesNamed = 50;
@@ -143,14 +150,27 @@ function sideEffects(
       );
     }
   }
-  for (const button of propertiesOf(after).filter(({ type }) => type === "button")) {
-    const skippedOf = (setup: DatabaseSetup) =>
-      setsOf(setup, button).flatMap(({ property, skipped }) =>
-        skipped ? `${property?.name ?? "a Property"} ${skipped}` : [],
-      );
-    const had = skippedOf(before);
-    const skipped = skippedOf(after).filter((each) => !had.includes(each));
-    if (skipped.length > 0) lines.push(`The Button ${button.name}: ${skipped.join(", ")}`);
+  /** What one no longer sets that it did before. */
+  const lostBy = (sets: Parameters<typeof setsOf>[1]) => {
+    const had = skippedOf(before, sets);
+    return skippedOf(after, sets).filter((each) => !had.includes(each));
+  };
+  for (const property of propertiesOf(after)) {
+    const old = propertiesOf(before).find(({ id }) => id === property.id);
+    const skipped = property.type === "button" ? lostBy(property) : [];
+    if (skipped.length > 0) lines.push(`The Button ${property.name}: ${skipped.join(", ")}`);
+    for (const rule of property.rules ?? []) {
+      const became = old ? becomesInWords(old, rule) : null;
+      const becomes = becomesInWords(property, rule);
+      if (becomes === null) {
+        // A rule that was already without its value says nothing new.
+        if (became !== null) lines.push(`What ${property.name} set as it became ${became} is over`);
+        continue;
+      }
+      const lost = lostBy(rule);
+      if (lost.length > 0)
+        lines.push(`When ${property.name} becomes ${becomes}: ${lost.join(", ")}`);
+    }
   }
   for (const date of propertiesOf(before)) {
     const isNow = propertiesOf(after).find(({ id }) => id === date.id);

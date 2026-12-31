@@ -13,11 +13,12 @@ import { detectPlatform } from "../keyboard/platform.ts";
 import { movePageTo } from "../pages/pages-query.ts";
 import type { MenuOfChoices } from "../shell/tree-menu.tsx";
 import { inView, partWithFocus } from "./at-view.ts";
-import { setValue } from "./database-query.ts";
+import { setValues } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import { stepped, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
 import { useRowDrag } from "./use-row-drag.ts";
 import type { RowOrder } from "./use-row-order.ts";
+import type { SubItems } from "./use-sub-items.ts";
 
 const platform = detectPlatform();
 
@@ -36,9 +37,11 @@ export interface MoveColumn extends NamedGroup {
 interface Aim {
   column: string;
   to?: BesidePage;
+  /** The last of those that show, where it goes under all of them. */
+  under?: string;
 }
 
-export interface CardMoves extends Pick<RowOrder, "withheld" | "step" | "onKeyDown"> {
+export interface CardMoves extends Pick<RowOrder, "withheld" | "step" | "onKeyDown" | "depthAt"> {
   isDragged: (id: string) => boolean;
   source: DragOrder["source"];
   /** For all that takes a card for a column: the column, folded or not, or its pill. */
@@ -61,6 +64,7 @@ export function useCardMoves({
   isSorted,
   stay,
   letGo,
+  sub = null,
 }: {
   /** Null where the View has no columns, and so no cards to move. */
   by: Property | null;
@@ -73,6 +77,8 @@ export function useCardMoves({
   /** The card stays there in sight, until the person is at something else. It holds `value` now. */
   stay: (id: string, to?: BesidePage, value?: StoredValue | null) => void;
   letGo: (id: string) => void;
+  /** Where a table or a list shows sub-items, a row goes among those that stand under the same one. */
+  sub?: SubItems | null;
 }): CardMoves {
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
@@ -81,7 +87,8 @@ export function useCardMoves({
   );
   /** None for a row that went meanwhile. */
   const columnOf = (id: string) => columns.find(({ rows }) => rows.some((row) => row.id === id));
-  const shownBeside = (id: string) => columnOf(id)?.shown.map((row) => row.id) ?? [];
+  const shownBeside = (id: string) =>
+    sub?.siblingsOf(id) ?? columnOf(id)?.shown.map((row) => row.id) ?? [];
   /** What a card holds there; undefined where none can be put, as in the group of a month. */
   const valueIn = (column: string) => into.find(({ id }) => id === column)?.value;
   const takesCards = (column: string) => valueIn(column) !== undefined;
@@ -102,11 +109,23 @@ export function useCardMoves({
     const its = isInOrder ? undefined : valueIn(column);
     const value =
       by && its !== undefined ? valuePutInto(by, valuesOf(id)[by.id] ?? null, its) : its;
+    const parent = to && sub && sub.by.id !== by?.id ? sub.valueBeside(id, to.beside) : undefined;
+    // Beside rows of another group it stands by itself, though it stays a sub-item.
+    const goesUnder = isInOrder || parent !== null ? parent : undefined;
     stay(id, to, value);
     if (isInOrder ? !to : !by || value === undefined) return;
-    const isDone = isInOrder
-      ? await movePageTo(queryClient, id, to!)
-      : await setValue(queryClient, row, by!, value!, to);
+    const given = {
+      ...(by && value !== undefined ? { [by.id]: value } : {}),
+      ...(sub && goesUnder !== undefined ? { [sub.by.id]: goesUnder } : {}),
+    };
+    const about =
+      by && value !== undefined
+        ? { property: by, value }
+        : { property: sub?.by, value: goesUnder ?? null };
+    const isDone =
+      Object.keys(given).length === 0 || !about.property
+        ? await movePageTo(queryClient, id, to!)
+        : await setValues(queryClient, row, given, { ...about, property: about.property, to });
     if (!isDone) letGo(id);
   };
   const go = (id: string, column: string) => {
@@ -121,22 +140,29 @@ export function useCardMoves({
     if (!isHere && !takesCards(column.id)) return undefined;
     const cards = column.shown.flatMap((row) => {
       const card = event.currentTarget.querySelector(`[data-row="${row.id}"]`);
-      return card && row.id !== id ? [{ id: row.id, box: card.getBoundingClientRect() }] : [];
+      return card && !(sub?.isWithin(row.id, id) ?? row.id === id)
+        ? [{ id: row.id, box: card.getBoundingClientRect() }]
+        : [];
     });
     if (isSorted || cards.length === 0) return isHere ? undefined : { column: column.id };
     const at = cards.findIndex(({ box }) => event.clientY < box.top + box.height / 2);
+    // Under all of them it stands by itself, beside the last one that does.
+    const last = sub
+      ? column.shown.findLast((row) => row.id !== id && sub.placeOf(row.id)?.parent === null)?.id
+      : cards.at(-1)!.id;
+    const beside = at === -1 ? last : cards[at]!.id;
+    if (beside === undefined) return undefined;
     // Where it stands already.
     if (
       isHere &&
+      sub?.valueBeside(id, beside) === undefined &&
       (at === -1 ? cards.length : at) === column.shown.findIndex((row) => row.id === id)
     )
       return undefined;
     return {
       column: column.id,
-      to:
-        at === -1
-          ? { beside: cards.at(-1)!.id, edge: "after" }
-          : { beside: cards[at]!.id, edge: "before" },
+      to: { beside, edge: at === -1 ? "after" : "before" },
+      ...(at === -1 ? { under: cards.at(-1)!.id } : {}),
     };
   };
   const drag = useRowDrag<Aim>((id, aim) => void put(id, aim));
@@ -144,6 +170,7 @@ export function useCardMoves({
   const withheld = (id: string, way: 1 | -1) => {
     if (isSorted) return t("databases.view.sorted");
     if (stepped(shownBeside(id), id, way) !== undefined) return null;
+    if (sub) return t(way === -1 ? "databases.view.firstOnLevel" : "databases.view.lastOnLevel");
     if (way === -1) return t("databases.view.first");
     return columnOf(id)?.hidden.length ? t("databases.view.lastShown") : t("databases.view.last");
   };
@@ -170,9 +197,11 @@ export function useCardMoves({
 
   return {
     isDragged: drag.isDragged,
+    // Under all of them it stands by itself.
+    depthAt: (id) => (drag.aim?.under === undefined && sub?.placeOf(id)?.depth) || 0,
     isOver: (column) => drag.aim?.column === column,
     lineAt: (id) => {
-      if (drag.aim?.to?.beside !== id) return null;
+      if (!drag.aim?.to || (drag.aim.under ?? drag.aim.to.beside) !== id) return null;
       return drag.aim.to.edge === "before" ? "start" : "end";
     },
     source: drag.source,

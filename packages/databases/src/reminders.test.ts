@@ -205,7 +205,7 @@ describe("the message", () => {
     remindedInWords(
       {
         day,
-        database: { id: "loans", title: "Loans" },
+        in: { id: "loans", title: "Loans" },
         rows: titles.map((title) => ({ id: title, title })),
       },
       today,

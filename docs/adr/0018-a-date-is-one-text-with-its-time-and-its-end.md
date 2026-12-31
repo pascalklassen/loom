@@ -22,4 +22,5 @@ What a row holds for a Date stays one text, as it was: `2026-12-28`. A time, an 
 - **A Template that repeats gives its time and its end to each row**, on that row's day.
 - **A daily note is for a whole day**, so its Date takes neither.
 - **An import reads days**, and leaves out the time that a column has beside them, as before. So the rows of a file that comes every month are still found again.
+- **A Date in a Page's text holds the same value**, as a node of its own among the words (`packages/pages/src/dates-in-text.ts`), so it is shown, changed and reminded of like one of a row. An agent reads and writes it as a link to the day, `[5 January](/dates/2027-01-05T14:30?remind=30m)`: that is Markdown it knows, and like a link to a Page it holds whatever words stand in it. Which of them remind is kept beside the texts (`text_reminders`), as nobody can read every text each minute.
 - A Loom from before this can't read such a value, so the first start of this one keeps an older one from writing to the same data.

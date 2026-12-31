@@ -29,7 +29,7 @@ import { useSessions } from "../chats/sessions-query.ts";
 import { exportItem } from "../export/export-store.ts";
 import { importItem } from "../import/import-store.ts";
 import { copyMarkdownItem } from "../pages/copy-page.ts";
-import { duplicatePage } from "../pages/copies.ts";
+import { duplicatePage, whyNoDuplicate } from "../pages/copies.ts";
 import { askWhereTo } from "../pages/move-page-store.ts";
 import { isDailyNotes, openToday } from "../daily-notes/daily-notes-query.ts";
 import { newDatabaseChoices } from "../databases/new-database.tsx";
@@ -225,6 +225,11 @@ function pageNodes(router: AnyRouter, place: PagePlace, known: Known, held: Held
         up: beside(page, pages[index - 1], "before"),
         down: beside(page, pages[index + 1], "after"),
         to: () => askWhereTo(page.id),
+        copy: {
+          label: t("shell.duplicate"),
+          run: () => void duplicatePage(router.options.context.queryClient, page),
+          withheld: whyNoDuplicate(router.options.context.queryClient, page),
+        },
       },
       menu: pageItems(router, page),
       takesPage: (key, spot) => {
@@ -264,10 +269,6 @@ const newRow = (router: AnyRouter, database: Page): Promise<void> =>
 /** What a Page's row offers besides its place among the others. */
 const pageItems = (router: AnyRouter, page: Page): TreeMenuItem[] => [
   copyMarkdownItem(router.options.context.queryClient, page),
-  {
-    label: t("shell.duplicate"),
-    run: () => void duplicatePage(router.options.context.queryClient, page),
-  },
   ...(page.database ? [importItem(page)] : []),
   exportItem({ kind: "page", id: page.id }),
   {

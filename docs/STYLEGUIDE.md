@@ -629,7 +629,9 @@ no Save button and nothing that says "saved".
 - "Duplicate" stands after "Move to…" in the "…" of a Page and of a row, and in the
   sidebar's (`duplicatePage`). The copy stands right under it with all that is in it, and is
   called "Plan (2)". From the Page itself, or the card of a row, the copy opens in its
-  place; from a list the person stays there. A line names it and offers Undo.
+  place, and Undo shows the first one again; from a list the person stays there. A line
+  names it and offers Undo, and says "Duplicating…" while a large one takes longer than
+  `spinnerAfterMs`. In a closed Workspace it is withheld with the reason (`whyNoDuplicate`).
 - The editor draws the blocks, so their look is in one sheet,
   `packages/ui/src/styles/page.css`, by the tokens. A new kind of block adds its
   look there.
@@ -673,6 +675,12 @@ no Save button and nothing that says "saved".
   than three words. Where only Workspaces, chats or files have words that end with such
   a sign, the list stays with none of them marked: Enter ends the line, an arrow key
   marks one. With such a sign, a slip in a file's name isn't forgiven.
+- A Date in the text is a quiet chip with its words, "Today" or "Friday, 14:30", and a small
+  bell after them where it reminds (`DateInTextView`). A press opens the panel of a row's
+  Date, and "No date" there takes it out. "@" offers days beside Pages: "@friday 14:30", "@5
+  Jan", "@remind me tomorrow at 9:00". One that is said in full stands first; what may be the
+  beginning of a name comes after the Pages. "/" has "Date" and "Reminder", which open their
+  panel at once.
 - A link to a Page, a Workspace, a chat or a file is its sign and its name, in ink
   over a quiet line; lines of a file follow its name, as "landing.ts:40–52". A link to
   a website has the link colour. One to something deleted is in secondary text, with
@@ -785,6 +793,11 @@ no Save button and nothing that says "saved".
   Headings and cards are drawn in `page.css`; a card in another is not drawn.
 - "Style" in its "…" opens `StylePanel`: the color, its tint, the font, the size of the text
   and one switch for cards. What else a style has is Claude's to set, and a line there says so.
+- Blocks in a box (`styled-view.ts`) are drawn by a look that Claude made for the Page, by its
+  name alone: `boxStyle` asks for the values that `pageLook` sets on the Page's element. A
+  callout and the figure that stands out are such boxes too. In a box all tokens are its own,
+  so nothing that can stand in one needs to know of it. "Look" in a block's menu gives one of
+  the Page's looks or takes it away; without looks it isn't there.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".
@@ -978,6 +991,15 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   Group of a month or of what a Formula gives, as no single value says that. One whose value
   the person changes stays in its Group until they are at something else. In a list
   the Groups are lists one under the other, with their totals in words.
+- "Sub-items" in the View's "…" puts a table's or a list's rows under the row they link to,
+  1.25rem further in for each step, eight at most (`AtItsPlace`). It names the Property that
+  says so, and makes one called "Parent" where there is none. An arrow before the title folds
+  them away, with their number after the title then; once any row has one, all titles leave room
+  for it. What is folded is kept on the device. Within Groups a row stands under its own only
+  where both are in the same one, and one whose row doesn't show stands by itself.
+- "New sub-item" in a row's "…" starts one right under it. A row goes a step in or out by
+  "Put under the row above" and "Take out one level" there, by `Alt+→` and `Alt+←` where the rows
+  stand in no Groups, or by dragging it among others: it then stands under what they do.
 - Figures are a View's totals alone, as large numbers side by side, each with its name
   under it (`ViewFigures`). They wrap to further lines, and a number too long for its place
   shrinks before any of it is cut. A press opens the rows it is made of (`RowsBehind`), each
@@ -1190,6 +1212,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   "Today in each new row", and under "Today when one of these changes" a line for each
   Property that it follows. The day then comes in the same moment as the value, and one
   `Ctrl+Z` takes back both. Nothing on a row says that Loom filled it in.
+- What a Status, a Choice or a Checkbox sets by itself is under its values (`RuleSetup`):
+  "When it becomes Done, set" over the same lines that a Button has (`SetLines`), with an X
+  for all of it. "When it becomes…" offers the values that have none yet, and begins with
+  today in the first Date. It too comes in the same moment, and one `Ctrl+Z` takes back both.
 - What a Date reminds of, or a Formula that gives one, is under "Remind me" in its
   `Panel`: a line for each reminder with its day, picked or typed as a number of days, and
   its time (`ReminderSetup`), or how long before the time that a Date has. One Date has a
@@ -1200,7 +1226,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   front (`apps/desktop/src/main/reminders.ts`). In an open Loom a
   reminder is a toast that stays, with "Open" and a quiet "Dismiss" (`RemindersInLoom`):
   "Tomorrow: Return the books" or "Today, 14:30: Dentist" over the Database's name, or "3 for tomorrow" over the
-  titles. Seen in one window, it goes from all.
+  titles. A Date in a text says the line it stands in, over its Page's name. Seen in one
+  window, it goes from all.
 - Numbers stand at their column's end, with figures of one width; a day near today is
   "Today", "Tomorrow", "Yesterday".
 - An empty value is nothing in a table and "Empty" on the row's page.

@@ -16,6 +16,7 @@ import {
   type Reminder,
   type StatusPart,
   type TodayWhen,
+  type Rule,
   type View,
 } from "@loom/contract";
 import {
@@ -56,6 +57,8 @@ export async function addProperty(
     name,
     type,
     formula,
+    linksTo,
+    single,
     lost = "",
     view,
   }: {
@@ -63,6 +66,9 @@ export async function addProperty(
     type: PropertyType;
     /** A Formula's line, by ids. */
     formula?: string | undefined;
+    /** Of Pages: the Database whose rows it links to, and whether to one at most. */
+    linksTo?: string;
+    single?: boolean;
     /** What the person loses when it fails. */
     lost?: string;
     view: View | undefined;
@@ -79,6 +85,8 @@ export async function addProperty(
     type,
     ...(name.trim() ? { name: name.trim() } : {}),
     ...(formula === undefined ? {} : { formula }),
+    ...(linksTo === undefined ? {} : { linksTo }),
+    ...(single === undefined ? {} : { single }),
     ...(view ? { view: view.id } : {}),
   });
   rememberChanges(queryClient, databaseId, call);
@@ -190,6 +198,7 @@ interface PropertyChange {
   sets?: ButtonSet[];
   remind?: Reminder[];
   todayWhen?: TodayWhen;
+  rules?: Rule[];
   hidden?: boolean;
 }
 
@@ -199,6 +208,7 @@ function failedTo({ name, type }: Property, to: PropertyChange): string {
   if (to.sets !== undefined) return t("databases.failed.sets", { property: name });
   if (to.remind !== undefined) return t("databases.failed.reminds", { property: name });
   if (to.todayWhen !== undefined) return t("databases.failed.today", { property: name });
+  if (to.rules !== undefined) return t("databases.failed.rules", { property: name });
   if (to.hidden !== undefined) {
     return t(to.hidden ? "databases.failed.hide" : "databases.failed.show", { name });
   }

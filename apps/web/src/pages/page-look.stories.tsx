@@ -1,9 +1,17 @@
 import { titleColumn, type Page, type PageStyle, type View } from "@loom/contract";
 import { newView } from "@loom/databases";
+import { lookOf } from "@loom/pages";
 import { contrastRatio, linearSrgbOf } from "@loom/ui/lib/colour";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
-import { textOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
+import {
+  caretIn,
+  serverOf,
+  textOf,
+  writingOn,
+  type Canvas,
+  type Loaded,
+} from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import {
   databasePage,
@@ -22,7 +30,9 @@ import {
   columns,
   docOf,
   fold,
+  divider,
   heading,
+  inLook,
   line,
   linked,
   pageIds,
@@ -72,9 +82,9 @@ const text = docOf(
 );
 
 /** The Page with this look, and the Database that its Views show. */
-function styled(style?: PageStyle, more: Partial<Page> = {}) {
-  const page: Page = { ...plain, ...(style ? { style } : {}), ...more };
-  const story = writingOn(page, text);
+function styled(style?: PageStyle, says = text) {
+  const page: Page = { ...plain, ...(style ? { style } : {}) };
+  const story = writingOn(page, says);
   return {
     ...story,
     beforeEach: (context: { loaded: Loaded }) => {
@@ -248,5 +258,134 @@ export const SettingAStyleOnAPhone = meta.story({
     );
     await userEvent.click(await screen.findByRole("menuitem", { name: "Stil" }));
     await screen.findByRole("dialog", { name: "Stil" });
+  },
+});
+
+const contrastOf = (words: Element, ground: Element) =>
+  contrastRatio(linearSrgbOf(colourOf(words)), linearSrgbOf(groundOf(ground)));
+
+/** The menu of the block with these words, by its grip. */
+async function openMenu(canvas: Canvas, words: string) {
+  const written = await textOf(canvas);
+  const mouse = { pointerId: 1, pointerType: "mouse", button: 0 };
+  const middleOf = (element: Element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return { ...mouse, clientX: left + width / 2, clientY: top + height / 2 };
+  };
+  await fireEvent.pointerMove(written, middleOf(await within(written).findByText(words)));
+  const grip = await canvas.findByRole("button", { name: "Move or change this block" });
+  await fireEvent.pointerDown(grip, middleOf(grip));
+  await fireEvent.pointerUp(grip, middleOf(grip));
+}
+
+const looks: NonNullable<PageStyle["looks"]> = [
+  { name: "Warning", colour: "#b3541e", fill: "soft", edge: "side", words: "theme" },
+  { name: "Income", colour: "#3f8f5b", fill: "strong", edge: "none", words: "coloured" },
+  { name: "Aside", colour: "quiet", fill: "none", edge: "thin", words: "theme" },
+];
+const bills = docOf(
+  viewOf({
+    layout: "figures",
+    totals: [
+      { property: titleColumn, total: "count", label: "Left to do" },
+      { property: jobs.hours.id, total: "sum", label: "Free until the frost" },
+    ],
+  }),
+  inLook(
+    "Warning",
+    heading(1, "Before the frost"),
+    linked("Drain the pipes as in ", "the guide", "https://example.com/pipes"),
+    checklist(["Turn off the tap", true], ["Empty the barrel", false]),
+  ),
+  divider,
+  columns(
+    [inLook("Income", heading(2, "Sold"), line("Apples, 40 kg"))],
+    [inLook("Aside", heading(2, "Given away"), line("Pears"), line("Quinces, to the neighbors"))],
+  ),
+  callout("💧", "Water in the evening."),
+  table(["Bed", "What"], ["North", "Peas"]),
+  inLook("Gone", line("Its look isn't there any more.")),
+);
+const single: PageStyle = {
+  colour: { main: "#3d7ea6", tint: "soft" },
+  headings: { colour: "main", size: "normal", weight: "normal", mark: "none" },
+  callouts: { colour: "main", fill: "none", edge: "thin", words: "theme" },
+  dividers: { colour: "main", line: "dotted" },
+  tables: { colour: "main", fill: "strong", line: "strong" },
+  figures: { colour: "main", standsOut: "Free until the frost" },
+  looks,
+};
+
+/** Looks for single blocks, which Claude made for this Page, and the figure that stands out. */
+export const LooksForSingleBlocks = meta.story({
+  ...styled(single, bills),
+  play: async ({ canvas }) => {
+    const written = within(await textOf(canvas));
+    const warning = await written.findByRole("group", { name: "Warning" });
+    await expect(getComputedStyle(warning).borderInlineStartWidth).toBe("4px");
+    const inIt = within(warning);
+    const title = inIt.getByRole("heading", { name: "Before the frost" });
+    for (const words of [title, inIt.getByRole("link", { name: "the guide" })]) {
+      // The Page's main color is another one in there.
+      await expect(contrastOf(words, warning)).toBeGreaterThanOrEqual(4.5);
+    }
+    const page = document.querySelector("[data-look]")!;
+    await expect(groundOf(warning)).not.toBe(groundOf(page));
+    // One the Page has no look for is as if it weren't there.
+    const gone = written.getByRole("group", { name: "Gone" });
+    await expect(groundOf(gone)).toBe("rgba(0, 0, 0, 0)");
+    await expect(getComputedStyle(gone).paddingTop).toBe("0px");
+    await expect(colourOf(gone)).toBe(colourOf(page));
+    // Beside each other they are of a height.
+    const [income, aside] = ["Income", "Aside"].map((name) => written.getByRole("group", { name }));
+    await expect(income!.offsetHeight).toBe(aside!.offsetHeight);
+    const out = await written.findByRole("button", { name: /Free until the frost/ });
+    const other = written.getByRole("button", { name: /Left to do/ });
+    await expect(groundOf(out)).not.toBe(groundOf(other));
+  },
+});
+
+/** The same without a color or a tint for the Page. */
+export const LooksOnAPlainPage = meta.story({ ...styled({ looks }, bills) });
+
+export const LooksOnAPhone = meta.story({ ...styled(single, bills), ...phone });
+
+/** A look is given to blocks in their menu, changed there, and taken away. */
+export const GivingALook = meta.story({
+  ...styled({ looks }, docOf(line("Water"), line("Prune"), line("Rake"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const pick = async (look: string) => {
+      await openMenu(canvas, "Prune");
+      (await screen.findByRole("menuitem", { name: "Look" })).focus();
+      await userEvent.keyboard("{ArrowRight}");
+      const choice = await screen.findByRole("menuitem", { name: new RegExp(`^${look}`) });
+      choice.focus();
+      await userEvent.keyboard("{Enter}");
+    };
+    const written = within(await textOf(canvas));
+    const kept = () => serverOf(loaded, plain.id).doc.children.map(lookOf);
+    await pick("Income");
+    await expect(await written.findByRole("group", { name: "Income" })).toHaveTextContent("Prune");
+    await pick("Warning");
+    await waitFor(() => expect(kept()).toEqual([null, "Warning", null]));
+    await pick("None");
+    await waitFor(() => expect(written.queryByRole("group")).toBeNull());
+    await waitFor(() => expect(kept()).toEqual([null, null, null]));
+  },
+});
+
+/** In a box it is written as in the text itself, and an empty line at its end leads out of it. */
+export const WritingInALook = meta.story({
+  ...styled({ looks }, docOf(inLook("Warning", line("Prune")), line("Rake"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    const prune = await within(await textOf(canvas)).findByText("Prune");
+    caretIn(prune, 5);
+    await userEvent.keyboard("{Enter}Mulch{Enter}{Enter}Water");
+    await waitFor(() =>
+      expect(serverOf(loaded, plain.id).doc.children.map((block) => block.childCount)).toEqual([
+        2, 1, 1,
+      ]),
+    );
+    await expect(canvas.getByRole("group", { name: "Warning" })).toHaveTextContent("PruneMulch");
   },
 });

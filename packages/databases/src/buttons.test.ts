@@ -3,7 +3,7 @@
 import type { ButtonSet, Option, Property, RowValues } from "@loom/contract";
 import { describe, expect, test } from "vitest";
 import {
-  buttonsPutRight,
+  setsPutRight,
   emptyButton,
   isAskable,
   isSortable,
@@ -225,11 +225,12 @@ test("it follows a Property that becomes another type", () => {
   const button = buttonOf([amount, 3], [watered, now]);
   const from = { type: "number" } as const;
   const put = (to: Property["type"]) =>
-    buttonsPutRight([amount, watered, button], amount.id, { from, to: { type: to } }, today);
+    setsPutRight([amount, watered, button], amount.id, { from, to: { type: to } }, today);
   expect(put("text")).toEqual([
     {
       id: button.id,
-      sets: [
+      field: "sets",
+      to: [
         { property: amount.id, to: "3" },
         { property: watered.id, to: now },
       ],

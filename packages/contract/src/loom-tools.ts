@@ -12,6 +12,7 @@ import {
   maxOptionName,
   maxOptions,
   maxPropertyName,
+  maxRules,
   maxSets,
   maxTextValue,
   maxViewName,
@@ -38,13 +39,20 @@ import {
 } from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 import {
+  boxFill,
+  boxLook,
   cardsOn,
   coverHeight,
   gradientColours,
+  lookName,
+  maxLooks,
   pageCards,
   pageCover,
+  pageDividers,
+  pageFigures,
   pageHeadings,
   pageStyle,
+  pageTables,
   styleColour,
   styleEdit,
   styleFont,
@@ -100,6 +108,19 @@ const cover = z.strictObject({
       "Which part of a picture shows, since it is cut to a wide strip: 0 its top, 50 its middle, 100 its bottom. Look at the picture first.",
     ),
 });
+const aBox = z.strictObject({
+  color: boxLook.shape.colour
+    .optional()
+    .describe("“main” for the main color, “quiet” for a gray, or a color; “main” by default."),
+  fill: boxFill.optional().describe("How much of it lies behind the words; “soft” by default."),
+  edge: boxLook.shape.edge
+    .optional()
+    .describe("A line around it, or “side” for a thick one down its left; “none” by default."),
+  words: z
+    .enum(["theme", "colored"])
+    .optional()
+    .describe("Whether the words are in that color too."),
+});
 const howItLooks = z.strictObject({
   color: styleColour
     .nullable()
@@ -144,6 +165,40 @@ const howItLooks = z.strictObject({
     .nullable()
     .optional()
     .describe("Null for no cards."),
+  callouts: aBox.nullable().optional().describe("How every callout in its text is drawn."),
+  dividers: z
+    .strictObject({
+      color: pageDividers.shape.colour.optional(),
+      line: pageDividers.shape.line.optional(),
+    })
+    .nullable()
+    .optional(),
+  tables: z
+    .strictObject({
+      color: pageTables.shape.colour.optional().describe("Of the names, the fill and the line."),
+      fill: boxFill.optional(),
+      line: pageTables.shape.line.optional().describe("The line under them."),
+    })
+    .nullable()
+    .optional()
+    .describe("The names over the columns of the tables in its text, not of Databases."),
+  figures: z
+    .strictObject({
+      color: pageFigures.shape.colour.optional().describe("Of the numbers."),
+      standsOut: pageFigures.shape.standsOut
+        .optional()
+        .describe("The one figure that matters most, by its name as the View shows it."),
+    })
+    .nullable()
+    .optional()
+    .describe("The Views in its text that are figures."),
+  looks: z
+    .record(lookName, aBox.nullable())
+    .nullable()
+    .optional()
+    .describe(
+      `Looks of this Page's own, by names that say what they are for: {"Warning": {"color": "#b3541e", "edge": "side"}}. Give one to blocks in the text by <styled look="Warning">, with a line of its own for each tag, an empty line, the blocks, an empty line and </styled>. Those that aren't named stay; null takes one away. At most ${maxLooks}.`,
+    ),
 });
 const insideOf = z
   .string()
@@ -196,6 +251,12 @@ const sets = z
   .max(maxSets)
   .describe(
     `For a Button: all that one press sets in its row, by Property. ${howValues} “today” for a Date is the day it is pressed.`,
+  );
+const rules = z
+  .array(z.strictObject({ becomes: z.union([optionName, z.boolean()]), sets: sets }))
+  .max(maxRules)
+  .describe(
+    "For a Status, a Choice or a Checkbox: what Loom sets in a row by itself as this Property becomes a value, whoever gives it, as all its rules: `becomes` the name of a value, or for a Checkbox true or false, and `sets` the row's other Properties as for a Button, where “today” for a Date is the day it happens. For what always follows, such as the day something was done. What someone gives one of those in the same change counts before the rule.",
   );
 /** The types a column of a file can become; what the others hold, no cell says. */
 const csvNewType = propertyType.extract([
@@ -260,6 +321,9 @@ const newProperty = z.strictObject({
     .describe(`${sets.description} The Properties it sets have to come before it.`),
   remind: remind.optional(),
   setToToday: setToToday.optional(),
+  rules: rules
+    .optional()
+    .describe(`${rules.description} The Properties they set have to come before it.`),
   hidden: hidden.optional(),
 });
 const viewName = z.string().max(maxViewName);
@@ -324,6 +388,12 @@ const changedView = z.strictObject({
     .optional()
     .describe(
       "Of a table or a list: puts the rows together by a Status, a Choice, a Checkbox, a Date, a Pages Property with `single`, or a Formula that gives a Date or a tick. Each group has its count and its own `totals`. Null for none. Of a chart: what stands along it, by a Date also the steps without rows; without it that is the first Property that can.",
+    ),
+  under: propertyName
+    .nullable()
+    .optional()
+    .describe(
+      "Of a table or a list: shows rows as sub-items, each under the row that this Pages Property of it links to; that needs `linksTo` this same Database and `single`. A row gets another place by its value there. Null for all of them side by side.",
     ),
   chart: z
     .strictObject({
@@ -487,6 +557,7 @@ export const viewInText = changedView
     wrapped: true,
     on: true,
     groups: true,
+    under: true,
     chart: true,
     gallery: true,
     timeline: true,
@@ -637,7 +708,7 @@ export const loomToolInputs = {
       .literal(true)
       .optional()
       .describe(
-        "Of a Custom block: pictures of what it draws, with the rows of the View that uses it, in light, in dark and on a phone, and what failed in its code. Gives you that instead of the code.",
+        "Pictures of how the Page looks to the person, in light, in dark and on a phone, instead of its text; a long one in parts too. Look at a Page after you gave it a cover or a style, before you say that it is done. Of a Custom block: what it draws, with the rows of the View that uses it, and what failed in its code.",
       ),
     attachment: z
       .string()
@@ -826,6 +897,11 @@ export const loomToolInputs = {
             .optional()
             .describe(
               `${setToToday.description} It takes the place of what the Date has now; false and [] for never.`,
+            ),
+          rules: rules
+            .optional()
+            .describe(
+              "For a Status, a Choice or a Checkbox: all its rules, in place of those it has now; [] for none.",
             ),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),

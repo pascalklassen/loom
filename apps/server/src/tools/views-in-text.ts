@@ -53,6 +53,7 @@ import {
   tilesOf,
   totalsShown,
   viewNamed,
+  underOf,
   untilOf,
   type GroupedBy,
 } from "@loom/databases";
@@ -76,7 +77,7 @@ import { aboutNewRows, newRowWords } from "./new-row-in-text.ts";
 import type { SessionTools } from "./session-tools.ts";
 
 export const aboutViews =
-  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, chart, gallery, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, wrapped, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
+  'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, under, chart, gallery, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, wrapped, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
   `${aboutNewRows} ${aboutBlocksInText}`;
 
 type Line = keyof ViewInText;
@@ -87,6 +88,7 @@ const layoutLines: readonly Line[] = [
   "layout",
   "columnsFrom",
   "groups",
+  "under",
   "chart",
   "gallery",
   "timeline",
@@ -313,6 +315,7 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
   const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
   const isChart = view.layout === "chart";
   const grouped = hasGroups(view.layout) ? groupsFrom(setup, view) : { by: null };
+  const under = underOf(setup, view);
   const { on } = hasDays(view.layout) ? daysFrom(setup, view) : { on: null };
   const folded = by
     ? foldedOf(by, view).map(({ option }) => option?.name ?? null)
@@ -332,6 +335,7 @@ function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][
     ...(grouped.by
       ? { groups: { property: grouped.by.name, ...(grouped.step ? { step: grouped.step } : {}) } }
       : {}),
+    ...(under ? { under: under.name } : {}),
     ...(isChart ? { chart: view.chart } : {}),
     ...(view.layout === "gallery" ? { gallery: view.gallery } : {}),
     ...(view.layout === "timeline"
@@ -481,7 +485,7 @@ function settingsIn(
       };
     }) ?? [];
   const laidOut = () => {
-    const { by, on, folded, groups, chart, gallery, timeline, tiles, block, totals } =
+    const { by, on, folded, groups, under, chart, gallery, timeline, tiles, block, totals } =
       like?.view ?? plain;
     const layout = of("layout") ?? "table";
     const isFolding = isInLines(layout);
@@ -494,7 +498,7 @@ function settingsIn(
       layout,
       ...(layout === "board" ? { columnsFrom: of("columnsFrom"), folded: of("folded") } : {}),
       ...(hasDays(layout) ? { on: of("on") } : {}),
-      ...(isFolding ? { groups: of("groups"), folded: of("folded") } : {}),
+      ...(isFolding ? { groups: of("groups"), under: of("under"), folded: of("folded") } : {}),
       ...(isChart ? { groups: of("groups"), chart: of("chart") } : {}),
       ...(isGallery ? { gallery: of("gallery") } : {}),
       ...(isTimeline ? { timeline: of("timeline") } : {}),
@@ -512,6 +516,7 @@ function settingsIn(
       by,
       on,
       groups: hasGroups(layout) ? null : groups,
+      under: isFolding ? null : under,
       chart: isChart ? plain.chart : chart,
       gallery: isGallery ? plain.gallery : gallery,
       timeline: isTimeline ? plain.timeline : timeline,
@@ -536,6 +541,7 @@ function settingsIn(
           layout: like.view.layout,
           by: like.view.by,
           groups: like.view.groups,
+          under: like.view.under,
           chart: like.view.chart,
           gallery: like.view.gallery,
           timeline: like.view.timeline,

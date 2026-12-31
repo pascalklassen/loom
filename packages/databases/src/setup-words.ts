@@ -26,7 +26,9 @@ import { isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts
 import { remindersInWords } from "./reminder-words.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
+import { rulesInWords } from "./rules.ts";
 import { todayWhenInWords } from "./today-when.ts";
+import { underOf } from "./sub-items.ts";
 import { totalKindName, totalsIn, type CountingTotal } from "./totals.ts";
 import { lookName, valueInWords } from "./values.ts";
 import {
@@ -124,6 +126,10 @@ export function setupInWords(
           return edit.to
             ? t("databases.did.grouped", { view, property })
             : t("databases.did.ungrouped", { view });
+        case "under":
+          return edit.to === null
+            ? t("databases.did.sideBySide", { view })
+            : t("databases.did.subItems", { view, property });
         case "chart":
           return drawnNow(view, edit.to as ViewChart);
         case "gallery":
@@ -171,6 +177,8 @@ export function setupInWords(
           return t(edit.to === null ? "databases.did.noToday" : "databases.did.today", {
             property,
           });
+        case "rules":
+          return t("databases.did.rules", { property });
         case "hidden":
           return t(edit.to ? "databases.did.hidden" : "databases.did.shownAgain", { property });
         case "linksTo":
@@ -248,7 +256,7 @@ function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
   if (edit.of === "view") {
     const { field, to: next } = edit;
     const id =
-      field === "by" || field === "on"
+      field === "by" || field === "on" || field === "under"
         ? (next as string | null)
         : field === "groups"
           ? (next as ViewSettings["groups"])?.property
@@ -316,6 +324,11 @@ export function heldInWords(
   properties: readonly Property[],
 ): string {
   const { type, linksTo, single, look, decimals, bar } = property;
+  const rules = rulesInWords(property, properties, { titleOf });
+  if (rules) {
+    const itself = heldInWords({ ...property, rules: [] }, titleOf, formulas, properties);
+    return [itself, rules].filter(Boolean).join("; ");
+  }
   if (hasOptions(type)) {
     const options = optionsOf(property);
     if (options.length === 0) return t("databases.holds.noValues");
@@ -464,7 +477,11 @@ function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
     return running && kind !== "parts" ? t("databases.holds.addedUp", { chart: drawn }) : drawn;
   }
   const layout = layoutName(view.layout);
-  return groups ? t("databases.holds.groupedBy", { layout, groups }) : layout;
+  const grouped = groups ? t("databases.holds.groupedBy", { layout, groups }) : layout;
+  const under = underOf(setup, view);
+  return under
+    ? t("databases.holds.withSubItems", { layout: grouped, property: under.name })
+    : grouped;
 }
 
 /** What a table or a list is grouped by and a chart goes by: "State", "the month of Due"; null for a View without groups. */

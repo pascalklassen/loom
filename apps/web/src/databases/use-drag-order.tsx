@@ -31,6 +31,7 @@ export function useDragOrder({
   ids,
   across = false,
   withheld = false,
+  stays,
   place,
 }: {
   /** In the order they show. */
@@ -38,6 +39,8 @@ export function useDragOrder({
   /** They stand side by side, not one under the other. */
   across?: boolean;
   withheld?: boolean;
+  /** Whether a drop there would do nothing, where that isn't for the order alone to say. */
+  stays?: ((id: string, before: string | null) => boolean) | undefined;
   /** Puts one in front of another, or with null last. */
   place: (id: string, before: string | null) => void;
 }): DragOrder {
@@ -76,7 +79,8 @@ export function useDragOrder({
           : event.clientY < top + height / 2;
         const before = isFirstHalf ? id : after(id);
         // It says nothing where a drop would do nothing.
-        if (before === drag.id || before === after(drag.id)) return aim(undefined);
+        const isThere = stays?.(drag.id, before) ?? [drag.id, after(drag.id)].includes(before);
+        if (isThere) return aim(undefined);
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
         aim(before);
@@ -109,7 +113,16 @@ export function stepped(ids: readonly string[], id: string, by: 1 | -1): string 
 }
 
 /** Where a drop would land: a line at an edge of what it stands in. */
-export function DropLine({ edge, across = false }: { edge: Edge | null; across?: boolean }) {
+export function DropLine({
+  edge,
+  across = false,
+  start = 0,
+}: {
+  edge: Edge | null;
+  across?: boolean;
+  /** How far in it starts, in rem: under another row, where rows have sub-items. */
+  start?: number;
+}) {
   if (!edge) return null;
   return (
     <span
@@ -120,6 +133,7 @@ export function DropLine({ edge, across = false }: { edge: Edge | null; across?:
         across && (edge === "start" ? "-left-0.5" : "-right-0.5"),
         !across && (edge === "start" ? "-top-px" : "-bottom-px"),
       )}
+      style={start > 0 ? { left: `${start + 0.25}rem` } : undefined}
     />
   );
 }

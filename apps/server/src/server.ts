@@ -78,7 +78,7 @@ import { Reminders } from "./reminders/reminders.ts";
 import { Repeats } from "./repeats/repeats.ts";
 import { Today } from "./today.ts";
 import { KnownPages } from "./tools/known-pages.ts";
-import type { DrawBlock } from "./blocks/drawing.ts";
+import type { Pictures } from "./blocks/pictures.ts";
 import { loomTools, sightOf } from "./tools/loom-tools.ts";
 import { SourceNews } from "./tools/source-news.ts";
 import { Trash } from "./trash/trash.ts";
@@ -121,8 +121,8 @@ export interface LoomServerOptions {
   clock?: Clock;
   /** Where pictures on websites are fetched from. Default: the internet. */
   web?: Web;
-  /** Takes pictures of a Custom block. Default: nobody can. */
-  drawBlock?: DrawBlock;
+  /** Takes pictures of a Page. Default: nobody can. */
+  pictures?: Pictures;
   /** Which Loom this is, for the reports of its crashes. Default: nothing says so. */
   build?: () => Promise<Build>;
   /** Loom stopped to go back to a backup, and couldn't start again. */
@@ -454,7 +454,7 @@ async function startLoom(
         hasSaid: (id, words) => sessions.hasSaid(id, words),
         offLimits,
         trials,
-        drawBlock: options.drawBlock,
+        pictures: options.pictures,
         reminders: {
           coming: (...of) => reminders.coming(...of),
           devices: () => devices.pushTargets().length,

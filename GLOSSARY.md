@@ -76,6 +76,10 @@ _Avoid_: file (that is one in a repository), upload, media
 A place in a Page's body that leads to another Page, a Workspace, a Chat or a file, or to some lines of one, and always shows its current name. A file is meant as it is today, not as it was when it was linked: the Link follows one that is moved.
 _Avoid_: reference, link (for a website: that is a web link)
 
+**Date in a text**:
+A day among the words of a Page's body, with a time, an end and a Reminder of its own if the person gives it those. It says "Today" on its day, and holds the same as a Date Property does.
+_Avoid_: date mention (a Mention is a Page), timestamp
+
 **Mention**:
 A Page the person names in a message to an agent. It lets that Session see and change the Page and everything in it, whichever Project it is in. In an All Projects chat, which sees every Page, it only says which one is meant.
 _Avoid_: link (for a Mention: a link is part of a Page's body)
@@ -95,6 +99,10 @@ _Avoid_: rollup, calculated field
 **Button**:
 A Property that holds no value and sets others in its row with one press, such as a Status and the day it is pressed. Once a row holds all that its Button sets, the Button shows as done there. Only the person presses one; Claude can say what a press would do, or press one in a Trial.
 
+**Rule**:
+What a Status, a Choice or a Checkbox sets by itself in its row as it becomes one of its values, such as today in a Date as the Status becomes Done. Each value has one, and it sets what a Button could. What someone gives in the same change counts before it, and rows that come out of a file have none of it.
+_Avoid_: automation, trigger, workflow
+
 **New row button**:
 A Block that adds a row to one Database with a press, and asks for a few of its values first. It has its own words, the Properties it asks for, and the Template its rows start from. In the lists of Blocks it is "Button for new rows".
 _Avoid_: button alone (that is a Property), form
@@ -109,6 +117,10 @@ _Avoid_: layout (for it, away from a View: that is a workbench's)
 **Group**:
 The rows of a table, a list or a chart that hold the same value of one Property, or a day in the same week, month, quarter or year, under one line with that value's name. A View has Groups by one Property at most, and a row stands in one of them.
 _Avoid_: section, category, bucket
+
+**Sub-item**:
+A row that stands under another row of its Database, its parent, because it links to that by one Property. A table or a list shows it there, a step further in, where the View names that Property. In everything else it is a row like any other.
+_Avoid_: subtask, child, nested page (that is a Page in a Page)
 
 **Total**:
 One number or day that a View works out over a Property of all its rows, such as their sum, the latest or how many are filled in, or the count of the rows. It is worked out again for each Group, and never kept.
@@ -134,7 +146,7 @@ The Date Property that says when a Database's Tasks are due, or a Formula that g
 _Avoid_: deadline
 
 **Reminder**:
-That a Date Property, or a Formula that gives a Date, says when a row's day is near, so many days before and at a time, or so many minutes before the time a Date has. One Date can have a reminder of its own beside those. It goes once to each Device with notifications on and to the desktop app, and stays in an open Loom until the person has seen it. A row that is done has none.
+That a Date Property, or a Formula that gives a Date, says when a row's day is near, so many days before and at a time, or so many minutes before the time a Date has. One Date can have a reminder of its own beside those, and so can a Date in a text: it says the line it stands in. It goes once to each Device with notifications on and to the desktop app, and stays in an open Loom until the person has seen it. A row that is done has none, nor has a to-do in a text once it is checked.
 _Avoid_: alarm, alert, notification (that is how it reaches a Device)
 
 **Trial**:
@@ -209,6 +221,10 @@ _Avoid_: theme, design, layout
 The part of a Page's style that stands across the top, over the title: a picture or a gradient, with its height and the part of the picture that shows.
 _Avoid_: banner, header, heading picture
 
+**Look**:
+A way to draw blocks that Claude makes for one Page, under a name that says what it is for, such as "Warning". It is a part of the Page's style. Blocks that have it stand in a box together.
+_Avoid_: style (of a block), class, variant, callout type
+
 ## Workspace lifecycle
 
 **Workspace lifecycle**:
@@ -249,16 +265,19 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Page          | die Seite                  |                                                       |
 | Block         | der Block                  |                                                       |
 | Attachment    | der Anhang                 |                                                       |
+| Date in a text | das Datum im Text         |                                                       |
 | Mention       | die Erwähnung              |                                                       |
 | Database      | die Datenbank              |                                                       |
 | Row           | die Zeile                  |                                                       |
 | Property      | die Eigenschaft            | never Spalte, which is what a Table View shows one in |
 | Formula       | die Formel                 | its functions keep their English names                |
 | Button        | der Button                 | never Knopf or Schaltfläche                           |
+| Rule          | die Regel                  |                                                       |
 | New row button | der Button für neue Zeilen |                                                      |
 | Custom block  | der eigene Block           | "eigene Ansicht" as a View                            |
 | View          | die Ansicht                |                                                       |
 | Group         | die Gruppe                 |                                                       |
+| Sub-item      | der Untereintrag           | the Property that says whose it is: "Gehört zu"       |
 | Total         | die Auswertung             | "Summe" is only the total that adds up                |
 | Template      | die Vorlage                |                                                       |
 | Repeat        | die Wiederholung           |                                                       |
@@ -285,3 +304,4 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Appearance    | die Darstellung            | Hell, Dunkel, System                                  |
 | Page style    | der Stil der Seite         | "Stil" in its menu; never Design, which is the Theme  |
 | Cover         | das Titelbild              | also when it is a gradient                            |
+| Look          | der Look                   | of single blocks                                      |

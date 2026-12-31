@@ -22,6 +22,7 @@ import {
   type Repeat,
   type RowValues,
   type StoredValue,
+  type Rule,
   type TodayWhen,
   type ToolPage,
   type ToolPageChange,
@@ -42,6 +43,7 @@ import {
   newProperty,
   newSetup,
   oneCalled,
+  optionNamed,
   optionsOf,
   optionTrouble,
   partName,
@@ -49,6 +51,9 @@ import {
   quickEntryOf,
   remindersInWords,
   tidyReminders,
+  rulesInWords,
+  takesRules,
+  tidyRules,
   tidyTodayWhen,
   todayWhenInWords,
   isFollowable,
@@ -288,6 +293,7 @@ export function propertyGiven(
     sets,
     remind,
     setToToday,
+    rules,
     hidden,
   }: GivenProperty,
   which: string,
@@ -325,6 +331,7 @@ export function propertyGiven(
     (remind &&
       (worked?.gives ?? type) !== "date" &&
       "`remind` is for a Date, or a Formula that gives one") ||
+    (rules && !takesRules({ type }) && "`rules` are for a Status, a Choice or a Checkbox") ||
     (setToToday && type !== "date" && "`setToToday` is for a Date") ||
     (choices && type !== "choice" && type !== "tags" && "`choices` is for a Choice or Tags") ||
     (statuses && type !== "status" && "`statuses` is for a Status") ||
@@ -336,10 +343,14 @@ export function propertyGiven(
       "`look`, `decimals` and `bar` are for a Number, or a Formula that gives one");
   if (odd) throw new ToolRefusal(`${which}: ${odd}.`);
   const todayWhen = setToToday && todayWhenGiven(setToToday, beside);
+  const options = optionsGiven({ type, choices, statuses }, which);
   return {
     name,
     type,
-    ...optionsGiven({ type, choices, statuses }, which),
+    ...options,
+    ...(rules?.length
+      ? { rules: rulesGiven(rules, { type, name, ...options }, beside, reading) }
+      : {}),
     ...(linksTo === undefined ? {} : { linksTo: databaseSeen(linksTo, reading.sight).id }),
     ...(single ? { single } : {}),
     ...(look === undefined ? {} : { look }),
@@ -371,6 +382,31 @@ export function todayWhenGiven(
   return tidyTodayWhen({ made: newRows, changed });
 }
 
+/** What follows from the values of a Property, by the names of these others. */
+export function rulesGiven(
+  asked: NonNullable<GivenProperty["rules"]>,
+  property: Pick<Property, "type" | "name" | "options">,
+  beside: readonly Property[],
+  reading: ReadingValues,
+): Rule[] {
+  const rules = asked.map(({ becomes, sets }): Rule => {
+    const isTick = property.type === "checkbox";
+    const value = isTick ? becomes : optionNamed(property, String(becomes))?.id;
+    if (value === undefined || isTick !== (typeof value === "boolean")) {
+      throw new ToolRefusal(
+        isTick
+          ? "`becomes` is true or false for a Checkbox."
+          : `There is no such value.\n${asContent(String(becomes))}`,
+      );
+    }
+    return { becomes: value, sets: setsGiven(sets, beside, reading) };
+  });
+  if (tidyRules(rules).length < rules.length) {
+    throw new ToolRefusal("`rules` has one for each value at most.");
+  }
+  return rules;
+}
+
 /** What a Button is to set, by the names of these Properties. */
 export function setsGiven(
   asked: NonNullable<GivenProperty["sets"]>,
@@ -380,12 +416,10 @@ export function setsGiven(
   const sets = asked.map(({ property: name, to }): ButtonSet => {
     const property = propertyNamed(properties, name);
     if (!isSettable(property)) {
-      throw new ToolRefusal(
-        `A Button can't set a Formula or another Button.\n${asContent(property.name)}`,
-      );
+      throw new ToolRefusal(`A Formula or a Button can't be set.\n${asContent(property.name)}`);
     }
     if (to === null && property.type === "status") {
-      throw new ToolRefusal("A Task always has a status, so a Button can't empty it.");
+      throw new ToolRefusal("A Task always has a status, so nothing can empty it.");
     }
     if (property.type === "date" && typeof to === "string" && /^\s*today\s*$/i.test(to)) {
       return { property: property.id, to: { today: true } };
@@ -398,20 +432,28 @@ export function setsGiven(
   return sets;
 }
 
-/** What Loom put into Dates by itself, for the agent: "Loom put today in Updated". "" for none. */
-export function todayTold(
+const named = (all: readonly Property[]) => all.map(({ name }) => name).join(" and ");
+
+/** What Loom set in a row by itself, for the agent: "Loom put today in Updated". "" for nothing. */
+export function followsTold(
   { properties }: Pick<DatabaseSetup, "properties">,
-  days: Readonly<Record<string, StoredValue | null>>,
+  values: Readonly<Record<string, StoredValue | null>>,
+  today: Day,
 ): string {
-  const named = (isEmpty: boolean) =>
-    properties
-      .filter(({ id }) => id in days && (days[id] === null) === isEmpty)
-      .map(({ name }) => name)
-      .join(" and ");
-  const [filled, emptied] = [named(false), named(true)];
+  const of = (which: (value: StoredValue | null, property: Property) => boolean) =>
+    properties.filter((each) => each.id in values && which(values[each.id]!, each));
+  const isToday = (value: StoredValue | null, { type }: Property) =>
+    type === "date" && value === today;
+  const filled = of(isToday);
+  const emptied = of((value) => value === null);
+  const others = of((value, property) => value !== null && !isToday(value, property)).map(
+    (property) =>
+      `${property.name} to ${valueInWords(property, values[property.id]!) || "other Pages"}`,
+  );
   return [
-    ...(filled ? [`Loom put today in ${filled}`] : []),
-    ...(emptied ? [`Loom emptied ${emptied}`] : []),
+    ...(filled.length > 0 ? [`Loom put today in ${named(filled)}`] : []),
+    ...(others.length > 0 ? [`Loom set ${others.join(" and ")}`] : []),
+    ...(emptied.length > 0 ? [`Loom emptied ${named(emptied)}`] : []),
   ].join(". ");
 }
 
@@ -512,6 +554,8 @@ export function propertyForAgent(
   if (property.remind?.length) about.push(`reminds ${remindersInWords(property.remind)}`);
   const today = todayWhenInWords(property, worked.setup.properties);
   if (today) about.push(`Loom sets it to today ${today}`);
+  const rules = rulesInWords(property, worked.setup.properties, { titleOf: titleFor(seen) });
+  if (rules) about.push(rules);
   if (look) about.push(look === "percent" ? "in percent, so 0.15 is 15%" : `in ${look}s`);
   if (decimals !== undefined) about.push(`shown with ${counted(decimals, "decimal")}`);
   if (bar !== undefined) about.push(`with a bar that is full at ${bar}`);
@@ -526,12 +570,14 @@ function quickForAgent(setup: DatabaseSetup): string {
   return `\nQuick note asks for ${["the title", ...names].join(", ")}`;
 }
 
+const titleFor = (seen: readonly Page[]) => (id: string) => {
+  const page = seen.find((each) => each.id === id);
+  return page ? linkToPage(page) : "a Page this chat doesn't see";
+};
+
 /** "sets Status to Done and Watered to the day it is pressed", with what of it is skipped. */
 function setsForAgent(setup: DatabaseSetup, button: Property, seen: readonly Page[]): string {
-  const titleOf = (id: string) => {
-    const page = seen.find((each) => each.id === id);
-    return page ? linkToPage(page) : "a Page this chat doesn't see";
-  };
+  const titleOf = titleFor(seen);
   const sets = setsOf(setup, button).flatMap(({ set, property, skipped }) =>
     property ? `${setInWords(property, set.to, { titleOf })}${skipped ? ` [${skipped}]` : ""}` : [],
   );

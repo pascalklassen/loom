@@ -8,7 +8,7 @@
 
 import { pageTitle, type Page, type TrashEntry } from "@loom/contract";
 import { t } from "@loom/language";
-import { aboutIn } from "@loom/pages";
+import { aboutIn, lookOf } from "@loom/pages";
 import { Button } from "@loom/ui/components/button";
 import { touchSized } from "@loom/ui/lib/touch";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,7 +27,9 @@ import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { restoreAndSay, useRestoring } from "../trash/deleting.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { entryTitle } from "../trash/trash-words.ts";
-import { blockAt, canMove, MarkedBlocks, moveBy, remove, type Held } from "./blocks.ts";
+import { around, blockAt, canMove, MarkedBlocks, moveBy, remove, type Held } from "./blocks.ts";
+import { NotForThisChat, useMayDraw } from "./may-draw.tsx";
+import { InBox } from "./page-look.tsx";
 import { PageIcon } from "./page-icon.tsx";
 import { useClosedWorkspaceOf } from "./page-menu.tsx";
 import { usePages } from "./pages-query.ts";
@@ -76,6 +78,15 @@ export function DatabaseBlock({
   const id = aboutIn(node)!;
   const linked = databaseOfBlock(id, usePages(), useTrash());
   const inPage = use(TextOf) !== null;
+  const mayDraw = useMayDraw(id);
+  const look = useEditorState({
+    editor,
+    selector: ({ editor: { state } }) => {
+      const at = getPos();
+      const box = at === undefined ? null : around(state.doc, at, "styled");
+      return box === null ? null : lookOf(state.doc.nodeAt(box));
+    },
+  });
   /** During a press that takes the focus from the text for nothing. */
   const takesFocus = useRef(false);
   // What a change took away isn't there to be used, and in a chat there is no room for it.
@@ -112,12 +123,14 @@ export function DatabaseBlock({
         editor.view.focus();
       }}
     >
-      {!linked.page || linked.deleted ? (
+      {!mayDraw ? (
+        <NotForThisChat />
+      ) : !linked.page || linked.deleted ? (
         <Deleted id={id} what={what} known={linked.deleted} canRestore={inPage} />
       ) : isGone || !inPage ? (
         inWords(linked.page)
       ) : (
-        children(linked.page)
+        <InBox look={look}>{children(linked.page)}</InBox>
       )}
     </NodeViewWrapper>
   );

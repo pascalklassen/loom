@@ -30,6 +30,7 @@ import {
   columnsFrom,
   conditionsOf,
   dayProperties,
+  freeName,
   daysFrom,
   hasDays,
   hasGroups,
@@ -45,12 +46,14 @@ import {
   layoutSet,
   newGroups,
   optionsOf,
+  parentProperties,
   propertiesOf,
   rowsOf,
   shownIn,
   sortsOf,
   stepName,
   titleNameOf,
+  underOf,
   untilOf,
   valueInColumn,
   valueOfNew,
@@ -76,17 +79,19 @@ import {
   type TreeMenuItem,
   type TreeMenuLine,
 } from "../shell/tree-menu.tsx";
-import { tellsWhereOneIs, viewMark } from "./at-view.ts";
+import { inView, tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { BrokenLines, useBroken } from "./broken-formula.tsx";
 import { makeRow, type OpenDatabase } from "./database-query.ts";
 import { dueDateChoices } from "./due-date.ts";
 import { useFindRows, useFoundRows, useTyped } from "./find-rows.tsx";
+import { canStartIn } from "./group-head.tsx";
 import { LayoutSign } from "./layout-signs.tsx";
 import { NewRowButton } from "./new-row-button.tsx";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { NothingToGoBy } from "./nothing-to-go-by.tsx";
 import { OneColumn } from "./one-column.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
+import { addProperty } from "./property-changes.ts";
 import { RenamesRows } from "./rename-row.tsx";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
@@ -99,9 +104,10 @@ import { pageLink } from "../shell/links.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { useNarrow } from "./use-narrow.ts";
 import { useRowOrder, type RowOrder } from "./use-row-order.ts";
-import { groupRowsAtOnce, useRowGroups } from "./use-row-groups.ts";
+import { groupRowsAtOnce, useRowGroups, type RowGroup } from "./use-row-groups.ts";
 import { useRowsInOrder } from "./use-rows-in-order.ts";
 import { useStayingRow } from "./use-staying-row.ts";
+import { useNesting, useSubItems } from "./use-sub-items.ts";
 import { TotalLines } from "./table-totals.tsx";
 import { useTotals } from "./use-totals.ts";
 import {
@@ -265,12 +271,20 @@ export function ViewFrame({
     staying,
     typed: typedRows,
   } = useStayingRow(fitting, all, view.id);
+  const nesting = useNesting({
+    viewId: view.id,
+    by: underOf(setup, view),
+    valuesOf,
+    allOpen: onPaper || isNarrowed,
+  });
+  const lines = nesting && !groupedBy ? nesting.nest(listed) : null;
+  /** Those that stand in no groups, as they are drawn. */
+  const standing = lines ? lines.map(({ row }) => row) : listed;
   // However many rows are typed one after the other, all of them show.
   const most = Math.max(useMost(view.id, atOnce), typedRows.length);
-  const rows = listed.slice(0, most);
+  const rows = standing.slice(0, most);
   const isSorted = sortsOf(setup, view).length > 0;
-  const next = listed[most]?.id ?? null;
-  const order = useRowOrder({ rows, next, sorted: isSorted, placed, across: isGallery });
+  const next = standing[most]?.id ?? null;
   const from = columnsFrom(setup, view);
   const by = isBoard ? from.by : null;
   const fromDays = daysFrom(setup, view);
@@ -329,12 +343,16 @@ export function ViewFrame({
     return value === undefined ? {} : { [groupedBy.by.id]: value };
   };
   const { naming, start } = useNaming(
-    async (title, pressed, { column, day, template = every ?? null, under }) => {
+    async (title, pressed, { column, day, parent, template = every ?? null, under }) => {
       const values = newValues(template);
       if (on && day) values[on.id] = day;
       const made = await makeRow(queryClient, page, title, {
         template,
-        values: { ...values, ...(column === undefined ? {} : heldIn(column)) },
+        values: {
+          ...values,
+          ...(column === undefined ? {} : heldIn(column)),
+          ...(nesting && parent !== undefined ? { [nesting.by.id]: [parent] } : {}),
+        },
         under,
       });
       // Whoever left it for something else is at that.
@@ -371,10 +389,20 @@ export function ViewFrame({
     staying,
     typed: typedRows,
     newIn: naming?.column,
+    nest: nesting?.nest ?? null,
   });
+  const sub = useSubItems({
+    nesting,
+    lines: groups ? groups.all.map((group) => group.lines) : [lines ?? []],
+    isSorted,
+    stay,
+  });
+  const order = useRowOrder({ rows, next, sorted: isSorted, placed, across: isGallery, sub });
   useRowsInOrder({
     view,
     listed,
+    drawn: standing,
+    nest: nesting?.nestToGoThrough ?? null,
     groups,
     columns: by ? columns : null,
     on,
@@ -394,13 +422,14 @@ export function ViewFrame({
       stay(id, to);
     },
     letGo,
+    sub: groups ? sub : null,
   });
   /** Has a new card start in this column, which folds open for it; where one shows, none is folded. */
-  const startIn = (column: string, at: HTMLElement, template?: Page | null) => {
+  const startIn = (column: string, at: HTMLElement, template?: Page | null, parent?: string) => {
     if (!(narrow && isBoard) && view.folded.some((id) => id === column)) {
       change({ folded: view.folded.filter((id) => id !== column) });
     }
-    start(at, { column, template });
+    start(at, { column, template, parent });
   };
 
   const colourOf = useMemo(() => {
@@ -434,7 +463,27 @@ export function ViewFrame({
   const mayStart = mayAdd && !keepsDailyNotes ? startIn : null;
   // Without rows there is nothing to add up.
   const shownTotals = fitting.length > 0 || unsure ? totals : { ...totals, all: [] };
-  const inGroups = { view, change, groups, moves, startIn: mayStart, totals: shownTotals };
+  /** For a row's "…" where the View shows sub-items. A new one stands in the same group. */
+  const subItemsOf = (row: Page, group?: RowGroup): TreeMenuItem[] => {
+    if (!sub) return [];
+    const mayHave = mayStart && (!group || (groups && canStartIn(groups, group)));
+    const startUnder = (parent: string) => {
+      const at = inView(`[data-row="${parent}"] [data-row-more]`)!;
+      if (group) startIn(group.id, at, undefined, parent);
+      else start(at, { parent });
+    };
+    return sub.itemsOf(row, mayHave ? startUnder : null, !group);
+  };
+  const inGroups = {
+    view,
+    change,
+    groups,
+    moves,
+    startIn: mayStart,
+    totals: shownTotals,
+    sub,
+    subItemsOf,
+  };
   const layouts: MenuOfChoices = {
     label: t("databases.view.layout"),
     choices: viewLayouts.map((layout) => ({
@@ -481,6 +530,42 @@ export function ViewFrame({
         ]
       : []),
   ];
+  const parents = parentProperties(setup, page.id);
+  const parentName = t("databases.view.parent");
+  const addParent = async () => {
+    const made = await addProperty(queryClient, page.id, {
+      name: freeName(parentName, setup),
+      type: "pages",
+      linksTo: page.id,
+      single: true,
+      // Where a row stands says it already.
+      view: undefined,
+    });
+    if (made) change({ under: made.property.id });
+  };
+  const subItems: MenuOfChoices = {
+    label: t("databases.view.subItems"),
+    choices: [
+      {
+        label: t("databases.view.noSubItems"),
+        picked: !nesting,
+        run: () => change({ under: null }),
+      },
+      ...parents.map((property) => ({
+        label: property.name,
+        picked: property.id === nesting?.by.id,
+        run: () => change({ under: property.id }),
+      })),
+      ...(parents.length === 0
+        ? [
+            {
+              label: t("databases.view.byNewProperty", { name: freeName(parentName, setup) }),
+              run: () => void addParent(),
+            },
+          ]
+        : []),
+    ],
+  };
   const { chart } = view;
   const drawnAs: TreeMenuLine[] = [
     {
@@ -652,6 +737,7 @@ export function ViewFrame({
               : []),
             ...(isChart ? drawnAs : []),
             ...(hasGroups(view.layout) && groupProperties(setup).length > 0 ? groupBy : []),
+            ...(inLines ? [subItems] : []),
             ...(hasTotals(view.layout)
               ? [{ label: t("databases.lines.totals"), run: () => setTotalsAt(more.current) }]
               : []),
@@ -929,7 +1015,7 @@ export function ViewFrame({
         {(isGallery || isFeed || (inLines && !groups)) && (
           <ShowMoreRows
             of={view.id}
-            hidden={listed.slice(most).map(({ id }) => id)}
+            hidden={standing.slice(most).map(({ id }) => id)}
             atOnce={atOnce}
             inLine={isList || isFeed}
           />
@@ -946,6 +1032,8 @@ interface Start {
   column?: string | undefined;
   /** On a calendar: the day it is made on, or null where a Formula gives its day. */
   day?: Day | null | undefined;
+  /** The row it is a sub-item of. */
+  parent?: string | undefined;
   /** The Template it starts from, or null for none; else what every row starts from. */
   template?: Page | null | undefined;
 }

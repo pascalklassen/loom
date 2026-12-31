@@ -4,8 +4,8 @@
 import type { PageGlance } from "@loom/contract";
 import type { Node } from "@tiptap/pm/model";
 import { attachmentOf } from "./attachment-blocks.ts";
-import { saysBreak } from "./line-break.ts";
-import { linkTargetOf, type NameOf } from "./links.ts";
+import { leafWords } from "./leaf-words.ts";
+import type { NameOf } from "./links.ts";
 
 /** More than any card has room for. */
 const mostLetters = 400;
@@ -21,10 +21,7 @@ export function glanceAt(doc: Node, nameOf: NameOf): Omit<PageGlance, "id"> {
   });
   // A file's name says little about the Page it is in.
   const words = doc
-    .textBetween(0, doc.content.size, "\n", (node) => {
-      const to = linkTargetOf(node);
-      return to ? nameOf(to) : saysBreak(node);
-    })
+    .textBetween(0, doc.content.size, "\n", (node) => leafWords(node, nameOf))
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "")

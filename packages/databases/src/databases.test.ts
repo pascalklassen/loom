@@ -388,6 +388,7 @@ test("a new Database has one table that shows its Properties", () => {
         wrapped: [],
         on: null,
         groups: null,
+        under: null,
         totals: [],
         chart: { kind: "bars", running: false },
         gallery: { size: "medium", preview: true },

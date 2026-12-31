@@ -7,6 +7,7 @@ import { Schema } from "@tiptap/pm/model";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import type { LinkTarget, PageSnapshot } from "@loom/contract";
 import {
+  dateValueIn,
   linkNode,
   linksIn,
   linkTargetOf,
@@ -248,6 +249,16 @@ export class PageWindow {
     const [at] = places;
     if (at === undefined) throw new Error("The Page has no such link");
     this.#state = this.state.apply(this.state.tr.delete(at, at + 1));
+    this.sync.typed();
+  }
+
+  /** Deletes the first Date in the text. */
+  eraseDate(): void {
+    const places: number[] = [];
+    this.state.doc.descendants((node, at) => {
+      if (dateValueIn(node) !== null) places.push(at);
+    });
+    this.#state = this.state.apply(this.state.tr.delete(places[0]!, places[0]! + 1));
     this.sync.typed();
   }
 

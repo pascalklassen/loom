@@ -89,3 +89,12 @@ export function dateOf({ from, at, to, until, remind }: DateSpan): string {
 export const firstDay = (value: unknown): string | null => spanOf(value)?.from ?? null;
 /** The last one, which is the same where it has no end. */
 export const lastDay = (value: unknown): string | null => spanOf(value)?.to ?? null;
+
+/** A Date in a Page's text as an agent reads and writes it, where a link has its address. */
+export const dateAddressOf = (value: string): string => `/dates/${value.replace(" -", "?remind=")}`;
+/** The value that such an address says; null for any other. */
+export function dateAt(address: string): string | null {
+  const [, said, remind] = /^\/dates\/([^?#\s]+)(?:\?remind=([^&#\s]+))?$/.exec(address) ?? [];
+  const span = spanOf(remind === undefined ? said : `${said} -${remind}`);
+  return span && dateOf(span);
+}

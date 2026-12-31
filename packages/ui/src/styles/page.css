@@ -122,17 +122,21 @@
 .page-text hr {
   height: 1.5rem;
   border: 0;
-  background-image: linear-gradient(var(--input), var(--input));
+  background-image: var(--rule-image, linear-gradient(var(--input), var(--input)));
   background-position: center;
-  background-size: 100% 1px;
-  background-repeat: no-repeat;
+  background-size: var(--rule-size, 100% 1px);
+  background-repeat: repeat-x;
 }
 
 /* -- a callout, and code: each drawn by a component (callout-view.tsx, code-view.tsx) */
 .page-text .callout {
   padding: 0.75rem 1rem 0.75rem 0.5rem;
+  border: solid var(--box-edge-color, transparent);
+  border-width: var(--box-edge-width, 0);
+  border-inline-start-width: var(--box-side-width, 0);
   border-radius: var(--radius-lg);
-  background-color: var(--card);
+  background-color: var(--box-fill, var(--card));
+  color: var(--box-words, var(--foreground));
 }
 /* The icon stands beside the middle of the first line. */
 .page-text .callout-icon {
@@ -762,6 +766,26 @@
   vertical-align: bottom;
 }
 
+/* -- a Date in a line (date-in-text.tsx): a quiet chip, which a press opens */
+.page-text .date-in-text {
+  padding: 0.0625rem 0.3125rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--chip);
+  box-decoration-break: clone;
+}
+.page-text .date-in-text [role="button"] {
+  cursor: pointer;
+}
+.page-text .date-in-text:has([role="button"]:hover, [aria-expanded="true"]) {
+  background-color: var(--accent);
+}
+.page-text .date-in-text [role="button"]:focus-visible {
+  outline: none;
+}
+:root[data-keyboard] .page-text .date-in-text:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+}
+
 /* One that asks first has no address of its own, which would show the hand. */
 .page-text a[data-asks-first] {
   cursor: pointer;
@@ -919,6 +943,13 @@ del.page-change + ins.page-change {
   background-color: var(--heading-band);
 }
 
+/* The names over the columns of a table. */
+[data-tables] .page-text th:where(:not(.database-block *)) {
+  border-bottom: var(--names-line);
+  background-color: var(--names-fill);
+  color: var(--names-color);
+}
+
 /* A card in another would be a box in a box: only the outer one is drawn. */
 [data-cards~="columns"] .page-text [data-column]:where(:not(.database-block *)),
 [data-cards~="folds"] .page-text .fold:not(.fold .fold),
@@ -957,4 +988,49 @@ del.page-change + ins.page-change {
 }
 [data-cards~="columns"] .page-text [data-column] > .database-block:last-child {
   margin-bottom: 0;
+}
+
+/*
+ * -- blocks that stand in a box together, drawn by a look of the Page's own
+ * (styled-view.ts): each part of it falls back to nothing, for a look the Page doesn't have.
+ */
+.page-text .styled {
+  padding: var(--box-room, 0px);
+  padding-inline: calc(var(--box-room, 0px) * 4 / 3);
+  border: solid var(--box-edge-color, transparent);
+  border-width: var(--box-edge-width, 0px);
+  border-inline-start-width: var(--box-side-width, 0px);
+  border-radius: var(--card-corners, var(--radius-lg));
+  background-color: var(--box-fill, transparent);
+  color: var(--box-words, var(--foreground));
+}
+.page-text .styled > .fold .fold-title {
+  color: var(--box-words, var(--strong));
+}
+.page-text .styled > * + * {
+  margin-top: 0.75rem;
+}
+.page-text .styled > :first-child {
+  margin-top: 0;
+}
+.page-text .styled > .database-block:last-child {
+  margin-bottom: 0;
+}
+/* Alone in a column it is as high as the one beside it, and takes the place of its card. */
+.page-text [data-column]:has(> .styled:only-child):where(:not(.database-block *)) {
+  padding: 0;
+  border: 0;
+}
+.page-text [data-column] > .styled:only-child {
+  height: 100%;
+}
+/* The figure that stands out, and the color of all of them (view-figures.tsx). */
+.figure-number {
+  color: var(--figure-color, var(--strong));
+}
+.figure-out {
+  background-color: var(--box-fill, transparent);
+}
+.figure-out .figure-number {
+  color: var(--box-words, var(--strong));
 }

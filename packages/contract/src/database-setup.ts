@@ -110,6 +110,17 @@ export const buttonSet = z.object({
 export type ButtonSet = z.infer<typeof buttonSet>;
 const buttonSets = z.array(buttonSet).max(maxSets);
 
+/** How many rules one Property can have. */
+export const maxRules = 50;
+/** What a row's other Properties are set to as this one becomes a value (`followingFrom` of `@loom/databases`). */
+export const rule = z.strictObject({
+  /** The id of a value of a Choice or a Status; of a Checkbox whether it is ticked. */
+  becomes: z.union([option.shape.id, z.boolean()]),
+  sets: buttonSets,
+});
+export type Rule = z.infer<typeof rule>;
+export const rules = z.array(rule).max(maxRules);
+
 /** How many reminders a Date can have. */
 export const maxReminders = 5;
 export const reminder = z.union([
@@ -178,6 +189,11 @@ export const property = z.object({
    */
   todayWhen: todayWhen.optional(),
   /**
+   * Of a Status, a Choice or a Checkbox: what Loom sets in the row as it becomes one of its
+   * values, one rule for each. What is gone by now is skipped, as with a Button.
+   */
+  rules: rules.optional(),
+  /**
    * The person rarely needs to see it: a row's own page has it folded away, and a new View
    * doesn't show it. The Views there are go by their own choice.
    */
@@ -200,6 +216,7 @@ export const propertyKind = property.pick({
   sets: true,
   remind: true,
   todayWhen: true,
+  rules: true,
 });
 export type PropertyKind = z.infer<typeof propertyKind>;
 
@@ -436,6 +453,11 @@ export const viewSettings = z.object({
   on: propertyId.nullable().default(null),
   /** What puts the rows of a table together, each group with totals of its own; what stands along a chart. */
   groups: viewGroups.nullable().default(null),
+  /**
+   * Of a table or a list: the Pages Property that says under which row of the same Database
+   * each one stands. It links to one Page at most.
+   */
+  under: propertyId.nullable().default(null),
   /** Of a chart: how it draws the totals of those groups. */
   chart: viewChart.default({ kind: "bars", running: false }),
   /** Of a gallery: how it draws its cards. */
@@ -637,6 +659,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "sets", buttonSets),
     setting("property", "remind", reminders),
     setting("property", "todayWhen", todayWhen.nullable()),
+    setting("property", "rules", rules),
     setting("property", "hidden", z.boolean()),
   ]),
   z.discriminatedUnion("field", [
@@ -660,6 +683,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("folded"),
     viewSetting("on"),
     viewSetting("groups"),
+    viewSetting("under"),
     viewSetting("chart"),
     viewSetting("gallery"),
     viewSetting("timeline"),

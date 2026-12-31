@@ -157,7 +157,7 @@ function WebLink({
     <span
       data-value={spot}
       data-typed=""
-      className="group/web flex min-w-0 items-center rounded-md hover:bg-accent"
+      className="group/web flex min-w-0 items-center in-data-wraps:items-start rounded-md hover:bg-accent"
     >
       <a
         {...isText}
@@ -165,7 +165,7 @@ function WebLink({
         target="_blank"
         rel="noreferrer"
         title={address}
-        className="flex min-h-7.5 min-w-0 items-center rounded-md px-2 text-link underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11"
+        className="flex min-h-7.5 min-w-0 items-center rounded-md px-2 text-link underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring in-data-wraps:items-start in-data-wraps:py-1.25 touch:min-h-11"
       >
         <span className={cn("truncate in-[td:not([data-set])]:max-w-48", wrapping, wideAsOneLine)}>
           {words}

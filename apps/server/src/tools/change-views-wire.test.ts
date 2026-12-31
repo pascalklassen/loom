@@ -956,3 +956,29 @@ test("Claude has a Custom block draw a View, and its Page knows which", async ()
   const harbor = await did(chat, "read", { page: page.pages![0]!.id });
   expect(harbor.text).toContain(`block: "${block}"`);
 });
+
+test("Claude shows rows as sub-items, each under the row it links to", async () => {
+  const { chat, databaseId, idOf, view, call, undo } = await yard("Keel");
+  await did(chat, "change_database", {
+    database: databaseId,
+    add: [{ name: "Part of", type: "pages", linksTo: databaseId, single: true }],
+  });
+  const { turn, made } = await turnOf(chat, [...call([{ view: "Table", under: "part of" }])]);
+  expect(made[0]!.change).toEqual({
+    type: "setup",
+    did: ["“Table” shows sub-items by Part of"],
+  });
+  await vi.waitFor(() => expect(view("Table")!.under).toBe(idOf("Part of")));
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain("Table: a table, each row under the one its Part of links to; all rows");
+
+  const no = async (views: Views) => refused(chat, ...call(views));
+  // It can link to any Page, and to several.
+  expect(await no([{ view: "Table", under: "Plans" }])).toContain("`linksTo` this same Database");
+  expect(await no([{ view: "Table", layout: "board", under: "Part of" }])).toContain(
+    "`under` is for a View",
+  );
+
+  await undo(turn);
+  await vi.waitFor(() => expect(view("Table")!.under).toBeNull());
+});

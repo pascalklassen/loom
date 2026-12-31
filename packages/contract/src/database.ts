@@ -31,6 +31,7 @@ import {
   viewLayout,
   viewSettings,
   reminders,
+  rules,
   todayWhen,
 } from "./database-setup.ts";
 import { dateValue } from "./date-value.ts";
@@ -147,6 +148,7 @@ export const viewPatch = z.object({
   folded: viewSettings.shape.folded.unwrap().optional(),
   on: viewSettings.shape.on.unwrap().optional(),
   groups: viewSettings.shape.groups.unwrap().optional(),
+  under: viewSettings.shape.under.unwrap().optional(),
   chart: viewSettings.shape.chart.unwrap().optional(),
   gallery: viewSettings.shape.gallery.unwrap().optional(),
   timeline: viewSettings.shape.timeline.unwrap().optional(),
@@ -222,7 +224,7 @@ export const databaseContract = defineContract({
    * Adds a Property after the others: called after its type without a name. It
    * shows in `view`, last, and in no View without one. A Status comes with a
    * value for each part, and every row has the first one from then on. A Formula
-   * needs its line, and only one that works is taken.
+   * needs its line, and only one that works is taken. `linksTo` and `single` are for Pages.
    */
   addProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -232,6 +234,8 @@ export const databaseContract = defineContract({
         type: propertyType,
         formula: formulaLine.optional(),
         sets: sets.optional(),
+        linksTo: pageId.optional(),
+        single: z.boolean().optional(),
         view: viewId.optional(),
       }),
     )
@@ -243,6 +247,7 @@ export const databaseContract = defineContract({
    * decimals or no bar. `formula` is a Formula's line as it is kept, with ids for names: one
    * that doesn't work is refused. `sets` is all that a Button sets, and `remind` are all the
    * reminders of a Date. `todayWhen` says when Loom puts today into one, null for never.
+   * `rules` are all that a Status, a Choice or a Checkbox sets as it becomes a value.
    * `hidden` folds it away on a row's own page.
    */
   changeProperty: procedure({ permission: "operate", callers: ["person"] })
@@ -260,6 +265,7 @@ export const databaseContract = defineContract({
         sets: sets.optional(),
         remind: reminders.optional(),
         todayWhen: todayWhen.nullable().optional(),
+        rules: rules.optional(),
         hidden: z.boolean().optional(),
       }),
     )

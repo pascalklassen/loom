@@ -117,6 +117,12 @@ export const columns = (...all: Block[][]): Block => ({
   type: "columns",
   content: all.map((content) => ({ type: "column", content })),
 });
+/** Blocks in a box with this look of their Page's. */
+export const inLook = (look: string, ...content: Block[]): Block => ({
+  type: "styled",
+  attrs: { look },
+  content,
+});
 /** Columns of these widths, in twelfths. */
 export const wideColumns = (widths: number[], ...all: Block[][]): Block => ({
   ...columns(...all),
@@ -134,6 +140,8 @@ export const website = (words: string, href: string): Block => ({
   marks: [{ type: "link", attrs: { href } }],
 });
 export const linkTo = (pageId: string): Block => ({ type: "pageLink", attrs: { id: pageId } });
+/** A Date in a line, by its value. */
+export const dated = (value: string): Block => ({ type: "date", attrs: { value } });
 /** A line of words that look different, and of links. */
 export const lineWith = (...parts: (string | Block)[]): Block => ({
   type: "paragraph",

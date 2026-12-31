@@ -27,6 +27,7 @@ import {
   type Node,
   type NodeViewRenderer,
 } from "@tiptap/core";
+import { boxStyle } from "@loom/ui/lib/page-look";
 import { ListKeymap } from "@tiptap/extension-list";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import type { Node as PageNode } from "@tiptap/pm/model";
@@ -43,6 +44,7 @@ import { CodeColours } from "./code-colours.ts";
 import { CodeEditing } from "./code-editing.ts";
 import { CodeView } from "./code-view.tsx";
 import { columnsView } from "./columns-view.ts";
+import { DateInTextView } from "./date-in-text.tsx";
 import { fetchingPictures } from "./fetching-pictures.ts";
 import { linesSaid } from "./lines-said.ts";
 import { LineBreaks } from "./line-breaks.ts";
@@ -53,6 +55,7 @@ import type { PagesAround } from "./linked-pages.ts";
 import { PageLinkView } from "./page-link-view.tsx";
 import { PhonePanel } from "./phone-panel.ts";
 import { SentBlocks } from "./sending-blocks.ts";
+import { styledView } from "./styled-view.ts";
 import { StillUnderPointer } from "./still-under-pointer.ts";
 import { SectionEditing } from "./section-editing.ts";
 import { PictureView } from "./picture-view.tsx";
@@ -107,12 +110,27 @@ const stopEvent = ({ event }: { event: Event }): boolean =>
 const stopsInView = ({ event }: { event: Event }): boolean =>
   !(event instanceof DragEvent && event.dataTransfer?.types.includes("Files"));
 
+/** On a link and a Date themselves the keys are theirs: `Enter` opens it. */
+const stopsKeys = ({ event }: { event: Event }): boolean => event instanceof KeyboardEvent;
+
+/** Every callout is a box, which the Page's style may say how to draw. */
+const calloutStyle = Object.entries(boxStyle("callouts"))
+  .map(([name, value]) => `${name}:${value}`)
+  .join(";");
+
 /** By the name of the block. */
 const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   taskItem: checklistItem,
-  callout: viewed(ReactNodeViewRenderer(CalloutView, { className: "callout" })),
+  callout: viewed(
+    ReactNodeViewRenderer(CalloutView, {
+      className: "callout",
+      attrs: { style: calloutStyle },
+    }),
+  ),
+  styled: viewed(styledView),
   codeBlock: viewed(ReactNodeViewRenderer(CodeView, { className: "code-block" })),
   table: viewed(tableView),
+  date: viewed(ReactNodeViewRenderer(DateInTextView, { as: "span", stopEvent: stopsKeys })),
   fold: viewed(foldView),
   foldTitle: viewed(foldTitleView),
   columns: viewed(columnsView),
@@ -204,8 +222,7 @@ const namedLink =
       addNodeView: () =>
         ReactNodeViewRenderer(PageLinkView, {
           as: "span",
-          // On the link itself the keys are the link's: `Enter` opens it.
-          stopEvent: ({ event }) => event instanceof KeyboardEvent,
+          stopEvent: stopsKeys,
         }),
       extendNodeSchema: ({ name }) =>
         name === link.name

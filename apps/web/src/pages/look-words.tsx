@@ -4,12 +4,16 @@
 import {
   partOf,
   wordedParts,
+  type BoxLook,
   type LoomToolInput,
   type PageCards,
   type PageColour,
+  type PageDividers,
+  type PageFigures,
   type PageHeadings,
   type PageLetters,
   type PageStyle,
+  type PageTables,
   type StylePart,
   type WordedPart,
 } from "@loom/contract";
@@ -59,10 +63,62 @@ const cardsSaid = ({ on, fill, edge, corners, spacing }: Partial<PageCards>): Sa
   ],
 });
 
+/** A colour that may be named: "main color", or a dot of its own. */
+const named = (colour: string | undefined): Said => {
+  if (colour === undefined) return { words: [] };
+  if (colour.startsWith("#")) return { colour, words: [] };
+  if (colour === "quiet") return { words: [t("pages.look.said.gray")] };
+  return { words: [t(`pages.look.said.headingColor.${colour as "theme" | "main"}`)] };
+};
+function boxSaid({ colour, fill, edge, words }: Partial<BoxLook>): Said {
+  const its = named(colour);
+  return {
+    ...its,
+    words: [
+      ...its.words,
+      fill && t(`pages.look.said.boxFill.${fill}`),
+      edge && edge !== "none"
+        ? edge === "side"
+          ? t("pages.look.said.side")
+          : t(`pages.look.said.edge.${edge}`)
+        : undefined,
+      words === "coloured" && t("pages.look.said.words"),
+    ],
+  };
+}
+function dividersSaid({ colour, line }: Partial<PageDividers>): Said {
+  const its = named(colour);
+  return { ...its, words: [...its.words, line && t(`pages.look.said.rule.${line}`)] };
+}
+function tablesSaid({ colour, fill, line }: Partial<PageTables>): Said {
+  const its = named(colour);
+  const how = [
+    fill && t(`pages.look.said.boxFill.${fill}`),
+    line && t(`pages.look.said.under.${line}`),
+  ];
+  return { ...its, words: [...its.words, ...how] };
+}
+function figuresSaid({ colour, standsOut }: Partial<PageFigures>): Said {
+  const its = named(colour);
+  const out = standsOut && t("pages.look.said.standsOut", { figure: standsOut });
+  return { ...its, words: [...its.words, out || undefined] };
+}
+/** Each by its name; null for one that is taken away. */
+const looksSaid = (looks: readonly (readonly [string, Partial<BoxLook> | null])[]): Said => ({
+  words: looks.map(([name, look]) => {
+    if (look === null) return t("pages.look.said.noLook", { name });
+    const { colour, words } = boxSaid(look);
+    const how = [colour, ...words].filter(Boolean).join(", ");
+    return how ? t("pages.look.said.look", { name, how }) : name;
+  }),
+});
+
 /** Of a part that is there, what is as the Theme has it goes without saying. */
 const unlessPlain = <Part extends object>(part: Part): Partial<Part> =>
   Object.fromEntries(
-    Object.entries(part).filter(([, value]) => !["theme", "normal", "none"].includes(value)),
+    Object.entries(part).filter(
+      ([, value]) => value !== null && !["theme", "normal", "none"].includes(value as string),
+    ),
   ) as Partial<Part>;
 
 function saidOf({ part, to }: StylePart): Said | null {
@@ -78,6 +134,16 @@ function saidOf({ part, to }: StylePart): Said | null {
       return headingsSaid(unlessPlain(to));
     case "cards":
       return cardsSaid(to);
+    case "callouts":
+      return boxSaid(to);
+    case "dividers":
+      return dividersSaid(to);
+    case "tables":
+      return tablesSaid(to);
+    case "figures":
+      return figuresSaid(unlessPlain(to));
+    case "looks":
+      return looksSaid(to.map(({ name, ...look }) => [name, look]));
   }
 }
 
@@ -88,22 +154,31 @@ const Words = ({ said: { colour, words } }: { said: Said }) => (
   </span>
 );
 
+const saysMore = ({ colour, words }: Said) => Boolean(colour || words.some(Boolean));
+
 /** The parts of a look that are there. */
 export const partsOf = (style: PageStyle | undefined): StylePart[] =>
   wordedParts.filter((part) => style?.[part]).map((part) => partOf(style, part));
 
 const nothing = (part: WordedPart) =>
-  t(part === "cards" ? "pages.look.noCards" : "pages.look.asTheme");
+  t(part === "cards" || part === "looks" ? "pages.look.noCards" : "pages.look.asTheme");
+
+/** Those of the looks that aren't in the other list as they are here. */
+const onlyIn = (is: StylePart, other: StylePart): StylePart => {
+  if (is.part !== "looks" || other.part !== "looks" || !is.to || !other.to) return is;
+  const same = new Set(other.to.map((look) => JSON.stringify(look)));
+  return { part: "looks", to: is.to.filter((look) => !same.has(JSON.stringify(look))) };
+};
 
 /** One part as it was and as it is; `was` is left out for a Page that is new. */
 export function ChangedLook({ was, is }: { was?: StylePart; is: StylePart }) {
   const { part } = is;
   if (part === "cover") return null;
-  const [before, now] = [was && saidOf(was), saidOf(is)];
+  const [before, now] = [was && saidOf(onlyIn(was, is)), saidOf(was ? onlyIn(is, was) : is)];
   return (
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-row">
       <span className="text-muted-foreground">{t(`pages.look.parts.${part}`)}</span>
-      {before && (
+      {before && saysMore(before) && (
         <del className="page-change">
           <Words said={before} />
         </del>
@@ -131,10 +206,18 @@ export function ChangedLooks({ was, is }: Record<"was" | "is", PageStyle | undef
 
 type AskedStyle = NonNullable<LoomToolInput<"edit">["edits"][number]["style"]>;
 
+type AskedBox = NonNullable<AskedStyle["callouts"]>;
+const asBox = ({ color, words, ...others }: AskedBox): Partial<BoxLook> => ({
+  ...others,
+  colour: color,
+  words: words === "colored" ? "coloured" : words,
+});
+
 /** What Claude asks to set, as it gives it: only that is said. */
 export function AskedLook({ style }: { style: AskedStyle | null }) {
   if (style === null) return <p>{t("chats.asked.withoutStyle")}</p>;
   const { color, tint, font, textSize, headings, cards } = style;
+  const { callouts, dividers, tables, figures, looks } = style;
   const asked: [WordedPart, Said | null | undefined][] = [
     [
       "colour",
@@ -143,6 +226,14 @@ export function AskedLook({ style }: { style: AskedStyle | null }) {
     ["letters", font || textSize ? lettersSaid({ font, size: textSize }) : undefined],
     ["headings", headings && headingsSaid({ ...headings, colour: headings.color })],
     ["cards", cards && cardsSaid(cards)],
+    ["callouts", callouts && boxSaid(asBox(callouts))],
+    ["dividers", dividers && dividersSaid({ ...dividers, colour: dividers.color })],
+    ["tables", tables && tablesSaid({ ...tables, colour: tables.color })],
+    ["figures", figures && figuresSaid({ ...figures, colour: figures.color })],
+    [
+      "looks",
+      looks && looksSaid(Object.entries(looks).map(([name, look]) => [name, look && asBox(look)])),
+    ],
   ];
   return asked.map(
     ([part, said]) =>

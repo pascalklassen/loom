@@ -8,6 +8,7 @@ import type { Page, PageAuthor, PageEdit } from "@loom/contract";
 import { linksIn, pagesLinkedIn } from "@loom/pages";
 import { pagesHeld, pagesWithValue } from "../databases/database-table.ts";
 import type { WriteTransaction } from "../db/database.ts";
+import { keepTextReminders } from "../reminders/text-reminders.ts";
 import { indexPage, indexValues, noteCover } from "../search/search-index.ts";
 import { authorColumns } from "./author-columns.ts";
 
@@ -104,6 +105,11 @@ function holdsOther(tx: WriteTransaction, pageId: string, edit: PageEdit): strin
   }
 }
 
+/** Keeps which of its Dates remind. */
+const keepReminders: SaveStep = (tx, { page, doc }) => {
+  if (doc) keepTextReminders(tx, page.id, doc);
+};
+
 /** Has Search find what it says now. Its title Search reads from the Page itself. */
 const indexText: SaveStep = (tx, { page, doc }) => {
   if (doc) indexPage(tx, page.id, doc);
@@ -129,6 +135,7 @@ const followHeld: SaveStep = (tx, { page, change: { edit } }) => {
 export const saveSteps: readonly SaveStep[] = [
   keepChange,
   keepLinks,
+  keepReminders,
   indexText,
   holdCover,
   followHeld,

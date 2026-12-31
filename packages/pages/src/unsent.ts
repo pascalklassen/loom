@@ -3,6 +3,7 @@
 // to copy where that can't be. All of it is JSON.
 
 import type { PageChange } from "@loom/contract";
+import { dateInWords } from "@loom/databases";
 import type { Node } from "@tiptap/pm/model";
 import { EditorState, type Transaction } from "@tiptap/pm/state";
 import { Mapping, Step } from "@tiptap/pm/transform";
@@ -18,6 +19,7 @@ import {
   type PageMigration,
 } from "./format.ts";
 import { attachmentOf, type FileAttrs, type PictureAttrs } from "./attachment-blocks.ts";
+import { dateValueOf } from "./dates-in-text.ts";
 import { markedChanges } from "./marked-changes.ts";
 import { linkedBy, type NameOf } from "./links.ts";
 import { receive } from "./receive.ts";
@@ -293,7 +295,9 @@ function linesOf(node: Block, nameOf: NameOf): string[] {
   const inside = node.content ?? [];
   const words = inside.map(({ type, text, attrs }) => {
     const to = linkedBy(type, attrs);
-    return to ? nameOf(to) : type === "hardBreak" ? "\n" : text;
+    if (to) return nameOf(to);
+    const date = dateValueOf(type, attrs);
+    return date === null ? (type === "hardBreak" ? "\n" : text) : dateInWords(date);
   });
   if (words.some((each) => each !== undefined)) return [words.join("")];
   return inside.flatMap((each) => linesOf(each, nameOf));

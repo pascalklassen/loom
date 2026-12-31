@@ -12,6 +12,7 @@ import {
   type StoredValue,
   type StyleEdit,
   type ToolPageChange,
+  withStylePart,
 } from "@loom/contract";
 import { oneCalled, propertiesOf, sameValue } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
@@ -33,7 +34,7 @@ import {
   knownValues,
   linksSeen,
   setupAround,
-  todayTold,
+  followsTold,
   valuesGiven,
   valuesInLine,
 } from "./row-values.ts";
@@ -48,7 +49,8 @@ import {
   type Done,
   type SessionTools,
 } from "./session-tools.ts";
-import { partsFrom, styleForAgent } from "./page-look.ts";
+import { lookFirst } from "./look-at-page.ts";
+import { looksMissing, partsFrom, styleForAgent } from "./page-look.ts";
 import { titleTold } from "./template-titles.ts";
 import { aboutViews, areOfView, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
@@ -100,7 +102,8 @@ export function editTool(tools: SessionTools): AgentTool {
       for (const [pageId, knows] of learnt) known.set(pageId, knows);
       wroteOn([...learnt.keys()]);
       await rememberLines(tools, before);
-      return answered("Changed.", done, sight.pages());
+      const restyled = edits.some(({ cover, style }) => cover || style);
+      return answered(`Changed.${restyled ? lookFirst(tools) : ""}`, done, sight.pages());
     },
   });
 }
@@ -207,11 +210,13 @@ function edit(
       change.cover = { from: was, to: cover };
     }
   }
+  let looks = page.style;
   if (style !== undefined) {
     const changed = partsFrom(style, page.style).flatMap((to) => {
       const before = partOf(page.style, to.part);
       if (isDeepStrictEqual(to, before)) return [];
       pages.setStyle(page.id, to);
+      looks = withStylePart(looks, to);
       return { type: "style", ...to, before: before.to } as StyleEdit;
     });
     if (changed.length > 0) change.style = changed;
@@ -242,7 +247,7 @@ function edit(
     }
     // Those it gives as they are already count as given too, so none of them follows.
     const follows = pages.giveValues(page.id, next);
-    days = todayTold(setup, follows);
+    days = followsTold(setup, follows, today());
     for (const [id, day] of Object.entries(follows)) {
       const property = propertiesOf(setup).find((each) => each.id === id)!;
       valuesKnown.set(id, day);
@@ -269,6 +274,7 @@ function edit(
     text = did.text;
     if (did.steps.length > 0) change.passages.push({ before: did.before, after: did.came });
   }
+  days = [days, looksMissing(now, looks)].filter(Boolean).join(". ");
   return { change, knows: { ...knows, title, text, values: valuesKnown }, days };
 }
 

@@ -3,11 +3,13 @@
 // inside this one.
 
 import { t } from "@loom/language";
-import { nameOfFile, pageTitle, workspaceStateFacts, type Page } from "@loom/contract";
+import { nameOfFile, pageTitle, spanOf, workspaceStateFacts, type Page } from "@loom/contract";
+import { dayInWords, type DateChoice } from "@loom/databases";
 import { Withheld } from "@loom/ui/components/withheld";
 import { useEditorState, type Editor } from "@tiptap/react";
-import { Plus } from "lucide-react";
+import { Bell, CalendarDays, Plus } from "lucide-react";
 import type { RefObject } from "react";
+import { useToday } from "../databases/database-query.ts";
 import { FolderPath } from "../files/folder-path.tsx";
 import { checkoutOf, useFileTree } from "../files/files-query.ts";
 import { workspaceStateLabel } from "../workspaces/workspace-summary.ts";
@@ -42,10 +44,12 @@ export function LinkList({
 }) {
   const linking = useEditorState({ editor, selector: (now) => linkingIn(now.editor.state) });
   const linkable = useLinkable();
+  // Known by the time "@" is typed, as the editor asks for it too.
+  const today = useToday();
   const place = linking && checkoutOfPage(pageId, linkable);
   const files = useFileTree(place && checkoutOf(place)).data;
   if (!linking) return null;
-  const choices = linkChoices(linkable, files?.paths, pageId, linking.words);
+  const choices = linkChoices(linkable, files?.paths, pageId, linking.words, today);
   const here = linkable.pages?.find(({ id }) => id === pageId)?.projectId;
   /** Of another Project it says which, or that it is across all of them. */
   const projectOf = ({ projectId }: InProject) => {
@@ -91,6 +95,19 @@ export function LinkList({
   );
 }
 
+/** A day by its name, with the whole of it at the end. */
+function ADate({ value, name }: DateChoice) {
+  const { from, remind } = spanOf(value)!;
+  const Sign = remind ? Bell : CalendarDays;
+  return (
+    <>
+      <Sign aria-hidden />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <Aside>{dayInWords(from)}</Aside>
+    </>
+  );
+}
+
 type InProject = { projectId: string | null };
 
 /** What is there already: its sign, its name, and at the end what tells it from others. */
@@ -100,6 +117,7 @@ function Existing({
 }: Exclude<LinkChoice, { kind: "new" }> & {
   in: (thing: InProject) => string | undefined;
 }) {
+  if (choice.kind === "date") return <ADate {...choice.date} />;
   const row = (name: string, aside: string | undefined, sign?: Pick<Page, "icon" | "database">) => (
     <>
       <LinkSign kind={choice.kind} {...sign} />

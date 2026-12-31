@@ -6,7 +6,7 @@
 export {
   anotherType,
   broughtBack,
-  buttonsPutRight,
+  setsPutRight,
   converted,
   fitOf,
   kindAgain,
@@ -71,6 +71,7 @@ export {
 export { asLine, fits, sameValue, type Condition } from "./conditions.ts";
 export { misfitsCounted, rowsCounted, whatComes, withCommas } from "./import-words.ts";
 export { oneCalled, sameName, typeName } from "@loom/formula";
+export { datesFor, type DateChoice } from "./date-choices.ts";
 export {
   anHourLong,
   clockInWords,
@@ -144,6 +145,7 @@ export {
 export { blockRows } from "./block-rows.ts";
 export { blockValues, readsElsewhere } from "./block-changes.ts";
 export { addsUp, hasDays, hasGroups, hasTotals, isInLines } from "./layout-kinds.ts";
+export { isUnder, nested, parentIn, parentProperties, underOf, type Nested } from "./sub-items.ts";
 export { tilesOf, viewsForTiles } from "./dashboards.ts";
 export { layoutSet, rowsAsDrawn, toldIn } from "./layouts.ts";
 export { fromLooms, loomTemplateNamed, loomTemplates } from "./loom-templates.ts";
@@ -198,6 +200,7 @@ export {
   isDone,
   mayBeDue,
   momentsOf,
+  dueAt,
   remindedInWords,
   sameReminder,
   tidyReminders,
@@ -206,6 +209,15 @@ export {
   type DueReminder,
   type Moment,
 } from "./reminders.ts";
+export {
+  becomesInWords,
+  followingFrom,
+  rulesInWords,
+  ruleTrouble,
+  setByRules,
+  takesRules,
+  tidyRules,
+} from "./rules.ts";
 export {
   aheads,
   broughtInLine,

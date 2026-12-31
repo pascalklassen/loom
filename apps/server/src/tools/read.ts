@@ -22,6 +22,7 @@ import { asContent, linkToPage, titleIn } from "./content.ts";
 import { coverForAgent } from "./cover.ts";
 import { styleForAgent } from "./page-look.ts";
 import { lookAtBlock } from "./look-at-block.ts";
+import { lookAtPage } from "./look-at-page.ts";
 import type { Places } from "./place.ts";
 import { readAttachment } from "./read-attachment.ts";
 import {
@@ -55,7 +56,7 @@ export function readTool(
     | "texts"
     | "message"
     | "today"
-    | "drawBlock"
+    | "pictures"
   >,
 ): AgentTool {
   const { sight, pages, databases, places, known } = tools;
@@ -71,7 +72,7 @@ export function readTool(
         return readAttachment(tools, { of: tools.message, attachment, part });
       }
       const asked = sight.page(address);
-      if (look) return lookAtBlock(asked, tools);
+      if (look) return asked.block ? lookAtBlock(asked, tools) : lookAtPage(asked, tools, part);
       const before = textOf(pages, asked.id);
       if (attachment !== undefined) {
         return readAttachment(tools, { of: { page: asked, doc: before }, attachment, part });

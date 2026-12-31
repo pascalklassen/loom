@@ -29,7 +29,8 @@ const pages = [
 const titles = (choices: readonly { kind: string; page?: Page }[] | null) =>
   (choices ?? []).flatMap((choice) => choice.page?.title ?? []);
 const linkable = { pages, trash: [], projects: [], workspaces: [], sessions: [] };
-const linked = (from: Page) => titles(linkChoices(linkable, undefined, from.id, "release"));
+const linked = (from: Page) =>
+  titles(linkChoices(linkable, undefined, from.id, "release", undefined));
 const viewed = (from: Page) =>
   titles(
     viewChoices(

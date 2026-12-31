@@ -125,14 +125,15 @@ test("a real Chat finds a Page and reads it, without asking", async () => {
       "live-pages",
       "Find my Page about the harbour with Loom's find tool, then read it with Loom's read tool. Reply with the password in it, and a link to the Page.",
     );
-    // Both lines, with nothing to answer before them: "Ask" is the mode a chat starts in.
     const chat = transcript(window);
-    await expect(chat.getByText("Searched Pages for").first()).toBeVisible({ timeout: 120_000 });
-    await expect(chat.locator('[data-tool="mcp__loom__read"]').first()).toHaveText("ReadHarbour", {
-      timeout: 120_000,
-    });
+    await expect(chat).toContainText("HERRING", { timeout: 120_000 });
     await expect(chatState(window)).toHaveText("Idle", { timeout: 120_000 });
-    await expect(chat).toContainText("HERRING");
+    // Both steps, with nothing to answer before them: "Ask" is the mode a chat starts in.
+    // They are behind one line, unless Claude said something between them.
+    const lines = chat.locator("[data-from]:not(:has([data-row])) button[aria-expanded=false]");
+    while ((await lines.count()) > 0) await lines.first().click();
+    await expect(chat.getByText("Searched Pages for").first()).toBeVisible();
+    await expect(chat.locator('[data-tool="mcp__loom__read"]').first()).toHaveText("ReadHarbour");
     await expect(chat.locator(':not([data-tool]) > p a[href^="/pages/"]').first()).toBeVisible();
     await expect(waitingCard(window, "Approval")).toHaveCount(0);
   } finally {

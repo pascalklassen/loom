@@ -421,6 +421,30 @@ export const InAPlan = meta.story({
   },
 });
 
+const thinking = chatsInStates.manySteps.session;
+
+/** What Claude thought is found too, though it is folded away twice: both open to show the match. */
+export const InAThought = meta.story({
+  render: () => (
+    <main className="h-svh">
+      <ThreadView sessionId={thinking.id} checkout={null} />
+    </main>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const transcript = await transcriptIn(canvas);
+    await find(userEvent);
+    await userEvent.keyboard("retry belongs");
+    await says("1 of 2");
+    await waitFor(() => expect(marks("find-current")).toEqual(["retry"]));
+    await isInSight(transcript);
+    // Of the two stretches only the one with the match opened.
+    await expect(within(transcript).getByRole("button", { name: /1 failed$/ })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  },
+});
+
 /** Opens it from the "…", as a phone does, with the field ready to type in. */
 async function findFromTheMenu(
   canvas: Canvas,

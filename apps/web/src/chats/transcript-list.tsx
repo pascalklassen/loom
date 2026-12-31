@@ -1,8 +1,8 @@
-// The Transcript as a virtualized list (@tanstack/react-virtual). It reads only
-// the row order, so it re-renders when a row is added, not while one streams;
-// each row reads its own key. While the person is at the bottom, the list
-// follows new text down, but not what they fold open: that stays under the
-// pointer.
+// The Transcript as a virtualized list (@tanstack/react-virtual) of its blocks: a row
+// each, or a stretch of Claude's steps (steps.ts). It reads only the order, so it
+// re-renders when a row is added, not while one streams; each row reads its own key.
+// While the person is at the bottom, the list follows new text down, but not what they
+// fold open: that stays under the pointer.
 
 import { passageIn } from "@loom/contract";
 import { t } from "@loom/language";
@@ -17,10 +17,12 @@ import { ChatColumn } from "./chat-column.tsx";
 import { chatToFind } from "./chat-find.ts";
 import { FoldsContext, type Folds } from "./folds.ts";
 import { indexedText } from "./message-text.ts";
+import { StepStretch } from "./step-stretch.tsx";
 import { TranscriptRowView } from "./transcript-rows.tsx";
 import {
   TranscriptStoreContext,
   useChatSession,
+  useTranscriptBlocks,
   useTranscriptOrder,
   useTranscriptRow,
 } from "./transcript-store.ts";
@@ -49,6 +51,8 @@ export function TranscriptList({
   // React Compiler would memoize calls on it.
   "use no memo";
   const order = useTranscriptOrder(sessionId);
+  const blocks = useTranscriptBlocks(sessionId);
+  const working = useChatSession(sessionId)?.state === "working";
   const scrollRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
@@ -63,15 +67,18 @@ export function TranscriptList({
     [],
   );
 
+  /** Which block a row is drawn in, or -1. */
+  const blockOf = (rowId: string) => blocks.findIndex(({ rows }) => rows.includes(rowId));
+
   const [markedRow, setMarkedRow] = useState<string | null>(null);
   const virtualizer = useVirtualizer({
-    count: order.length,
+    count: blocks.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => 48,
-    getItemKey: (index) => order[index] ?? index,
+    getItemKey: (index) => blocks[index]?.id ?? index,
     overscan: 6,
     rangeExtractor: (range) => {
-      const marked = markedRow === null ? -1 : order.indexOf(markedRow);
+      const marked = markedRow === null ? -1 : blockOf(markedRow);
       const drawn = defaultRangeExtractor(range);
       return marked === -1 || drawn.includes(marked)
         ? drawn
@@ -90,14 +97,25 @@ export function TranscriptList({
           sessionId,
           scroller: scrollRef.current!,
           cards,
-          drawRow: (index, isDrawn) => {
+          drawRow: (rowId, isDrawn) => {
             atBottom.current = false;
-            const start = isDrawn ? undefined : virtualizer.getOffsetForIndex(index, "start")?.[0];
+            if (isDrawn) return;
+            const drawnIn = store.blocks(sessionId);
+            const index = drawnIn.findIndex(({ rows }) => rows.includes(rowId));
+            const block = drawnIn[index];
+            if (!block) return;
+            const folded = scrollRef.current!.querySelector(`[data-index="${index}"]`);
+            if (folded) {
+              folded.querySelector<HTMLElement>("button[aria-expanded=false]")?.click();
+              return;
+            }
+            if (block.steps) folds.open.add(block.id);
+            const start = virtualizer.getOffsetForIndex(index, "start")?.[0];
             if (start !== undefined) scrollRef.current!.scrollTop = start;
           },
         }),
     }),
-    [store, sessionId, virtualizer],
+    [store, sessionId, virtualizer, folds],
   );
 
   // Follow the text down while the person is at the bottom.
@@ -139,7 +157,10 @@ export function TranscriptList({
     }
     atBottom.current = false;
     setMarkedRow(rowId);
-    virtualizer.scrollToIndex(order.indexOf(rowId), { align: "center" });
+    virtualizer.scrollToIndex(
+      store.blocks(sessionId).findIndex(({ rows }) => rows.includes(rowId)),
+      { align: "center" },
+    );
     // Once the rows around it are measured and it has its place.
     return afterFrames(3, () => {
       const scroller = scrollRef.current;
@@ -167,20 +188,33 @@ export function TranscriptList({
         <div className="-mr-(--scrollbar)">
           <ChatColumn ref={innerRef} className="py-4">
             <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-              {virtualizer.getVirtualItems().map((item) => (
-                <div
-                  key={item.key}
-                  ref={virtualizer.measureElement}
-                  data-index={item.index}
-                  data-row={order[item.index]}
-                  className="absolute top-0 left-0 flex w-full flex-col"
-                  style={{ transform: `translateY(${item.start}px)` }}
-                >
-                  <TranscriptRowView sessionId={sessionId} rowId={order[item.index]!} />
-                </div>
-              ))}
+              {virtualizer.getVirtualItems().map((item) => {
+                const block = blocks[item.index]!;
+                return (
+                  <div
+                    key={item.key}
+                    ref={virtualizer.measureElement}
+                    data-index={item.index}
+                    {...(block.steps ? { "data-from": block.rows[0] } : { "data-row": block.id })}
+                    className="absolute top-0 left-0 flex w-full flex-col"
+                    style={{ transform: `translateY(${item.start}px)` }}
+                  >
+                    {block.steps ? (
+                      <StepStretch
+                        sessionId={sessionId}
+                        block={block}
+                        live={working && item.index === blocks.length - 1}
+                      />
+                    ) : (
+                      <TranscriptRowView sessionId={sessionId} rowId={block.id} />
+                    )}
+                  </div>
+                );
+              })}
             </div>
-            <Working sessionId={sessionId} lastRowId={lastRowId} />
+            {working && !blocks.at(-1)?.steps && (
+              <Working sessionId={sessionId} lastRowId={lastRowId} />
+            )}
           </ChatColumn>
         </div>
       </FoldsContext>
@@ -197,13 +231,12 @@ function afterFrames(count: number, run: () => void): () => void {
   return () => cancelAnimationFrame(frame);
 }
 
-/** Says that Claude works while nothing above it does: before its first words, and between steps. */
+/** Says that Claude works while nothing above it does, as before its first words. A step's line says it itself. */
 function Working({ sessionId, lastRowId }: { sessionId: string; lastRowId: string }) {
-  const working = useChatSession(sessionId)?.state === "working";
   const last = useTranscriptRow(sessionId, lastRowId);
   const shows =
     (last?.kind === "text" && last.streaming) || (last?.kind === "tool" && !last.result);
-  if (!working || shows) return null;
+  if (shows) return null;
   return (
     <p className="flex min-h-7 items-center gap-2 text-row text-muted-foreground">
       <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin" />

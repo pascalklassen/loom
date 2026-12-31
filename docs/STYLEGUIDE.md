@@ -1006,6 +1006,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   their words (`WaitArrows`). It is `destructive` where that one begins too early, and its line says so in words. The
   dot that shows after a bar under the pointer is dragged onto the row that is to wait for it.
   A line says how many rows moved along with one, with Undo.
+- "Add sprints" stands in the "…" of a View of Tasks until there are any. Its panel
+  (`AddSprintsPanel`) asks for the length and the weekday, and says the days of the first one before anything is
+  made. After that the same place has "Move 3 open Tasks to the current sprint", or to the next, only
+  while there are such Tasks. Which sprint is the current one shows by a filter, and by no mark of its own.
 - A feed is its rows one under the other between hairlines, as wide as a Page's text: the title
   in `text-workspace-title`, the values under it, then the beginning of the Page as that
   draws it, in a message's size (`MarkedText` with `isCompact`). "Read on" stands there when the Page has more.

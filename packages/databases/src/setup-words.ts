@@ -200,6 +200,10 @@ export function setupInWords(
           return edit.to === null
             ? t("databases.did.linksToAny", { property })
             : t("databases.did.linksTo", { property, database: titleOf(edit.to) });
+        case "sprints":
+          return t(edit.to === null ? "databases.did.noSprints" : "databases.did.sprints", {
+            property,
+          });
         case "single":
           return t(edit.to ? "databases.did.linksToOne" : "databases.did.linksToSeveral", {
             property,

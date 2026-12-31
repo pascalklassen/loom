@@ -3,7 +3,7 @@
 // Database can show the other side of it, which rows link to its own, in a Property there.
 
 import { pagesInReachOf, pageTitle, rowsIn, type Page, type Property } from "@loom/contract";
-import { limitTrouble, listIn, otherSidesOf } from "@loom/databases";
+import { limitTrouble, listIn, otherSidesOf, propertiesOf } from "@loom/databases";
 import { t } from "@loom/language";
 import { Checkbox } from "@loom/ui/components/checkbox";
 import { Switch } from "@loom/ui/components/switch";
@@ -92,7 +92,12 @@ export function PagesSetup({
       </Checkbox>
       {troubleOf("single")}
       {linksTo !== undefined && (
-        <ShowThere key={linksTo} databaseId={databaseId} property={property} home={linksTo} />
+        <>
+          <ShowThere key={linksTo} databaseId={databaseId} property={property} home={linksTo} />
+          {linksTo !== databaseId && (
+            <AreSprints databaseId={databaseId} property={property} home={linksTo} />
+          )}
+        </>
       )}
     </div>
   );
@@ -142,6 +147,51 @@ function ShowThere({
         ? t("databases.setup.showOtherWay")
         : t("databases.setup.showThere", { database: nameOf(home) })}
     </Switch>
+  );
+}
+
+/** Whether the rows that it links to are sprints, and by which of their Dates (docs/adr/0025). */
+function AreSprints({
+  databaseId,
+  property,
+  home,
+}: {
+  databaseId: string;
+  property: Property;
+  home: string;
+}) {
+  const queryClient = useQueryClient();
+  const { data: databases = [] } = useQuery(databasesQuery);
+  const there = databases.find(({ id }) => id === home);
+  const dates = there ? propertiesOf(there).filter(({ type }) => type === "date") : [];
+  const by = dates.find(({ id }) => id === property.sprints);
+  if (dates.length === 0) return null;
+  const set = (sprints: string | null) =>
+    void changeProperty(queryClient, databaseId, property, { sprints });
+  return (
+    <>
+      <Switch
+        className="mx-1"
+        checked={by !== undefined}
+        onCheckedChange={(on) => set(on ? dates[0]!.id : null)}
+      >
+        {t("databases.sprints.isSprints")}
+      </Switch>
+      {by && dates.length > 1 && (
+        <div className="flex min-h-row items-center gap-2 px-1">
+          <span className="shrink-0 text-muted-foreground">
+            {t("databases.sprints.isSprintsBy")}
+          </span>
+          <Picker
+            label={t("databases.sprints.isSprintsBy")}
+            size="default"
+            now={by.id}
+            choices={dates.map(({ id, name }) => ({ id, name }))}
+            onPick={set}
+          />
+        </div>
+      )}
+    </>
   );
 }
 

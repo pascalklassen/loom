@@ -235,6 +235,9 @@ const colourOfOption = optionColour.describe(
 );
 const onlyFrom = pageAddress("For Pages: links lead only to the rows of this Database");
 const single = z.boolean().describe("For Pages: a row links to one Page at most.");
+const sprintDates = propertyName.describe(
+  "For Pages with `linksTo`: the Date there that says from when to when each of its rows is. These count as sprints then, and a View can ask for the current, the next and the last one.",
+);
 const look = numberLook.describe(
   "For a Number, or a Formula that gives one: how it is shown. It is kept as the plain number: 15% is 0.15, or “15%” in words.",
 );
@@ -337,6 +340,7 @@ const newProperty = z.strictObject({
     ),
   linksTo: onlyFrom.optional(),
   single: single.optional(),
+  sprintsBy: sprintDates.optional(),
   otherSideOf: propertyName
     .optional()
     .describe(
@@ -367,7 +371,7 @@ const askedCondition = z.strictObject({
   test: conditionTest
     .exclude(["this-page"])
     .describe(
-      "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days, weeks, months and the year are for a Date and counted from the day it is, “on”, “before” and “after” for a Date too, with `day`, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, “less-than”, “more-than” and “exactly” for a Number, with `number`, and “contains” and “lacks” for a Text, a Web address or the title, with `words`. A Formula is asked what the type it gives is asked.",
+      "“is” and “not” are for a Choice, Tags or a Status, and need `value` or `part`; “not” takes empty ones too. The days, weeks, months and the year are for a Date and counted from the day it is, “on”, “before” and “after” for a Date too, with `day`, “ticked” and “unticked” for a Checkbox, “empty” and “filled” for any type but a Checkbox and a Status, “current-sprint”, “next-sprint” and “last-sprint” for a Pages Property that links to sprints, “less-than”, “more-than” and “exactly” for a Number, with `number`, and “contains” and “lacks” for a Text, a Web address or the title, with `words`. A Formula is asked what the type it gives is asked.",
     ),
   value: optionName.optional().describe("The name of one of the Property's values."),
   part: statusPart
@@ -974,6 +978,10 @@ export const loomToolInputs = {
             .describe(`${filledByClaude.description} Null has Claude stop, and values stay.`),
           linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
           single: single.optional(),
+          sprintsBy: sprintDates
+            .nullable()
+            .optional()
+            .describe(`${sprintDates.description} Null for no sprints.`),
           hidden: hidden.optional(),
           choices: z
             .array(

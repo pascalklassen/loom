@@ -75,6 +75,7 @@ import {
   restoreProperty,
   takeBack,
 } from "./database-answers.ts";
+import { addSprints } from "./sprint-answers.ts";
 import {
   createPage,
   duplicate,
@@ -323,6 +324,7 @@ const answers = new Map<string, Answer>(
       [orpc.database.press.mutationKey(), press],
       [orpc.database.setDueDate.mutationKey(), () => ({ changes: [12] })],
       [orpc.database.setWaits.mutationKey(), () => ({ changes: [19] })],
+      [orpc.database.addSprints.mutationKey(), addSprints],
       [orpc.database.renameTitle.mutationKey(), () => ({ changes: [13] })],
       [
         orpc.database.addView.mutationKey(),

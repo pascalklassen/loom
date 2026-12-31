@@ -60,6 +60,7 @@ import {
   propertyNamed,
   rulesGiven,
   setsGiven,
+  sprintDateNamed,
   todayWhenGiven,
   onlyFills,
   setupSeen,
@@ -374,6 +375,7 @@ function changeProperty(
     emptying = 0,
     delete: goes,
     linksTo,
+    sprintsBy,
     choices = [],
     formula: line,
     sets: asked,
@@ -402,6 +404,13 @@ function changeProperty(
     });
   }
   const to = linksTo ? databaseSeen(linksTo, sight).id : linksTo;
+  const sprints = sprintsBy
+    ? sprintDateNamed(
+        sprintsBy,
+        to === undefined ? told.property(id).linksTo : (to ?? undefined),
+        databases.everyOne(sight.seeing(), databaseId),
+      )
+    : sprintsBy;
   const formula =
     line === undefined
       ? undefined
@@ -428,7 +437,7 @@ function changeProperty(
   if (filledByClaude != null && !takesFill(typed)) throw new ToolRefusal(`${onlyFills}.`);
   const fill = filledByClaude == null ? filledByClaude : { ask: filledByClaude };
   told.run(() => {
-    const kept = { linksTo: to, ...settings, formula, sets, todayWhen, rules, fill };
+    const kept = { linksTo: to, sprints, ...settings, formula, sets, todayWhen, rules, fill };
     changeSettings(pages, databaseId, id, kept);
     const now = databases.gives(databaseId, pages.setup(databaseId)).properties;
     const gives = shownType(now.find((each) => each.id === id)!);

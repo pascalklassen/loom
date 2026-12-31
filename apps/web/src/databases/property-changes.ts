@@ -202,6 +202,7 @@ interface PropertyChange {
   name?: string;
   linksTo?: string | null;
   single?: boolean;
+  sprints?: string | null;
   look?: NumberLook | null;
   decimals?: number | null;
   bar?: number | null;

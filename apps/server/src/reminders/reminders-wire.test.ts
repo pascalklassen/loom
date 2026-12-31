@@ -226,6 +226,56 @@ test("a reminder or a day that is set up after its time says nothing", async () 
   await vi.waitFor(() => expect(titles()).toEqual(["Today: Books"]));
 });
 
+test("a Date with a time is reminded of by minutes before it, anew once it is later", async () => {
+  const { row, move } = await loans({ minutes: 30 });
+  const dentist = await row("Dentist", "2027-01-10T14:30/2027-01-10T15:30");
+  await row("A whole day", "2027-01-10");
+  await server.setClock(at("2027-01-10T13:59"));
+  expect(titles()).toEqual([]);
+  await server.setClock(at("2027-01-10T14:00"));
+  await vi.waitFor(() => expect(titles()).toEqual(["Today, 14:30: Dentist"]));
+  expect((await open())[0]!.rows).toEqual([{ id: dentist.id, title: "Dentist", at: "14:30" }]);
+
+  await move(dentist, "2027-01-10T16:00");
+  await vi.waitFor(async () => expect((await open())[0]!.rows[0]!.at).toBe("16:00"));
+  await server.setClock(at("2027-01-10T15:30"));
+  await vi.waitFor(() =>
+    expect(titles()).toEqual(["Today, 14:30: Dentist", "Today, 16:00: Dentist"]),
+  );
+});
+
+test("one Date reminds by itself, also where its Property reminds of nothing", async () => {
+  const { row, done, move } = await loans();
+  await row("Tomorrow's trip", "2027-01-11 -1dT18:00");
+  const call = await row("Call", "2027-01-10");
+  await row("Never", "2027-01-10T12:00");
+  await row("As a Template", "2027-01-10T12:00 -30m", { template: true });
+  // Set within the minute in which nothing was looked for yet.
+  await move(call, "2027-01-10T09:00 -60m");
+  await move(call, "2027-01-10T09:00 -10m");
+  await server.setClock(at("2027-01-10T08:50"));
+  await vi.waitFor(() => expect(titles()).toEqual(["Today, 09:00: Call"]));
+  await done(call);
+  await vi.waitFor(async () => expect(await shown()).toEqual([]));
+  await server.setClock(at("2027-01-10T18:00"));
+  await vi.waitFor(() =>
+    expect(titles()).toEqual(["Today, 09:00: Call", "Tomorrow: Tomorrow's trip"]),
+  );
+});
+
+test("several with a time are said in its order", async () => {
+  const { row } = await loans(theDay);
+  await row("Dinner", "2027-01-10T19:00");
+  await row("Dentist", "2027-01-10T14:30");
+  await row("Water the plants", "2027-01-10");
+  await server.setClock(at("2027-01-10T09:00"));
+  await vi.waitFor(() =>
+    expect(pushes()).toMatchObject([
+      { title: "3 for today", body: "Water the plants, 14:30 Dentist, 19:00 Dinner" },
+    ]),
+  );
+});
+
 test("nothing for a closed Workspace", async () => {
   const { client } = loom;
   const { id } = await client.project.add({ path: await makeRepo() });
@@ -268,6 +318,9 @@ test("a day that a Formula gives is reminded of, for as long as it is that day",
   const remind = (propertyId: string) =>
     client.database.changeProperty({ databaseId, propertyId, remind: [theDay] });
   await remind(back.id);
+  await expect(
+    client.database.changeProperty({ databaseId, propertyId: back.id, remind: [{ minutes: 5 }] }),
+  ).rejects.toThrow("A Formula gives whole days");
   await expect(remind(weeks.id)).rejects.toThrow("Only a Date, or a Formula that gives one");
   const tent = await row("Tent", "2027-01-18");
   await row("Kettle", "2027-01-19");

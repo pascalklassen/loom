@@ -4,7 +4,7 @@
 // in page.ts (`pageEdit`).
 
 import { z } from "zod";
-import { clockTime, longestBefore } from "./date-value.ts";
+import { clockTime, longestBefore, mostMinutesBefore } from "./date-value.ts";
 
 /** A day, without a time, as "2026-12-28". */
 export const day = z.iso.date();
@@ -112,12 +112,16 @@ const buttonSets = z.array(buttonSet).max(maxSets);
 
 /** How many reminders a Date can have. */
 export const maxReminders = 5;
-export const reminder = z.strictObject({
-  /** So many days before the day; 0 for on it. */
-  before: z.int().min(0).max(longestBefore),
-  /** At which time, by the clock of the computer Loom runs on. */
-  at: clockTime,
-});
+export const reminder = z.union([
+  z.strictObject({
+    /** So many days before the day; 0 for on it. */
+    before: z.int().min(0).max(longestBefore),
+    /** At which time, by the clock of the computer Loom runs on. */
+    at: clockTime,
+  }),
+  /** So many minutes before a Date's own time; of one without a time it says nothing. */
+  z.strictObject({ minutes: z.int().min(0).max(mostMinutesBefore) }),
+]);
 export type Reminder = z.infer<typeof reminder>;
 export const reminders = z.array(reminder).max(maxReminders);
 

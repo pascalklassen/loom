@@ -5,6 +5,8 @@
 import {
   counted,
   day as aDay,
+  firstDay,
+  spanOf,
   pageAddressOf,
   pageTitle,
   rowsIn,
@@ -21,6 +23,7 @@ import {
   emptyButton,
   holdsValues,
   isDone,
+  momentsOf,
   propertiesOf,
   setsOf,
   type GivenValues,
@@ -298,9 +301,14 @@ function reminded(
   days: number,
 ): string {
   const { setup } = worked;
-  const dates = propertiesOf(setup).filter(({ remind = [] }) => remind.length > 0);
+  const hasOwn = ({ id }: Property) =>
+    rows.some((row) => spanOf(worked.valuesOf(row.id)[id])?.remind !== undefined);
+  const dates = propertiesOf(setup).filter(
+    (property) =>
+      (property.remind ?? []).length > 0 || (property.type === "date" && hasOwn(property)),
+  );
   if (dates.length === 0) {
-    return "No Property of this Database reminds of its day: change_database sets that up with `remind`.";
+    return "No Property of this Database reminds of its day, and no row does by itself: change_database sets that up with `remind`, and a row's Date can end in a reminder of its own.";
   }
   const until = addDays(today(), days);
   const coming = reminders.coming(page.id, until);
@@ -342,12 +350,13 @@ function whyNone(
 ): string[] {
   const why = (row: Page): string => {
     const values = valuesOf(row.id);
-    const day = values[date.id];
-    if (typeof day !== "string") return "they have no day there";
+    const day = firstDay(values[date.id]);
+    if (day === null) return "they have no day there";
     if (isDone(setup, values)) return "they are done";
     if (day < today) return "their day is over";
-    const first = Math.max(...(date.remind ?? []).map(({ before }) => before));
-    return addDays(day, -first) > until ? "it comes later" : "its time is over";
+    const [first] = momentsOf(date, values[date.id]).toSorted();
+    if (first === undefined) return "their day has no time to count back from";
+    return first.slice(0, 10) > until ? "it comes later" : "its time is over";
   };
   return [...Map.groupBy(rows, why)].map(([reason, all]) => {
     const more = all.length - namedWithout;

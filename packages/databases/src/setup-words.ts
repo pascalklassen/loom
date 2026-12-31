@@ -23,7 +23,7 @@ import { groupsFrom } from "./groups.ts";
 import { addsUp, hasDays, hasGroups, hasTotals } from "./layout-kinds.ts";
 import { hasOptions, optionsOf, partName } from "./options.ts";
 import { isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts";
-import { remindersInWords } from "./reminders.ts";
+import { remindersInWords } from "./reminder-words.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
 import { todayWhenInWords } from "./today-when.ts";

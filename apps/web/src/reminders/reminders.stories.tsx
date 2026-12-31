@@ -76,7 +76,7 @@ export const RemindMe = meta.story({
     await userEvent.click(panel.getByRole("button", { name: "Remind me" }));
     await userEvent.click(await item("The day before at 18:00"));
     await expect(
-      await panel.findByRole("button", { name: "Reminder 1: which day: The day before" }),
+      await panel.findByRole("button", { name: "Reminder 1: when: The day before" }),
     ).toBeVisible();
     await expect(remindNow(loaded)).toEqual([theEvening]);
   },
@@ -120,16 +120,14 @@ export const OnesOwn = meta.story({
     await waitFor(() =>
       expect(remindNow(loaded)).toEqual([theEvening, { before: 0, at: "07:30" }]),
     );
-    await userEvent.click(
-      panel.getByRole("button", { name: "Reminder 1: which day: The day before" }),
-    );
+    await userEvent.click(panel.getByRole("button", { name: "Reminder 1: when: The day before" }));
     await userEvent.click(await item("Another number of days…"));
     const days = await panel.findByRole("textbox", { name: "Reminder 1: how many days before" });
     await waitFor(() => expect(days).toHaveFocus());
     await userEvent.clear(days);
     await userEvent.type(days, "10{Enter}");
     await expect(
-      await panel.findByRole("button", { name: "Reminder 1: which day: 10 days before" }),
+      await panel.findByRole("button", { name: "Reminder 1: when: 10 days before" }),
     ).toBeVisible();
     await userEvent.click(
       panel.getByRole("button", { name: "Remove the reminder on the day at 07:30" }),
@@ -138,12 +136,29 @@ export const OnesOwn = meta.story({
   },
 });
 
+/** For Dates with a time, so long before it. Those without one have no such reminder. */
+export const BeforeItsTime = meta.story({
+  ...reminding([theDay]),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "Due");
+    await userEvent.click(panel.getByRole("button", { name: "Another reminder" }));
+    await userEvent.click(await item("30 minutes before"));
+    await userEvent.click(
+      await panel.findByRole("button", { name: "Reminder 2: when: 30 minutes before" }),
+    );
+    await userEvent.click(await item("An hour before"));
+    await waitFor(() => expect(remindNow(loaded)).toEqual([theDay, { minutes: 60 }]));
+    await expect(panel.queryByLabelText("Reminder 2: at which time")).toBeNull();
+    await expect(panel.getByText(/only for Dates with a time/)).toBeVisible();
+  },
+});
+
 /** Its days while they are typed. */
 export const DaysTyped = meta.story({
   ...reminding([theDay]),
   play: async ({ canvas, userEvent }) => {
     const panel = await editColumn(canvas, userEvent, "Due");
-    await userEvent.click(panel.getByRole("button", { name: "Reminder 1: which day: On the day" }));
+    await userEvent.click(panel.getByRole("button", { name: "Reminder 1: when: On the day" }));
     await userEvent.click(await item("Another number of days…"));
     await waitFor(() =>
       expect(panel.getByRole("textbox", { name: /how many days/ })).toHaveFocus(),
@@ -156,7 +171,7 @@ export const ThatCantBe = meta.story({
   ...reminding([theDay, theEvening]),
   play: async ({ canvas, userEvent, loaded }) => {
     const panel = await editColumn(canvas, userEvent, "Due");
-    await userEvent.click(panel.getByRole("button", { name: "Reminder 1: which day: On the day" }));
+    await userEvent.click(panel.getByRole("button", { name: "Reminder 1: when: On the day" }));
     await userEvent.click(await item("Another number of days…"));
     const days = await panel.findByRole("textbox", { name: "Reminder 1: how many days before" });
     await waitFor(() => expect(days).toHaveFocus());
@@ -227,6 +242,22 @@ export const Said = meta.story({
     await waitFor(() => expect(says).toBeVisible());
     await expect(body().getByRole("button", { name: "Open" })).toBeVisible();
     await expect(body().getByRole("button", { name: "Dismiss" })).toBeVisible();
+  },
+});
+
+/** One with a time says it. */
+export const SaidWithItsTime = meta.story({
+  ...reminding([{ minutes: 30 }], {
+    open: [
+      {
+        ...about("2026-12-15", fence!),
+        rows: [{ id: fence!.page.id, title: fence!.page.title, at: "14:30" }],
+      },
+    ],
+  }),
+  play: async () => {
+    const says = await body().findByText("Today, 14:30: Mend the fence");
+    await waitFor(() => expect(says).toBeVisible());
   },
 });
 

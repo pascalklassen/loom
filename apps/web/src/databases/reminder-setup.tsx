@@ -1,9 +1,16 @@
 // When a Date, or a Formula that gives one, reminds of a row's day, in its Property's panel: a line for each reminder, with
-// how many days before and at which time. Each change counts at once.
+// how many days before and at which time, or for a Date how long before its own. Each change
+// counts at once.
 
 import { Filled, slot } from "../filled.tsx";
 import { longestBefore, maxReminders, type Property, type Reminder } from "@loom/contract";
-import { beforeInWords, remindersInWords, tidyReminders, usualReminders } from "@loom/databases";
+import {
+  remindersInWords,
+  sameReminder,
+  tidyReminders,
+  usualMinutes,
+  usualReminders,
+} from "@loom/databases";
 import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -15,9 +22,9 @@ import { databaseNow } from "./database-query.ts";
 import { Drop } from "./panel-lines.tsx";
 import { AddFrom, Picker } from "./picker.tsx";
 import { changeProperty } from "./property-changes.ts";
+import { daysChoice, idOfWhen, minutesChoice, whenFrom } from "./reminder-choices.ts";
 import { TypedField } from "./typed-field.tsx";
 
-const usualDays = [0, 1, 2, 3, 7, 14, 30];
 /** Any number of days, typed. */
 const typed = "typed";
 
@@ -41,11 +48,14 @@ export function ReminderSetup({
       ?.remind ?? [];
   const keep = (next: readonly Reminder[]) =>
     void changeProperty(queryClient, databaseId, property, { remind: tidyReminders(next) });
-  const change = (index: number, part: Partial<Reminder>) =>
-    keep(now().map((each, at) => (at === index ? { ...each, ...part } : each)));
-  const left = usualReminders.filter(
-    (each) => !reminders.some(({ before, at }) => before === each.before && at === each.at),
-  );
+  const change = (index: number, how: (reminder: Reminder) => Reminder) =>
+    keep(now().map((each, at) => (at === index ? how(each) : each)));
+  // A Formula gives whole days.
+  const hasTimes = property.type === "date";
+  const left = [
+    ...usualReminders,
+    ...(hasTimes ? usualMinutes.map((minutes) => ({ minutes })) : []),
+  ].filter((each) => !reminders.some((one) => sameReminder(one, each)));
   return (
     <div className="flex flex-col gap-1.5">
       {reminders.length > 0 && (
@@ -60,7 +70,8 @@ export function ReminderSetup({
                 key={index}
                 name={t("databases.setup.remind.name", { number: String(index + 1) })}
                 reminder={reminder}
-                change={(part) => change(index, part)}
+                hasTimes={hasTimes}
+                change={(how) => change(index, how)}
                 drop={() => keep(now().toSpliced(index, 1))}
               />
             ))}
@@ -80,6 +91,11 @@ export function ReminderSetup({
           {t("databases.setup.remind.most", { most: String(maxReminders) })}
         </p>
       )}
+      {reminders.some((each) => "minutes" in each) && (
+        <p className="px-1 text-xs text-muted-foreground">
+          {t("databases.setup.remind.needsTime")}
+        </p>
+      )}
       {reminders.length > 0 && <WhereItSays />}
     </div>
   );
@@ -87,13 +103,16 @@ export function ReminderSetup({
 
 function ReminderLine({
   name,
-  reminder: { before, at },
+  reminder,
+  hasTimes,
   change,
   drop,
 }: {
   name: string;
   reminder: Reminder;
-  change: (part: Partial<Reminder>) => void;
+  /** Whether what it reminds of can have a time of its own. */
+  hasTimes: boolean;
+  change: (how: (reminder: Reminder) => Reminder) => void;
   drop: () => void;
 }) {
   const [isTyping, setIsTyping] = useState(false);
@@ -113,7 +132,7 @@ function ReminderLine({
     }
     setTrouble(null);
     setIsTyping(false);
-    change({ before: days });
+    change((now) => whenFrom(`${days}d`, now));
   };
   const keepTime = (time: string) => {
     if (time === "") {
@@ -121,7 +140,7 @@ function ReminderLine({
       return;
     }
     setTrouble(null);
-    change({ at: time.slice(0, 5) });
+    change((now) => ("at" in now ? { ...now, at: time.slice(0, 5) } : now));
   };
   return (
     <li className="flex flex-wrap items-center gap-1.5">
@@ -133,7 +152,7 @@ function ReminderLine({
             label={t("databases.setup.remind.howMany", { reminder: name })}
             inputMode="numeric"
             className="w-14"
-            value={String(before)}
+            value={"at" in reminder ? String(reminder.before) : ""}
             keep={keepDays}
             {...wrong("days")}
           />
@@ -144,30 +163,29 @@ function ReminderLine({
           <Picker
             label={t("databases.setup.remind.whichDay", { reminder: name })}
             size="default"
-            now={String(before)}
+            now={idOfWhen(reminder)}
             choices={[
-              ...[...new Set([...usualDays, before])]
-                .toSorted((a, b) => a - b)
-                .map((days) => ({ id: String(days), name: beforeInWords(days) })),
+              ...daysChoice(reminder),
               { id: typed, name: t("databases.setup.remind.otherDays") },
+              ...(hasTimes ? minutesChoice(reminder) : []),
             ]}
-            onPick={(days) =>
-              days === typed ? setIsTyping(true) : change({ before: Number(days) })
-            }
+            onPick={(id) => (id === typed ? setIsTyping(true) : change((now) => whenFrom(id, now)))}
           />
         </span>
       )}
-      <TypedField
-        key={at}
-        label={t("databases.setup.remind.whichTime", { reminder: name })}
-        type="time"
-        variant="time"
-        value={at}
-        keep={keepTime}
-        {...wrong("time")}
-      />
+      {"at" in reminder && (
+        <TypedField
+          key={reminder.at}
+          label={t("databases.setup.remind.whichTime", { reminder: name })}
+          type="time"
+          variant="time"
+          value={reminder.at}
+          keep={keepTime}
+          {...wrong("time")}
+        />
+      )}
       <Drop
-        label={t("databases.setup.remind.remove", { when: remindersInWords([{ before, at }]) })}
+        label={t("databases.setup.remind.remove", { when: remindersInWords([reminder]) })}
         drop={drop}
       />
       {trouble && (
@@ -180,7 +198,7 @@ function ReminderLine({
 }
 
 /** Said while no Device would hear of it. The desktop app does by itself. */
-function WhereItSays() {
+export function WhereItSays() {
   const devices = useDevices();
   if (host.kind === "desktop" || !devices || devices.some(({ push }) => push)) return null;
   return (

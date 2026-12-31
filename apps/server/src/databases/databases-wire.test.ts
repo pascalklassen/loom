@@ -281,6 +281,23 @@ test("two people at once: one renames a Property while the other adds one and fi
   });
 });
 
+test("a row's new title is taken back as a value is, but not once it has another", async () => {
+  const { client } = loom;
+  const row = await newRow(await newDatabase("Books"), "Piranesi");
+  const rename = (title: string) =>
+    client.page.update({ pageId: row.id, client: crypto.randomUUID(), title });
+  const { changeId } = await rename("Emma");
+  expect(await client.database.takeBack({ changes: [changeId] })).toMatchObject({ left: [] });
+  expect((await pageOf(row.id))!.title).toBe("Piranesi");
+
+  const first = await rename("Emma");
+  await rename("Persuasion");
+  expect(await client.database.takeBack({ changes: [first.changeId] })).toMatchObject({
+    left: [{ page: row.id, left: [{ what: "title" }] }],
+  });
+  expect((await pageOf(row.id))!.title).toBe("Persuasion");
+});
+
 test("a Page without text becomes a Database with its Pages as rows, and a plain Page again", async () => {
   const { client } = loom;
   const page = await writtenPage(loom, { projectId }, "Books");

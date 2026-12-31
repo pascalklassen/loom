@@ -19,6 +19,7 @@ import { askRepeat } from "../repeats/repeat-store.ts";
 import { TreeDropdownItems, type MenuOfChoices, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { deletePage } from "../trash/deleting.ts";
 import { OnlyToRead } from "./only-to-read.ts";
+import { RowRenames } from "./rename-row.tsx";
 import { RowsBeside } from "./rows-beside.ts";
 import type { RowOrder } from "./use-row-order.ts";
 
@@ -47,6 +48,7 @@ export function RowMenu({
   const router = useRouter();
   const queryClient = useQueryClient();
   const beside = use(RowsBeside);
+  const renames = use(RowRenames);
   if (use(OnlyToRead)) return null;
   return (
     <DropdownMenu modal={false}>
@@ -69,6 +71,15 @@ export function RowMenu({
             run: () => void router.navigate(pageLink(row)),
           },
           ...newWindowItems(router, pageLink(row)),
+          ...(renames
+            ? [
+                {
+                  label: t("databases.view.rename"),
+                  keys: "F2",
+                  run: () => renames.start(row.id),
+                },
+              ]
+            : []),
           ...(into ? [into] : []),
           ...days,
           ...(order

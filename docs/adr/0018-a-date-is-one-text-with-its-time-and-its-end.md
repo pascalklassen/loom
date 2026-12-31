@@ -18,6 +18,7 @@ What a row holds for a Date stays one text, as it was: `2026-12-28`. A time, an 
 - **A row stands in one place** in a calendar and among Groups, on its first day. A timeline shows all its days, and an end from a second Property wins there over the Date's own.
 - **Another day keeps the rest.** Dragged, moved by a key or picked in the calendar, a Date keeps its time by the clock, its length and its reminder (`movedTo`).
 - **Formulas read the first day**, as a whole day. So `[Due] = TODAY()` stays true at 14:30, and no Formula from before gives anything else.
+- **A reminder of its own comes beside those of its Property.** One that counts minutes needs a time, and goes with it. What was said is known by the moment it was due, so a row moved to a later time is reminded of anew.
 - **A Template that repeats gives its time and its end to each row**, on that row's day.
 - **A daily note is for a whole day**, so its Date takes neither.
 - **An import reads days**, and leaves out the time that a column has beside them, as before. So the rows of a file that comes every month are still found again.

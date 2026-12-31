@@ -92,6 +92,7 @@ import { NothingToGoBy } from "./nothing-to-go-by.tsx";
 import { OneColumn } from "./one-column.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 import { addProperty } from "./property-changes.ts";
+import { RenamesRows } from "./rename-row.tsx";
 import { usePropertyPanel } from "./property-panel.tsx";
 import { ShowMoreRows, useMost } from "./show-more-rows.tsx";
 import { OnPaper, useShownRows } from "./shown-rows.ts";
@@ -967,15 +968,13 @@ export function ViewFrame({
             rows={fitting}
           />
         ) : isList ? (
-          <ViewList {...shown} {...inGroups} narrow={narrow} />
+          <RenamesRows>
+            <ViewList {...shown} {...inGroups} narrow={narrow} />
+          </RenamesRows>
         ) : (
-          <ViewTable
-            key={view.id}
-            {...shown}
-            {...inGroups}
-            databaseId={page.id}
-            database={database}
-          />
+          <RenamesRows key={view.id}>
+            <ViewTable {...shown} {...inGroups} databaseId={page.id} database={database} />
+          </RenamesRows>
         )}
         {by && !onlyToRead && optionsOf(by).length === 0 && (
           <Button variant="outline" className="self-start" onClick={() => setUpColumns(by)}>

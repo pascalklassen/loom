@@ -118,6 +118,21 @@ test("Claude hears which reminders come, for which rows none does and why", asyn
   expect(ofMoss).not.toContain("Fern");
 });
 
+test("it hears of a time, and of the reminder that a row has of its own", async () => {
+  const { chat, database, tries, fern, moss } = await plants("Terrace");
+  await did(chat, "change_database", {
+    database,
+    change: [{ property: "Repot", remind: [{ minutes: 30 }] }],
+  });
+  await did(chat, "edit", {
+    edits: [{ page: moss, values: { Repot: "2027-01-12T14:30", Last: "2027-01-12 -1dT18:00" } }],
+  });
+  const told = await tries({ reminders: 7, rows: [fern, moss] });
+  expect(told).toContain("(2027-01-12) at 14:00: “Today, 14:30: Moss”");
+  expect(told).toContain("(2027-01-11) at 18:00: “Tomorrow: Moss”");
+  expect(told).toContain("- None by Repot, as their day has no time to count back from: [Fern]");
+});
+
 test("what can't be tried is refused in words", async () => {
   const { chat, database, fern } = await plants("Cellar");
   const no = (asked: object) => refused(chat, "try_out", { database, ...asked });

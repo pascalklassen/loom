@@ -15,6 +15,7 @@ import {
 import { t } from "@loom/language";
 import { asLine } from "./conditions.ts";
 import { dateInWords, readDate } from "./dates.ts";
+import { remindersInWords } from "./reminder-words.ts";
 import type { Gives } from "./formulas.ts";
 import { inLook, numberInWords, numberToEdit, readNumber } from "./numbers.ts";
 import { hasOptions, heldValue, optionNamed, optionOf } from "./options.ts";
@@ -173,7 +174,7 @@ export interface Around {
   today?: Day | undefined;
   /** What a Page is called; without it a Page has no words. */
   titleOf?: ((pageId: string) => string) | undefined;
-  /** Whether a number says all its decimals, however many its Property shows. */
+  /** Whether all of it is said: a number's every decimal, and a Date's own reminder. */
   whole?: boolean | undefined;
 }
 
@@ -192,7 +193,7 @@ export function valueInWords(
   if (typeof value === "number") return numberInWords(value, property, whole);
   switch (shownType(property)) {
     case "date":
-      return dateInWords(String(value), today);
+      return whole ? dateInFull(String(value), today) : dateInWords(String(value), today);
     case "web":
       return siteOf(String(value));
     case "choice":
@@ -209,6 +210,14 @@ export function valueInWords(
     default:
       return String(value);
   }
+}
+
+/** A Date with the reminder it has of its own, which where rows are seen is only a sign. */
+function dateInFull(value: string, today: Day | undefined): string {
+  const words = dateInWords(value, today);
+  const own = spanOf(value)?.remind;
+  if (!own) return words;
+  return t("databases.reminders.with", { date: words, when: remindersInWords([own]) });
 }
 
 /** What a look is called where the person picks one. */

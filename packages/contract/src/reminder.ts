@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { day, propertyId } from "./database-setup.ts";
+import { clockTime } from "./date-value.ts";
 import { liveListOutput } from "./live-list.ts";
 import { page } from "./page.ts";
 import { defineContract, procedure } from "./procedure.ts";
@@ -16,8 +17,8 @@ export const reminded = z.object({
   database: z.object({ id: pageId, title: z.string() }),
   propertyId,
   day,
-  /** In their Database's order; one at least. */
-  rows: z.array(z.object({ id: pageId, title: z.string() })).min(1),
+  /** Each with its time on that day if it has one: whole days first, then by the time; one at least. */
+  rows: z.array(z.object({ id: pageId, title: z.string(), at: clockTime.optional() })).min(1),
 });
 export type Reminded = z.infer<typeof reminded>;
 

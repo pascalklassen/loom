@@ -10,6 +10,7 @@ import {
   type DatabaseSnapshot,
   type NumberLook,
   type Option,
+  type OptionColour,
   type Property,
   type PropertyFit,
   type PropertyType,
@@ -374,12 +375,12 @@ export async function addOption(
   return option;
 }
 
-/** Another name, another part of a Status, or a place in front of another one, null for last. */
+/** Another name, another part of a Status, a colour or null for none, or a place in front of another one, null for last. */
 export async function changeOption(
   queryClient: QueryClient,
   { databaseId, property }: Which,
   option: Option,
-  to: { name?: string; part?: StatusPart; before?: string | null },
+  to: OptionChange,
 ): Promise<void> {
   const changing = new MutationObserver(
     queryClient,
@@ -392,10 +393,24 @@ export async function changeOption(
       apply: (known) => withProperty(known, property.id, (each) => withOption(each, option.id, to)),
     },
     () => changing.mutate({ databaseId, propertyId: property.id, optionId: option.id, ...to }),
-    t(to.name === undefined ? "databases.failed.move" : "databases.failed.rename", {
+    t(failedOption(to), {
       name: t("common.quoted", { title: option.name }),
     }),
   );
+}
+
+const failedOption = ({ name, colour }: OptionChange) =>
+  name !== undefined
+    ? "databases.failed.rename"
+    : colour === undefined
+      ? "databases.failed.move"
+      : "databases.failed.color";
+
+interface OptionChange {
+  name?: string;
+  part?: StatusPart;
+  colour?: OptionColour | null;
+  before?: string | null;
 }
 
 const eachOption = (next: (option: Option) => Option, of: Property): Property => ({
@@ -407,7 +422,7 @@ const eachOption = (next: (option: Option) => Option, of: Property): Property =>
 function withOption(
   property: Property,
   id: string,
-  { name, part, before }: { name?: string; part?: StatusPart; before?: string | null },
+  { name, part, colour, before }: OptionChange,
 ): Property {
   const moves = part !== undefined && optionOf(property, id)?.part !== part;
   const changed = eachOption(
@@ -416,6 +431,7 @@ function withOption(
         ? {
             ...option,
             ...(name === undefined ? {} : { name }),
+            ...(colour === undefined ? {} : { colour: colour ?? undefined }),
             ...(moves ? { part, position: positionAtEnd(property) } : {}),
           }
         : option,

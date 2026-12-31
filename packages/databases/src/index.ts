@@ -187,6 +187,8 @@ export {
   settledSince,
   startOf,
   statusOf,
+  optionColourName,
+  takesColours,
 } from "./options.ts";
 export {
   followedBy,

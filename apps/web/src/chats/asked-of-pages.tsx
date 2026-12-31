@@ -11,12 +11,14 @@ import {
   type LoomToolInput,
   type LoomToolName,
   type NumberLook,
+  type OptionColour,
   type PropertyType,
   statusParts,
 } from "@loom/contract";
 import {
   dayInWords,
   lookName,
+  optionColourName,
   partName,
   testInWords,
   typeName,
@@ -336,7 +338,12 @@ function newInWords({
     );
     return [t("chats.asked.status", { name }), ...parts].join("; ");
   }
-  const about = `${typeName(type)}${choices.length > 0 ? `: ${choices.join(", ")}` : ""}`;
+  const values = choices.map((each) =>
+    typeof each === "string"
+      ? each
+      : `${each.name} (${optionColourName(each.colour).toLowerCase()})`,
+  );
+  const about = `${typeName(type)}${values.length > 0 ? `: ${values.join(", ")}` : ""}`;
   return `${name} (${[about, ...(single ? [t("chats.asked.atMostOne")] : []), ...lookInWords(given), ...(hidden ? [t("chats.asked.hiddenOnPages")] : [])].join(", ")})`;
 }
 
@@ -404,7 +411,7 @@ function OnlyFrom({ database }: { database: string }) {
 }
 
 /** "rename Oak to Old oak, put it under Done" */
-function choiceInWords({ choice, name, part, before, delete: goes }: GivenChoice): string {
+function choiceInWords({ choice, name, part, colour, before, delete: goes }: GivenChoice): string {
   if (goes) return t("chats.asked.choice.delete", { choice: choice ?? "" });
   return [
     ...(choice === undefined
@@ -419,8 +426,22 @@ function choiceInWords({ choice, name, part, before, delete: goes }: GivenChoice
             ? t("chats.asked.choice.itUnder", { part: partName(part) })
             : t("chats.asked.choice.under", { choice, part: partName(part) }),
         ]),
+    ...(colour === undefined ? [] : colourInWords(choice, colour)),
     ...(before === undefined ? [] : [placeInWords(choice, before)]),
   ].join(", ");
+}
+
+/** "make Oak green", "make it green"; a new one without a colour goes without saying. */
+function colourInWords(choice: string | undefined, colour: OptionColour | null): string[] {
+  if (colour === null) {
+    return choice === undefined ? [] : [t("chats.asked.choice.noColor", { choice })];
+  }
+  const color = optionColourName(colour).toLowerCase();
+  return [
+    choice === undefined
+      ? t("chats.asked.choice.itsColor", { color })
+      : t("chats.asked.choice.color", { choice, color }),
+  ];
 }
 
 /** "put Oak before Ash", "put it last" */

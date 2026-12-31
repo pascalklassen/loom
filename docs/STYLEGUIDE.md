@@ -35,6 +35,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
+| Coloured values | `tag-red`, `tag-orange`, `tag-yellow`, `tag-green`, `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | the tag of a Choice's or a Tag's value that the person gave a colour (`OptionTag`), with `foreground` on it, and nothing else. In a `row-faint` they are all `chip` |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
 | Charts | `chart-1` … `chart-4` | what a chart draws: its totals always in this order, and the four largest parts of a whole in the order of their Groups, so that a part keeps its colour while it grows; every other part is `muted-foreground`. Words never have them: a mark in the colour stands beside the word. `tokens.test.ts` holds them apart for someone who is colour blind |
 | Lines | `border`, `input` | dividers and group edges; the outline of a field or an `outline` button |
@@ -1167,8 +1168,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   the View is no longer picked, and Esc ends it. A phone's bar shows the last two as icons.
 - A Web address shows without `https://` and opens on a click. The pencil beside it
   changes it; an empty one is typed in place.
-- Only a Status has colours: In progress `working`, Done `ready` (`StatusTag`). A
-  Choice and Tags are plain tags (`OptionTag`), Tags in their Property's order.
+- A Status has its colours by its parts: In progress `working`, Done `ready` (`StatusTag`). A
+  value of a Choice or of Tags is a grey tag (`OptionTag`), Tags in their Property's order,
+  until the person gives it one of eight colours, by the swatch beside its name in the
+  Property's `Panel`. A column of a board and a Group have it too; on a card values are words.
+  A new value is grey: Loom gives none a colour by itself.
 - A Property has one small `Panel` wherever its name shows: a name, then a type, what
   that type has to set up, and "Delete" at the foot.
   It keeps each change at once and has no Save but a Formula's. Each type has a sign (`TypeSign`),

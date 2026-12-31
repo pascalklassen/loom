@@ -29,6 +29,7 @@ import {
   plans,
   tenRows,
   tenTasks,
+  withColours,
 } from "./database-samples.ts";
 
 // Choices, Tags, a Status, links to Pages and web addresses in a Database: how they
@@ -64,6 +65,63 @@ async function filling(canvas: Canvas, userEvent: UserEvent, label: string) {
 }
 const lines = (panel: Canvas) =>
   panel.getAllByRole("option").map((each: HTMLElement) => each.textContent);
+
+/** The same, with the colours that the person gave the values of the Choice and the Tags. */
+const coloured = [
+  picked.state,
+  withColours(picked.size, ["green", "yellow", "red"]),
+  withColours(picked.needs, ["orange", "blue", "purple", "teal", "pink"]),
+];
+
+/** Colours of the values, in a table with a colour for some of its rows too: a faint one has none. */
+export const ColoredValues = meta.story({
+  ...gardenTasks({
+    properties: coloured,
+    views: [
+      {
+        name: "Table",
+        colours: [
+          {
+            property: picked.state.id,
+            test: "is",
+            value: optionIn(picked.state, "Done").id,
+            colour: "faint",
+          },
+          {
+            property: picked.state.id,
+            test: "is",
+            value: optionIn(picked.state, "Under way").id,
+            colour: "amber",
+          },
+        ],
+      },
+      { name: "Board", layout: "board", by: picked.size.id },
+    ],
+  }),
+  play: async ({ canvas }) => {
+    const fillIn = async (label: string, name: string) =>
+      getComputedStyle(within(await value(canvas, label)).getByText(name).parentElement!)
+        .backgroundColor;
+    const weekend = await fillIn("Size of Mend the fence", "A weekend");
+    const half = await fillIn(
+      "Size of Clean out the greenhouse, and wash the panes inside and out",
+      "Half a day",
+    );
+    await expect(weekend).not.toBe(half);
+    await expect(await fillIn("Size of Prune the apple trees", "Half a day")).not.toBe(half);
+  },
+});
+
+/** Its columns go by a Choice, and have its colours. */
+export const ColoredColumns = meta.story({
+  ...gardenTasks({
+    properties: coloured,
+    views: [{ name: "Board", layout: "board", by: picked.size.id }],
+  }),
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole("region", { name: "A weekend" })).toBeVisible();
+  },
+});
 
 /** Choices and Tags are plain; of a Status what is in progress and what is done stand out. */
 export const EachTypeInATable = meta.story({
@@ -401,6 +459,35 @@ export const PanelOfAChoice = meta.story({
         "A week",
       ]),
     );
+  },
+});
+
+const coloursOf = (loaded: Loaded, property: Property) =>
+  optionsOf(setupOf(loaded, property)).map(({ colour }) => colour);
+
+/** Each value has a colour beside its name, grey until one is picked. */
+export const AValueGetsAColor = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "Size");
+    await userEvent.click(panel.getByRole("button", { name: "Color of Small: No color" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Green" }));
+    await expect(await panel.findByRole("button", { name: "Color of Small: Green" })).toBeVisible();
+    await expect(coloursOf(loaded, picked.size)).toEqual(["green", undefined, undefined]);
+  },
+});
+
+/** Another, and none again. */
+export const AColorTakenOff = meta.story({
+  ...gardenTasks({ properties: coloured }),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const panel = await editColumn(canvas, userEvent, "Size");
+    await userEvent.click(panel.getByRole("button", { name: "Color of Small: Green" }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "No color" }));
+    await expect(
+      await panel.findByRole("button", { name: "Color of Small: No color" }),
+    ).toBeVisible();
+    await expect(coloursOf(loaded, picked.size)[0]).toBeUndefined();
   },
 });
 
@@ -756,6 +843,18 @@ export const TagsOnAPhone = meta.story({
     const panel = await filling(canvas, userEvent, "Needs of Mend the fence");
     await userEvent.click(panel.getByRole("option", { name: "Gloves" }));
     await expect(await panel.findByRole("option", { name: "Gloves (picked)" })).toBeVisible();
+  },
+});
+
+/** A value with its colour and its "…" beside its name, each as large as a thumb. */
+export const ColorsOnAPhone = meta.story({
+  ...gardenTasks({ at: fence!.page, properties: coloured }),
+  globals: { ...phone, language: "de-DE" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Needs" }));
+    const panel = within(await body().findByRole("dialog", { name: "Eigenschaft" }));
+    await userEvent.click(panel.getByRole("button", { name: "Farbe von Ladder: Orange" }));
+    await expect(await body().findByRole("menuitem", { name: "Keine Farbe" })).toBeVisible();
   },
 });
 

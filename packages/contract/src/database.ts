@@ -146,6 +146,7 @@ export const viewPatch = z.object({
   folded: viewSettings.shape.folded.unwrap().optional(),
   on: viewSettings.shape.on.unwrap().optional(),
   groups: viewSettings.shape.groups.unwrap().optional(),
+  under: viewSettings.shape.under.unwrap().optional(),
   chart: viewSettings.shape.chart.unwrap().optional(),
   gallery: viewSettings.shape.gallery.unwrap().optional(),
   timeline: viewSettings.shape.timeline.unwrap().optional(),
@@ -220,7 +221,7 @@ export const databaseContract = defineContract({
    * Adds a Property after the others: called after its type without a name. It
    * shows in `view`, last, and in no View without one. A Status comes with a
    * value for each part, and every row has the first one from then on. A Formula
-   * needs its line, and only one that works is taken.
+   * needs its line, and only one that works is taken. `linksTo` and `single` are for Pages.
    */
   addProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
@@ -230,6 +231,8 @@ export const databaseContract = defineContract({
         type: propertyType,
         formula: formulaLine.optional(),
         sets: sets.optional(),
+        linksTo: pageId.optional(),
+        single: z.boolean().optional(),
         view: viewId.optional(),
       }),
     )

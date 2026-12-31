@@ -16,6 +16,8 @@ export interface Naming {
   title: string;
   /** On a board the column, else the group, it is made in. */
   column?: string | undefined;
+  /** The row it is a sub-item of, right under which it gets its title. */
+  parent?: string | undefined;
   /** On a calendar: the day it is made on, or null where a Formula gives its day. */
   day?: Day | null | undefined;
   /** It is on its way to the server. */
@@ -51,7 +53,9 @@ export function withNew<Row extends { id: string }>(
   drawNew: (naming: Naming) => ReactNode,
 ): ReactNode[] {
   const lines = naming ? [...(naming.over ?? []), naming] : [];
-  const at = rows.findIndex(({ id }) => id === naming?.under) + 1;
+  // The first sub-item stands right under its row, the next ones under that.
+  const above = naming?.under ?? naming?.parent;
+  const at = rows.findIndex(({ id }) => id === above) + 1;
   return rows
     .map(drawRow)
     .toSpliced(

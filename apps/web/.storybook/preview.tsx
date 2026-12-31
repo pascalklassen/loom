@@ -33,6 +33,7 @@ import { quickNoteKey, useComposerStore } from "../src/chats/composer-store.ts";
 import { TranscriptStoreContext } from "../src/chats/transcript-store.ts";
 import { sampleTranscripts } from "../src/chats/chat-samples.ts";
 import { useCodeSearches } from "../src/files/code-search-store.ts";
+import { useFoldedRows } from "../src/databases/folded-rows.ts";
 import { useShownRows } from "../src/databases/shown-rows.ts";
 import { useDrafts } from "../src/files/drafts.ts";
 import { ImageSourceContext } from "../src/files/image-source.ts";
@@ -139,6 +140,7 @@ export default definePreview({
       useCodeSearches.setState({ searches: {}, fieldAsked: false });
       useRecent.setState({ keys: [] });
       useShownRows.setState({ most: {}, aside: {}, typed: {} });
+      useFoldedRows.setState({ folded: {} });
     },
   ],
   decorators: [

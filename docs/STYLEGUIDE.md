@@ -983,6 +983,15 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   Group of a month or of what a Formula gives, as no single value says that. One whose value
   the person changes stays in its Group until they are at something else. In a list
   the Groups are lists one under the other, with their totals in words.
+- "Sub-items" in the View's "…" puts a table's or a list's rows under the row they link to,
+  1.25rem further in for each step, eight at most (`AtItsPlace`). It names the Property that
+  says so, and makes one called "Parent" where there is none. An arrow before the title folds
+  them away, with their number after the title then; once any row has one, all titles leave room
+  for it. What is folded is kept on the device. Within Groups a row stands under its own only
+  where both are in the same one, and one whose row doesn't show stands by itself.
+- "New sub-item" in a row's "…" starts one right under it. A row goes a step in or out by
+  "Put under the row above" and "Take out one level" there, by `Alt+→` and `Alt+←` where the rows
+  stand in no Groups, or by dragging it among others: it then stands under what they do.
 - Figures are a View's totals alone, as large numbers side by side, each with its name
   under it (`ViewFigures`). They wrap to further lines, and a number too long for its place
   shrinks before any of it is cut. A press opens the rows it is made of (`RowsBehind`), each

@@ -10,12 +10,14 @@ import {
   optionOf,
   type GroupedBy,
   type NamedGroup,
+  type Nested,
 } from "@loom/databases";
 import type { Option } from "@loom/contract";
 import { useMemo, useState } from "react";
 import { usePageNames } from "../pages/linked.ts";
 import { useAskedRows } from "./shown-rows.ts";
 import { cardsOf } from "./use-board-columns.ts";
+import type { Nest } from "./use-sub-items.ts";
 
 /** How many rows of a group show at first, and how many more each time. */
 export const groupRowsAtOnce = 20;
@@ -26,6 +28,10 @@ export interface RowGroup extends NamedGroup {
   isFolded: boolean;
   /** Its rows as they stand, with the one the person is at. */
   rows: Page[];
+  /** The same as they are drawn: with sub-items under their rows, and without those that are folded away. */
+  drawn: readonly Page[];
+  /** Where each of those stands, in a View that shows sub-items. */
+  lines: readonly Nested<Page>[];
   /** Those that show. */
   shown: Page[];
   /** The ids of the others. */
@@ -55,6 +61,7 @@ export function useRowGroups({
   staying,
   typed,
   newIn,
+  nest,
 }: {
   view: View;
   setup: DatabaseSetup;
@@ -73,6 +80,8 @@ export function useRowGroups({
   typed: readonly string[];
   /** The group a new row gets its title in, which is there for it. */
   newIn: string | undefined;
+  /** Puts sub-items under their rows, within a group; null where the View shows none. */
+  nest: Nest | null;
 }): RowGroups | null {
   const titleOf = usePageNames();
   const most = useAskedRows();
@@ -108,14 +117,18 @@ export function useRowGroups({
     hold: (id, value) => setHeld({ id, by: from.by.id, value }),
     all: there.map((group): RowGroup => {
       const first = most(cardsOf(view.id, group.id)) ?? atOnce;
+      const lines = nest?.(group.rows) ?? [];
+      const drawn = nest ? lines.map(({ row }) => row) : group.rows;
       const shows = ({ id }: Page, index: number) =>
         index < first || id === staying || typed.includes(id);
       return {
         ...group,
         option: optionOf(from.by, group.id) ?? null,
         isFolded: view.folded.includes(group.id),
-        shown: group.rows.filter(shows),
-        hidden: group.rows.flatMap((row, index) => (shows(row, index) ? [] : [row.id])),
+        drawn,
+        lines,
+        shown: drawn.filter(shows),
+        hidden: drawn.flatMap((row, index) => (shows(row, index) ? [] : [row.id])),
         fitting: byGroup?.get(group.id) ?? [],
       };
     }),

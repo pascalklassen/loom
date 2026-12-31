@@ -144,6 +144,7 @@ export {
 export { blockRows } from "./block-rows.ts";
 export { blockValues, readsElsewhere } from "./block-changes.ts";
 export { addsUp, hasDays, hasGroups, hasTotals, isInLines } from "./layout-kinds.ts";
+export { isUnder, nested, parentIn, parentProperties, underOf, type Nested } from "./sub-items.ts";
 export { tilesOf, viewsForTiles } from "./dashboards.ts";
 export { layoutSet, rowsAsDrawn, toldIn } from "./layouts.ts";
 export { fromLooms, loomTemplateNamed, loomTemplates } from "./loom-templates.ts";

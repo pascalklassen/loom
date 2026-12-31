@@ -434,6 +434,11 @@ export const viewSettings = z.object({
   on: propertyId.nullable().default(null),
   /** What puts the rows of a table together, each group with totals of its own; what stands along a chart. */
   groups: viewGroups.nullable().default(null),
+  /**
+   * Of a table or a list: the Pages Property that says under which row of the same Database
+   * each one stands. It links to one Page at most.
+   */
+  under: propertyId.nullable().default(null),
   /** Of a chart: how it draws the totals of those groups. */
   chart: viewChart.default({ kind: "bars", running: false }),
   /** Of a gallery: how it draws its cards. */
@@ -657,6 +662,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     viewSetting("folded"),
     viewSetting("on"),
     viewSetting("groups"),
+    viewSetting("under"),
     viewSetting("chart"),
     viewSetting("gallery"),
     viewSetting("timeline"),

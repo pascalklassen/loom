@@ -25,6 +25,7 @@ import {
   titleNameOf,
   totalInFull,
   totalsShown,
+  underOf,
   untilOf,
   viewsOf,
   chartName,
@@ -58,9 +59,11 @@ function boardInWords(setup: DatabaseSetup, view: View): string {
 function tableInWords(setup: DatabaseSetup, view: View): string {
   const groups = groupsInWords(setup, view);
   const skipped = skippedGroups(setup, view);
+  const under = underOf(setup, view);
   const totals = totalsShown(setup, view).map(totalInFull);
   return [
     `a ${view.layout}${groups ? ` with rows in groups by ${groups}` : ""}${skipped ? ` without groups [skipped: ${skipped.name} was deleted, or can't make groups now]` : ""}`,
+    ...(under ? [`each row under the one its ${under.name} links to`] : []),
     ...(totals.length > 0 ? [`totals: ${totals.join(", ")}`] : []),
   ].join(", ");
 }

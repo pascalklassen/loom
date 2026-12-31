@@ -32,6 +32,7 @@ import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
 import { ShowMoreRows } from "./show-more-rows.tsx";
 import { OnPaper, useShownRows } from "./shown-rows.ts";
+import { AtItsPlace, FoldedAway, NewAtItsPlace } from "./sub-item-parts.tsx";
 import { TotalCell, TotalWords } from "./table-totals.tsx";
 import { cardsOf } from "./use-board-columns.ts";
 import { useDragOrder, useFocusAfter, type DragOrder, type Edge } from "./use-drag-order.tsx";
@@ -39,6 +40,7 @@ import { groupRowsAtOnce, type RowGroup } from "./use-row-groups.ts";
 import { notFromFields } from "./use-row-order.ts";
 import { rowMark } from "./use-staying-row.ts";
 import { RowValue } from "./values/row-value.tsx";
+import type { SubItems } from "./use-sub-items.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import type { ShownTotal } from "./use-totals.ts";
 import type { ShownRows } from "./view-frame.tsx";
@@ -78,6 +80,8 @@ export function ViewTable({
   moves,
   startIn,
   totals,
+  sub,
+  subItemsOf,
 }: ShownRows & InGroups & { databaseId: string; database: OpenDatabase }) {
   const queryClient = useQueryClient();
   const onlyToRead = use(OnlyToRead);
@@ -155,7 +159,9 @@ export function ViewTable({
         )}
       >
         <th scope="row" className={cn(cell, atLeft, "max-w-0")}>
-          <RowTitle row={row} />
+          <AtItsPlace row={row} sub={sub}>
+            <RowTitle row={row} sub={sub} />
+          </AtItsPlace>
         </th>
         {properties.map((property) => (
           <td
@@ -178,7 +184,7 @@ export function ViewTable({
     );
   };
 
-  const drawnNew = (each: Naming) => <NewRow naming={each} properties={properties} />;
+  const drawnNew = (each: Naming) => <NewRow naming={each} properties={properties} sub={sub} />;
 
   return (
     <div className="group/table">
@@ -287,7 +293,7 @@ export function ViewTable({
           </thead>
           {groups ? (
             groups.all.map((group) => {
-              const newRow = isNewIn(naming, group);
+              const newHere = isNewIn(naming, group);
               return (
                 <tbody key={group.id} {...moves.target(group)}>
                   <GroupRow
@@ -303,14 +309,21 @@ export function ViewTable({
                     <>
                       {withNew(
                         group.shown,
-                        newRow,
+                        newHere,
                         (row) =>
                           drawn(row, {
                             ...notFromFields(moves.source(row.id)),
                             onKeyDown: moves.onKeyDown(row.id),
                             line: moves.lineAt(row.id),
                             isDragged: moves.isDragged(row.id),
-                            menu: <RowMenu row={row} order={moves} into={moves.into(row.id)} />,
+                            menu: (
+                              <RowMenu
+                                row={row}
+                                order={moves}
+                                into={moves.into(row.id)}
+                                sub={subItemsOf(row, group)}
+                              />
+                            ),
                           }),
                         drawnNew,
                       )}
@@ -344,7 +357,7 @@ export function ViewTable({
                     onKeyDown: order.onKeyDown(row.id),
                     line: order.lineAt(row.id),
                     isDragged: order.isDragged(row.id),
-                    menu: <RowMenu row={row} order={order} />,
+                    menu: <RowMenu row={row} order={order} sub={subItemsOf(row)} />,
                   }),
                 drawnNew,
               )}
@@ -422,10 +435,10 @@ type Moving = Pick<ComponentProps<"tr">, "onKeyDown" | "onPointerDown"> &
   };
 
 /** The way to a row, and the pencil that changes its title. */
-function RowTitle({ row }: { row: Page }) {
+function RowTitle({ row, sub }: { row: Page; sub: SubItems | null }) {
   if (useIsRenamed(row.id)) return <RowTitleField row={row} />;
   return (
-    <span className="flex items-center rounded-md hover:bg-accent">
+    <span className="flex min-w-0 flex-1 items-center rounded-md hover:bg-accent">
       <RowLink
         row={row}
         as="line"
@@ -434,6 +447,7 @@ function RowTitle({ row }: { row: Page }) {
       >
         {row.icon && <Emoji>{row.icon}</Emoji>}
         <span className="truncate">{pageTitle(row)}</span>
+        <FoldedAway row={row} sub={sub} />
       </RowLink>
       <RenamePencil row={row} />
     </span>
@@ -441,10 +455,20 @@ function RowTitle({ row }: { row: Page }) {
 }
 
 /** The new row, while it gets its title. */
-const NewRow = ({ naming, properties }: { naming: Naming; properties: readonly Property[] }) => (
+const NewRow = ({
+  naming,
+  properties,
+  sub,
+}: {
+  naming: Naming;
+  properties: readonly Property[];
+  sub: SubItems | null;
+}) => (
   <tr>
     <th scope="row" className={cn(cell, atLeft)}>
-      <NewRowTitle naming={naming} />
+      <NewAtItsPlace parent={naming.parent} sub={sub}>
+        <NewRowTitle naming={naming} />
+      </NewAtItsPlace>
     </th>
     {properties.map((property, index) => (
       <td key={property.id} className={cell}>

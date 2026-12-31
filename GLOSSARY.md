@@ -110,6 +110,10 @@ _Avoid_: layout (for it, away from a View: that is a workbench's)
 The rows of a table, a list or a chart that hold the same value of one Property, or a day in the same week, month, quarter or year, under one line with that value's name. A View has Groups by one Property at most, and a row stands in one of them.
 _Avoid_: section, category, bucket
 
+**Sub-item**:
+A row that stands under another row of its Database, its parent, because it links to that by one Property. A table or a list shows it there, a step further in, where the View names that Property. In everything else it is a row like any other.
+_Avoid_: subtask, child, nested page (that is a Page in a Page)
+
 **Total**:
 One number or day that a View works out over a Property of all its rows, such as their sum, the latest or how many are filled in, or the count of the rows. It is worked out again for each Group, and never kept.
 _Avoid_: aggregate, summary, rollup
@@ -263,6 +267,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Custom block  | der eigene Block           | "eigene Ansicht" as a View                            |
 | View          | die Ansicht                |                                                       |
 | Group         | die Gruppe                 |                                                       |
+| Sub-item      | der Untereintrag           | the Property that says whose it is: "Gehört zu"       |
 | Total         | die Auswertung             | "Summe" is only the total that adds up                |
 | Template      | die Vorlage                |                                                       |
 | Repeat        | die Wiederholung           |                                                       |

@@ -27,6 +27,7 @@ import { remindersInWords } from "./reminder-words.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
 import { todayWhenInWords } from "./today-when.ts";
+import { underOf } from "./sub-items.ts";
 import { totalKindName, totalsIn, type CountingTotal } from "./totals.ts";
 import { lookName, valueInWords } from "./values.ts";
 import {
@@ -122,6 +123,10 @@ export function setupInWords(
           return edit.to
             ? t("databases.did.grouped", { view, property })
             : t("databases.did.ungrouped", { view });
+        case "under":
+          return edit.to === null
+            ? t("databases.did.sideBySide", { view })
+            : t("databases.did.subItems", { view, property });
         case "chart":
           return drawnNow(view, edit.to as ViewChart);
         case "gallery":
@@ -244,7 +249,7 @@ function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
   if (edit.of === "view") {
     const { field, to: next } = edit;
     const id =
-      field === "by" || field === "on"
+      field === "by" || field === "on" || field === "under"
         ? (next as string | null)
         : field === "groups"
           ? (next as ViewSettings["groups"])?.property
@@ -460,7 +465,11 @@ function kindOfView(setup: DatabaseSetup, view: ViewSettings): string {
     return running && kind !== "parts" ? t("databases.holds.addedUp", { chart: drawn }) : drawn;
   }
   const layout = layoutName(view.layout);
-  return groups ? t("databases.holds.groupedBy", { layout, groups }) : layout;
+  const grouped = groups ? t("databases.holds.groupedBy", { layout, groups }) : layout;
+  const under = underOf(setup, view);
+  return under
+    ? t("databases.holds.withSubItems", { layout: grouped, property: under.name })
+    : grouped;
 }
 
 /** What a table or a list is grouped by and a chart goes by: "State", "the month of Due"; null for a View without groups. */

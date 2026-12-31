@@ -32,6 +32,12 @@ const layouts = {
     offered: dayProperties,
     toAdd: [["date", "addDate"]],
   },
+  timeline: {
+    setting: "on",
+    needs: "timelineNeeds",
+    offered: dayProperties,
+    toAdd: [["date", "addDate"]],
+  },
   chart: {
     setting: "groups",
     needs: "chartNeeds",
@@ -45,7 +51,7 @@ const layouts = {
   string,
   {
     setting: "by" | "on" | "groups";
-    needs: `${"board" | "calendar" | "chart"}Needs`;
+    needs: `${"board" | "calendar" | "timeline" | "chart"}Needs`;
     offered: (setup: DatabaseSetup) => Property[];
     toAdd: readonly (readonly [PropertyType, "addStatus" | "addChoice" | "addDate"])[];
   }

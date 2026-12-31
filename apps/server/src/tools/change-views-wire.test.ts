@@ -363,6 +363,42 @@ test("Claude makes a gallery, and says how its cards are drawn", async () => {
   expect(await no([{ view: "Table", gallery: { size: "large" } }])).toContain("“gallery”");
 });
 
+test("Claude makes a timeline from one Date to another", async () => {
+  const { chat, databaseId, idOf, view, call } = await yard("Ketches");
+  const no = async (views: Views) => refused(chat, ...call(views));
+  await did(chat, "change_database", {
+    database: databaseId,
+    add: [
+      { name: "Begins", type: "date" },
+      { name: "Ends", type: "date" },
+    ],
+  });
+  await did(chat, "read", { page: databaseId });
+  const [name, layout, on] = ["Plan", "timeline" as const, "Begins"];
+  await did(chat, ...call([{ name, layout, on, timeline: { until: "Ends", step: "quarter" } }]));
+  await vi.waitFor(() =>
+    expect(view(name)).toMatchObject({
+      on: idOf("Begins"),
+      timeline: { until: idOf("Ends"), step: "quarter" },
+    }),
+  );
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain(
+    "Plan: a timeline that shows a quarter at once, its rows begin on Begins and end on Ends; all rows",
+  );
+
+  expect(await no([{ view: name, timeline: { until: "Wood" } }])).toContain("come from a Date");
+  expect(await no([{ view: "Table", timeline: { step: "year" } }])).toContain("“timeline”");
+});
+
+test("Claude makes a feed", async () => {
+  const { chat, databaseId, view, call } = await yard("Sloops");
+  await did(chat, ...call([{ name: "News", layout: "feed" }]));
+  await vi.waitFor(() => expect(view("News")?.layout).toBe("feed"));
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain("News: a feed: each row with the beginning of its Page; all rows");
+});
+
 test("Claude makes a chart and reads its numbers", async () => {
   const { chat, databaseId, idOf, view, call, undo } = await yard("Keel");
   await did(chat, "change_database", {

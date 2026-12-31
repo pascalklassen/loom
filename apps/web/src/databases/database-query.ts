@@ -350,14 +350,26 @@ export const change = (
  * same act, as a card is that is dropped in another column of a board. False when that
  * failed, which it says.
  */
-export async function setValue(
+export const setValue = (
   queryClient: QueryClient,
   row: Page,
   property: Property,
   value: StoredValue | null,
   to?: BesidePage,
+): Promise<boolean> =>
+  setValues(queryClient, row, { [property.id]: value }, { property, value, to });
+
+/** The same for several of its values in one act. When that failed it says so of the one `property`. */
+export async function setValues(
+  queryClient: QueryClient,
+  row: Page,
+  values: Record<string, StoredValue | null>,
+  {
+    property,
+    value,
+    to,
+  }: { property: Property; value: StoredValue | null; to?: BesidePage | undefined },
 ): Promise<boolean> {
-  const values = { [property.id]: value };
   const setting = new MutationObserver(
     queryClient,
     orpc.database.setValues.mutationOptions(atOnce),

@@ -352,6 +352,10 @@ One page at a time beside the sidebar (`docs/adr/0004-one-page-at-a-time.md`).
   section leads to the same note, once a Project was picked.
 - On Windows the top bar is the window's title bar: it drags the window, its
   controls don't, and Windows' buttons cover its right end, which stays clear.
+- In the desktop app a right-click on text opens the system's own menu
+  (`apps/desktop/src/main/text-menu.ts`), as a browser does: corrections for a word that is
+  spelled wrong in both German and English, Cut, Copy and Paste. A menu of Loom's own for a
+  place, as a file's in Code, goes before it.
 - `Ctrl+F` finds words in the open Page or chat (`FindBar`,
   `apps/web/src/find`): a floating bar at its top right, which takes a row there
   rather than cover what is at the top. Every match has a tint of ink, and the
@@ -838,6 +842,18 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   secondary text on `sidebar`, or nothing. "Card size" and "Preview of the page" stand in
   the View's "…". A dragged card goes in front of another, with a line at its side. On a narrow
   screen two cards stand side by side, and of the large ones one.
+- A timeline is a week, a month, a quarter or a year ("Time shown") across all of its width, so
+  nothing scrolls sideways. Each row with a day in it has a line with a bar from "Starts on" to "Ends on",
+  or of one day; one that goes on past an edge is cut straight there. The title stands in a bar
+  with room, else beside it. Bars are `chosen`, or have the color of their rule, and today is a
+  line in `primary`. A bar is dragged along the days, or by an end; `Alt` and an arrow
+  moves it a day or a week, with `Shift` its end alone, and its "…" has the same. Rows before and
+  after are counted under it, a press goes to the nearest, and those without a day are listed as
+  under a calendar.
+- A feed is its rows one under the other between hairlines, as wide as a Page's text: the title
+  in `text-workspace-title`, the values under it, then the beginning of the Page as that
+  draws it, in a message's size (`MarkedText` with `isCompact`). "Read on" stands there when the Page has more.
+  A View in a Page is no part of it. Ten show at first. It is dragged by its title.
 - "New Database" leads on to "Empty" and to Loom's own Templates by their icons
   (`newDatabaseChoices`), in New and on a row of the sidebar. In Search each is a command
   of its own, "New Database: Tasks". One from a Template has its name and icon already,

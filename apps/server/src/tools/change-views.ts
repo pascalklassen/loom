@@ -42,6 +42,7 @@ import {
   viewFault,
   viewNamed,
   viewNameTrouble,
+  hasDays,
   hasGroups,
   hasTotals,
   isInLines,
@@ -183,6 +184,7 @@ export function settingsGiven(
     | "groups"
     | "chart"
     | "gallery"
+    | "timeline"
     | "totals"
     | "colours"
   >,
@@ -235,9 +237,9 @@ export function settingsGiven(
   }
   if (layout) given.layout = layout;
   const drawn = layout ?? view.layout;
-  if (drawn !== "calendar") {
+  if (!hasDays(drawn)) {
     if (on !== undefined) {
-      throw new ToolRefusal("`on` is for a View whose `layout` is “calendar”.");
+      throw new ToolRefusal("`on` is for a View whose `layout` is “calendar” or “timeline”.");
     }
   } else if (on !== undefined) {
     given.on = idOf(on);
@@ -247,7 +249,7 @@ export function settingsGiven(
     const [first] = dayProperties(setup);
     if (!first) {
       throw new ToolRefusal(
-        "A calendar needs a Date for its days. change_database can `add` one, in the same call too.",
+        `A ${drawn} needs a Date for its days. change_database can \`add\` one, in the same call too.`,
       );
     }
     given.on = first.id;
@@ -271,6 +273,9 @@ export function settingsGiven(
   }
   if (drawn !== "gallery" && asked.gallery) {
     throw new ToolRefusal("`gallery` is for a View whose `layout` is “gallery”.");
+  }
+  if (drawn !== "timeline" && asked.timeline) {
+    throw new ToolRefusal("`timeline` is for a View whose `layout` is “timeline”.");
   }
   if (folded?.length && nothingToFold[drawn]) {
     throw new ToolRefusal(`${nothingToFold[drawn]} nothing to fold.`);
@@ -299,7 +304,16 @@ export function settingsGiven(
     return { ...given, ...groups, ...chart, ...totalsGiven(asked, { columnOf, refuseFault }) };
   }
   if (isFigures) return { ...given, ...totalsGiven(asked, { columnOf, refuseFault }) };
-  if (drawn === "calendar") return given;
+  if (drawn === "calendar" || drawn === "feed") return given;
+  if (drawn === "timeline") {
+    if (!asked.timeline) return given;
+    const { until, step = view.timeline.step } = asked.timeline;
+    const id = until === undefined ? view.timeline.until : until === null ? null : idOf(until);
+    given.timeline = { until: id, step };
+    refuseFault({ timeline: given.timeline });
+    if (id !== null && id !== view.timeline.until) refuseUnseen(propertyOf(id));
+    return given;
+  }
   if (drawn === "gallery") {
     const { gallery } = asked;
     return gallery ? { ...given, gallery: { ...view.gallery, ...withoutLeftOut(gallery) } } : given;
@@ -333,6 +347,8 @@ export function settingsGiven(
 const nothingToFold: Partial<Record<ViewLayout, string>> = {
   gallery: "A gallery has",
   calendar: "A calendar has",
+  timeline: "A timeline has",
+  feed: "A feed has",
   figures: "Figures have",
   chart: "A chart has",
 };
@@ -475,7 +491,9 @@ function faulty(fault: ViewFault): ToolRefusal {
     case "columns":
       return about("A board's columns come from a Status or a Choice.");
     case "days":
-      return about("A calendar's days come from a Date, or a Formula that gives one.");
+      return about(
+        "The days of a calendar or a timeline come from a Date, or a Formula that gives one.",
+      );
     case "number":
       return new ToolRefusal("“less-than”, “more-than” and “exactly” need a `number`.");
     case "groups":

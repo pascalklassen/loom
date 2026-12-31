@@ -120,7 +120,14 @@ export function useRowOrder({
     if (among) among.stepOf(id, by)!();
     else place(id, stepped(ids, id, by)!);
   };
-  const drag = useDragOrder({ ids, across, withheld: sorted, stays: among?.stays, place });
+  const drag = useDragOrder({
+    ids,
+    across,
+    withheld: sorted,
+    stays: among?.stays,
+    within: sub?.isWithin,
+    place,
+  });
   return {
     ...drag,
     depthAt: (id) => {

@@ -18,8 +18,12 @@ interface Box {
 
 const glides = { duration: 200, easing: "cubic-bezier(0.2, 0, 0, 1)" } as const;
 const gliding = "glide";
+/** What stands aside for something that is dragged. */
+const steppedAside = "aside";
 /** How much of the copy shows. */
 const faint = 0.5;
+/** And of one that leaves a gap, so that nothing else shows what it is. */
+const plain = 0.85;
 /** A copy higher than this fades out below, so that the page shows where it would land. */
 const highest = 320;
 
@@ -224,9 +228,36 @@ function sightOf(room: HTMLElement): Box {
   return { left, top, width: Math.max(right - left, 0), height: Math.max(bottom - top, 0) };
 }
 
-/** Puts something that still glides where it goes, so that it can be measured there. */
+/** Puts something that still glides or stands aside where it goes, so that it can be measured there. */
 export function settled(element: Element): void {
-  for (const each of element.getAnimations()) if (each.id === gliding) each.cancel();
+  for (const each of element.getAnimations()) {
+    if (each.id === gliding || each.id === steppedAside) each.cancel();
+  }
+}
+
+/**
+ * Lets something glide aside from where it is drawn now and stay there, or with null back to
+ * its place. What is dragged leaves a gap: only its copy shows.
+ */
+export function standAside(element: Element, by: Point | null, isDragged: boolean): void {
+  const { transform } = getComputedStyle(element);
+  settled(element);
+  const goes = by && (by.x !== 0 || by.y !== 0) ? `translate(${by.x}px, ${by.y}px)` : "none";
+  const comes = transform === goes || (transform === "none" && goes === "none");
+  if (comes && !isDragged) return;
+  const hidden = isDragged ? { opacity: 0 } : {};
+  element.animate(
+    [
+      { transform, ...hidden },
+      { transform: goes, ...hidden },
+    ],
+    {
+      ...glides,
+      ...(isStill() && { duration: 0 }),
+      id: steppedAside,
+      fill: by ? "forwards" : "none",
+    },
+  );
 }
 
 /** Resolves once nothing in here glides any more; null when nothing does, so that all of it can be measured. */
@@ -240,6 +271,8 @@ export interface Lifted {
   follow: (pointer: Point) => void;
   /** Where its top left corner is in the window. */
   corner: () => Point;
+  /** How much of the copy shows, for what glides on from there. */
+  opacity: number;
   /** Takes it away: what it is a copy of glides on from there. */
   drop: () => void;
   /** Lets it go back to where it came from. */
@@ -252,7 +285,12 @@ export interface Lifted {
  */
 export function lift(
   elements: readonly HTMLElement[],
-  { within, pointer, className = "" }: { within: HTMLElement; pointer: Point; className?: string },
+  {
+    within,
+    pointer,
+    className = "",
+    leavesGap = false,
+  }: { within: HTMLElement; pointer: Point; className?: string; leavesGap?: boolean },
 ): Lifted {
   const boxes = elements.map((element) => element.getBoundingClientRect());
   const left = Math.min(...boxes.map((box) => box.left));
@@ -260,10 +298,11 @@ export function lift(
   const width = Math.max(...boxes.map((box) => box.right)) - left;
   const height = Math.max(...boxes.map((box) => box.bottom)) - top;
 
+  const opacity = leavesGap ? plain : faint;
   const copy = layerAt({ left, top, width, height });
   copy.className = className;
   copy.dataset["slot"] = "lifted";
-  copy.style.opacity = String(faint);
+  copy.style.opacity = String(opacity);
   copy.append(
     ...elements.map((element, index) => placedCopy(element, boxes[index]!, { left, top })),
   );
@@ -281,6 +320,7 @@ export function lift(
       by = { x: x - pointer.x, y: y - pointer.y };
       copy.style.transform = `translate(${by.x}px, ${by.y}px)`;
     },
+    opacity,
     corner: () => ({ x: left + by.x, y: top + by.y }),
     drop: () => copy.remove(),
     putBack: () => {

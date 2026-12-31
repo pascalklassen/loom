@@ -10,6 +10,7 @@ import {
   type Canvas,
   type Loaded,
 } from "../../.storybook/page-story.ts";
+import { hasMadeRoom } from "../../.storybook/pointer.ts";
 import preview from "../../.storybook/preview.tsx";
 import { showPassage } from "../palette/passage-to-show.ts";
 import { step } from "../shell/trail.ts";
@@ -533,7 +534,10 @@ async function dragGrip(grip: HTMLElement, by: { x?: number; y?: number }): Prom
     });
   }
 }
-const lineLanding = () => document.querySelector<HTMLElement>("[data-slot=landing]");
+const partOf = async (canvas: Canvas, words: string, part: "tr" | "td, th") =>
+  within(await textOf(canvas))
+    .getByText(words)
+    .closest(part)!;
 
 /** The pointer on a cell shows the grips of its row and its column. */
 export const ATablesGrips = meta.story({
@@ -544,12 +548,12 @@ export const ATablesGrips = meta.story({
   },
 });
 
-/** Held over a gap: the row is selected, and a line shows where it will land. */
+/** While it is held the row is selected, and the others make room for it. */
 export const ARowDragged = meta.story({
   ...writingOn(page, docOf(line("What goes where:"), beds)),
   play: async ({ canvas }) => {
     await dragGrip(await tableGrip(canvas, "Beans", rowGrip), { y: 50 });
-    await waitFor(() => expect(lineLanding()).toBeVisible());
+    await hasMadeRoom(await partOf(canvas, "Peas", "tr"));
     const text = await textOf(canvas);
     // Something from outside that touches a cell leaves them selected.
     (text.querySelector("td") as HTMLElement).style.caretColor = "transparent";
@@ -561,23 +565,24 @@ export const ARowDragged = meta.story({
   },
 });
 
-/** Let go, it is where the line was. Esc ends a drag where it began, and a click selects. */
+/** Let go, it is where they made room. Esc ends a drag where it began, and a click selects. */
 export const RowsAndColumnsDropped = meta.story({
   ...writingOn(page, docOf(beds, line("Below"))),
   play: async ({ canvas, loaded, userEvent }) => {
     const row = await tableGrip(canvas, "Beans", rowGrip);
     await dragGrip(row, { y: 50 });
-    await waitFor(() => expect(lineLanding()).toBeVisible());
+    await hasMadeRoom(await partOf(canvas, "Peas", "tr"));
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(lineLanding()).toBeNull());
+    const peas = await partOf(canvas, "Peas", "tr");
+    await waitFor(() => expect(getComputedStyle(peas).transform).toBe("none"));
     await fireEvent.pointerUp(row, tableMouse);
     await dragGrip(row, { y: 50 });
-    await waitFor(() => expect(lineLanding()).toBeVisible());
+    await hasMadeRoom(await partOf(canvas, "Peas", "tr"));
     await fireEvent.pointerUp(row, tableMouse);
     await becomes(loaded, "| Bed | Sown |", "| Peas | In March |", "| Beans | In May |", "Below");
     const column = await tableGrip(canvas, "Sown", columnGrip);
     await dragGrip(column, { x: -400 });
-    await waitFor(() => expect(lineLanding()).toBeVisible());
+    await hasMadeRoom(await partOf(canvas, "Bed", "td, th"));
     await fireEvent.pointerUp(column, tableMouse);
     await becomes(loaded, "| Sown | Bed |", "| In March | Peas |", "| In May | Beans |", "Below");
     // Selected whole, Alt and an arrow move it on.

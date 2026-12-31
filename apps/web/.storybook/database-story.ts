@@ -21,7 +21,7 @@ import { orpc } from "../src/rpc/client.ts";
 import { appAt } from "./app-at.ts";
 import type { Canvas, Loaded } from "./page-story.ts";
 import { seedSidebar } from "./sidebar-data.ts";
-import { pointer } from "./pointer.ts";
+import { hasMadeRoom, pointer } from "./pointer.ts";
 
 export const phone = { viewport: { value: "phone" } };
 export const body = (): Canvas => within(document.body);
@@ -166,4 +166,4 @@ export function dragging(
     drop: () => pointer("pointerup", onto, at),
   };
 }
-export { pointer };
+export { hasMadeRoom, pointer };

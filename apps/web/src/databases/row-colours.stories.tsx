@@ -3,6 +3,7 @@ import { expect, waitFor, within } from "storybook/test";
 import {
   body,
   dragging,
+  hasMadeRoom,
   gardenJobs,
   known,
   phone,
@@ -161,10 +162,7 @@ export const RulesInOrder = meta.story({
     const lines = () => within(panel.getByRole("list", { name: "Rules" })).getAllByRole("listitem");
     const drag = dragging(lines()[2]!.querySelector("[data-drag-source]")!, lines()[1]!, { y: 2 });
     await drag.over();
-    // A line shows where it goes.
-    await waitFor(() =>
-      expect(lines()[1]!.querySelector("[data-slot=landing]")).toBeInTheDocument(),
-    );
+    await hasMadeRoom(lines()[1]!);
     drag.drop();
     await waitFor(() =>
       expect(coloursNow(loaded)).toEqual([every[0], every[2], every[1], every[3]]),

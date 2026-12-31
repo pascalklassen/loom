@@ -55,6 +55,7 @@ import type { Projects } from "../projects/projects.ts";
 import type { SourceNews } from "../tools/source-news.ts";
 import { heardWith, withNames } from "./from-pages.ts";
 import type { ForAgent, MessageAttachments } from "./message-attachments.ts";
+import { instructionsFor } from "./project-instructions.ts";
 import { TranscriptStore } from "./transcript-store.ts";
 import { forThePerson } from "../settings/for-the-person.ts";
 import { saidBy, SpokenError } from "../settings/spoken-error.ts";
@@ -182,6 +183,10 @@ export { titleFrom };
 interface Runtime {
   readonly stream: LiveStream<SessionSnapshot, SessionDelta>;
   agent: AgentSession | null;
+  /** What it started with of its Project's instructions. */
+  instructions: string | null;
+  /** The agent is ended to start again at once, so no turn of its is cut off. */
+  startsAnew: boolean;
   starting: Promise<AgentSession> | null;
   openWaiting: Set<string>;
   idleTimer: NodeJS.Timeout | null;
@@ -465,6 +470,7 @@ export class Sessions {
     try {
       await before;
       const about = this.#hasConversation(id) ? null : this.#startedFrom(session);
+      if (startsTurn) await this.#endIfInstructedAnew(runtime, session);
       agent = await this.#ensureAgent(id, runtime);
       const { imagePrompts: takesImages } = this.#adapter.definition.capabilities;
       // The Mentions' places count from the person's first word, so theirs are put in first.
@@ -728,6 +734,8 @@ export class Sessions {
           snapshot: () => ({ session: this.#require(id), entries: this.#transcripts.read(id) }),
         }),
         agent: null,
+        instructions: null,
+        startsAnew: false,
         starting: null,
         openWaiting: new Set(),
         idleTimer: null,
@@ -754,6 +762,24 @@ export class Sessions {
     );
   }
 
+  #instructionsOf(projectId: string | null): string | null {
+    return projectId === null ? null : instructionsFor(this.#projects.get(projectId));
+  }
+
+  /**
+   * Ends an agent between two turns whose Project has other instructions by now: only a
+   * start tells it of them.
+   */
+  async #endIfInstructedAnew(runtime: Runtime, { projectId }: Session): Promise<void> {
+    if (!runtime.agent || runtime.instructions === this.#instructionsOf(projectId)) return;
+    runtime.startsAnew = true;
+    try {
+      await runtime.agent.close();
+    } finally {
+      runtime.startsAnew = false;
+    }
+  }
+
   #ensureAgent(id: string, runtime: Runtime): Promise<AgentSession> {
     if (runtime.agent) return Promise.resolve(runtime.agent);
     if (this.#closing)
@@ -770,6 +796,7 @@ export class Sessions {
       const { copies } = this.#messages;
       const opensFiles = row.tool_set === "everything";
       if (opensFiles) await copies.make(id, this.attachmentsOf(id));
+      const instructions = this.#instructionsOf(projectId);
       const agent = await this.#adapter.start(
         {
           cwd: this.#folderOf(row),
@@ -778,12 +805,14 @@ export class Sessions {
           ...(row.model ? { model: row.model } : {}),
           ...reasoningIn(row),
           ...(resume ? { resume } : {}),
+          ...(instructions ? { instructions } : {}),
           ...(this.#tools ? { tools: this.#tools(id) } : {}),
           ...(opensFiles ? { readable: copies.folderOf(id) } : {}),
         },
         (event) => this.#onAgentEvent(id, event),
       );
       runtime.agent = agent;
+      runtime.instructions = instructions;
       return agent;
     })().finally(() => {
       runtime.starting = null;
@@ -842,7 +871,7 @@ export class Sessions {
         this.#closeWaitingPoints(id);
         this.#clearIdleTimer(runtime);
         const state = this.get(id)?.state;
-        if (midTurn(state)) this.#setState(id, "interrupted");
+        if (midTurn(state) && !runtime.startsAnew) this.#setState(id, "interrupted");
         return;
       }
       default:

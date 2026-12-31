@@ -26,6 +26,8 @@ export const project = z.object({
   setupCommand: z.string().nullable(),
   /** Says whether a Worktree's change is fit to land. */
   checkCommand: z.string().nullable(),
+  /** What Claude keeps to in every chat here, in the person's words. */
+  instructions: z.string().nullable(),
 });
 export type Project = z.infer<typeof project>;
 
@@ -60,6 +62,9 @@ const projectCommand = z
   .transform((text) => text.trim() || null)
   .nullable();
 
+/** How long a Project's instructions can be: they go along with every message. */
+export const maxInstructions = 10_000;
+
 export const projectUpdateInput = z.object({
   id: projectId,
   name: projectName.optional(),
@@ -67,6 +72,13 @@ export const projectUpdateInput = z.object({
   baseBranch: z.string().trim().min(1).optional(),
   setupCommand: projectCommand.optional(),
   checkCommand: projectCommand.optional(),
+  /** Blank means none. */
+  instructions: z
+    .string()
+    .max(maxInstructions)
+    .transform((text) => text.trim() || null)
+    .nullable()
+    .optional(),
 });
 export type ProjectUpdateInput = z.infer<typeof projectUpdateInput>;
 

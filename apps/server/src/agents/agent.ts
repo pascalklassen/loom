@@ -42,6 +42,11 @@ export interface StartSpec {
   /** Continues that conversation; a new one starts without it. */
   resume?: ProviderHandle;
   /**
+   * What the person wants of every chat like this one. It holds until the agent ends: a
+   * resumed conversation is told what counts then, and keeps to nothing it was told before.
+   */
+  instructions?: string;
+  /**
    * Loom's own tools, beside those the agent has. They aren't part of a
    * conversation, so a resumed one is given them again. None of them asks the
    * person first, but for a rule of the person's own.

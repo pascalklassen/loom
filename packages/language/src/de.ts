@@ -576,6 +576,10 @@ export const de = {
     name: "Name",
     whatLoomCalls: "So heißt es in Loom.",
     folderKeepsName: "So heißt es in Loom. Der Ordner behält seinen Namen.",
+    instructions: "Anweisungen für Claude",
+    instructionsAbout:
+      "Claude hält sich in jedem Chat dieses Projekts daran, ab deiner nächsten Nachricht.",
+    instructionsExample: "Schreib auf Englisch. Was ich kaufe, kommt in die Datenbank Ausgaben.",
     baseBranch: "Basis-Branch",
     baseBranchIs: "Basis-Branch: {{branch}}",
     baseBranchAbout:

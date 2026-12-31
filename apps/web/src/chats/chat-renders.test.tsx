@@ -76,6 +76,7 @@ const project: Project = {
   addedAt: 0,
   setupCommand: null,
   checkCommand: null,
+  instructions: null,
 };
 const session: Session = {
   id: "00000000-0000-4000-8000-000000000001",

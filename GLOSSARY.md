@@ -9,6 +9,10 @@ Projects for what they build, and Claude Code agents working on both.
 Something the person works on. It holds Pages, Chats and Workspaces, and has at most one git repository, which can be added later; without one it has no Workspaces.
 _Avoid_: repo (for the Project itself)
 
+**Instructions**:
+What the person writes once for Claude to keep to in every chat of a Project, such as which language to write and what goes into which Database. A Project without a repository has them in its settings; one with a repository has its CLAUDE.md for that, and keeps those from before it. Only the person writes them, and a changed one counts from the next message on.
+_Avoid_: prompt, memory, rules (a Rule is something a Property does)
+
 **Workspace**:
 One change in one Project, made in its own Worktree by its Sessions, at most one of them mid-turn (working or needing the person) at a time; it can start with no Session, for the person to work in by hand or to start an agent later. It stays listed after it closes.
 _Avoid_: task, job, ticket, effort
@@ -248,6 +252,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | Project       | das Projekt                |                                                       |
 | Workspace     | der Workspace              | die Workspaces; never Arbeitsbereich                  |
 | Worktree      | der Worktree               |                                                       |
+| Instructions  | die Anweisungen            |                                                       |
 | Session       | die Sitzung                | only where a Chat isn't meant                         |
 | Transcript    | der Chatverlauf            |                                                       |
 | Waiting point, Approval | die Freigabe     |                                                       |

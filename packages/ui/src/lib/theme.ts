@@ -256,6 +256,7 @@ function tokensOf(colours: Required<ThemeSide>, line: string): Record<string, st
     "row-red": colours.rowRed,
     "row-amber": colours.rowAmber,
     "row-green": colours.rowGreen,
+    highlight: colours.highlight,
     "project-1": colours.project1,
     "project-2": colours.project2,
     "project-3": colours.project3,

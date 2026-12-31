@@ -86,6 +86,9 @@
   --row-amber: #faf0da;
   --row-green: #e6f3e8;
 
+  /* Under highlighted words in a Page, as a marker leaves it. */
+  --highlight: #fbe9a0;
+
   /* Project marks: the swatch behind a Project's initial, in --strong. One
      of six, picked by the Project's id; periwinkle, coral, amber, sage, teal,
      orchid. */
@@ -171,6 +174,8 @@
   --row-red: #372321;
   --row-amber: #31271a;
   --row-green: #1c2d22;
+
+  --highlight: #4c4014;
 
   --project-1: oklch(0.42 0.08 266);
   --project-2: oklch(0.42 0.08 30);

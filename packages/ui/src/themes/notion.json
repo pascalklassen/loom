@@ -31,6 +31,7 @@
     "rowRed": "#fdf0ee",
     "rowAmber": "#fbf1e6",
     "rowGreen": "#edf5f0",
+    "highlight": "#fbeba7",
     "code": {
       "text": "#2c2c2b",
       "comment": "#66635e",
@@ -77,6 +78,7 @@
     "rowRed": "#331a18",
     "rowAmber": "#362716",
     "rowGreen": "#18291f",
+    "highlight": "#463818",
     "code": {
       "text": "#f0efed",
       "comment": "#9b9b9b",

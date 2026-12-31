@@ -102,6 +102,8 @@ const themeSide = z
     rowRed: colour,
     rowAmber: colour,
     rowGreen: colour,
+    /** What lies under highlighted words in a Page. */
+    highlight: colour,
     /** The Projects' marks. */
     project1: colour,
     project2: colour,

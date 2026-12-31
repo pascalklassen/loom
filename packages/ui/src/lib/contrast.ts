@@ -48,6 +48,8 @@ export const surfaceText = [
 export const rowFills = ["row-red", "row-amber", "row-green"];
 /** What is pressed in such a row, under the pointer. */
 const pressedText = ["foreground", "strong", "link"];
+/** What stands on a highlight; its captions step up to the body text as well (page.css). */
+export const highlightedText = ["foreground", "link"];
 
 /**
  * Every X / X-foreground pair, plus text tokens the kit puts on several
@@ -102,7 +104,16 @@ export function textPairs(tokens: ReadonlyMap<string, string>): TextPair[] {
       .flatMap((text) => pair(text, fill)),
     ...(tokens.has(fill) ? pressedText.flatMap((text) => onRow(text, "accent", fill)) : []),
   ]);
-  return [...partnered, ...onSurfaces, ...onRows, ...marks, ...numbers, ...onRowFills];
+  const onHighlight = highlightedText.flatMap((text) => pair(text, "highlight"));
+  return [
+    ...partnered,
+    ...onSurfaces,
+    ...onRows,
+    ...marks,
+    ...numbers,
+    ...onRowFills,
+    ...onHighlight,
+  ];
 }
 
 type CodeSurface = "page" | "block" | `${"inserted" | "deleted"}${"Line" | "Word"}`;
@@ -157,6 +168,7 @@ const surfaceWords: Record<string, () => string> = {
   "row-red": () => t("contrast.surfaces.redRow"),
   "row-amber": () => t("contrast.surfaces.amberRow"),
   "row-green": () => t("contrast.surfaces.greenRow"),
+  highlight: () => t("contrast.surfaces.highlight"),
 };
 const rowWords: Record<string, () => string> = {
   accent: () => t("contrast.surfaces.rowUnderPointer"),

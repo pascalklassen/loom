@@ -21,6 +21,7 @@ import {
   Check,
   ChevronDown,
   Code,
+  Highlighter,
   Italic,
   Link,
   Strikethrough,
@@ -56,6 +57,7 @@ export const looks: { mark: Exclude<keyof typeof lookKeys, "link">; sign: Lucide
   { mark: "bold", sign: Bold },
   { mark: "italic", sign: Italic },
   { mark: "strike", sign: Strikethrough },
+  { mark: "highlight", sign: Highlighter },
   { mark: "code", sign: Code },
 ];
 

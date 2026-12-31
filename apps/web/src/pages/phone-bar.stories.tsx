@@ -179,6 +179,7 @@ export const SelectedText = meta.story({
       "Bold",
       "Italic",
       "Strikethrough",
+      "Highlight",
       "Code",
       "Link",
       "Ask Claude about this",

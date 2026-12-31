@@ -374,6 +374,31 @@ describe("a View Claude sees the Database of", () => {
     );
   });
 
+  test("hides the line over its rows, which stays through another change", async () => {
+    await did(chat, "read", { page: plan.id });
+    const placed = written(
+      `database: ${address(own.database)}`,
+      "hidesControls: true",
+      'layout: "table"',
+      'shown: ["Berth"]',
+    );
+    await did(chat, "edit", { edits: [{ page: plan.id, passages: [{ new: placed }] }] });
+    const [block] = await viewsOn(plan);
+    expect(block).toMatchObject({ hidesControls: true, shown: [own.idOf("Berth")] });
+    expect(await readBy(chat, plan)).toContain(placed);
+
+    const edit = (old: string, by: string) => ({
+      edits: [{ page: plan.id, passages: [{ old, new: by }] }],
+    });
+    await did(chat, "edit", edit('shown: ["Berth"]', 'shown: ["Phase"]'));
+    expect(await viewsOn(plan)).toEqual([{ ...block, shown: [own.idOf("Phase")] }]);
+    expect(await refused(chat, "edit", edit("hidesControls: true", "hidesControls: 1"))).toContain(
+      "`hidesControls` is true or false.",
+    );
+    await did(chat, "edit", edit("hidesControls: true\n", ""));
+    expect((await viewsOn(plan))[0]).toMatchObject({ hidesControls: false });
+  });
+
   test("goes by what a Formula gives, and shows it", async () => {
     await did(chat, "read", { page: own.database.id });
     await did(chat, "change_database", {

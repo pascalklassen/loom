@@ -47,7 +47,12 @@ export const viewIn = (node: Node | null | undefined): ViewAttrs | null =>
 export const viewsIn = (doc: Node): ViewAttrs[] => allIn(doc, viewIn);
 
 /** The Views of a block, in order: at least one. */
-export function viewsOfBlock({ database: _id, more, ...first }: ViewAttrs): ViewInBlock[] {
+export function viewsOfBlock({
+  database: _id,
+  more,
+  hidesControls: _hides,
+  ...first
+}: ViewAttrs): ViewInBlock[] {
   // One that was kept before Loom had some setting has that as in a plain one.
   return [first, ...more.map((each) => ({ ...viewSettings.parse(each), name: each.name }))];
 }
@@ -58,16 +63,19 @@ export const everyViewIn = (doc: Node): (ViewInBlock & Pick<ViewAttrs, "database
     viewsOfBlock(block).map((view) => ({ ...view, database: block.database })),
   );
 
+/** What a block's Views are set by; the rest is the block's own, whichever of them shows. */
+type SetViews = Omit<ViewBlockSettings, "hidesControls">;
+
 /** What a block is set to so that it has these Views. `unnamed` is what one without a name is called behind another. */
 export function blockOfViews(
   [first, ...others]: readonly [ViewInBlock, ...ViewInBlock[]],
   unnamed: (view: ViewInBlock) => string,
-): ViewBlockSettings {
+): SetViews {
   return { ...first, more: others.map((each) => ({ ...each, name: each.name ?? unnamed(each) })) };
 }
 
 /** Sets the block at `at` to this, a step for each setting that is another one then. */
-export function setViewBlock(tr: Transaction, at: number, to: ViewBlockSettings): void {
+export function setViewBlock(tr: Transaction, at: number, to: Partial<ViewBlockSettings>): void {
   const now = viewIn(tr.doc.nodeAt(at));
   if (!now) return;
   for (const [field, value] of Object.entries(to)) {

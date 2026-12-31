@@ -199,6 +199,21 @@ test("Views change their places, and only what differs is a step", () => {
   ]);
 });
 
+test("whether its controls are hidden is the block's own, whatever its Views become", () => {
+  const start = page(view({ hidesControls: true, more: [more("Done")] }));
+  const { tr } = EditorState.create({ doc: start });
+  const [first] = viewsOfBlock(viewsIn(start)[0]!);
+  expect(first).not.toHaveProperty("hidesControls");
+  setViewBlock(
+    tr,
+    0,
+    blockOfViews([{ ...first!, match: "any" }], () => "Table"),
+  );
+  expect(viewsIn(tr.doc)).toEqual([view({ hidesControls: true, match: "any" })]);
+  setViewBlock(tr, 0, { hidesControls: false });
+  expect(viewsIn(tr.doc)).toEqual([view({ match: "any" })]);
+});
+
 const withA = (attrs: object) => () =>
   readPage({ type: "doc", content: [{ type: "view", attrs: { ...view(), ...attrs } }] });
 

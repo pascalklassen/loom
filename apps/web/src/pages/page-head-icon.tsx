@@ -11,6 +11,7 @@ export function PageHeadIcon({
   icon,
   database,
   block = false,
+  stays,
   onPick,
 }: {
   icon: string | null;
@@ -18,6 +19,8 @@ export function PageHeadIcon({
   database: boolean;
   /** So has a Custom block. */
   block?: boolean | undefined;
+  /** It isn't picked: the Page is locked. */
+  stays: boolean;
   onPick: (icon: string | null) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -25,6 +28,17 @@ export function PageHeadIcon({
     setOpen(false);
     onPick(picked);
   };
+  const sign = icon ?? (database ? <Database /> : block ? <Blocks /> : <FileText />);
+  if (stays) {
+    return (
+      <span
+        aria-hidden
+        className="-ml-2 grid size-15 shrink-0 place-items-center self-start text-page-icon text-muted-foreground [&_svg]:size-11 [&_svg]:stroke-1"
+      >
+        {sign}
+      </span>
+    );
+  }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -35,7 +49,7 @@ export function PageHeadIcon({
           title={t("pages.changeIcon")}
           className="-ml-2 self-start"
         >
-          {icon ?? (database ? <Database /> : block ? <Blocks /> : <FileText />)}
+          {sign}
         </Button>
       </PopoverTrigger>
       <EmojiPanel onPick={pick} onRemove={icon === null ? undefined : () => pick(null)} />

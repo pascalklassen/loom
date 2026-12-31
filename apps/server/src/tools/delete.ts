@@ -2,8 +2,8 @@
 // delete for good, empty the Trash or remove a Project
 // (docs/adr/0007-agents-see-one-project.md).
 
-import { pagesAtOnce, pagesUnder } from "@loom/contract";
-import { loomTool, type AgentTool } from "../agents/agent-tool.ts";
+import { pageAddressOf, pagesAtOnce, pagesUnder, pageTitle } from "@loom/contract";
+import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { answered, part, type Done, type SessionTools } from "./session-tools.ts";
 
 export function deleteTool({ sight, trash, by }: SessionTools): AgentTool {
@@ -14,7 +14,16 @@ export function deleteTool({ sight, trash, by }: SessionTools): AgentTool {
       const seen = sight.pages();
       const pages = new Map(
         addresses.map((address, index) => {
-          const page = part(`Page ${index + 1} of these`, () => sight.pageToChange(address));
+          const page = part(`Page ${index + 1} of these`, () => {
+            const asked = sight.pageToChange(address);
+            const locked = [asked, ...pagesUnder(seen, asked.id)].find((each) => each.locked);
+            if (locked) {
+              throw new ToolRefusal(
+                `${pageAddressOf(locked.id)} (${pageTitle(locked)}) is locked, so only the person can delete it.`,
+              );
+            }
+            return asked;
+          });
           return [page.id, page];
         }),
       );

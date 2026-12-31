@@ -140,11 +140,14 @@ test("nothing goes where no text can be, nor from one Page to itself", async () 
   const tasks = await loom.client.page.create({ ...place, title: "Tasks", database: true });
   const gone = await page("Old", "Nothing");
   await loom.client.page.remove({ pageId: gone.id });
+  const locked = await page("Rules", "No shoes");
+  await loom.client.page.setLocked({ pageId: locked.id, locked: true });
   const send = async (to: Parameters<typeof loom.client.page.sendBlocks>[0]["to"]) =>
     loom.client.page.sendBlocks({ ...(await lastOf(from.id)), to });
 
   await expect(send({ pageId: tasks.id })).rejects.toThrow("A Database has no text");
   await expect(send({ pageId: gone.id })).rejects.toThrow("This Page is in the Trash");
+  await expect(send({ pageId: locked.id })).rejects.toThrow("“Rules” is locked");
   await expect(send({ pageId: from.id })).rejects.toThrow("This change isn't one Loom knows.");
   await expect(
     loom.client.page.sendBlocks({

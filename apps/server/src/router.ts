@@ -410,6 +410,9 @@ export function createRouter({
         pages.setStyle(input.pageId, input.change, personOf(context)),
       ),
       setWide: base.page.setWide.handler(({ input }) => pages.setWide(input.pageId, input.wide)),
+      setLocked: base.page.setLocked.handler(({ input }) =>
+        pages.setLocked(input.pageId, input.locked),
+      ),
       endCopy: base.page.endCopy.handler(({ input }) => pages.endCopy(input.pageId, input.client)),
       move: base.page.move.handler(({ input, context }) =>
         pages.move(input.pageId, input.to, personOf(context)),

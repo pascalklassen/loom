@@ -363,6 +363,14 @@ test("Claude makes a gallery, and says how its cards are drawn", async () => {
   expect(await no([{ view: "Table", gallery: { size: "large" } }])).toContain("“gallery”");
 });
 
+test("Claude makes a feed", async () => {
+  const { chat, databaseId, view, call } = await yard("Sloops");
+  await did(chat, ...call([{ name: "News", layout: "feed" }]));
+  await vi.waitFor(() => expect(view("News")?.layout).toBe("feed"));
+  const { text } = await did(chat, "read", { page: databaseId });
+  expect(text).toContain("News: a feed: each row with the beginning of its Page; all rows");
+});
+
 test("Claude makes a chart and reads its numbers", async () => {
   const { chat, databaseId, idOf, view, call, undo } = await yard("Keel");
   await did(chat, "change_database", {

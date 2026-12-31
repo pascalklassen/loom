@@ -299,7 +299,7 @@ export function settingsGiven(
     return { ...given, ...groups, ...chart, ...totalsGiven(asked, { columnOf, refuseFault }) };
   }
   if (isFigures) return { ...given, ...totalsGiven(asked, { columnOf, refuseFault }) };
-  if (drawn === "calendar") return given;
+  if (drawn === "calendar" || drawn === "feed") return given;
   if (drawn === "gallery") {
     const { gallery } = asked;
     return gallery ? { ...given, gallery: { ...view.gallery, ...withoutLeftOut(gallery) } } : given;
@@ -333,6 +333,7 @@ export function settingsGiven(
 const nothingToFold: Partial<Record<ViewLayout, string>> = {
   gallery: "A gallery has",
   calendar: "A calendar has",
+  feed: "A feed has",
   figures: "Figures have",
   chart: "A chart has",
 };

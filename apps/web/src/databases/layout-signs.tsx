@@ -7,6 +7,7 @@ import {
   Hash,
   LayoutGrid,
   List,
+  Newspaper,
   SquareKanban,
   Table2,
 } from "lucide-react";
@@ -17,6 +18,7 @@ const signs: Record<ViewLayout, typeof Table2> = {
   board: SquareKanban,
   gallery: LayoutGrid,
   calendar: CalendarDays,
+  feed: Newspaper,
   figures: Hash,
   chart: ChartColumn,
 };

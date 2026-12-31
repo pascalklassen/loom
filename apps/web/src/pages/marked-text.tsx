@@ -25,12 +25,12 @@ import { pagesLinked } from "./linked-pages.ts";
 export function MarkedText({
   text,
   label = t("pages.text"),
-  inChat = false,
+  isCompact = false,
 }: {
   text: MarkedDoc;
   label?: string;
-  /** In a message's size, as high as its words. */
-  inChat?: boolean;
+  /** In a message's size, as high as its words: in a chat, and in a feed. */
+  isCompact?: boolean;
 }) {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -38,7 +38,7 @@ export function MarkedText({
   const across = use(AllProjectsContext);
   const [extensions] = useState(() => {
     const blocks = drawnBlocks(pagesLinked(queryClient, router, pageId));
-    return [...(across ? blocks.map(askingLinks) : blocks), Folds, marking(text, inChat)];
+    return [...(across ? blocks.map(askingLinks) : blocks), Folds, marking(text, isCompact)];
   });
   const editor = useEditor({
     extensions,
@@ -46,7 +46,7 @@ export function MarkedText({
     editable: false,
     editorProps: {
       attributes: {
-        class: cn("page-text", inChat && "page-text-in-chat"),
+        class: cn("page-text", isCompact && "page-text-compact"),
         role: "document",
         "aria-label": label,
       },
@@ -56,7 +56,7 @@ export function MarkedText({
   return (
     <div ref={frame} className="relative w-full min-w-0">
       <EditorContent editor={editor} />
-      {!inChat && <LinkCard editor={editor} frame={frame} />}
+      {!isCompact && <LinkCard editor={editor} frame={frame} />}
       <FileCard editor={editor} frame={frame} />
     </div>
   );
@@ -88,7 +88,7 @@ export function MarkedWords({ was, is }: { was: string; is: string }) {
 }
 
 /** Marks each change; how it looks is page.css's. In a chat every heading comes right under its title. */
-function marking({ doc: marked, marks }: MarkedDoc, inChat: boolean): Extension {
+function marking({ doc: marked, marks }: MarkedDoc, isCompact: boolean): Extension {
   const decorations = marks.flatMap(({ kind, from, to, block }) => {
     const words = Decoration.inline(from, to, {
       nodeName: kind === "added" ? "ins" : "del",
@@ -97,7 +97,7 @@ function marking({ doc: marked, marks }: MarkedDoc, inChat: boolean): Extension 
     return block ? [words, Decoration.node(from, to, { "data-change": kind })] : [words];
   });
   marked.descendants((node, at) => {
-    if (!inChat || node.type.name !== "heading") return;
+    if (!isCompact || node.type.name !== "heading") return;
     decorations.push(Decoration.node(at, at + node.nodeSize, { "aria-level": "2" }));
   });
   return Extension.create({

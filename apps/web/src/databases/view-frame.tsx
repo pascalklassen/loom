@@ -104,6 +104,7 @@ import { ViewBoard } from "./view-board.tsx";
 import { dayAt, dayOfNew, ViewCalendar } from "./view-calendar.tsx";
 import type { ViewHandle } from "./view-changes.ts";
 import { ViewChart } from "./view-chart.tsx";
+import { ViewFeed } from "./view-feed.tsx";
 import { ViewFigures } from "./view-figures.tsx";
 import { ViewGalleryCards } from "./view-gallery.tsx";
 import { ViewList } from "./view-list.tsx";
@@ -170,7 +171,8 @@ export function ViewFrame({
 }) {
   const onlyToRead = use(OnlyToRead);
   const thisPage = inPage?.page;
-  const atOnce = inPage ? rowsAtOnceInPage : rowsAtOnce;
+  // Each row of a feed has a text of its own to draw.
+  const atOnce = inPage || view.layout === "feed" ? rowsAtOnceInPage : rowsAtOnce;
   const queryClient = useQueryClient();
   const router = useRouter();
   const keepsDailyNotes = useDailyNotes()?.databaseId === page.id;
@@ -184,6 +186,7 @@ export function ViewFrame({
   const isFigures = view.layout === "figures";
   const isChart = view.layout === "chart";
   const isGallery = view.layout === "gallery";
+  const isFeed = view.layout === "feed";
   const isTable = view.layout === "table";
   /** One row under the other. Where a table has no room it is a list too. */
   const inLines = isInLines(view.layout);
@@ -219,7 +222,7 @@ export function ViewFrame({
   const fromDays = daysFrom(setup, view);
   const on = isCalendar ? fromDays.on : null;
   /** What it goes by is there, so it has a place for its rows. */
-  const isLaidOut = inLines || isGallery || by !== null || on !== null;
+  const isLaidOut = inLines || isGallery || isFeed || by !== null || on !== null;
   // The column a card stands in says that value, and so does the day a row stands on; nothing
   // is pressed where it is only read.
   const properties = shownIn(setup, view).filter(
@@ -665,6 +668,8 @@ export function ViewFrame({
           />
         ) : isGallery ? (
           <ViewGalleryCards {...shown} gallery={gallery} narrow={narrow} />
+        ) : isFeed ? (
+          <ViewFeed {...shown} />
         ) : isList ? (
           <ViewList {...shown} {...inGroups} narrow={narrow} />
         ) : (
@@ -712,12 +717,12 @@ export function ViewFrame({
             {t("databases.setup.add")}
           </Button>
         )}
-        {(isGallery || (inLines && !groups)) && (
+        {(isGallery || isFeed || (inLines && !groups)) && (
           <ShowMoreRows
             of={view.id}
             hidden={listed.slice(most).map(({ id }) => id)}
             atOnce={atOnce}
-            inLine={isList}
+            inLine={isList || isFeed}
           />
         )}
         {isList && <TotalLines totals={shownTotals.all} />}

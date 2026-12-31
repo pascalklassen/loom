@@ -97,6 +97,7 @@ const layoutInWords: Record<ViewLayout, (setup: DatabaseSetup, view: View) => st
   board: boardInWords,
   gallery: galleryInWords,
   calendar: calendarInWords,
+  feed: () => "a feed: each row with the beginning of its Page",
   figures: figuresInWords,
   chart: drawnInWords,
 };

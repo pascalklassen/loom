@@ -292,6 +292,7 @@ export {
 } from "./charts.ts";
 export { barOf, hasBar, usualBar } from "./bars.ts";
 export {
+  asksForDay,
   asksForNumber,
   asksForWords,
   conditionCounts,

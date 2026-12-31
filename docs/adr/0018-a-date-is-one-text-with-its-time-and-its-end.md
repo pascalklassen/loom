@@ -14,7 +14,7 @@ What a row holds for a Date stays one text, as it was: `2026-12-28`. A time, an 
 ## Consequences
 
 - **An end is never before the beginning**, and has a time only when the beginning has one. What is no such value is refused wherever a value comes in, and what is one is always kept in the same form.
-- **Filters ask about days.** "Today", "Next 7 days" and a period hold a row that is on any of those days. "Before today" is one whose last day is over. The same goes for All tasks: something is overdue once it has ended.
+- **Filters ask about days.** "Today", "Next 7 days" and a period hold a row that is on any of those days. "Before today" is one whose last day is over, "before" a picked day one that ends before it, and "after" one that begins after it. The same goes for All tasks: something is overdue once it has ended.
 - **A row stands in one place** in a calendar and among Groups, on its first day. A timeline shows all its days, and an end from a second Property wins there over the Date's own.
 - **Another day keeps the rest.** Dragged, moved by a key or picked in the calendar, a Date keeps its time by the clock, its length and its reminder (`movedTo`).
 - **Formulas read the first day**, as a whole day. So `[Due] = TODAY()` stays true at 14:30, and no Formula from before gives anything else.

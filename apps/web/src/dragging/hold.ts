@@ -18,15 +18,22 @@ const aside = 64;
 /** One pointer holds one thing. */
 let isHolding = false;
 
+/** What is lifted as one, where it isn't a single element in the look of what it stands in. */
+export interface HeldTogether {
+  elements: readonly HTMLElement[];
+  within: HTMLElement;
+  className: string;
+}
+
 export interface HoldActs {
   /** What follows the pointer. */
-  lifted: () => HTMLElement;
+  lifted: () => HTMLElement | HeldTogether;
   /** It is dragged from now on, no click any more. */
   started: () => void;
   /** Whether something under the pointer would take it, as far as it has heard by now. */
   isTaken: () => boolean;
   /** The pointer moved, or what is under it did; everything under it has heard of that. */
-  moved: () => void;
+  moved: (pointer: Point) => void;
   /** It was let go. The copy is there until it is dropped or put back. */
   dropped: (copy: Lifted) => void;
   cancelled: () => void;
@@ -55,6 +62,12 @@ function scrolledBy(at: number, from: number, first: number, last: number): numb
 
 /** Lists and tables can hold nothing but their own. */
 const isOfItsOwn = "ul, ol, table, thead, tbody, tfoot, tr";
+
+function together(element: HTMLElement): HeldTogether {
+  let within = element.parentElement!;
+  while (within.matches(isOfItsOwn)) within = within.parentElement!;
+  return { elements: [element], within, className: "" };
+}
 
 /**
  * Follows a press. It gives what lets go of it, or null where nothing can be taken hold of:
@@ -107,7 +120,7 @@ export function hold(
       const x = Math.min(Math.max(now.x, left + 1), right - 1);
       if (x !== now.x) tell({ x, y: now.y });
     }
-    acts.moved();
+    acts.moved(now);
   };
   const scroll = () => {
     next = requestAnimationFrame(scroll);
@@ -134,12 +147,11 @@ export function hold(
     now = { x: event.clientX, y: event.clientY };
     if (!copy) {
       if (Math.hypot(now.x - start.x, now.y - start.y) < click) return;
-      const element = acts.lifted();
-      scrollers = scrollersAround(element);
-      across = element.getBoundingClientRect();
-      let within = element.parentElement!;
-      while (within.matches(isOfItsOwn)) within = within.parentElement!;
-      copy = lift([element], { within, pointer: start });
+      const held = acts.lifted();
+      const { elements, ...look } = held instanceof HTMLElement ? together(held) : held;
+      scrollers = scrollersAround(elements[0]!);
+      across = elements[0]!.getBoundingClientRect();
+      copy = lift(elements, { ...look, pointer: start });
       root.dataset["dragging"] = "";
       acts.started();
       next = requestAnimationFrame(scroll);

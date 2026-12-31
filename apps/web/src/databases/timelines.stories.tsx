@@ -47,9 +47,18 @@ const rows: SampleRow[] = tenRows.map(({ page, values }, index) => {
 });
 const fence = rows[1]!;
 
-const onTimeline = (asked: Partial<SampleView> = {}) =>
+/** The same with both days in one Date. */
+const ownEnds = rows.map(({ page, values: { [begins.id]: from, [ends.id]: to, ...values } }) => ({
+  page,
+  values: {
+    ...values,
+    ...(from ? { [begins.id]: to ? `${String(from)}/${String(to)}` : from } : {}),
+  },
+}));
+
+const onTimeline = (asked: Partial<SampleView> = {}, held: SampleRow[] = rows) =>
   gardenJobs({
-    rows,
+    rows: held,
     properties: [state, who, begins, ends],
     views: [
       {
@@ -137,6 +146,22 @@ export const ByTheKeys = meta.story({
     await userEvent.keyboard("{Alt>}{Shift>}{ArrowDown}{/Shift}{/Alt}");
     await waitFor(() => expect(fenceNow(loaded)).toEqual(["2026-12-15", "2026-12-24"]));
     await expect(await line(canvas, /Mend the fence/)).toHaveFocus();
+  },
+});
+
+/** Without "Ends on" a bar ends where its Date does, and there it is dragged and moved too. */
+export const EndsOfTheirOwn = meta.story({
+  ...onTimeline({ timeline: { until: null, step: "month" } }, ownEnds),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const held = () => valueOf(loaded, fence, begins);
+    const bar = await barOf(canvas, /Mend the fence.*Yesterday to Tomorrow/);
+    pull(bar.querySelector("[data-bar-end]")!, 2 * aDay(bar));
+    await waitFor(() => expect(held()).toBe("2026-12-14/2026-12-18"));
+    pull((await barOf(canvas, /Mend the fence/)).querySelector("[data-bar-start]")!, aDay(bar));
+    await waitFor(() => expect(held()).toBe("2026-12-15/2026-12-18"));
+    (await line(canvas, /Mend the fence/)).focus();
+    await userEvent.keyboard("{Alt>}{ArrowRight}{Shift>}{ArrowLeft}{/Shift}{/Alt}");
+    await waitFor(() => expect(held()).toBe("2026-12-16/2026-12-18"));
   },
 });
 

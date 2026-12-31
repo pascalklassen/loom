@@ -250,7 +250,7 @@ describe("a value is read as its Property's type", () => {
     ["number", "1e999", "This isn't a number."],
     ["number", "e5", "This isn't a number."],
     ["number", ",", "This isn't a number."],
-    ["date", "soon", "This isn't a day. Write it like 5 Jan."],
+    ["date", "soon", "This isn't a date. Write it like 5 Jan, 5 Jan 14:30 or 5 Jan to 8 Jan."],
     ["checkbox", "maybe", "This is neither yes nor no."],
     ["web", "beans", "This isn't a web address."],
     ["web", "javascript:alert(1)", "This isn't a web address."],

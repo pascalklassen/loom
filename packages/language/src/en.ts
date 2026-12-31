@@ -14,6 +14,9 @@ export const en = {
     todayWithin: "today",
     yesterdayWithin: "yesterday",
     fromTo: "{{from}} to {{to}}",
+    /** "Tomorrow, 14:30", and "14:30–15:30" for the time. */
+    at: "{{day}}, {{time}}",
+    times: "{{from}}–{{to}}",
     justNow: "just now",
   },
   common: {
@@ -1101,7 +1104,7 @@ export const en = {
       notANumber: "This isn't a number.",
       notYesOrNo: "This is neither yes nor no.",
       notADay: "This isn't a day.",
-      notADayLike: "This isn't a day. Write it like 5 Jan.",
+      notADayLike: "This isn't a date. Write it like 5 Jan, 5 Jan 14:30 or 5 Jan to 8 Jan.",
       notAnAddress: "This isn't a web address.",
       noSuchValue: "There is no such value.",
       noSuchStatus: "There is no such status.",
@@ -3770,6 +3773,7 @@ export const en = {
       noFit: "This change doesn't fit the Page.",
       carriedOn: "What this window had was carried on by another one.",
       versionGone: "This Version is no longer in the Page's history.",
+      notesWholeDay: "A daily note is for a whole day, without a time or an end.",
       dayTaken: "{{day}} has a note already, and a day has only one.",
     },
     databases: {

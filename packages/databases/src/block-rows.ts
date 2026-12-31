@@ -15,6 +15,7 @@ import { sameName } from "@loom/formula";
 import type { Gives } from "./formulas.ts";
 import { heldValue, optionOf, optionsOf } from "./options.ts";
 import { propertiesOf } from "./properties.ts";
+import { withoutReminder } from "./dates.ts";
 import { listIn, shownType, valueInWords } from "./values.ts";
 
 export function blockRows({
@@ -95,6 +96,8 @@ function valueByName(
       return listIn(value).flatMap((id) => optionOf(property, id)?.name ?? []);
     case "pages":
       return listIn(value).map(titleOf);
+    case "date":
+      return withoutReminder(String(value));
     default:
       return Array.isArray(value) ? [...value] : value;
   }

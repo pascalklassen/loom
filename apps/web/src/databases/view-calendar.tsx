@@ -51,6 +51,7 @@ export function ViewCalendar(props: CalendarProps) {
   const byDay = rowsByDay(rows, { on, valuesOf });
   const moves = useDayMoves({
     on,
+    valuesOf,
     byDay,
     today,
     stay,

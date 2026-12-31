@@ -29,7 +29,8 @@ export interface ShownTask {
   /** The Status of its Database, and which of its values the Task has. */
   status: Property;
   value: string;
-  due: Day | null;
+  /** What its Date holds. */
+  due: string | null;
   done: boolean;
 }
 

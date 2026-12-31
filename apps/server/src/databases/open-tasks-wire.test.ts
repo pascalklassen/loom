@@ -169,6 +169,10 @@ test("the list has what is open in every Database, and when it is due", async ()
     due: "2027-01-05",
   });
   expect(of(hull)?.due).toBeNull();
+  const call = await boats.row("Call the yard", { [boats.ids.due]: "2027-01-05T14:30" });
+  await vi.waitFor(async () =>
+    expect((await TaskWindow.open(loom)).of(call)?.due).toBe("2027-01-05T14:30"),
+  );
   expect(of(bed)).toMatchObject({ databaseId: garden.database.id, due: null });
   expect(of(done)).toBeUndefined();
   expect(of(plain)).toBeUndefined();

@@ -282,7 +282,7 @@ test("Find picks rows by what they hold, and lists a Database without its rows",
     "for a Number or a Date",
   );
   expect(await refused(chat, "find", where({ property: "Due", is: "soon" }))).toContain(
-    "This isn't a day.",
+    "This isn't a date.",
   );
   expect(await refused(chat, "find", where({ property: "Due" }))).toContain("Say what");
   // An empty bound would leave no row out.

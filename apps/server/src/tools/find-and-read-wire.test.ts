@@ -906,7 +906,8 @@ describe("a Session sees nothing of another Project", () => {
       }
       expect(await everyPage()).toEqual(before);
     },
-    60_000,
+    // Some take a few hundred calls, which a slow Windows runner needs over a minute for.
+    180_000,
   );
 
   test("by an argument the tool doesn't have, or of another kind", async () => {

@@ -76,7 +76,7 @@ export function sprintItems(
     const answer = await setRows(queryClient, page.id, given, failed);
     if (!answer) return;
     const words = { count: given.length, sprint: nameOf(queryClient, to) };
-    did(queryClient, t("databases.sprints.moved", words), answer.changes);
+    did(queryClient, t("databases.sprints.moved", words), answer.changes, { along: answer.along });
   };
   return [
     {

@@ -105,7 +105,7 @@ export async function setRows(
   databaseId: string,
   rows: readonly Given[],
   failed: string,
-): Promise<{ changes: number[] } | null> {
+): Promise<{ changes: number[]; along?: string[] | undefined } | null> {
   const setting = new MutationObserver(
     queryClient,
     orpc.database.setValues.mutationOptions(atOnce),

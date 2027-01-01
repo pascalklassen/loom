@@ -43,6 +43,7 @@ import {
   atOnce,
   change,
   databaseNow,
+  alongInWords,
   did,
   withDelta,
   withProperty,
@@ -381,6 +382,8 @@ export async function addOption(
   );
   if (!answer) return null;
   const { option } = answer;
+  const along = alongInWords(answer.along);
+  if (along) did(queryClient, along, answer.changes);
   change(queryClient, databaseId, (known) => {
     const added = withProperty(known, property.id, (each) =>
       optionOf(each, option.id) ? each : { ...each, options: [...(each.options ?? []), option] },

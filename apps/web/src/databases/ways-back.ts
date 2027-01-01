@@ -180,11 +180,25 @@ export function did(
   queryClient: QueryClient,
   words: string,
   changes: number[],
-  { description, inTrash }: { description?: string | undefined; inTrash?: string | null } = {},
+  {
+    description = "",
+    along,
+    inTrash,
+  }: {
+    description?: string | undefined;
+    /** The rows that moved on with several that were changed, which it says under the line. */
+    along?: readonly string[] | undefined;
+    inTrash?: string | null;
+  } = {},
 ): void {
+  const moved = along?.length ? t("databases.done.waitingMoved", { count: along.length }) : "";
+  const under = [description, moved].filter(Boolean).join(" ");
   const act = remembered.get(changes);
   const undo = act?.undo ?? (() => void wayBackFrom(queryClient, changes)().catch(() => {}));
-  const line = toast(words, { description, action: { label: t("common.undo"), onClick: undo } });
+  const line = toast(words, {
+    ...(under ? { description: under } : {}),
+    action: { label: t("common.undo"), onClick: undo },
+  });
   act?.saidBy(line);
   if (inTrash) saidGone(inTrash, line);
 }

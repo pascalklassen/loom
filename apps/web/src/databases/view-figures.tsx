@@ -9,10 +9,13 @@ import { boxStyle } from "@loom/ui/lib/page-look";
 import { StyleAround } from "../pages/page-look.tsx";
 import { use, useState } from "react";
 import type { OpenDatabase } from "./database-query.ts";
+import { standsByNothing, type Layout, type ToDraw } from "./layout.ts";
+import { NoRows } from "./no-rows.tsx";
 import { useSetupStays } from "./only-to-read.ts";
 import { colouredFigure } from "./row-colours.ts";
 import { RowsBehind, type Behind } from "./rows-behind.tsx";
-import type { ShownTotal } from "./use-totals.ts";
+import { withoutRows } from "./rows-in-order.ts";
+import { useTotals, type ShownTotal } from "./use-totals.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import { AddTotal } from "./view-panels.tsx";
 
@@ -131,4 +134,33 @@ const outStyle = boxStyle("figure");
 const fitting = (words: string): string => {
   const ems = [...words].reduce((sum, sign) => sum + (/[.,\s'’:]/.test(sign) ? 0.32 : 0.66), 0);
   return `clamp(var(--text-row), calc((100cqi - 1.25rem) / ${ems.toFixed(2)}), var(--text-figure))`;
+};
+
+function DrawFigures(of: ToDraw) {
+  const { view, database, today, change, isTile, isFiltered, none } = of;
+  const { fitting: rows, unsure } = of.rows;
+  const { all } = useTotals({ view, database, fitting: rows, unsure, today });
+  return (
+    <>
+      <ViewFigures
+        key={view.id}
+        label={view.name}
+        view={view}
+        database={database}
+        figures={all}
+        isTile={isTile}
+        rows={rows}
+        today={today}
+        change={change}
+      />
+      {/* That there are none at all, the count says. */}
+      {isFiltered && <NoRows why={none} />}
+    </>
+  );
+}
+
+export const figuresLayout: Layout = {
+  stands: () => standsByNothing,
+  through: withoutRows,
+  Draw: DrawFigures,
 };

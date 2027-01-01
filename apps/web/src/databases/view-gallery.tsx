@@ -2,28 +2,33 @@
 // with the first picture in its Page, or else with the words that begins with.
 
 import {
+  cardSizes,
   pageTitle,
   type CardSize,
   type Page,
   type RowColour,
   type ViewGallery,
 } from "@loom/contract";
+import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import type { ReactNode } from "react";
 import { useAttachment } from "../attachments/attachment-query.ts";
 import { notText } from "../find/drawn-text.ts";
 import { useGlance } from "../pages/glance-query.ts";
 import { RowIcon } from "../pages/page-icon.tsx";
+import { standsByNothing, type Layout, type ShownRows, type ToDraw } from "./layout.ts";
+import { NoRows } from "./no-rows.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
 import { useFactsAndBars } from "./row-facts.ts";
 import { RowLink } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
+import { inARow } from "./rows-in-order.ts";
+import { ShowMoreRows } from "./show-more-rows.tsx";
 import { DropLine } from "./use-drag-order.tsx";
 import type { RowOrder } from "./use-row-order.ts";
 import { rowMark } from "./use-staying-row.ts";
-import type { ShownRows } from "./view-frame.tsx";
 
 /** A card is this wide at least, and as wide as the others of its line. */
 const wide: Record<CardSize, string> = {
@@ -169,3 +174,36 @@ function Picture({ id, name, words }: { id: string; name: string; words: string 
     <img src={url} alt="" loading="lazy" draggable={false} className="size-full object-cover" />
   );
 }
+
+function DrawGallery({ view, rows, shown, narrow, broken, none }: ToDraw) {
+  return (
+    <>
+      {broken}
+      <ViewGalleryCards {...shown} gallery={view.gallery} narrow={narrow} />
+      <NoRows why={none} />
+      <ShowMoreRows of={view.id} hidden={rows.hidden} atOnce={rows.atOnce} />
+    </>
+  );
+}
+
+export const galleryLayout: Layout = {
+  stands: () => ({ ...standsByNothing, isLaidOut: true }),
+  through: inARow,
+  isAcross: true,
+  settings: ({ view: { gallery }, change }) => [
+    {
+      label: t("databases.view.cardSize"),
+      choices: cardSizes.map((size) => ({
+        label: t(`databases.view.cardSizes.${size}`),
+        picked: size === gallery.size,
+        run: () => size !== gallery.size && change({ gallery: { ...gallery, size } }),
+      })),
+    },
+    {
+      label: t("databases.view.preview"),
+      picked: gallery.preview,
+      run: () => change({ gallery: { ...gallery, preview: !gallery.preview } }),
+    },
+  ],
+  Draw: DrawGallery,
+};

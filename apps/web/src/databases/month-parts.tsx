@@ -15,7 +15,7 @@ import { ShowMoreRows } from "./show-more-rows.tsx";
 import { useAskedRows, useShownRows } from "./shown-rows.ts";
 import { dayMark, type DayMoves } from "./use-day-moves.tsx";
 import type { useStayingRow } from "./use-staying-row.ts";
-import type { ShownRows } from "./view-frame.tsx";
+import type { ShownRows } from "./layout.ts";
 import { ListRow } from "./view-list.tsx";
 
 /** How many of the rows without a day show at first, and how many more each time. */

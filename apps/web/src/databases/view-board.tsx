@@ -18,6 +18,7 @@ import { FoldHorizontal, Plus } from "lucide-react";
 import { use, useLayoutEffect, useRef, type ReactNode } from "react";
 import { notText } from "../find/drawn-text.ts";
 import { RowIcon } from "../pages/page-icon.tsx";
+import type { ShownRows } from "./layout.ts";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredCard } from "./row-colours.ts";
@@ -33,7 +34,6 @@ import { RoomContext, upToPanelWithRing, useViewWidths } from "./use-room.ts";
 import { rowMark } from "./use-staying-row.ts";
 import { OptionTag } from "./values/option-tag.tsx";
 import type { ViewHandle } from "./view-changes.ts";
-import type { ShownRows } from "./view-frame.tsx";
 
 /** What a board draws, wide or narrow. */
 export interface BoardProps

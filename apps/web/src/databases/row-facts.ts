@@ -5,7 +5,7 @@ import type { Property, StoredValue } from "@loom/contract";
 import { barOf, restInWords, shownType, valueInWords } from "@loom/databases";
 import { usePageNames } from "../pages/linked.ts";
 import { useSaidFrom } from "./shown-rows.ts";
-import type { ShownRows } from "./view-frame.tsx";
+import type { ShownRows } from "./layout.ts";
 
 /** On one line with its name. */
 const named = ({ name }: Property, words: string) => `${name}\u00a0${words}`;

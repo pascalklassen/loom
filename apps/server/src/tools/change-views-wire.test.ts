@@ -471,7 +471,7 @@ test("Claude makes figures and reads what they say", async () => {
   const no = async (views: Views) => refused(chat, ...call(views));
   const [name, layout] = ["At a glance", "calendar" as const];
   expect(await no([{ view: name, groups: { property: "Wood" } }])).toContain("“table”");
-  expect(await no([{ view: name, folded: ["Oak"] }])).toContain("Figures have nothing to fold");
+  expect(await no([{ view: name, folded: ["Oak"] }])).toContain("`folded` is for a View");
   expect(
     await no([{ view: name, layout, totals: [{ property: "Hours", total: "sum" }] }]),
   ).toContain("“table”, “list”, “figures” or “chart”");
@@ -504,7 +504,7 @@ test("Claude makes a gallery, and says how its cards are drawn", async () => {
   const { text } = await did(chat, "read", { page: databaseId });
   expect(text).toContain("Boats: a gallery of medium cards; all rows");
 
-  expect(await no([{ view: name, folded: ["Oak"] }])).toContain("A gallery has nothing to fold");
+  expect(await no([{ view: name, folded: ["Oak"] }])).toContain("`folded` is for a View");
   expect(await no([{ view: "Table", gallery: { size: "large" } }])).toContain("“gallery”");
 });
 
@@ -667,7 +667,9 @@ test("Claude makes a chart and reads its numbers", async () => {
 
   const no = async (views: Views) => refused(chat, ...call(views));
   expect(await no([{ view: "Over time", groups: null }])).toContain("A chart needs `groups`");
-  expect(await no([{ view: "Over time", folded: ["2026-01-01"] }])).toContain("nothing to fold");
+  expect(await no([{ view: "Over time", folded: ["2026-01-01"] }])).toContain(
+    "`folded` is for a View",
+  );
   expect(await no([{ view: "Table", chart: { kind: "line" } }])).toContain("“chart”");
 });
 

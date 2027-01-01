@@ -1,4 +1,4 @@
-apps/server/src/tools/change-views.ts says “colours”
+apps/server/src/tools/view-seen.ts says “colours”
 apps/server/src/tools/view-words.ts says “colours”
 apps/server/src/tools/views-in-text.ts says “colours”
 packages/contract/src/loom-tools.ts says “colour”

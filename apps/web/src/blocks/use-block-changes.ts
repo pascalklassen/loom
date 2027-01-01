@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { use, useMemo } from "react";
 import { type OpenDatabase } from "../databases/database-query.ts";
 import { setRows } from "../databases/row-changes.ts";
+import { alongInWords, did } from "../databases/ways-back.ts";
 import { OnlyToRead } from "../databases/only-to-read.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { trashQuery } from "../trash/trash-query.ts";
@@ -58,7 +59,10 @@ export function useBlockChanges({
       }
       if (rows.length === 0) return null;
       const failed = t("blocks.notChanged", { block: pageTitle(block) });
-      void setRows(queryClient, page.id, rows, failed);
+      void setRows(queryClient, page.id, rows, failed).then((answer) => {
+        const along = alongInWords(answer?.along);
+        if (answer && along) did(queryClient, along, answer.changes);
+      });
       return null;
     };
   return {

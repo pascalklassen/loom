@@ -112,8 +112,10 @@ export async function emptyCells(
     rows,
     t("databases.cells.failed", { count }),
   );
-  if (!answer || answer.changes.length === 0 || count === 1) return;
-  did(queryClient, t("databases.cells.emptied", { count }), answer.changes);
+  if (!answer || answer.changes.length === 0) return;
+  const { changes, along } = answer;
+  if (count === 1 && !along) return;
+  did(queryClient, t("databases.cells.emptied", { count }), changes, { along });
 }
 
 function worked(
@@ -179,12 +181,14 @@ async function give(
     () => giving.mutate({ databaseId, options, rows, added, ...(under ? { under } : {}) }),
     t("databases.cells.failed", { count: cells + added.length }),
   );
-  if (!answer || answer.changes.length === 0 || (cells === 1 && !description)) return;
+  if (!answer || answer.changes.length === 0) return;
+  const { changes, along } = answer;
+  if (cells === 1 && !description && !along) return;
   const words =
     cells === 0
       ? t("databases.cells.addedRows", { count: added.length })
       : t("databases.cells.changed", { count: cells });
-  did(queryClient, words, answer.changes, { description });
+  did(queryClient, words, changes, { description, along });
 }
 
 /** Without the values that have yet to be made, which show once they are. */

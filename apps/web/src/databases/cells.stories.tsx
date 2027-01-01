@@ -209,6 +209,23 @@ export const FilledDown = meta.story({
   },
 });
 
+/** Rows that wait for the pasted ones moved on with them, which the line says, also of one cell. */
+export const PastedAndMovedAlong = meta.story({
+  ...jobsIn(),
+  play: async ({ canvas, loaded }) => {
+    const answer = { changes: [18, 19, 20], along: rows.slice(2, 4).map(({ page }) => page.id) };
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.database.giveCells.mutationKey(), {
+      mutationFn: () => Promise.resolve(answer),
+    });
+    await table(canvas);
+    (await value(canvas, "Due of Mend the fence")).focus();
+    paste("2026-12-20");
+    await said("Changed 1 cell");
+    await said("2 rows that wait for others moved along.");
+    await expect(body().getByRole("button", { name: "Undo" })).toBeVisible();
+  },
+});
+
 /** One the server refuses: the cells are as they were. */
 export const PastingRefused = meta.story({
   ...jobsIn(),

@@ -222,6 +222,24 @@ export const InAList = meta.story({
   },
 });
 
+/** A row that waits for the changed ones moved on with them, which the line says too. */
+export const ChangedAndMovedAlong = meta.story({
+  ...jobsIn(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.database.setValues.mutationKey(), {
+      mutationFn: () => Promise.resolve({ changes: [18, 19, 20], along: [rows[3]!.page.id] }),
+    });
+    await table(canvas);
+    (await title(canvas, "Mend the fence")).focus();
+    await userEvent.keyboard(" ");
+    await userEvent.click(await title(canvas, "Order seed potatoes"));
+    await setting(canvas, userEvent, "Done");
+    await userEvent.click(await body().findByRole("button", { name: "Change 2 rows" }));
+    await said("Changed Done of 2 rows");
+    await said("1 row that waits for others moved along.");
+  },
+});
+
 /** One the server refuses: the rows are as they were, and still picked. */
 export const ChangeRefused = meta.story({
   ...jobsIn(),

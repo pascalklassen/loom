@@ -1753,6 +1753,9 @@ export const en = {
       pressed: "Set {{sets}}.",
       movedAlong_one: "{{count}} row that waits for it moved along.",
       movedAlong_other: "{{count}} rows that wait for it moved along.",
+      /** After a change to several rows. */
+      waitingMoved_one: "{{count}} row that waits for others moved along.",
+      waitingMoved_other: "{{count}} rows that wait for others moved along.",
       renamed: "{{name}} is back as {{now}}",
       renamedWhy: "Another one has its name by now.",
       otherSide: "{{database}} shows “{{property}}” now.",

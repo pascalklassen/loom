@@ -202,6 +202,7 @@ function ChangeInAll({
       queryClient,
       t("databases.selected.changed", { count, property: property.name }),
       answer.changes,
+      { along: answer.along },
     );
   };
   return (

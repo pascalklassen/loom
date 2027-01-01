@@ -10,7 +10,8 @@ import { addMade } from "../live/live-query.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
-import { atOnce, did, setRows, type OpenDatabase } from "./database-query.ts";
+import { atOnce, did, type OpenDatabase } from "./database-query.ts";
+import { setRows } from "./row-changes.ts";
 import { didWithPages } from "./ways-back.ts";
 
 /** Gives a Database of Tasks its sprints. Answers with its new View of the current one; null when it failed, which it says. */

@@ -36,7 +36,7 @@ import { usePageNames } from "../pages/linked.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { inView } from "./at-view.ts";
 import { PagesPanel } from "./values/pages-value.tsx";
-import { setValue } from "./database-query.ts";
+import { setValue } from "./row-changes.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import { useWaitDrag, type WaitDrag } from "./use-wait-drag.ts";
 import { WaitArrows, type BarPlace } from "./wait-arrows.tsx";

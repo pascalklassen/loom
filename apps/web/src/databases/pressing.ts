@@ -16,8 +16,8 @@ import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { nameOfLinked, linkableNow } from "../pages/linked.ts";
 import { pagesQuery, usePages } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
+import { aheadOf } from "./ahead.ts";
 import {
-  aheadOf,
   alongInWords,
   atOnce,
   databaseNow,

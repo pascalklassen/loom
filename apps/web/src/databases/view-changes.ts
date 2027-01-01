@@ -5,10 +5,9 @@ import type { DatabaseSnapshot, View, ViewColumn, ViewLayout, ViewPatch } from "
 import { viewPlaced, withColumn, type ColumnsOf } from "@loom/databases";
 import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
-import { sayWithReason } from "../failure.ts";
 import { orpc } from "../rpc/client.ts";
-import { aheadOf, atOnce, change, did } from "./database-query.ts";
-import { rememberChanges } from "./ways-back.ts";
+import { aheadOf } from "./ahead.ts";
+import { atOnce, change, did } from "./database-query.ts";
 
 /**
  * What changes in a View, by one press. Of its columns that is one, whatever another
@@ -53,15 +52,14 @@ export async function addView(
   layout: ViewLayout,
 ): Promise<View | null> {
   const adding = new MutationObserver(queryClient, orpc.database.addView.mutationOptions(atOnce));
-  let view: View;
-  const call = adding.mutate({ databaseId, layout });
-  rememberChanges(queryClient, databaseId, call);
-  try {
-    ({ view } = await call);
-  } catch (error) {
-    sayWithReason(t("databases.failed.addView"), error);
-    return null;
-  }
+  const answer = await aheadOf(
+    queryClient,
+    { databaseId },
+    () => adding.mutate({ databaseId, layout }),
+    t("databases.failed.addView"),
+  );
+  if (!answer) return null;
+  const { view } = answer;
   // The server's own word of it may have come first.
   change(queryClient, databaseId, (known) =>
     withViews(known, (views) =>

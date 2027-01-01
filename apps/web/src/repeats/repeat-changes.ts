@@ -6,7 +6,8 @@ import { repeatInWords, repeatNames, tidyRepeat, withRepeat } from "@loom/databa
 import { t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
-import { aheadOf, atOnce, databaseNow, did } from "../databases/database-query.ts";
+import { aheadOf } from "../databases/ahead.ts";
+import { atOnce, databaseNow, did } from "../databases/database-query.ts";
 import { remember, wayBackFrom, type Way } from "../databases/ways-back.ts";
 import { sayWithReason } from "../failure.ts";
 import { addMade } from "../live/live-query.ts";

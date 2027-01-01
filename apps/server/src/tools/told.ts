@@ -1,7 +1,7 @@
 // What one call of Claude's did to a Database's setup, kept in words for the chat.
 
-import type { Property, SetupEdit, View, ViewGroups } from "@loom/contract";
-import { optionOf, setupInWords } from "@loom/databases";
+import type { Property, SetupEdit, View } from "@loom/contract";
+import { namesIn, setupInWords } from "@loom/databases";
 import type { TogetherPages } from "../pages/pages.ts";
 
 /** Makes the changes of a call, and keeps what each of them did in words for the chat. */
@@ -38,6 +38,7 @@ export class Told {
   /** Does one thing, which may take several changes. */
   run(work: () => void): void {
     const before = this.pages.rowsChanged();
+    const from = this.pages.setup(this.databaseId);
     this.#edits = [];
     work();
     const rows = this.pages.rowsChanged() - before;
@@ -46,38 +47,14 @@ export class Told {
     const inTurn = this.#edits.toSorted(
       (a, b) => Number(b.field === "type") - Number(a.field === "type"),
     );
+    const setups = { from, to: this.pages.setup(this.databaseId), titleOf: this.#titleOf };
     const lines = inTurn.flatMap((edit) => {
-      if (edit.of === "view") {
-        // That what is new shows in the View goes without saying.
-        if (isNew) return [];
-        const view = this.view(edit.id)?.name;
-        const by =
-          edit.field === "groups"
-            ? (edit.to as ViewGroups | null)?.property
-            : (edit.field === "by" || edit.field === "on" || edit.field === "under") && edit.to;
-        const from = typeof by === "string" ? this.property(by).name : undefined;
-        return setupInWords(edit, { view, property: from, titleOf: this.#titleOf });
-      }
-      if (edit.of === "database") {
-        const due = edit.field === "dueDate" ? (edit.to ?? edit.before) : null;
-        return setupInWords(edit, {
-          property: due ? this.property(due).name : undefined,
-          titleOf: this.#titleOf,
-        });
-      }
-      if (edit.of === "template") {
-        const template = this.#titleOf(edit.id);
-        const by = edit.to?.each && this.property(edit.to.each.by).name;
-        return setupInWords(edit, { template, property: by, titleOf: this.#titleOf });
-      }
-      const property = this.property(edit.of === "option" ? edit.in : edit.id);
-      const words = setupInWords(edit, {
-        property: property.name,
-        option: edit.of === "option" ? optionOf(property, edit.id)?.name : undefined,
-        titleOf: this.#titleOf,
-      });
+      // That what is new shows in the View goes without saying.
+      if (edit.of === "view" && isNew) return [];
+      const words = setupInWords(edit, namesIn(edit, setups));
       const isCopy = edit.of === "property" && edit.field === "there" && edit.copies;
-      return rows > 0 && edit.field === "there" && !isCopy
+      const tellsRows = edit.of === "property" || edit.of === "option";
+      return tellsRows && rows > 0 && edit.field === "there" && !isCopy
         ? `${words}${rowsToo(edit, rows)}`
         : words;
     });

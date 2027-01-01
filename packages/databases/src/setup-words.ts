@@ -1,5 +1,6 @@
 // What was done to a Database's setup, in words: for the chat, and for its history, which
-// also says how it was set up. A new setting has its words here, once, for both.
+// also says how it was set up. A new setting has its words here, once, for both; one of a
+// Property in its entry in property-settings.ts.
 
 import {
   statusParts,
@@ -26,6 +27,7 @@ import { addsUp, hasDays, hasGroups, hasTotals } from "./layout-kinds.ts";
 import { idInWords } from "./numbers.ts";
 import { hasOptions, optionsOf, partName } from "./options.ts";
 import { isMirror, isNameOfOld, propertiesOf, shownIn, titleNameOf } from "./properties.ts";
+import { settingInWords } from "./property-settings.ts";
 import { remindersInWords } from "./reminder-words.ts";
 import { repeatInWords, repeatNames } from "./repeats.ts";
 import { setupChanges } from "./setup-changes.ts";
@@ -175,43 +177,9 @@ export function setupInWords(
           return t("databases.did.typed", { property, type: typeName(edit.to.type) });
         case "deleted":
           return t(edit.to ? "databases.did.deleted" : "databases.did.restored", { property });
-        case "look":
-        case "decimals":
-        case "bar":
-        case "prefix":
-          return t("databases.did.looks", { property });
-        case "formula":
-          return t("databases.did.formula", { property });
-        case "sets":
-          return t("databases.did.sets", { property });
-        case "remind":
-          return edit.to.length > 0
-            ? t("databases.did.reminds", { property, when: remindersInWords(edit.to) })
-            : t("databases.did.remindsNoMore", { property });
-        case "todayWhen":
-          return t(edit.to === null ? "databases.did.noToday" : "databases.did.today", {
-            property,
-          });
-        case "rules":
-          return t("databases.did.rules", { property });
-        case "fill":
-          return t(edit.to === null ? "databases.did.noFill" : "databases.did.fill", { property });
-        case "hidden":
-          return t(edit.to ? "databases.did.hidden" : "databases.did.shownAgain", { property });
-        case "linksTo":
-          return edit.to === null
-            ? t("databases.did.linksToAny", { property })
-            : t("databases.did.linksTo", { property, database: titleOf(edit.to) });
-        case "sprints":
-          return t(edit.to === null ? "databases.did.noSprints" : "databases.did.sprints", {
-            property,
-          });
-        case "single":
-          return t(edit.to ? "databases.did.linksToOne" : "databases.did.linksToSeveral", {
-            property,
-          });
+        default:
+          return settingInWords(edit.field, edit.to, { property, titleOf });
       }
-    // oxlint-disable-next-line no-fallthrough -- each field above returns
     case "option":
       switch (edit.field) {
         case "there":
@@ -258,12 +226,7 @@ export function setupChangesInWords(
   }
   const lines = setupChanges(from, to).flatMap((edit): [SetupEdit, string][] => {
     if (!isWorthALine(edit, from, to)) return [];
-    const names = {
-      ...namesIn(edit, from, to),
-      ...(edit.of === "template" ? { template: titleOf(edit.id) } : {}),
-      titleOf,
-    };
-    return [[edit, setupInWords(edit, names)]];
+    return [[edit, setupInWords(edit, namesIn(edit, { from, to, titleOf }))]];
   });
   const others = lines.filter(([{ field }]) => !isSeldomMeant.has(field));
   return [...new Set((others.length > 0 && !whole ? others : lines).map(([, words]) => words))];
@@ -274,33 +237,60 @@ const isSeldomMeant: ReadonlySet<string> = new Set(["widths", "wrapped", "folded
 const named = <Each extends { id: string }>(id: string, ...lists: (readonly Each[])[]) =>
   lists.flat().find((each) => each.id === id);
 
-/** What the things are called that a change is about, by their names after it. */
-function namesIn(edit: SetupEdit, from: DatabaseSetup, to: DatabaseSetup) {
-  if (edit.of === "view") {
-    const { field, to: next } = edit;
-    const id =
-      field === "by" || field === "on" || field === "under"
-        ? (next as string | null)
-        : field === "groups"
-          ? (next as ViewSettings["groups"])?.property
-          : null;
-    const goesBy = id ? named(id, to.properties, from.properties) : null;
-    return { view: named(edit.id, to.views, from.views)?.name, property: goesBy?.name };
-  }
-  if (edit.of === "template") {
-    return { property: edit.to ? repeatNames(edit.to, to).by : undefined };
-  }
-  if (edit.of === "database") {
-    if (edit.field === "waits") {
-      const by = (edit.to ?? edit.before)?.by ?? "";
-      return { property: named(by, to.properties, from.properties)?.name };
+/**
+ * What the things are called that a change is about, for `setupInWords`: by their names in
+ * the setup after it, or in the one before for what is gone.
+ */
+export function namesIn(
+  edit: SetupEdit,
+  { from, to, titleOf }: { from: DatabaseSetup; to: DatabaseSetup; titleOf: SetupNames["titleOf"] },
+): SetupNames {
+  const calledIn = (id: string | null | undefined) =>
+    id ? named(id, to.properties, from.properties)?.name : undefined;
+  switch (edit.of) {
+    case "view":
+      return {
+        view: named(edit.id, to.views, from.views)?.name,
+        property: calledIn(goesBy(edit)),
+        titleOf,
+      };
+    case "template":
+      return {
+        template: titleOf(edit.id),
+        property: edit.to ? repeatNames(edit.to, to).by : undefined,
+        titleOf,
+      };
+    case "database":
+      return { property: calledIn(goesBy(edit)), titleOf };
+    case "property":
+      return { property: calledIn(edit.id), titleOf };
+    case "option": {
+      const property = named(edit.in, to.properties, from.properties);
+      return {
+        property: property?.name,
+        option: named(edit.id, property?.options ?? [])?.name,
+        titleOf,
+      };
     }
-    return edit.field === "dueDate"
-      ? { property: named((edit.to ?? edit.before)!, to.properties, from.properties)?.name }
-      : {};
   }
-  const property = named(edit.of === "option" ? edit.in : edit.id, to.properties, from.properties);
-  return { property: property?.name, option: named(edit.id, property?.options ?? [])?.name };
+}
+
+/** The Property that a View or a Database goes by after a change, or did where it goes by none now. */
+function goesBy(edit: Extract<SetupEdit, { of: "view" | "database" }>): string | null | undefined {
+  switch (edit.field) {
+    case "by":
+    case "on":
+    case "under":
+      return edit.to as string | null;
+    case "groups":
+      return (edit.to as ViewSettings["groups"])?.property;
+    case "dueDate":
+      return edit.to ?? edit.before;
+    case "waits":
+      return (edit.to ?? edit.before)?.by;
+    default:
+      return null;
+  }
 }
 
 /** Whether a change says something that doesn't follow from another one. */

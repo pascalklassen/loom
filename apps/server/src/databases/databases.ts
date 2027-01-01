@@ -87,6 +87,7 @@ import {
   type ChangedBy,
   type PageChanged,
   type Pages,
+  type Gave,
   type TogetherPages,
 } from "../pages/pages.ts";
 import { asType, giveKind, type KindGiven, type KindToGive } from "./change-type.ts";
@@ -123,6 +124,14 @@ type Asked<Call extends keyof typeof databaseContract> = z.infer<
 interface Did {
   changes: number[];
 }
+/** The same where rows were given values: which others moved along with them, if any did. */
+interface DidAlong extends Did {
+  along?: string[];
+}
+const didAlong = ({ changes, along }: Omit<Gave<unknown>, "did">): DidAlong => ({
+  changes,
+  ...(along.length > 0 ? { along } : {}),
+});
 
 /** A window that was away for longer takes the whole Database again. */
 const deltasKept = 64;
@@ -489,8 +498,8 @@ export class Databases {
   addOption(
     { databaseId, propertyId, name, part, row }: Asked<"addOption">,
     by: ChangedBy,
-  ): Did & { option: Option } {
-    return this.#pages.together(by, (pages) => {
+  ): DidAlong & { option: Option } {
+    const { did, ...done } = this.#pages.give(by, (pages) => {
       const option = addOptionTo(pages, databaseId, propertyId, { name, part });
       if (row !== undefined) {
         const { type } = propertyIn(pages, databaseId, propertyId);
@@ -498,8 +507,9 @@ export class Databases {
         const value = type === "tags" ? [...held, option.id] : option.id;
         pages.giveValues(row, { [propertyId]: value });
       }
-      return { changes: pages.changes(), option };
+      return option;
     });
+    return { ...didAlong(done), option: did };
   }
 
   changeOption(
@@ -554,8 +564,8 @@ export class Databases {
   }
 
   /** Has rows hold these values, all or none; null empties one. Some also go beside another row. */
-  setValues(rows: Asked<"setValues">["rows"], by: ChangedBy): Did & { along?: string[] } {
-    return this.#pages.together(by, (pages) => {
+  setValues(rows: Asked<"setValues">["rows"], by: ChangedBy): DidAlong {
+    const done = this.#pages.give(by, (pages) => {
       for (const { page, values, to } of rows) {
         if (to) {
           if (!areRowsTogether(this.#db, page, to.beside)) {
@@ -565,14 +575,16 @@ export class Databases {
         }
         pages.giveValues(page, values);
       }
-      const along = pages.moveAlong();
-      return { changes: pages.changes(), ...(along.length > 0 ? { along } : {}) };
     });
+    return didAlong(done);
   }
 
   /** Has rows get titles and values, and makes the rows and the values of a Choice they need. */
-  giveCells({ databaseId, options, rows, added, under }: Asked<"giveCells">, by: ChangedBy): Did {
-    return this.#pages.together(by, (pages) => {
+  giveCells(
+    { databaseId, options, rows, added, under }: Asked<"giveCells">,
+    by: ChangedBy,
+  ): DidAlong {
+    const done = this.#pages.give(by, (pages) => {
       const database = this.#pages.find(databaseId);
       if (!database) throw new PageError("not-found", () => t("refused.pages.gone"));
       /** What a new one is called, by its Property. */
@@ -596,23 +608,22 @@ export class Databases {
         if (title !== undefined) pages.retitle(page, asLine(title));
         pages.giveValues(page, byId(values));
       }
-      pages.moveAlong();
       // Each goes right under that row, or on top, so the first comes last.
       for (const { title, values } of added.toReversed()) {
         const row = { ...insideOf(database), title: asLine(title), values: byId(values) };
         const { id } = pages.create(row);
         if (under !== undefined) pages.move(id, { beside: under, edge: "after" });
       }
-      return { changes: pages.changes() };
     });
+    return didAlong(done);
   }
 
   /** Has a row hold all that one of its Buttons sets, and says what is another value now. */
   press(
     { page, propertyId }: Asked<"press">,
     by: ChangedBy,
-  ): Did & { values: Record<string, StoredValue | null>; along?: string[] } {
-    return this.#pages.together(by, (pages) => {
+  ): DidAlong & { values: Record<string, StoredValue | null> } {
+    const { did, ...done } = this.#pages.give(by, (pages) => {
       const homeOf = homeIn(this.#db);
       const databaseId = homeOf(page);
       if (!databaseId) throw new PageError("not-found", () => t("refused.databases.noRow"));
@@ -623,9 +634,9 @@ export class Databases {
       if (press.is === "empty") throw new PageError("conflict", () => emptyButton(button));
       const values = press.is === "ready" ? press.values : {};
       pages.giveValues(page, values);
-      const along = pages.moveAlong();
-      return { changes: pages.changes(), values, ...(along.length > 0 ? { along } : {}) };
+      return values;
     });
+    return { ...didAlong(done), values: did };
   }
 
   /** What one press would do to a row as it is now. Nothing is pressed. */

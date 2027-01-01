@@ -351,16 +351,16 @@ export class Fills {
     try {
       const what = forThePerson(db, () => t("databases.fill.did"));
       db.write((tx) => {
-        pages.together(
+        pages.give(
           {
             by: { kind: "loom" },
             client: null,
             turn: randomUUID(),
             reason: { type: "did", what },
           },
-          (together) => {
+          (giving) => {
             const values = given.map(({ property, value }) => [property.id, value] as const);
-            together.giveValues(page.id, Object.fromEntries(values));
+            giving.giveValues(page.id, Object.fromEntries(values));
           },
         );
         // By what the row says now: a rule may have set something else in it along with these.

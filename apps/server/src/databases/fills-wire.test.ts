@@ -231,3 +231,29 @@ test("Undo gives back what Claude was asked before its Property had other types"
   expect(left).toEqual([]);
   await until(() => expect(its()).toMatchObject({ type: "text", fill: { ask: "the shop" } }));
 });
+
+test("rows that wait move along with a day Claude fills in, and their history says why", async () => {
+  const { databaseId, window, add, asks, make } = await receipts("");
+  const { client } = loom;
+  await asks(null);
+  const on = await add("On", "date");
+  const { property: by } = await client.database.addProperty({
+    databaseId,
+    name: "Waits for",
+    type: "pages",
+    linksTo: databaseId,
+  });
+  const moves = { from: on, until: null };
+  await client.database.setWaits({ databaseId, waits: { by: by.id, moves } });
+  await asks("say 2026-12-20", on);
+  const paint = await make("Paint");
+  const shed = await make("Shed", { [on]: "2026-12-16", [by.id]: [paint.id] });
+  await wait(25);
+  await until(() => expect(window.holds(paint)).toEqual({ On: "2026-12-20" }));
+  await until(() => expect(window.values(shed.id)[on]).toBe("2026-12-21"));
+  const [newest] = await client.page.versions({ pageId: shed.id });
+  expect(newest).toMatchObject({
+    by: { kind: "loom" },
+    reason: { type: "did", what: "Moved along with a row it waits for" },
+  });
+});

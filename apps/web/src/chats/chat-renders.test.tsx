@@ -40,6 +40,13 @@ function counted<P extends object>(id: keyof typeof commits, Component: Componen
   );
 }
 
+// No server is there to subscribe to. A real socket would dial again and again, and one
+// refused once the test is over ends in an error after the page it belonged to is gone.
+vi.mock("../rpc/reconnecting-socket.ts", () => ({
+  ReconnectingSocket: class extends EventTarget {
+    readonly readyState = WebSocket.CONNECTING;
+  },
+}));
 vi.mock("../shell/sidebar.tsx", async (load) => {
   const real = await load<typeof import("../shell/sidebar.tsx")>();
   return { Sidebar: counted("sidebar", real.Sidebar) };

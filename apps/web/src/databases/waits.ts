@@ -7,7 +7,8 @@ import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
 import type { TreeMenuLine } from "../shell/tree-menu.tsx";
-import { aheadOf, atOnce } from "./database-query.ts";
+import { aheadOf } from "./ahead.ts";
+import { atOnce } from "./database-query.ts";
 import { addProperty } from "./property-changes.ts";
 
 interface Where {

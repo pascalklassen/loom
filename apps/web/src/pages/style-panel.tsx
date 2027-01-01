@@ -22,7 +22,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Ban, Pipette } from "lucide-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 import { Choices } from "./choices.tsx";
-import { setLook } from "./pages-query.ts";
+import { setLook } from "./page-changes.ts";
 
 /** `name` is that of its text, `pages.look.colors`. */
 const colours = [

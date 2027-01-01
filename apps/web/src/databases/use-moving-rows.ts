@@ -8,10 +8,10 @@ import type { BesidePage, Page, Property, StoredValue } from "@loom/contract";
 import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, type KeyboardEvent } from "react";
-import { movePageTo } from "../pages/pages-query.ts";
+import { movePageTo } from "../pages/page-changes.ts";
 import { inView, partWithFocus } from "./at-view.ts";
-import { setValues } from "./database-query.ts";
 import { OnlyToRead } from "./only-to-read.ts";
+import { setValues } from "./row-changes.ts";
 import { useFocusAfter, type DragOrder } from "./use-drag-order.tsx";
 
 /** What a row holds at its new place, besides what it does. A refusal names the one it is `about`. */

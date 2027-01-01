@@ -7,7 +7,8 @@ import { t } from "@loom/language";
 import { Panel } from "@loom/ui/components/panel";
 import { MutationObserver, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
-import { aheadOf, atOnce } from "./database-query.ts";
+import { aheadOf } from "./ahead.ts";
+import { atOnce } from "./database-query.ts";
 import { PropertyLines } from "./property-lines.tsx";
 import { inFrontOf } from "./use-drag-order.tsx";
 

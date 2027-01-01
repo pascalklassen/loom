@@ -3,7 +3,6 @@
 // each column, where Loom would put it, and what the file leaves open. What doesn't fit
 // is never dropped by itself, only once the agent has said what becomes of it.
 
-import { isDeepStrictEqual } from "node:util";
 import {
   maxCsvBytes,
   rowsIn,
@@ -37,10 +36,16 @@ import {
 } from "@loom/databases";
 import { docOf } from "@loom/pages/markdown";
 import { loomTool, ToolRefusal, type AgentTool, type ToolAnswer } from "../agents/agent-tool.ts";
-import { rowsFollow } from "./change-database.ts";
 import { asContent, oneLine } from "./content.ts";
 import { propertiesForAgent, propertyNamed } from "./row-values.ts";
-import { answered, asTitle, inOneGo, part, type SessionTools } from "./session-tools.ts";
+import {
+  answered,
+  asTitle,
+  databaseAt,
+  inOneGo,
+  part,
+  type SessionTools,
+} from "./session-tools.ts";
 
 type Asked = LoomToolInput<"import_csv">;
 type AskedColumn = NonNullable<Asked["columns"]>[number];
@@ -84,10 +89,7 @@ export function importCsvTool(tools: SessionTools): AgentTool {
       if (plan.rows.length === 0) return { text: `Nothing was made. ${whatComes(plan)}` };
 
       const place = page ?? { ...sight.place(asked.in), title: titleOf(asked, name) };
-      const before = page && {
-        setup: tools.databases.setup(page.id),
-        rows: tools.databases.valuesOfRows(page.id),
-      };
+      const before = page && databaseAt(tools, page);
       const made = part("The file", () =>
         inOneGo(tools, (pages) => {
           const did = imports.rowsInto(pages, {
@@ -102,8 +104,8 @@ export function importCsvTool(tools: SessionTools): AgentTool {
       const setup = tools.databases.setup(made.databaseId)!;
       if (!before) {
         tools.known.set(made.databaseId, { title: titleOf(asked, name), text: docOf([]), setup });
-      } else if (isDeepStrictEqual(tools.known.get(made.databaseId)?.setup, before.setup)) {
-        rowsFollow(tools, page, setup, before.rows);
+      } else {
+        tools.known.changed(page.id, before, databaseAt(tools, page));
       }
       tools.wroteOn([made.databaseId]);
       return imported(tools, made, { plan, name, setup, isNew: page === null });

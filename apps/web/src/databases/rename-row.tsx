@@ -8,7 +8,7 @@ import { Input } from "@loom/ui/components/input";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, use, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { renamePage } from "../pages/pages-query.ts";
+import { renamePage } from "../pages/page-changes.ts";
 import { titleOf } from "./new-row.tsx";
 import { OnlyToRead } from "./only-to-read.ts";
 

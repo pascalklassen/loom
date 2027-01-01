@@ -214,3 +214,20 @@ test("a rule that follows from Claude's value starts no round of its own", async
   expect(await client.page.versions({ pageId: row.id })).toHaveLength(length);
   expect(shop in window.values(row.id)).toBe(false);
 });
+
+test("Undo gives back what Claude was asked before its Property had other types", async () => {
+  const { databaseId, window, shop, asks } = await receipts("the shop");
+  const { client } = loom;
+  const becomes = async (type: PropertyType) =>
+    (await client.database.changeType({ databaseId, propertyId: shop, type, emptying: 0 })).changes;
+  const changes = [
+    ...(await becomes("checkbox")),
+    ...(await becomes("number")),
+    ...(await asks("the price")).changes,
+  ];
+  const its = () => window.setup!.properties.find(({ id }) => id === shop);
+  await until(() => expect(its()).toMatchObject({ type: "number", fill: { ask: "the price" } }));
+  const { left } = await client.database.takeBack({ changes });
+  expect(left).toEqual([]);
+  await until(() => expect(its()).toMatchObject({ type: "text", fill: { ask: "the shop" } }));
+});

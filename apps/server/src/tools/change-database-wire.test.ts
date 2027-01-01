@@ -1283,3 +1283,23 @@ test("names a Database had before they counted as the same go on working, each b
   );
   expect(await no({ views: [{ name: "NASS" }] })).toContain("a View of that name already");
 });
+
+test("the answer and the chat name the Property that rows wait by", async () => {
+  const { chat, database, call } = await yard("Waiting yard");
+  const changed = async (changes: Changes) => {
+    const { pages: about } = await did(chat, ...call(changes));
+    return about![0]!.change;
+  };
+  await changed({
+    add: [
+      { name: "Waits for", type: "pages", linksTo: database.id },
+      { name: "Starts", type: "date" },
+    ],
+  });
+  expect(await changed({ waits: { by: "Waits for" } })).toMatchObject({
+    did: ["Had rows wait for others by Waits for"],
+  });
+  expect(await changed({ waits: null })).toMatchObject({
+    did: [expect.stringContaining("Waits for")],
+  });
+});

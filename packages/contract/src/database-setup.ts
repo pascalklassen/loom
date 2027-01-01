@@ -270,24 +270,44 @@ export const property = z.object({
 export type Property = z.infer<typeof property>;
 
 /** A Property's type, with all that it is set up with: what changes when it becomes another one. */
-export const propertyKind = property.pick({
-  type: true,
-  options: true,
-  linksTo: true,
-  single: true,
-  sprints: true,
-  look: true,
-  decimals: true,
-  prefix: true,
-  bar: true,
-  formula: true,
-  sets: true,
-  remind: true,
-  todayWhen: true,
-  rules: true,
-  fill: true,
+export const propertyKind = property.omit({
+  id: true,
+  position: true,
+  name: true,
+  deleted: true,
+  mirrors: true,
+  hidden: true,
+  was: true,
 });
 export type PropertyKind = z.infer<typeof propertyKind>;
+
+const { shape: kept } = property;
+/**
+ * What a Property can be set to beside its name and type, as a change says it: each whole.
+ * What one is that a Property doesn't have, and all else about it, says its entry in
+ * property-settings.ts (`@loom/databases`).
+ */
+export const propertySettings = z.object({
+  /** With null any Page. It is refused while a row has a link that doesn't fit, as `single` is. */
+  linksTo: kept.linksTo.unwrap().nullable(),
+  single: kept.single.unwrap(),
+  sprints: kept.sprints.unwrap().nullable(),
+  look: kept.look.unwrap().nullable(),
+  decimals: kept.decimals.unwrap().nullable(),
+  bar: kept.bar.unwrap().nullable(),
+  prefix: kept.prefix.unwrap().nullable(),
+  /** One that doesn't work is refused. */
+  formula: kept.formula.unwrap(),
+  sets: kept.sets.unwrap(),
+  remind: kept.remind.unwrap(),
+  /** Null for never. */
+  todayWhen: kept.todayWhen.unwrap().nullable(),
+  rules: kept.rules.unwrap(),
+  /** Null for no more. */
+  fill: kept.fill.unwrap().nullable(),
+  hidden: kept.hidden.unwrap(),
+});
+export type PropertySettings = z.infer<typeof propertySettings>;
 
 export const maxViewName = 100;
 
@@ -753,6 +773,19 @@ const optionSetting = <Field extends string, Value extends z.ZodType>(field: Fie
 const viewSetting = <Field extends keyof ViewSettings>(field: Field) =>
   setting("view", field, viewSettings.shape[field]);
 
+const propertySetting = <Field extends keyof PropertySettings>(field: Field) =>
+  setting("property", field, propertySettings.shape[field]);
+type PropertySettingEdit = {
+  [
+    Field in keyof PropertySettings
+  ]: (typeof propertySettings.shape)[Field] extends infer Value extends z.ZodType
+    ? ReturnType<typeof setting<"property", Field, Value>>
+    : never;
+}[keyof PropertySettings];
+const propertySettingEdits = (
+  Object.keys(propertySettings.shape) as (keyof PropertySettings)[]
+).map((field) => propertySetting(field) as PropertySettingEdit);
+
 /**
  * One setting of a Database's, changed. "there" makes the thing as a whole, or
  * with null takes it away. The newest one wins, setting by setting, so two
@@ -777,20 +810,7 @@ export const setupEdit = z.discriminatedUnion("of", [
     setting("property", "type", propertyKind),
     /** Whether it is in the Trash. */
     setting("property", "deleted", z.boolean()),
-    setting("property", "look", numberLook.nullable()),
-    setting("property", "decimals", decimals.nullable()),
-    setting("property", "prefix", idPrefix.nullable()),
-    setting("property", "bar", barFull.nullable()),
-    setting("property", "formula", formulaLine),
-    setting("property", "linksTo", z.uuid().nullable()),
-    setting("property", "single", z.boolean()),
-    setting("property", "sprints", propertyId.nullable()),
-    setting("property", "sets", buttonSets),
-    setting("property", "remind", reminders),
-    setting("property", "todayWhen", todayWhen.nullable()),
-    setting("property", "rules", rules),
-    setting("property", "fill", fill.nullable()),
-    setting("property", "hidden", z.boolean()),
+    ...propertySettingEdits,
   ]),
   z.discriminatedUnion("field", [
     optionSetting("there", option.nullable()),

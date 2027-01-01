@@ -15,6 +15,7 @@ import {
   type RestoreAsks,
   type StoredValue,
   type View,
+  type PropertyKind,
 } from "@loom/contract";
 import {
   broughtBack,
@@ -30,18 +31,21 @@ import {
   oneCalled,
   propertiesOf,
   repeatOf,
-  ruleTrouble,
-  setTrouble,
-  takesFill,
-  takesRules,
-  todayWhenTrouble,
   setupChanges,
   titleNameOf,
   viewTrouble,
+  leftOfSetting,
+  settingFields,
+  settingOf,
+  settingThatFits,
+  staysAsItIs,
+  takesSetting,
+  withoutSettings,
 } from "@loom/databases";
 import { isTakenDay } from "../daily-notes/daily-table.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { TogetherPages } from "../pages/pages.ts";
+import { eachOnce } from "../pages/page-undo.ts";
 import { stillRefused } from "../pages/still-refused.ts";
 import { giveKind } from "./change-type.ts";
 import {
@@ -71,10 +75,22 @@ import {
 interface Step {
   bring: () => void;
   left: LeftAlone;
+  /** Whether it only takes a setting away, which goes without saying where the Property or its type stays. */
+  isNone?: boolean;
 }
 
 const waitingAfter = (steps: readonly Step[]) => stillRefused(steps, ({ bring }) => bring());
-const leftAfter = (steps: readonly Step[]) => waitingAfter(steps).map(({ left }) => left);
+const leftAfter = (steps: readonly Step[]): LeftAlone[] => {
+  const waiting = waitingAfter(steps);
+  const whole = new Set(
+    waiting.flatMap(({ left }) =>
+      left.what === "type" || left.what === "property" ? left.property : [],
+    ),
+  );
+  return waiting.flatMap(({ left, isNone }) =>
+    isNone && "property" in left && whole.has(left.property ?? "") ? [] : left,
+  );
+};
 
 const byId = <Each extends { id: string }>(all: readonly Each[], id: string) =>
   all.find((each) => each.id === id);
@@ -110,11 +126,8 @@ export function restoreSetup(
           bring: () => bringProperty(db, pages, databaseId, each.id),
           left: { what: "property", property: each.name },
         },
-        ...kindSteps(db, pages, databaseId, each, asked, asks),
-        {
-          bring: () => changeSettings(pages, databaseId, each.id, { hidden: each.hidden ?? false }),
-          left: { what: "hidden", property: each.name },
-        },
+        ...typeSteps(db, pages, databaseId, each, asked, asks),
+        ...settingSteps(pages, databaseId, each),
       ]),
     ),
   );
@@ -138,7 +151,7 @@ export function restoreSetup(
   left.push(...restoreRepeats(db, pages, databaseId, then));
   setQuickEntryOf(pages, databaseId, then.quickEntry ?? null);
   left.push(...restoreWaits(pages, databaseId, then));
-  return { asks, left };
+  return { asks, left: eachOnce(left) };
 }
 
 /** Which Template every new row starts from, or none, as long as that is one of the Database's. */
@@ -209,8 +222,8 @@ function bringProperty(db: Reader, pages: TogetherPages, databaseId: string, id:
   else if (property.deleted) pages.setUp(databaseId, { ...setting, field: "deleted", to: false });
 }
 
-/** What makes a Property the kind it was: a type with its values, or the limits of one for Pages. */
-function kindSteps(
+/** What makes a Property the type it was, with its values. What it was set to comes after that. */
+function typeSteps(
   db: Reader,
   pages: TogetherPages,
   databaseId: string,
@@ -218,105 +231,54 @@ function kindSteps(
   { emptying, today }: Asked,
   asks: RestoreAsks[],
 ): Step[] {
-  const { id, name } = then;
-  if (then.type === "pages") {
-    const { linksTo = null, single = false, sprints = null } = then;
-    const limit: LeftAlone = { what: "limit", property: name };
-    return [{ linksTo }, { single }, { sprints }].map((to) => ({
-      bring: () => changeSettings(pages, databaseId, id, to),
-      left: limit,
-    }));
-  }
-  if (then.type === "formula") {
-    const { look = null, decimals = null, bar = null, formula, remind = [] } = then;
-    return [
-      { to: { formula }, left: { what: "formula", property: name } },
-      { to: { look, decimals, bar }, left: { what: "look", property: name } },
-      { to: { remind }, left: { what: "remind", property: name } },
-    ].map(({ to, left }) => ({
-      bring: () => changeSettings(pages, databaseId, id, to),
-      left: left as LeftAlone,
-    }));
-  }
-  if (then.type === "id") {
-    const { prefix = null } = then;
-    const bring = () => changeSettings(pages, databaseId, id, { prefix });
-    return [{ bring, left: { what: "look", property: name } }];
-  }
-  if (then.type === "button") {
-    // What is gone for good is named by nothing any more.
-    const bring = () => {
-      const setup = pages.setup(databaseId);
-      const sets = (then.sets ?? []).filter((each) => setTrouble(setup, each) === null);
-      changeSettings(pages, databaseId, id, { sets });
-    };
-    return [{ bring, left: { what: "sets", property: name } }];
-  }
-  const giveBack = () => {
+  const { id, name, type } = then;
+  if (staysAsItIs(type)) return [];
+  const kind = withoutSettings(then);
+  const bring = () => {
     const { properties } = pages.setup(databaseId);
     const now = byId(properties, id);
     if (!now || now.deleted) throw noSuchProperty();
-    // What it sets by itself comes after its values.
-    if (isSameKind({ ...then, rules: now.rules, fill: now.fill }, now)) return;
-    if (then.type === "date" && now.type === "date") {
-      const setup = pages.setup(databaseId);
-      const { made = false, changed = [] } = then.todayWhen ?? {};
-      // What is gone for good is followed no more.
-      const left = changed.filter(
-        (each) => todayWhenTrouble(setup, now, { made, changed: [each] }) === null,
-      );
-      changeSettings(pages, databaseId, id, {
-        remind: then.remind ?? [],
-        todayWhen: { made, changed: left },
-      });
-      return;
-    }
+    if (isSameKind(kind, withoutSettings(now))) return;
     // Known before a copy of it is made.
-    if (kindTrouble(now, then.type, properties) !== null) {
-      throw new PageError("conflict", oneStatus);
-    }
+    if (kindTrouble(now, type, properties) !== null) throw new PageError("conflict", oneStatus);
     const { asks: fit } = giveKind(db, pages, {
       databaseId,
       propertyId: id,
-      to: () => kindAgain(kindOf({ ...then, rules: undefined, fill: undefined }), kindOf(now)),
+      to: () => kindAgain(kind, kindOf(now)),
       emptying: emptying[id] ?? 0,
       today,
     });
-    if (fit) asks.push({ propertyId: id, property: now.name, type: then.type, ...fit });
+    if (fit) asks.push({ propertyId: id, property: now.name, type, ...fit });
   };
-  const giveRules = () => {
-    const setup = pages.setup(databaseId);
-    const now = byId(setup.properties, id);
-    if (!now || now.deleted || now.type !== then.type) throw noSuchProperty();
-    // What is gone for good is named by nothing any more.
-    const rules = (then.rules ?? []).flatMap((rule) => {
-      const sets = rule.sets.filter((each) => setTrouble(setup, each) === null);
-      return ruleTrouble(setup, now, { ...rule, sets }) === null ? [{ ...rule, sets }] : [];
-    });
-    changeSettings(pages, databaseId, id, { rules });
-  };
-  const giveFill = () => {
-    const now = byId(pages.setup(databaseId).properties, id);
-    if (!now || now.deleted || now.type !== then.type) throw noSuchProperty();
-    changeSettings(pages, databaseId, id, { fill: then.fill ?? null });
-  };
-  return [
-    { bring: giveBack, left: { what: "type", property: name } },
-    ...(takesRules(then)
-      ? [{ bring: giveRules, left: { what: "rules", property: name } as const }]
-      : []),
-    ...(takesFill(then)
-      ? [{ bring: giveFill, left: { what: "fill", property: name } as const }]
-      : []),
-  ];
+  return [{ bring, left: { what: "type", property: name } }];
 }
 
-/** Whether nothing of a Property's kind is to be changed; its name is another matter. */
-const isSameKind = (then: Property, now: Property): boolean =>
-  setupChanges(
-    { properties: [now], views: [] },
-    { properties: [{ ...then, name: now.name }], views: [] },
-  ).length === 0;
+/** What sets a Property to all that it was set to, each by itself. */
+function settingSteps(pages: TogetherPages, databaseId: string, then: Property): Step[] {
+  const { id, name } = then;
+  const taken = settingFields.filter((field) => takesSetting(then, field));
+  return taken.map((field) => ({
+    bring: () => {
+      const setup = pages.setup(databaseId);
+      const now = byId(setup.properties, id);
+      if (!now || now.deleted || now.type !== then.type) {
+        throw noSuchProperty();
+      }
+      const to = settingThatFits(field, settingOf(then, field), { setup, property: now });
+      changeSettings(pages, databaseId, id, { [field]: to });
+    },
+    left: { what: leftOfSetting(field), property: name },
+    isNone: then[field] === undefined,
+  }));
+}
+
+/** Whether nothing of a Property's type or its values is to be changed. */
+const isSameKind = (then: PropertyKind, now: PropertyKind): boolean =>
+  setupChanges(onlyOne(now), onlyOne(then)).length === 0;
+const onlyOne = (kind: PropertyKind): DatabaseSetup => ({
+  properties: [{ ...kind, id: "", position: 0, name: "", deleted: false }],
+  views: [],
+});
 
 /** Gives things the names they had, no two of which are the same. */
 function bringNames(

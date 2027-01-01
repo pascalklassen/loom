@@ -31,6 +31,7 @@ import {
   type TodayWhen,
   type ToolPage,
   type ToolPageChange,
+  type PropertyType,
 } from "@loom/contract";
 import {
   waitsOf,
@@ -64,9 +65,7 @@ import {
   tidyReminders,
   rulesInWords,
   takesColours,
-  takesRules,
   tidyRules,
-  takesFill,
   tidyTodayWhen,
   todayWhenInWords,
   isFollowable,
@@ -91,6 +90,9 @@ import {
   type Condition,
   type NewProperty,
   type WorkedOut,
+  settingFields,
+  showsSetting,
+  type SettingField,
 } from "@loom/databases";
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import type { Databases } from "../databases/databases.ts";
@@ -375,29 +377,32 @@ export function propertyGiven(
   const worked =
     formula === undefined || type !== "formula" ? null : formulaGiven(formula, which, home);
   const odd =
-    (formula !== undefined && !worked && "`formula` is for a Formula") ||
-    (sets && type !== "button" && "`sets` is for a Button") ||
-    (remind &&
-      (worked?.gives ?? type) !== "date" &&
-      "`remind` is for a Date, or a Formula that gives one") ||
-    (rules && !takesRules({ type }) && "`rules` are for a Status, a Choice or a Checkbox") ||
-    (setToToday && type !== "date" && "`setToToday` is for a Date") ||
-    (filledByClaude !== undefined && !takesFill({ type }) && onlyFills) ||
-    (prefix !== undefined && type !== "id" && "`prefix` is for an ID") ||
+    notForIt(
+      { type },
+      {
+        linksTo,
+        single,
+        formula,
+        look,
+        decimals,
+        bar,
+        prefix,
+        sets,
+        remind,
+        rules,
+        fill: filledByClaude,
+        todayWhen: setToToday,
+      },
+      worked?.gives ?? type,
+    ) ||
     (choices && type !== "choice" && type !== "tags" && "`choices` is for a Choice or Tags") ||
     (statuses && type !== "status" && "`statuses` is for a Status") ||
-    ((linksTo !== undefined || single !== undefined) &&
-      type !== "pages" &&
-      "`linksTo` and `single` are for Pages") ||
     (sprintsBy !== undefined &&
       (type !== "pages" || linksTo === undefined || otherSideOf !== undefined) &&
       "`sprintsBy` is for Pages, with the Database of the sprints as `linksTo`") ||
     (otherSideOf !== undefined &&
       (type !== "pages" || linksTo === undefined || single) &&
-      "`otherSideOf` is for Pages, with the Database it is in as `linksTo` and without `single`") ||
-    ((look !== undefined || decimals !== undefined || bar !== undefined) &&
-      (worked?.gives ?? type) !== "number" &&
-      "`look`, `decimals` and `bar` are for a Number, or a Formula that gives one");
+      "`otherSideOf` is for Pages, with the Database it is in as `linksTo` and without `single`");
   if (odd) throw new ToolRefusal(`${which}: ${odd}.`);
   const todayWhen = setToToday && todayWhenGiven(setToToday, beside);
   const options = optionsGiven({ type, choices, statuses }, which);
@@ -447,8 +452,37 @@ export function sprintDateNamed(
   );
 }
 
-export const onlyFills =
-  "`filledByClaude` is for a Text, a Number, a Date, a web address, a Choice or Tags";
+const links = "`linksTo` and `single` are for Pages";
+const looks = "`look`, `decimals` and `bar` are for a Number, or a Formula that gives one";
+/** Which Properties a setting is for, by what an agent calls it. */
+const whatFor: Record<SettingField, string> = {
+  linksTo: links,
+  single: links,
+  sprints: "`sprintsBy` is for Pages",
+  look: looks,
+  decimals: looks,
+  bar: looks,
+  prefix: "`prefix` is for an ID",
+  formula: "`formula` is for a Formula",
+  sets: "`sets` is for a Button",
+  remind: "`remind` is for a Date, or a Formula that gives one",
+  todayWhen: "`setToToday` is for a Date",
+  rules: "`rules` are for a Status, a Choice or a Checkbox",
+  fill: "`filledByClaude` is for a Text, a Number, a Date, a web address, a Choice or Tags",
+  hidden: "`hidden` is for any Property",
+};
+
+/** What is asked of a Property that one like it can't be set to; null when all of it fits. `shown` is what its values are. */
+export function notForIt(
+  property: Pick<Property, "type" | "mirrors">,
+  asked: { [Field in SettingField]?: unknown },
+  shown: PropertyType,
+): string | null {
+  const odd = settingFields.find(
+    (field) => asked[field] !== undefined && !showsSetting(property, field, shown),
+  );
+  return odd === undefined ? null : whatFor[odd];
+}
 
 /** The Property of this name in the Database `from`, for a new one that is to show its other side. */
 function linkNamed(name: string, from: string, which: string, home: FormulaHome): string {

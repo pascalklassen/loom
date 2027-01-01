@@ -27,6 +27,7 @@ import {
   type StoredValue,
   type View,
   type Waits,
+  type PropertySettings,
 } from "@loom/contract";
 import { t } from "@loom/language";
 import {
@@ -55,7 +56,6 @@ import {
   repeatOf,
   repeatTrouble,
   shownAtFirst,
-  tidyPrefix,
   tidyRepeat,
   typeName,
   viewPlaced,
@@ -64,13 +64,16 @@ import {
   type NamedDatabase,
   type Press,
   type WorkedOut,
-  tidyReminders,
-  tidyTodayWhen,
   addDays,
   sprintDays,
   sprintProperty,
   sprintRepeat,
   statusOf,
+  sameSetting,
+  settingFields,
+  settingOf,
+  tidySetting,
+  type SettingField,
 } from "@loom/databases";
 import type { z } from "zod";
 import { dailyDatabase, refuseNotesDay } from "../daily-notes/daily-table.ts";
@@ -747,97 +750,25 @@ function propertyIn(pages: TogetherPages, databaseId: string, propertyId: string
   return property;
 }
 
-/** Changes what is given of what a Property has beside its name and type, where that is something else than it has. */
+/** Changes what is given of what a Property is set to, where that is something else than it has. */
 export function changeSettings(
   pages: TogetherPages,
   databaseId: string,
   id: string,
-  {
-    linksTo,
-    single,
-    sprints,
-    look,
-    decimals,
-    bar,
-    prefix,
-    formula,
-    sets,
-    remind,
-    todayWhen,
-    rules,
-    fill,
-    hidden,
-  }: Pick<
-    Asked<"changeProperty">,
-    | "linksTo"
-    | "single"
-    | "sprints"
-    | "look"
-    | "decimals"
-    | "bar"
-    | "prefix"
-    | "formula"
-    | "sets"
-    | "remind"
-    | "todayWhen"
-    | "rules"
-    | "fill"
-    | "hidden"
-  >,
+  settings: { [Field in SettingField]?: PropertySettings[Field] | undefined },
 ): void {
-  const was = propertyIn(pages, databaseId, id);
   const setting = { type: "setup", of: "property", id } as const;
-  if (linksTo !== undefined && linksTo !== (was.linksTo ?? null)) {
-    // Its sprints were rows of the other one.
-    if (was.sprints) pages.setUp(databaseId, { ...setting, field: "sprints", to: null });
-    pages.setUp(databaseId, { ...setting, field: "linksTo", to: linksTo });
-  }
-  if (single !== undefined && single !== (was.single ?? false)) {
-    pages.setUp(databaseId, { ...setting, field: "single", to: single });
-  }
-  const { sprints: marked = null } = propertyIn(pages, databaseId, id);
-  if (sprints !== undefined && sprints !== marked) {
-    pages.setUp(databaseId, { ...setting, field: "sprints", to: sprints });
-  }
-  if (look !== undefined && look !== (was.look ?? null)) {
-    pages.setUp(databaseId, { ...setting, field: "look", to: look });
-  }
-  if (decimals !== undefined && decimals !== (was.decimals ?? null)) {
-    pages.setUp(databaseId, { ...setting, field: "decimals", to: decimals });
-  }
-  if (bar !== undefined && bar !== (was.bar ?? null)) {
-    pages.setUp(databaseId, { ...setting, field: "bar", to: bar });
-  }
-  const before = prefix && tidyPrefix(prefix);
-  if (before !== undefined && before !== (was.prefix ?? null)) {
-    pages.setUp(databaseId, { ...setting, field: "prefix", to: before });
-  }
-  if (formula !== undefined && formula !== was.formula) {
-    if (was.type !== "formula")
-      throw new PageError("invalid", () => t("refused.databases.lineType"));
-    pages.setUp(databaseId, { ...setting, field: "formula", to: formula });
-  }
-  if (sets !== undefined && !isDeepStrictEqual(sets, was.sets ?? [])) {
-    if (was.type !== "button")
-      throw new PageError("invalid", () => t("refused.databases.setsType"));
-    pages.setUp(databaseId, { ...setting, field: "sets", to: sets });
-  }
-  const reminders = remind && tidyReminders(remind);
-  if (reminders && !isDeepStrictEqual(reminders, was.remind ?? [])) {
-    pages.setUp(databaseId, { ...setting, field: "remind", to: reminders });
-  }
-  const when = todayWhen && tidyTodayWhen(todayWhen);
-  if (when !== undefined && !isDeepStrictEqual(when, was.todayWhen ?? null)) {
-    pages.setUp(databaseId, { ...setting, field: "todayWhen", to: when });
-  }
-  if (rules !== undefined && !isDeepStrictEqual(rules, was.rules ?? [])) {
-    pages.setUp(databaseId, { ...setting, field: "rules", to: rules });
-  }
-  if (fill !== undefined && !isDeepStrictEqual(fill, was.fill ?? null)) {
-    pages.setUp(databaseId, { ...setting, field: "fill", to: fill });
-  }
-  if (hidden !== undefined && hidden !== (was.hidden ?? false)) {
-    pages.setUp(databaseId, { ...setting, field: "hidden", to: hidden });
+  for (const field of settingFields) {
+    const asked = settings[field];
+    if (asked === undefined) continue;
+    const now = propertyIn(pages, databaseId, id);
+    const to = tidySetting(field, asked);
+    if (sameSetting(to, settingOf(now, field))) continue;
+    if (field === "linksTo" && now.sprints) {
+      // Its sprints were rows of the other one.
+      pages.setUp(databaseId, { ...setting, field: "sprints", to: null });
+    }
+    pages.setUp(databaseId, { ...setting, field, to } as SetupChange);
   }
 }
 

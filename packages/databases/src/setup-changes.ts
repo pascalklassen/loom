@@ -12,21 +12,18 @@ import {
 } from "@loom/contract";
 import { hasOptions, optionsOf } from "./options.ts";
 import { kindOf } from "./properties.ts";
+import {
+  isOfItsType,
+  isSetting,
+  sameSetting,
+  settingFields,
+  settingOf,
+  withSetting,
+} from "./property-settings.ts";
 import { repeatOf, withRepeat } from "./repeats.ts";
 
 /** A setting, whichever it is; that it fits is for whoever reads both sides from a setup. */
 const setting = (edit: object): SetupEdit => ({ type: "setup", ...edit }) as SetupEdit;
-
-/** Whether both say the same, whatever order what they hold by name is in. */
-function same(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || !a || !b) return false;
-  const [mine, theirs] = [Object.entries(a), Object.entries(b)];
-  return (
-    mine.length === theirs.length &&
-    mine.every(([key, value]) => same(value, (b as Record<string, unknown>)[key]))
-  );
-}
 
 const byId = <Each extends { id: string }>(all: readonly Each[]) =>
   new Map(all.map((each) => [each.id, each]));
@@ -77,16 +74,16 @@ const titleNameChange = (before: string | null, to: string | null): SetupEdit[] 
   before === to ? [] : [setting({ of: "database", field: "titleName", to, before })];
 
 const quickEntryChange = (before: string[] | null, to: string[] | null): SetupEdit[] =>
-  same(before, to) ? [] : [setting({ of: "database", field: "quickEntry", to, before })];
+  sameSetting(before, to) ? [] : [setting({ of: "database", field: "quickEntry", to, before })];
 
 const waitsChange = (before: Waits | null, to: Waits | null): SetupEdit[] =>
-  same(before, to) ? [] : [setting({ of: "database", field: "waits", to, before })];
+  sameSetting(before, to) ? [] : [setting({ of: "database", field: "waits", to, before })];
 
 function repeatChanges(from: DatabaseSetup, to: DatabaseSetup): SetupEdit[] {
   const all = [from, to].flatMap(({ repeats = [] }) => repeats.map(({ template }) => template));
   return [...new Set(all)].flatMap((id) => {
     const [before, now] = [repeatOf(from, id), repeatOf(to, id)];
-    return same(before, now)
+    return sameSetting(before, now)
       ? []
       : [setting({ of: "template", id, field: "repeat", to: now, before })];
   });
@@ -98,27 +95,17 @@ const there = (of: "property" | "view", id: string, before: unknown, to: unknown
 
 function propertyChanges(was: Property, now: Property): SetupEdit[] {
   const change = (field: string, to: unknown, before: unknown) =>
-    same(to, before) ? [] : [setting({ of: "property", id: now.id, field, to, before })];
+    sameSetting(to, before) ? [] : [setting({ of: "property", id: now.id, field, to, before })];
   if (now.deleted) return change("deleted", true, was.deleted);
   return [
     ...change("deleted", false, was.deleted),
     ...change("name", now.name, was.name),
-    ...change("hidden", now.hidden ?? false, was.hidden ?? false),
+    ...change("hidden", settingOf(now, "hidden"), settingOf(was, "hidden")),
     ...(was.type === now.type
       ? [
-          ...change("look", now.look ?? null, was.look ?? null),
-          ...change("decimals", now.decimals ?? null, was.decimals ?? null),
-          ...change("prefix", now.prefix ?? null, was.prefix ?? null),
-          ...change("bar", now.bar ?? null, was.bar ?? null),
-          ...change("linksTo", now.linksTo ?? null, was.linksTo ?? null),
-          ...change("single", now.single ?? false, was.single ?? false),
-          ...change("sprints", now.sprints ?? null, was.sprints ?? null),
-          ...(now.type === "formula" ? change("formula", now.formula, was.formula) : []),
-          ...change("sets", now.sets ?? [], was.sets ?? []),
-          ...change("remind", now.remind ?? [], was.remind ?? []),
-          ...change("todayWhen", now.todayWhen ?? null, was.todayWhen ?? null),
-          ...change("rules", now.rules ?? [], was.rules ?? []),
-          ...change("fill", now.fill ?? null, was.fill ?? null),
+          ...settingFields
+            .filter(isOfItsType)
+            .flatMap((field) => change(field, settingOf(now, field), settingOf(was, field))),
           ...(hasOptions(now.type) ? optionChanges(was, now) : []),
         ]
       : change("type", kindOf(now), kindOf(was))),
@@ -128,7 +115,7 @@ function propertyChanges(was: Property, now: Property): SetupEdit[] {
 function optionChanges(was: Property, now: Property): SetupEdit[] {
   const [had, has] = [byId(optionsOf(was)), byId(optionsOf(now))];
   const change = (id: string, field: string, to: unknown, before: unknown) =>
-    same(to, before) ? [] : [setting({ of: "option", in: now.id, id, field, to, before })];
+    sameSetting(to, before) ? [] : [setting({ of: "option", in: now.id, id, field, to, before })];
   return [
     ...[...has].flatMap(([id, to]) => {
       const before = had.get(id);
@@ -149,7 +136,7 @@ const viewFields = ["name", "position", ...Object.keys(viewSettings.shape)] as (
 const viewChanges = (was: View, now: View): SetupEdit[] =>
   viewFields.flatMap((field) => {
     const [to, before] = [now[field], was[field]];
-    return same(to, before) ? [] : setting({ of: "view", id: now.id, field, to, before });
+    return sameSetting(to, before) ? [] : setting({ of: "view", id: now.id, field, to, before });
   });
 
 /** A setup after one change; null while the Page is no Database. */
@@ -162,7 +149,14 @@ export function withSetupEdit(setup: DatabaseSetup | null, edit: SetupEdit): Dat
   }
   if (edit.of === "template") return withRepeat(setup, edit.id, edit.to);
   if (edit.of === "view") return { ...setup, views: changed(setup.views, edit) };
-  if (edit.of === "property") return { ...setup, properties: changed(setup.properties, edit) };
+  if (edit.of === "property") {
+    const { id, field, to } = edit;
+    if (!isSetting(field)) return { ...setup, properties: changed(setup.properties, edit) };
+    const properties = setup.properties.map((each) =>
+      each.id === id ? withSetting(each, field, to) : each,
+    );
+    return { ...setup, properties };
+  }
   const properties = setup.properties.map((property) => {
     if (property.id !== edit.in) return property;
     const { options = [] } = property;

@@ -8,16 +8,25 @@ import type { Node } from "@tiptap/pm/model";
 import type { Step } from "@tiptap/pm/transform";
 import {
   titleColumn,
+  type DatabaseSetup,
   type LeftAlone,
   type MoveTarget,
   type PageEdit,
   type Property,
+  type SetupEdit,
   type View,
   type ViewCondition,
   type ViewSort,
 } from "@loom/contract";
-import { isWorkedOut, neededBy } from "@loom/databases";
-import { namedIn, valuesNamedIn } from "@loom/formula";
+import {
+  isOfItsType,
+  isSetting,
+  leftOfSetting,
+  neededBy,
+  neededBySettings,
+  withSetupEdit,
+  type Needed,
+} from "@loom/databases";
 import { everyViewIn, takenBack, type NameOf, type WrittenRun } from "@loom/pages";
 import type { SetupChange } from "../databases/database-table.ts";
 import type { Edit } from "./pages.ts";
@@ -288,10 +297,7 @@ const broughtBy = (edit: PageEdit): string[] =>
     : [];
 
 /** A Property that a View or a Formula needs, or one of its options. */
-type Asked =
-  | Pick<ViewCondition, "property" | "value">
-  | Pick<ViewSort, "property">
-  | { property: string; value: string };
+type Asked = Pick<ViewCondition, "property" | "value"> | Pick<ViewSort, "property"> | Needed;
 
 /**
  * What the Views ask for once these are made, a board for its columns too: what of it
@@ -313,56 +319,29 @@ function askedOnceBack(views: readonly View[], edits: readonly Edit[]): Asked[] 
   });
 }
 
-/** The same for the lines of the Formulas, what Buttons and rules set and what Dates follow, but for those of Properties that go and those in the Trash. */
+/** The same for what the Properties are set to, but for those that go and those in the Trash. */
 function readOnceBack(
   properties: readonly Property[],
   edits: readonly Edit[],
   goes: ReadonlySet<string>,
 ): Asked[] {
-  const asked = new Map(
-    properties.flatMap((each) => (each.deleted ? [] : [[each.id, askedByProperty(each)]])),
-  );
-  for (const edit of edits) {
-    if (edit.type !== "setup" || edit.of !== "property") continue;
-    if (edit.field === "formula") asked.set(edit.id, askedByProperty({ formula: edit.to }));
-    if (edit.field === "sets") asked.set(edit.id, askedByProperty({ sets: edit.to }));
-    if (edit.field === "todayWhen") {
-      asked.set(edit.id, askedByProperty({ todayWhen: edit.to ?? undefined }));
-    }
-    if (edit.field === "rules") {
-      asked.set(edit.id, askedByProperty({ id: edit.id, rules: edit.to }));
-    }
-    if (edit.field === "there" && edit.to) asked.set(edit.id, askedByProperty(edit.to));
-    if (edit.field === "deleted" && !edit.to) {
-      const back = properties.find(({ id }) => id === edit.id);
-      if (back) asked.set(edit.id, askedByProperty(back));
-    }
+  let once: DatabaseSetup = { properties: [...properties], views: [] };
+  // A type comes back first, as it was before all that is taken back besides.
+  const inTurn = edits.toSorted((a, b) => Number(isType(b)) - Number(isType(a)));
+  for (const change of inTurn) {
+    if (change.type !== "setup" || change.of !== "property") continue;
+    // One that would go and stays after all still asks for what it did.
+    if (takesAway(change) || (change.field === "deleted" && change.to)) continue;
+    once = withSetupEdit(once, { ...change, before: null } as unknown as SetupEdit)!;
   }
-  return [...asked].flatMap(([id, each]) => (goes.has(id) ? [] : each));
-}
-
-function askedByProperty({
-  id = "",
-  formula = "",
-  sets = [],
-  todayWhen,
-  rules = [],
-  mirrors,
-}: Partial<
-  Pick<Property, "id" | "formula" | "sets" | "todayWhen" | "rules" | "mirrors">
->): Asked[] {
-  return [
-    ...(mirrors === undefined ? [] : [{ property: mirrors }]),
-    ...namedIn(formula).map((property) => ({ property })),
-    ...valuesNamedIn(formula),
-    ...(todayWhen?.changed ?? []).map((property) => ({ property })),
-    ...rules.map(({ becomes }) => ({ property: id, value: String(becomes) })),
-    ...[...sets, ...rules.flatMap((rule) => rule.sets)].flatMap(({ property, to }) => [
-      { property },
-      // Whatever is no option's id is none that could go.
-      ...(isWorkedOut(to) ? [] : [to].flat().map((value) => ({ property, value: String(value) }))),
-    ]),
-  ];
+  return once.properties.flatMap((each) =>
+    each.deleted || goes.has(each.id)
+      ? []
+      : [
+          ...neededBySettings(each),
+          ...(each.mirrors === undefined ? [] : [{ property: each.mirrors }]),
+        ],
+  );
 }
 
 /**
@@ -379,20 +358,11 @@ function withoutThoseOfLaterTypes(changes: PageSince["changes"], edits: readonly
   );
   return edits.filter((edit) => {
     if (edit.type !== "setup" || (edit.of !== "property" && edit.of !== "option")) return true;
-    if (edit.of === "property" && !ofItsType.has(edit.field)) return true;
+    if (edit.of === "property" && !isOfItsType(edit.field)) return true;
     const typed = types.get(edit.of === "option" ? edit.in : edit.id);
     return typed === undefined || firstOf(keyOf(edit)) < typed;
   });
 }
-const ofItsType: ReadonlySet<string> = new Set([
-  "linksTo",
-  "single",
-  "sprints",
-  "look",
-  "decimals",
-  "bar",
-  "prefix",
-]);
 export const keyOf = ({ of, id, field }: SetupChange) => `${of}:${id}:${field}`;
 
 /** Each thing once, whatever of it stays. */
@@ -400,6 +370,7 @@ export const eachOnce = (left: readonly LeftAlone[]): LeftAlone[] => [
   ...new Map(left.map((each) => [JSON.stringify(each), each])).values(),
 ];
 
+const isType = (edit: Edit) => edit.type === "setup" && edit.field === "type";
 const isSettled = (edit: PageEdit) => edit.type === "value" && edit.settled === true;
 const isThere = (edit: Edit | PageEdit) => edit.type === "setup" && edit.field === "there";
 const takesAway = (edit: Edit | PageEdit) =>
@@ -569,7 +540,10 @@ export function leftOf(
         return { what: leftOfDatabase[back.field] };
       }
       if (back.of === "template") return { what: "repeat" };
-      return { what: leftOfProperty[back.field], property: nameOf(back.id) };
+      return {
+        what: isSetting(back.field) ? leftOfSetting(back.field) : leftOfProperty[back.field],
+        property: nameOf(back.id),
+      };
   }
 }
 
@@ -586,20 +560,6 @@ const leftOfProperty = {
   deleted: "property",
   name: "name",
   type: "type",
-  look: "look",
-  decimals: "look",
-  bar: "look",
-  prefix: "look",
-  linksTo: "limit",
-  single: "limit",
-  sprints: "limit",
-  formula: "formula",
-  sets: "sets",
-  remind: "remind",
-  todayWhen: "today-when",
-  rules: "rules",
-  fill: "fill",
-  hidden: "hidden",
 } as const;
 
 /** The edits that give a View its filter from before, of the parts that are another by now. */

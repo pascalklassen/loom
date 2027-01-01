@@ -127,3 +127,43 @@ test("the history says so, and an old Version and Undo bring rules back", async 
   await client.database.removeProperty({ databaseId, propertyId: ids.who });
   await vi.waitFor(() => expect(rulesNow()).toEqual(rules));
 });
+
+test("Undo of another type brings back the rules, and leaves what they set", async () => {
+  const { databaseId, window, ids, set, rules, rulesNow } = await jobs();
+  const { client } = loom;
+  const { property: place, changes: added } = await client.database.addProperty({
+    databaseId,
+    name: "Place",
+    type: "text",
+  });
+  const more = rules.map((rule) => ({
+    ...rule,
+    sets: [...rule.sets, { property: place.id, to: "Shed" }],
+  }));
+  await set(more);
+  const asked = { databaseId, propertyId: ids.state, type: "text", emptying: 0 } as const;
+  const { changes: typed } = await client.database.changeType(asked);
+  await vi.waitFor(() => expect(rulesNow()).toBeUndefined());
+  const { left } = await client.database.takeBack({ changes: [...added, ...typed] });
+  expect(left).toEqual([{ page: databaseId, left: [{ what: "property", property: "Place" }] }]);
+  await vi.waitFor(() => expect(rulesNow()).toEqual(more));
+  expect(window.setup!.properties.map(({ name }) => name)).toContain("Place");
+});
+
+test("Undo takes away what only its own rules set, also where it takes back another type", async () => {
+  const { databaseId, window, ids, set, rules, rulesNow } = await jobs();
+  const { client } = loom;
+  const { property: place, changes: added } = await client.database.addProperty({
+    databaseId,
+    name: "Place",
+    type: "text",
+  });
+  const sets = [{ property: place.id, to: "Shed" }];
+  const { changes: ruled } = await set([{ ...rules[0]!, sets }]);
+  const asked = { databaseId, propertyId: ids.state, type: "text", emptying: 0 } as const;
+  const { changes: typed } = await client.database.changeType(asked);
+  const { left } = await client.database.takeBack({ changes: [...added, ...ruled, ...typed] });
+  expect(left).toEqual([]);
+  await vi.waitFor(() => expect(rulesNow()).toEqual(rules));
+  expect(window.setup!.properties.map(({ name }) => name)).not.toContain("Place");
+});

@@ -10,7 +10,6 @@ import {
   columnWidth,
   databaseSetup,
   day,
-  fill,
   formulaLine,
   maxOptionName,
   maxPropertyName,
@@ -20,6 +19,7 @@ import {
   optionColour,
   property,
   propertyId,
+  propertySettings,
   propertyType,
   repeat,
   rowValues,
@@ -33,9 +33,6 @@ import {
   waits,
   viewLayout,
   viewSettings,
-  reminders,
-  rules,
-  todayWhen,
 } from "./database-setup.ts";
 import { dateValue } from "./date-value.ts";
 import { csvHeader, csvImport, csvPicks } from "./csv-import.ts";
@@ -265,38 +262,12 @@ export const databaseContract = defineContract({
       }),
     )
     .output(did.extend({ property })),
-  /**
-   * Changes what is given. `linksTo` and `single` are for Pages, and are refused
-   * while a row has a link that doesn't fit; null lets it link to any Page again.
-   * `sprints` is the Date there that has its rows count as sprints, null for none.
-   * `look`, `decimals` and `bar` are a Number's or a Formula's; null for a plain one, all
-   * decimals or no bar. `prefix` is what an ID has before its number, null for nothing. `formula` is a Formula's line as it is kept, with ids for names: one
-   * that doesn't work is refused. `sets` is all that a Button sets, and `remind` are all the
-   * reminders of a Date. `todayWhen` says when Loom puts today into one, null for never.
-   * `rules` are all that a Status, a Choice or a Checkbox sets as it becomes a value.
-   * `fill` has Claude fill it in for each row, null for no more. `hidden` folds it away on a row's own page.
-   */
+  /** Changes what is given: its name, and what it is set to (`propertySettings`). */
   changeProperty: procedure({ permission: "operate", callers: ["person"] })
     .input(
-      z.object({
-        databaseId: pageId,
-        propertyId,
-        name: propertyName.optional(),
-        linksTo: pageId.nullable().optional(),
-        single: z.boolean().optional(),
-        sprints: propertyId.nullable().optional(),
-        look: property.shape.look.unwrap().nullable().optional(),
-        decimals: property.shape.decimals.unwrap().nullable().optional(),
-        bar: property.shape.bar.unwrap().nullable().optional(),
-        prefix: property.shape.prefix.unwrap().nullable().optional(),
-        formula: formulaLine.optional(),
-        sets: sets.optional(),
-        remind: reminders.optional(),
-        todayWhen: todayWhen.nullable().optional(),
-        rules: rules.optional(),
-        fill: fill.nullable().optional(),
-        hidden: z.boolean().optional(),
-      }),
+      propertySettings
+        .partial()
+        .extend({ databaseId: pageId, propertyId, name: propertyName.optional() }),
     )
     .output(did),
   /**

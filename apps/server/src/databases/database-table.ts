@@ -2,13 +2,11 @@
 // rows hold. Only `Pages` writes here, in the transaction that keeps the change
 // itself, its history and Search's index (src/pages/pages.ts).
 
-import { isDeepStrictEqual } from "node:util";
 import {
   plainTitleName,
   titleColumn,
   maxOptions,
   pageTitle,
-  type ButtonSet,
   type DatabaseSetup,
   type Option,
   type Page,
@@ -23,7 +21,7 @@ import {
   type ViewSettings,
   type Day,
   type HeldFile,
-  type Rule,
+  type PropertySettings,
 } from "@loom/contract";
 import {
   formulasAmong,
@@ -47,13 +45,8 @@ import {
   otherSidesOf,
   plainView,
   repeatOf,
-  ruleTrouble,
-  setTrouble,
-  tidyRules,
-  todayWhenTrouble,
   waitsTrouble,
   staysAsItIs,
-  takesFill,
   typeTrouble,
   viewNameTrouble,
   viewTrouble,
@@ -63,6 +56,15 @@ import {
   withGives,
   withRepeat,
   type NamedDatabase,
+  notTaken,
+  settingFields,
+  settingOf,
+  settingsWithout,
+  settingTrouble,
+  shownType,
+  takesSetting,
+  withSetting,
+  type SettingField,
 } from "@loom/databases";
 import { formats, t, writingLike } from "@loom/language";
 import { refuseNotesDay } from "../daily-notes/daily-table.ts";
@@ -142,14 +144,6 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
     )
     .map(propertyFrom);
   const there = new Set(properties.map(({ id }) => id));
-  for (const property of properties) {
-    property.sets &&= property.sets.filter((set) => there.has(set.property));
-    const { todayWhen } = property;
-    if (todayWhen) todayWhen.changed = todayWhen.changed.filter((id) => there.has(id));
-    for (const rule of property.rules ?? []) {
-      rule.sets = rule.sets.filter((set) => there.has(set.property));
-    }
-  }
   const views = db
     .all<ViewRow>("SELECT * FROM views WHERE database_id = ? ORDER BY position, id", databaseId)
     .map(viewFrom)
@@ -158,7 +152,7 @@ export function setupOf(db: Reader, databaseId: string): DatabaseSetup | null {
   return {
     ...others,
     ...(dueDate !== undefined && there.has(dueDate) ? { dueDate } : {}),
-    properties,
+    properties: properties.map((each) => settingsWithout(each, (id) => there.has(id))),
     views,
   };
 }
@@ -216,7 +210,7 @@ export const givesIn = (db: Reader, id: string, setup: DatabaseSetup): DatabaseS
     ? withGives(setup, formulasAmong(databasesWith(db, id, setup)))
     : setup;
 
-/** Whether one of its Properties has days that can be due and reminded of, a Formula's too. */
+/** Whether one of its Properties has days that can be due, a Formula's too. */
 function plansDayIn(db: Reader, id: string, setup: DatabaseSetup, propertyId: string): boolean {
   const property = givesIn(db, id, setup).properties.find((each) => each.id === propertyId);
   return property !== undefined && plansDays(property);
@@ -658,9 +652,14 @@ function changeProperty(
     const isBack = tx.get("SELECT 1 FROM properties WHERE id = ?", change.id) !== undefined;
     const kept = isBack ? {} : lineToKeep(tx, databaseId, setup, change.to);
     if (!isBack) {
-      refuseSets(setup, change.to);
-      refuseRules(setup, change.to, change.to.rules ?? []);
-      if (change.to.fill && !takesFill(change.to)) throw cantFill();
+      // A copy has what the other one may have, also what names something in the Trash.
+      for (const field of change.copies ? [] : settingFields) {
+        // One side of a link is what it is by the other.
+        if (change.to[field] === undefined || (isMirror(change.to) && field === "linksTo"))
+          continue;
+        const property = { ...change.to, [field]: undefined };
+        refuseSetting(tx, { databaseId, setup, property }, field, settingOf(change.to, field));
+      }
       refuseOtherSide(tx, databaseId, change.to);
     }
     const to = { ...change.to, name, ...kept };
@@ -707,91 +706,50 @@ function changeProperty(
       );
       return { ...change, before: kindOf(before) };
     }
-    case "hidden":
-      writeSetup(tx, { ...before, hidden: change.to || undefined });
-      return { ...change, before: before.hidden ?? false };
-    case "look":
-      refuseLook(before);
-      writeSetup(tx, { ...before, look: change.to ?? undefined });
-      return { ...change, before: before.look ?? null };
-    case "decimals":
-      refuseLook(before);
-      writeSetup(tx, { ...before, decimals: change.to ?? undefined });
-      return { ...change, before: before.decimals ?? null };
-    case "prefix":
-      if (before.type !== "id") {
-        throw new PageError("invalid", () => t("refused.databases.prefixType"));
-      }
-      writeSetup(tx, { ...before, prefix: change.to ?? undefined });
-      return { ...change, before: before.prefix ?? null };
-    case "bar":
-      refuseLook(before);
-      writeSetup(tx, { ...before, bar: change.to ?? undefined });
-      return { ...change, before: before.bar ?? null };
   }
-  if (change.field === "formula") {
-    const kept = lineToKeep(tx, databaseId, setup, { ...before, formula: change.to });
-    writeSetup(tx, { ...before, ...kept });
-    return { ...change, to: kept.formula ?? change.to, before: before.formula ?? "" };
+  const { field } = change;
+  const had = settingOf(before, field);
+  refuseSetting(tx, { databaseId, setup, property: before }, field, change.to);
+  const to =
+    change.field === "formula"
+      ? lineToKeep(tx, databaseId, setup, { ...before, formula: change.to }).formula
+      : change.to;
+  writeSetup(tx, withSetting(before, field, to));
+  return { ...change, to, before: had } as SetupEdit;
+}
+
+/** Throws why a Property can't be set to this, beside what it has now. */
+function refuseSetting<Field extends SettingField>(
+  tx: Reader,
+  { databaseId, setup, property }: { databaseId: string; setup: DatabaseSetup; property: Property },
+  field: Field,
+  to: PropertySettings[Field],
+): void {
+  if (!takesSetting(property, field)) {
+    throw new PageError("invalid", () => notTaken(property, field));
   }
-  if (change.field === "sets") {
-    refuseSets(setup, { ...before, sets: change.to }, before.sets);
-    writeSetup(tx, { ...before, sets: change.to });
-    return { ...change, before: before.sets ?? [] };
+  const shown = () => {
+    const others = setup.properties.filter(({ id }) => id !== property.id);
+    const all = givesIn(tx, databaseId, { ...setup, properties: [...others, property] }).properties;
+    return shownType(all.find(({ id }) => id === property.id)!);
+  };
+  refuseFor(() => settingTrouble(field, to, { setup, property, shown }));
+  // What only the rest of Loom can tell.
+  const its: Partial<PropertySettings> = { [field]: to };
+  if (its.linksTo !== undefined && its.linksTo !== settingOf(property, "linksTo")) {
+    refuseWithOtherSide(tx, property);
   }
-  if (change.field === "remind") {
-    if (change.to.length > 0 && !plansDayIn(tx, databaseId, setup, before.id)) {
-      throw new PageError("invalid", () => t("refused.databases.remindType"));
-    }
-    if (before.type === "formula" && change.to.some((each) => "minutes" in each)) {
-      throw new PageError("invalid", () => t("refused.databases.remindMinutes"));
-    }
-    writeSetup(tx, { ...before, remind: change.to.length > 0 ? change.to : undefined });
-    return { ...change, before: before.remind ?? [] };
-  }
-  if (change.field === "todayWhen") {
-    refuseFor(() => change.to && todayWhenTrouble(setup, before, change.to));
-    writeSetup(tx, { ...before, todayWhen: change.to ?? undefined });
-    return { ...change, before: before.todayWhen ?? null };
-  }
-  if (change.field === "rules") {
-    const had = before.rules ?? [];
-    refuseRules(setup, before, change.to, had);
-    writeSetup(tx, { ...before, rules: change.to.length > 0 ? change.to : undefined });
-    return { ...change, before: had };
-  }
-  if (change.field === "fill") {
-    if (change.to && !takesFill(before)) throw cantFill();
-    writeSetup(tx, { ...before, fill: change.to ?? undefined });
-    return { ...change, before: before.fill ?? null };
-  }
-  if (before.type !== "pages") {
-    throw new PageError("invalid", () => t("refused.databases.limitType"));
-  }
-  if (isMirror(before)) {
-    throw new PageError("invalid", () => t("refused.databases.otherSideLimit"));
-  }
-  if (change.field === "linksTo") {
-    const linksTo = change.to ?? undefined;
-    const [other] = linksTo === before.linksTo ? [] : otherSidesIn(tx, before.id);
-    if (other) {
-      const { name } = other.property;
-      throw new PageError("conflict", () =>
-        t("refused.databases.hasOtherSide", { property: name }),
-      );
-    }
-    if (linksTo) refuseLimit(tx, databaseId, before, { linksTo });
-    writeSetup(tx, { ...before, linksTo });
-    return { ...change, before: before.linksTo ?? null };
-  }
-  if (change.field === "sprints") {
-    if (change.to !== null) refuseSprints(tx, before, change.to);
-    writeSetup(tx, { ...before, sprints: change.to ?? undefined });
-    return { ...change, before: before.sprints ?? null };
-  }
-  if (change.to) refuseLimit(tx, databaseId, before, { single: true });
-  writeSetup(tx, { ...before, single: change.to || undefined });
-  return { ...change, before: before.single ?? false };
+  if (its.linksTo) refuseLimit(tx, databaseId, property, { linksTo: its.linksTo });
+  if (its.single) refuseLimit(tx, databaseId, property, { single: true });
+  if (its.sprints) refuseSprints(tx, property, its.sprints);
+}
+
+/** Refuses another Database to link to while a Property there shows the other side. */
+function refuseWithOtherSide(db: Reader, { id }: Pick<Property, "id">): void {
+  const [other] = otherSidesIn(db, id);
+  if (!other) return;
+  const { name } = other.property;
+  throw new PageError("conflict", () => t("refused.databases.hasOtherSide", { property: name }));
 }
 
 /** Refuses a Date by which the rows that a Property links to can't be sprints. */
@@ -802,8 +760,6 @@ function refuseSprints(db: Reader, { linksTo }: Pick<Property, "linksTo">, dateI
     throw new PageError("invalid", () => t("refused.databases.sprintsDate"));
   }
 }
-
-const cantFill = () => new PageError("invalid", () => t("refused.databases.fillType"));
 
 /** The other sides that a Property has, in whichever Database: one at most, but for one that came back. */
 export const otherSidesIn = (db: Reader, propertyId: string) =>
@@ -897,48 +853,6 @@ export function staysAsItWas(from: PropertyType, to: PropertyType): (() => strin
   return isStamp({ type: stays })
     ? () => t("refused.databases.stampStays")
     : () => t("refused.databases.buttonStays");
-}
-
-/** Only a number has a look; a Formula keeps its own while it gives something else. */
-function refuseLook({ type }: Property): void {
-  if (type !== "number" && type !== "formula") {
-    throw new PageError("invalid", () => t("refused.databases.lookType"));
-  }
-}
-
-/** Throws what is wrong with what a Button is to set, but for what it `had` already. */
-function refuseSets(
-  setup: Pick<DatabaseSetup, "properties">,
-  { type, sets = [] }: Pick<Property, "type" | "sets">,
-  had: readonly ButtonSet[] = [],
-): void {
-  if (type !== "button") {
-    if (sets.length === 0) return;
-    throw new PageError("invalid", () => t("refused.databases.setsType"));
-  }
-  if (new Set(sets.map(({ property }) => property)).size < sets.length) {
-    throw new PageError("invalid", () => t("refused.databases.setsTwice"));
-  }
-  for (const set of sets) {
-    if (had.some((each) => isDeepStrictEqual(each, set))) continue;
-    refuseFor(() => setTrouble(setup, set));
-  }
-}
-
-/** The same for its rules, one of which it may keep as it `had` it. */
-function refuseRules(
-  setup: Pick<DatabaseSetup, "properties">,
-  property: Property,
-  rules: readonly Rule[],
-  had: readonly Rule[] = [],
-): void {
-  if (tidyRules(rules).length < rules.length) {
-    throw new PageError("invalid", () => t("refused.databases.rulesTwice"));
-  }
-  for (const rule of rules) {
-    if (had.some((each) => isDeepStrictEqual(each, rule))) continue;
-    refuseFor(() => ruleTrouble(setup, property, rule));
-  }
 }
 
 /**

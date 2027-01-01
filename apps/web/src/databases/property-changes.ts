@@ -5,20 +5,15 @@
 import {
   plainTitleName,
   rowsIn,
-  type ButtonSet,
   type DatabaseSetup,
   type DatabaseSnapshot,
-  type Fill,
-  type NumberLook,
   type Option,
   type OptionColour,
   type Property,
   type PropertyFit,
+  type PropertySettings,
   type PropertyType,
-  type Reminder,
   type StatusPart,
-  type TodayWhen,
-  type Rule,
   type View,
 } from "@loom/contract";
 import {
@@ -198,23 +193,7 @@ export async function changeProperty(
   );
 }
 
-interface PropertyChange {
-  name?: string;
-  linksTo?: string | null;
-  single?: boolean;
-  sprints?: string | null;
-  look?: NumberLook | null;
-  decimals?: number | null;
-  bar?: number | null;
-  prefix?: string | null;
-  formula?: string;
-  sets?: ButtonSet[];
-  remind?: Reminder[];
-  todayWhen?: TodayWhen;
-  rules?: Rule[];
-  fill?: Fill | null;
-  hidden?: boolean;
-}
+type PropertyChange = Partial<PropertySettings> & { name?: string };
 
 function failedTo({ name, type }: Property, to: PropertyChange): string {
   if (to.name !== undefined) return t("databases.failed.rename", { name });

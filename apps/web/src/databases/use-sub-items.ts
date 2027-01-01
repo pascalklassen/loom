@@ -5,16 +5,13 @@
 import { type BesidePage, type Page, type Property, type RowValues } from "@loom/contract";
 import { isUnder, nested, parentIn, type Nested } from "@loom/databases";
 import { t } from "@loom/language";
-import { useQueryClient } from "@tanstack/react-query";
 import { use } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
-import { inView, partWithFocus } from "./at-view.ts";
-import { setValue } from "./row-changes.ts";
 import { useFoldedRows } from "./folded-rows.ts";
 import { RowsBeside } from "./rows-beside.ts";
-import { useFocusAfter } from "./use-drag-order.tsx";
+import { useMovingRows, type KeepInSight } from "./use-moving-rows.ts";
 
 const platform = detectPlatform();
 const none: readonly string[] = [];
@@ -82,7 +79,6 @@ export interface SubItems {
    * where that is as it is.
    */
   valueBeside: (rowId: string, beside: string | null) => string[] | null | undefined;
-  stay: (id: string, to?: BesidePage) => void;
   goUnder: (rowId: string) => void;
   goOut: (rowId: string) => void;
   /** For a row's "…". */
@@ -97,20 +93,19 @@ export function useSubItems({
   nesting,
   lines,
   isSorted,
-  stay,
+  keep,
 }: {
   nesting: Nesting | null;
   /** The rows of the View as they stand: all of them, or group by group. */
   lines: readonly (readonly Nested<Page>[])[];
   isSorted: boolean;
-  /** The row stays where the person put it, and is the one they are at. */
-  stay: (id: string, to?: BesidePage) => void;
+  keep: KeepInSight;
 }): SubItems | null {
-  const queryClient = useQueryClient();
-  // Where a row goes one step in, the order may be the same.
-  const focusAfter = useFocusAfter(
-    nesting ? lines.flat().map(({ row, parent }) => `${row.id}<${parent}`) : [],
-  );
+  const { move, focusGoesAlong } = useMovingRows({
+    keep,
+    // Where a row goes one step in, the order may be the same.
+    drawn: nesting ? lines.flat().map(({ row, parent }) => `${row.id}<${parent}`) : [],
+  });
   if (!nesting) return null;
   const { by, parentOf, fold } = nesting;
   const places = new Map(lines.flat().map((line) => [line.row.id, line]));
@@ -130,11 +125,8 @@ export function useSubItems({
     return parent == null ? null : placeOf(parent)!.row;
   };
   const put = (rowId: string, value: string[] | null, to?: BesidePage) => {
-    const row = placeOf(rowId)!.row;
-    const had = partWithFocus();
-    focusAfter(() => inView(`[data-row="${rowId}"]`)?.querySelector<HTMLElement>(had));
-    stay(rowId, to);
-    void setValue(queryClient, row, by, value, to);
+    focusGoesAlong(rowId);
+    move(placeOf(rowId)!.row, { to, holds: { values: { [by.id]: value }, about: by } });
   };
   const goUnder = (rowId: string) => {
     const parent = above(rowId);
@@ -161,7 +153,6 @@ export function useSubItems({
   };
   return {
     by,
-    stay,
     placeOf,
     isDeep: [...places.values()].some(({ holds }) => holds > 0),
     fold,

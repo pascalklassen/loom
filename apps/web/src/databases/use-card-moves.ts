@@ -3,21 +3,16 @@
 // cards, which is the one order by hand. Alt and an arrow does the same, and so does its
 // "…". A drop is one act, so one Undo takes back both what it holds and where it stands.
 
-import type { BesidePage, Page, Property, RowValues, StoredValue } from "@loom/contract";
+import type { BesidePage, Page, Property, RowValues } from "@loom/contract";
 import { valuePutInto, type NamedGroup } from "@loom/databases";
 import { t } from "@loom/language";
-import { useQueryClient } from "@tanstack/react-query";
-import { use, type KeyboardEvent, type PointerEvent } from "react";
+import type { PointerEvent } from "react";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
-import { movePageTo } from "../pages/page-changes.ts";
 import type { MenuOfChoices } from "../shell/tree-menu.tsx";
-import { inView, partWithFocus } from "./at-view.ts";
-import { setValues } from "./row-changes.ts";
-import { OnlyToRead } from "./only-to-read.ts";
-import { stepped, useFocusAfter, type Edge } from "./use-drag-order.tsx";
+import { inView } from "./at-view.ts";
+import { upAndDown, useMovingRows, type KeepInSight, type RowMoves } from "./use-moving-rows.ts";
 import { useRowDrag, type RowDrag } from "./use-row-drag.ts";
-import type { RowOrder } from "./use-row-order.ts";
 import type { SubItems } from "./use-sub-items.ts";
 
 const platform = detectPlatform();
@@ -41,15 +36,11 @@ interface Aim {
   under?: string;
 }
 
-export interface CardMoves extends Pick<RowOrder, "withheld" | "step" | "onKeyDown" | "depthAt"> {
-  isDragged: (id: string) => boolean;
-  source: RowDrag<Aim>["source"];
+export interface CardMoves extends RowMoves {
   /** For all that takes a card for a column: the column, folded or not, or its pill. */
   target: (column: MoveColumn) => ReturnType<RowDrag<Aim>["target"]>;
   /** Whether a drop now would go into this column. */
   isOver: (column: string) => boolean;
-  /** At which edge of this card the dragged one would go. */
-  lineAt: (id: string) => Edge | null;
   /** The columns a card can go to, for its menu; undefined where there are none to pick from. */
   into: (id: string) => MenuOfChoices | undefined;
   /** This card goes to another column: then it has the focus there, or what stands for that. */
@@ -62,8 +53,7 @@ export function useCardMoves({
   into,
   valuesOf,
   isSorted,
-  stay,
-  letGo,
+  keep,
   sub = null,
 }: {
   /** Null where the View has no columns, and so no cards to move. */
@@ -74,17 +64,14 @@ export function useCardMoves({
   valuesOf: (rowId: string) => RowValues;
   /** Whether the View sorts its rows: then cards go from column to column alone. */
   isSorted: boolean;
-  /** The card stays there in sight, until the person is at something else. It holds `value` now. */
-  stay: (id: string, to?: BesidePage, value?: StoredValue | null) => void;
-  letGo: (id: string) => void;
+  keep: KeepInSight;
   /** Where a table or a list shows sub-items, a row goes among those that stand under the same one. */
   sub?: SubItems | null;
 }): CardMoves {
-  const queryClient = useQueryClient();
-  const onlyToRead = use(OnlyToRead);
-  const focusAfter = useFocusAfter(
-    columns.flatMap(({ id, rows }) => [id, ...rows.map((row) => row.id)]),
-  );
+  const { move, focusGoesAlong, onArrow } = useMovingRows({
+    keep,
+    drawn: columns.flatMap(({ id, rows }) => [id, ...rows.map((row) => row.id)]),
+  });
   /** None for a row that went meanwhile. */
   const columnOf = (id: string) => columns.find(({ rows }) => rows.some((row) => row.id === id));
   const shownBeside = (id: string) =>
@@ -95,14 +82,9 @@ export function useCardMoves({
 
   const goes = (id: string, column: string) => {
     drag.glides();
-    const had = partWithFocus();
-    focusAfter(() => {
-      const card = inView(`[data-row="${id}"]`);
-      if (card) return card.querySelector<HTMLElement>(had);
-      return inView(`[data-board-column="${column}"]`);
-    });
+    focusGoesAlong(id, { orElse: () => inView(`[data-board-column="${column}"]`) });
   };
-  const put = async (id: string, { column, to }: Aim) => {
+  const put = (id: string, { column, to }: Aim) => {
     const from = columnOf(id);
     const row = from?.rows.find((each) => each.id === id);
     if (!from || !row) return;
@@ -113,26 +95,17 @@ export function useCardMoves({
     const parent = to && sub && sub.by.id !== by?.id ? sub.valueBeside(id, to.beside) : undefined;
     // Beside rows of another group it stands by itself, though it stays a sub-item.
     const goesUnder = isInOrder || parent !== null ? parent : undefined;
-    stay(id, to, value);
-    if (isInOrder ? !to : !by || value === undefined) return;
-    const given = {
-      ...(by && value !== undefined ? { [by.id]: value } : {}),
-      ...(sub && goesUnder !== undefined ? { [sub.by.id]: goesUnder } : {}),
-    };
-    const about =
-      by && value !== undefined
-        ? { property: by, value }
-        : { property: sub?.by, value: goesUnder ?? null };
-    const isDone =
-      Object.keys(given).length === 0 || !about.property
-        ? await movePageTo(queryClient, id, to!)
-        : await setValues(queryClient, row, given, { ...about, property: about.property, to });
-    if (!isDone) letGo(id);
+    const under = sub && goesUnder !== undefined ? { [sub.by.id]: goesUnder } : undefined;
+    if (by && value !== undefined) {
+      move(row, { to, holds: { values: { [by.id]: value, ...under }, about: by } });
+    } else if (isInOrder && to) {
+      move(row, under ? { to, holds: { values: under, about: sub!.by } } : { to });
+    }
   };
   const go = (id: string, column: string) => {
     if (column === columnOf(id)?.id) return;
     goes(id, column);
-    void put(id, { column });
+    put(id, { column });
   };
 
   /** Where a drop would go here and now; undefined where it would do nothing. */
@@ -166,30 +139,19 @@ export function useCardMoves({
       ...(at === -1 ? { under: cards.at(-1)!.id } : {}),
     };
   };
-  const drag = useRowDrag<Aim>((id, aim) => void put(id, aim));
+  const drag = useRowDrag<Aim>(put);
 
-  const withheld = (id: string, way: 1 | -1) => {
-    if (isSorted) return t("databases.view.sorted");
-    if (stepped(shownBeside(id), id, way) !== undefined) return null;
-    if (sub) return t(way === -1 ? "databases.view.firstOnLevel" : "databases.view.lastOnLevel");
-    if (way === -1) return t("databases.view.first");
-    return columnOf(id)?.hidden.length ? t("databases.view.lastShown") : t("databases.view.last");
-  };
-  const step = (id: string, way: 1 | -1) => {
-    const column = columnOf(id);
-    if (!column || withheld(id, way) !== null) return;
-    const ids = shownBeside(id);
-    const beside = ids[ids.indexOf(id) + way]!;
-    const { activeElement } = document;
-    const card = inView(`[data-row="${id}"]`);
-    focusAfter(() =>
-      card?.contains(activeElement)
-        ? (activeElement as HTMLElement)
-        : card?.querySelector<HTMLElement>("[data-row-more]"),
-    );
-    drag.glides();
-    void put(id, { column: column.id, to: { beside, edge: way === 1 ? "after" : "before" } });
-  };
+  const steps = upAndDown({
+    isSorted,
+    besideOf: shownBeside,
+    onLevel: sub !== null,
+    hasMore: (id) => (columnOf(id)?.hidden.length ?? 0) > 0,
+    go: (id, to) => {
+      focusGoesAlong(id);
+      drag.glides();
+      put(id, { column: columnOf(id)!.id, to });
+    },
+  });
   const aside = (id: string, way: 1 | -1) => {
     // A folded one takes a card from the menu or by a drag, where it is seen to do so.
     const open = columns.filter((each) => !each.isFolded && takesCards(each.id));
@@ -208,16 +170,18 @@ export function useCardMoves({
     },
     source: drag.source,
     target: (column) => drag.target((id, event) => aimAt(id, column, event)),
-    withheld,
-    step,
-    onKeyDown: (id) => (event: KeyboardEvent) => {
-      if (onlyToRead || !event.altKey || event.target instanceof HTMLInputElement) return;
-      const { key } = event;
-      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return;
-      event.preventDefault();
-      if (key === "ArrowUp" || key === "ArrowDown") step(id, key === "ArrowUp" ? -1 : 1);
-      else aside(id, key === "ArrowLeft" ? -1 : 1);
-    },
+    ...steps,
+    onKeyDown: (id) => (event) =>
+      onArrow(
+        event,
+        (arrow) =>
+          ({
+            ArrowUp: () => steps.step(id, -1),
+            ArrowDown: () => steps.step(id, 1),
+            ArrowLeft: () => aside(id, -1),
+            ArrowRight: () => aside(id, 1),
+          })[arrow],
+      ),
     into: (id) => {
       if (into.length === 0) return undefined;
       return {

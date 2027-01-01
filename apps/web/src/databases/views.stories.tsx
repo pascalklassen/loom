@@ -10,6 +10,7 @@ import {
   editColumn,
   gardenJobs,
   known,
+  movesRefused,
   nameIn,
   names,
   phone,
@@ -934,6 +935,45 @@ export const RowMovedByTheKeyboard = meta.story({
     await waitFor(() =>
       expect(canvas.getByRole("button", { name: "More for Prune the apple trees" })).toHaveFocus(),
     );
+  },
+});
+
+/** A place the server refuses is taken back, and the focus stays at the row. */
+export const RowMoveRefused = meta.story({
+  ...inViews(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    const before = rowTitles(canvas);
+    const refuse = movesRefused(loaded, { waits: true });
+    const title = canvas.getByRole("link", { name: "Prune the apple trees" });
+    title.focus();
+    await userEvent.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() => expect(rowTitles(canvas)[1]).toBe("Prune the apple trees"));
+    refuse();
+    await waitFor(() => expect(body().getByText("Couldn't move the Page")).toBeVisible());
+    await waitFor(() => expect(rowTitles(canvas)).toEqual(before));
+    await expect(title).toHaveFocus();
+  },
+});
+
+/** Whoever is at another row by then finds that one where it was, too. */
+export const RowMoveRefusedFromAnotherRow = meta.story({
+  ...inViews(),
+  play: async ({ canvas, loaded }) => {
+    await table(canvas);
+    const before = rowTitles(canvas);
+    const refuse = movesRefused(loaded, { waits: true });
+    const row = (name: string) => canvas.getByRole("rowheader", { name }).closest("tr")!;
+    const drag = dragging(row("Turn the compost"), row("Mend the fence"), { y: 3 });
+    await drag.over();
+    await hasMadeRoom(row("Mend the fence"));
+    drag.drop();
+    await waitFor(() => expect(rowTitles(canvas)[1]).toBe("Turn the compost"));
+    canvas.getByRole("link", { name: "Turn the compost" }).focus();
+    canvas.getByRole("link", { name: "Mend the fence" }).focus();
+    refuse();
+    await waitFor(() => expect(body().getByText("Couldn't move the Page")).toBeVisible());
+    await waitFor(() => expect(rowTitles(canvas)).toEqual(before));
   },
 });
 

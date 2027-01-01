@@ -8,7 +8,8 @@ import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import { orpc } from "../rpc/client.ts";
 import type { MenuOfChoices, TreeMenuItem } from "../shell/tree-menu.tsx";
-import { aheadOf, atOnce, did } from "./database-query.ts";
+import { aheadOf } from "./ahead.ts";
+import { atOnce, did } from "./database-query.ts";
 
 interface Where {
   databaseId: string;

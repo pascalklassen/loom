@@ -362,6 +362,59 @@ test("what a Pages Property links to can be limited once every link fits", async
   ).toContain("the address of a Database");
 });
 
+test("a call that changes one part of a Database leaves what was changed elsewhere unread", async () => {
+  const { chat, database, property, window, call } = await yard("Keel");
+  const person = (name: string, to: string) =>
+    loom.client.database.changeProperty({
+      databaseId: database.id,
+      propertyId: property(name).id,
+      name: to,
+    });
+  await person("Wood", "Timber");
+  await vi.waitFor(() => expect(window.names[0]).toBe("Timber"));
+
+  const other = await did(chat, ...call({ change: [{ property: "Shop", name: "Store" }] }));
+  expect(other.text).toContain("Something else of it was changed since you read it");
+  const timber = call({ change: [{ property: "Timber", name: "Plank" }] });
+  expect(await refused(chat, ...timber)).toContain("changed since you read it");
+  // What its own call did, it knows.
+  const own = await did(chat, ...call({ change: [{ property: "Store", name: "Shop" }] }));
+  expect(own.text).toContain("Something else of it was changed since you read it");
+
+  await did(chat, "read", { page: database.id });
+  expect((await did(chat, ...timber)).text).toContain("All else is set up as you know it");
+});
+
+test("a View the person changed stays theirs in a call that also adds a Property to it", async () => {
+  const { chat, database, window, call } = await yard("Stem");
+  const [view] = window.setup!.views;
+  await loom.client.database.changeView({
+    databaseId: database.id,
+    viewId: view!.id,
+    match: "any",
+  });
+  const both = call({
+    add: [{ name: "Length", type: "number" }],
+    views: [{ view: view!.name, match: "all" }],
+  });
+  expect(await refused(chat, ...both)).toContain("One of these Views was changed since");
+});
+
+test("what a call did to the due date itself is no news to the rest of it", async () => {
+  const { chat, window, call } = await yard("Boom");
+  const dates = [
+    { name: "Due", type: "date" },
+    { name: "Until", type: "date" },
+  ] as const;
+  await did(chat, ...call({ add: [...dates], dueDate: "Due" }));
+  await did(chat, ...call({ change: [{ property: "Due", delete: true }], dueDate: "Until" }));
+  await vi.waitFor(() =>
+    expect(window.setup!.dueDate).toBe(
+      window.setup!.properties.find(({ name }) => name === "Until")!.id,
+    ),
+  );
+});
+
 test("Change a Database is refused for what was changed since, and for what can't be", async () => {
   const { chat, plan, database, property, window, call } = await yard("Tiller");
   const refusal = async (changes: Changes) => refused(chat, ...call(changes));

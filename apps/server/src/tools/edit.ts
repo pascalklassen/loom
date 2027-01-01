@@ -16,8 +16,6 @@ import {
 } from "@loom/contract";
 import { oneCalled, propertiesOf, sameValue } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
-import type { ViewWords } from "@loom/pages/markdown";
-import { addAtEnd, PassageError, replacePassage, type NotReplaced } from "@loom/pages/passages";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { GivingPages } from "../pages/pages.ts";
@@ -25,7 +23,6 @@ import { asContent, linkToPage, neverToTest } from "./content.ts";
 import { coverForAgent, coverFrom, coversBrought, type ReadyCover } from "./cover.ts";
 import { iconIn } from "./icon.ts";
 import { aboutEmbeds, aboutFiles, filesPlaced, placed } from "./placed.ts";
-import type { KnownPage } from "./known-pages.ts";
 import { rememberLines } from "./lines-said.ts";
 import {
   asTemplate,
@@ -53,7 +50,7 @@ import {
 import { lookFirst } from "./look-at-page.ts";
 import { looksMissing, partsFrom, styleForAgent } from "./page-look.ts";
 import { titleTold } from "./template-titles.ts";
-import { aboutViews, areOfView, refuseUnseenViews, viewWords } from "./views-in-text.ts";
+import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 type Asked = Omit<LoomToolInput<"edit">["edits"][number], "cover"> & {
   cover?: ReadyCover | null | undefined;
@@ -61,7 +58,7 @@ type Asked = Omit<LoomToolInput<"edit">["edits"][number], "cover"> & {
 type Edited = Extract<ToolPageChange, { type: "edited" }>;
 
 export function editTool(tools: SessionTools): AgentTool {
-  const { sight, known, wroteOn } = tools;
+  const { sight, wroteOn } = tools;
   return loomTool("edit", {
     description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutEmbeds} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
     readOnly: false,
@@ -95,25 +92,20 @@ export function editTool(tools: SessionTools): AgentTool {
       }));
       refuseUnread(tools, edits);
       const before = new Map<string, Node>();
-      /** What the Session knows once all of this is done. */
-      const learnt = new Map<string, KnownPage>();
       const { did: done, along } = givenInOneGo(tools, (pages) => {
         return edits.map((asked, index): Done => {
           const page = part(`Page ${index + 1} of these`, () => sight.pageToChange(asked.page));
           return part(named(page), () => {
-            const knows = learnt.get(page.id) ?? known.get(page.id)!;
             if (!before.has(page.id)) before.set(page.id, tools.pages.read(page.id));
-            const { change, knows: after, days } = edit(tools, pages, page, asked, knows);
-            learnt.set(page.id, after);
-            const now = { ...page, title: after.title };
+            const { change, title, days } = edit(tools, pages, page, asked);
+            const now = { ...page, title };
             const titled = asked.title === undefined ? undefined : titleTold(tools, now);
             const about = [titled, days].filter(Boolean).map((each) => `. ${each}`);
             return { page: now, change, ...(about.length > 0 ? { about: about.join("") } : {}) };
           });
         });
       });
-      for (const [pageId, knows] of learnt) known.set(pageId, knows);
-      wroteOn([...learnt.keys()]);
+      wroteOn([...before.keys()]);
       await rememberLines(tools, before);
       const restyled = edits.some(({ cover, style }) => cover || style);
       const did = `Changed.${restyled ? lookFirst(tools) : ""}${alongTold(tools, along)}`;
@@ -182,9 +174,8 @@ function edit(
   pages: GivingPages,
   page: Page,
   { title: given, icon: givenIcon, cover: givenCover, style, values = {}, passages = [] }: Asked,
-  knows: KnownPage,
-): { change: Edited; knows: KnownPage; days: string } {
-  const { sight, pages: kept, databases, today } = tools;
+): { change: Edited; title: string; days: string } {
+  const { sight, known, pages: kept, databases, today } = tools;
   const names = Object.keys(values);
   const isBeside = [given, givenIcon, givenCover, style].some((each) => each !== undefined);
   if (!isBeside && !passages.length && !names.length) {
@@ -198,12 +189,11 @@ function edit(
     );
   }
   const change: Edited = { type: "edited", passages: [], format: pageFormat };
-  let { title, text } = knows;
+  let { title } = page;
   if (given !== undefined) {
-    if (page.title !== title) {
-      throw new ToolRefusal("Its title was changed since you read it. Read it again.");
-    }
+    known.mayRetitle(page);
     title = asTitle(given);
+    known.saw({ id: page.id, title });
     if (title !== page.title) {
       pages.retitle(page.id, title);
       change.title = { from: page.title, to: title };
@@ -235,7 +225,6 @@ function edit(
     });
     if (changed.length > 0) change.style = changed;
   }
-  const valuesKnown = new Map(knows.values);
   let days = "";
   if (names.length > 0) {
     const setup = setupAround(databases, page);
@@ -244,15 +233,15 @@ function edit(
     const changed: Edited["values"] = [];
     const reading = { today: today(), sight, held, ofTemplate: isTemplate(page) };
     const next: Record<string, StoredValue | null> = {};
-    for (const { property, value } of valuesGiven(setup, values, reading)) {
+    const all = valuesGiven(setup, values, reading);
+    known.mayGive(
+      page.id,
+      all.map(({ property }) => property.id),
+      held,
+    );
+    for (const { property, value } of all) {
       const { id } = property;
       const was = held[id] ?? null;
-      if (!sameValue(valuesKnown.get(id) ?? null, was)) {
-        throw new ToolRefusal(
-          "One of these values was changed since you read it. Read the Page again.",
-        );
-      }
-      valuesKnown.set(id, value);
       next[id] = value;
       if (sameValue(value, was)) continue;
       changed.push(
@@ -261,10 +250,10 @@ function edit(
     }
     // Those it gives as they are already count as given too, so none of them follows.
     const follows = pages.giveValues(page.id, next);
+    known.gave(page.id, { ...next, ...follows });
     days = followsTold(setup, follows, today());
     for (const [id, day] of Object.entries(follows)) {
       const property = propertiesOf(setup).find((each) => each.id === id)!;
-      valuesKnown.set(id, day);
       changed.push(
         databases.forThePerson(() =>
           changeForChat(property, held[id] ?? null, day, titlesFor(tools)),
@@ -273,57 +262,21 @@ function edit(
     }
     if (changed.length > 0) change.values = changed;
   }
-  if (passages.length === 0)
-    return { change, knows: { ...knows, title, text, values: valuesKnown }, days };
+  if (passages.length === 0) return { change, title, days };
   const before = kept.read(page.id);
   let now = before;
-  const views = viewWords(tools, () => [now, text]);
+  const views = viewWords(tools, () => [now, known.get(page.id)?.text ?? null]);
   for (const [index, passage] of passages.entries()) {
-    const which = passages.length > 1 ? `Passage ${index + 1}: ` : "";
-    const did = passageOf({ now, known: text, views }, passage, which);
+    const about = passages.length > 1 ? `Passage ${index + 1}: ` : "";
+    const did = known.write(page.id, passage, { now, views, about });
     refuseUnseenLinks(sight, did.after, before);
     refuseUnseenViews(tools, did.after, before);
     pages.write(page.id, did.steps);
     // A synced block that it put in says by now what it says elsewhere.
     now = did.steps.length > 0 ? kept.read(page.id) : did.after;
-    text = did.text;
-    if (did.steps.length > 0) change.passages.push({ before: did.before, after: did.came });
+    const { before: stood, came } = did.shown;
+    if (did.steps.length > 0) change.passages.push({ before: stood, after: came });
   }
   days = [days, looksMissing(now, looks)].filter(Boolean).join(". ");
-  return { change, knows: { ...knows, title, text, values: valuesKnown }, days };
+  return { change, title, days };
 }
-
-function passageOf(
-  { now, known, views }: { now: Node; known: Node | null; views: ViewWords },
-  { old, new: words }: { old?: string | undefined; new: string },
-  which: string,
-) {
-  if (!old?.trim()) {
-    if (!words.trim()) throw new ToolRefusal(`${which}Say what to add in \`new\`.`);
-    const { shown, steps, after } = addAtEnd(now, words, views);
-    return { ...shown, steps, after, text: known && addAtEnd(known, words, views).after };
-  }
-  if (known === null) throw new ToolRefusal("Read this Page first.");
-  try {
-    const { now: did, known: text } = replacePassage(known, now, { old, new: words }, views);
-    return { ...did.shown, steps: did.steps, after: did.after, text };
-  } catch (error) {
-    if (error instanceof PassageError) {
-      const isView = error.why === "missing" && areOfView(old);
-      throw new ToolRefusal(which + why[error.why] + (isView ? aboutViewsGone : ""));
-    }
-    throw error;
-  }
-}
-
-const aboutViewsGone =
-  " What a View says goes by its Database, so it reads otherwise once a Property or a value there is renamed or deleted: read the Page again after that.";
-
-const why: Record<NotReplaced, string> = {
-  missing:
-    "The Page didn't have these words when you read it. Give them as read does, or read it again. What a link to a Page says is that Page's title, and changes only with it.",
-  several: "These words stand there more than once. Take in more of what is around them.",
-  changed: "This passage was changed since you read it. Read the Page again, then change it.",
-  unsayable:
-    "This passage can't be changed as Markdown: it is in a table with merged cells, say. Take less of the Page into it, or leave it to the person.",
-};

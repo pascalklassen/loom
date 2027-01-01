@@ -7,6 +7,7 @@ import {
   type Day,
   pageAddressOf,
   pageTitle,
+  rowsAndTemplatesIn,
   type Page,
   type ToolPage,
   type ToolPageChange,
@@ -27,6 +28,7 @@ import type { Search } from "../search/search.ts";
 import type { Trash } from "../trash/trash.ts";
 import { asContent, linkToPage } from "./content.ts";
 import type { Known } from "./known-pages.ts";
+import type { DatabaseAt } from "./known-setup.ts";
 import type { Places } from "./place.ts";
 import { rowOf } from "./row-values.ts";
 import type { MessageFiles, SessionFiles } from "./session-files.ts";
@@ -75,16 +77,29 @@ export interface Done {
 }
 
 /** Does all of a call or nothing; whatever it throws takes the whole call back. */
-export function inOneGo<T>({ pages, by }: SessionTools, work: (pages: TogetherPages) => T): T {
-  return pages.together(by(), work);
+export function inOneGo<T>(
+  { pages, known, by }: SessionTools,
+  work: (pages: TogetherPages) => T,
+): T {
+  return known.inOneGo(() => pages.together(by(), work));
 }
 
 /** The same where it gives rows values. Says which others moved along with them. */
 export function givenInOneGo<T>(
-  { pages, by }: SessionTools,
+  { pages, known, by }: SessionTools,
   work: (pages: GivingPages) => T,
 ): { did: T; along: readonly string[] } {
-  return pages.give(by(), work);
+  return known.inOneGo(() => pages.give(by(), work));
+}
+
+/** A Database as it stands, for what the agent knows of it before and after a call. */
+export function databaseAt({ sight, databases }: SessionTools, database: Page): DatabaseAt {
+  const held = databases.valuesOfRows(database.id);
+  const rows = rowsAndTemplatesIn(sight.pages(), database);
+  return {
+    setup: databases.setup(database.id)!,
+    rows: new Map(rows.map(({ id }) => [id, held.get(id) ?? {}])),
+  };
 }
 
 /** That rows which wait for what was changed moved on by themselves; "" where none did. */

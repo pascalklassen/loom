@@ -46,7 +46,7 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { inView, partWithFocus } from "./at-view.ts";
-import { setValues } from "./database-query.ts";
+import { setValues } from "./row-changes.ts";
 import { OnlyToRead } from "./only-to-read.ts";
 import { useFocusAfter } from "./use-drag-order.tsx";
 import { useRowDrag, type RowDrag } from "./use-row-drag.ts";

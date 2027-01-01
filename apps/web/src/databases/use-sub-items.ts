@@ -11,7 +11,7 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
 import { inView, partWithFocus } from "./at-view.ts";
-import { setValue } from "./database-query.ts";
+import { setValue } from "./row-changes.ts";
 import { useFoldedRows } from "./folded-rows.ts";
 import { RowsBeside } from "./rows-beside.ts";
 import { useFocusAfter } from "./use-drag-order.tsx";

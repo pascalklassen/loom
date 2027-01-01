@@ -27,9 +27,15 @@ import {
 /** A page's heading, by its name. */
 const heading = (page: Page, name: string) =>
   page.getByRole("main").getByRole("heading", { level: 1, name, exact: true });
-/** The last step of the way in the top bar: the place that shows. */
+/**
+ * The last step of the way in the top bar: the place that shows. On the way up
+ * to a Project, the link to it counts as current too until its page is there.
+ */
 const place = (page: Page) =>
-  topBar(page).getByRole("navigation", { name: "Breadcrumb" }).locator('[aria-current="page"]');
+  topBar(page)
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .locator('[aria-current="page"]')
+    .last();
 const at = (page: Page, path: string) => new URL(path, page.url()).href;
 
 test("Back, Forward and reload follow the places chosen in the sidebar", async ({

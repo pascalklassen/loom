@@ -140,14 +140,24 @@ export function subjectOf(tool: LoomToolName, input: Input): CallSubject {
  * that will be refused, stands as it was given.
  */
 export function askedOf(tool: LoomToolName, input: Input, around: Around): AskedLine[][] {
-  const subject: AskedLine = { is: "subject", tool, subject: subjectOf(tool, input) };
+  const subject = headOf(tool, input, around);
   const things = thingsOf(tool, input, around);
   if (!things) {
-    return [[subject, ...Object.entries(input).map(([field, value]) => unsaid(field, value))]];
+    return [[...subject, ...Object.entries(input).map(([field, value]) => unsaid(field, value))]];
   }
   const [first = [], ...others] = things;
-  const all = standsForItself.has(tool) ? things : [[subject, ...first], ...others];
+  const all = standsForItself.has(tool) ? things : [[...subject, ...first], ...others];
   return [...all, notKnown(tool, input)].filter((lines) => lines.length > 0);
+}
+/** What a call is about, over what it asks for. Looking in one Page for any word is about that Page. */
+function headOf(tool: LoomToolName, input: Input, around: Around): AskedLine[] {
+  const asked = tool === "find" ? loomToolAsked("find", input) : undefined;
+  if (asked && !asked.words?.trim()) {
+    return asked.in === undefined || pageIdFrom(asked.in) === null
+      ? []
+      : [titled(asked.in, around)];
+  }
+  return [{ is: "subject", tool, subject: subjectOf(tool, input) }];
 }
 /** The others have a subject over their lines. */
 const standsForItself: ReadonlySet<LoomToolName> = new Set([
@@ -214,7 +224,7 @@ function thingsOf(tool: LoomToolName, input: Input, around: Around): AskedLine[]
       });
     case "read":
       return one("read", {
-        page: inSubject,
+        page: pageInSubject(around),
         // The subject has the name in its address.
         attachment: (address) => (attachmentNameFrom(address) === null ? address : []),
         part: inSubject,
@@ -233,6 +243,11 @@ function thingsOf(tool: LoomToolName, input: Input, around: Around): AskedLine[]
 }
 /** The subject has it. */
 const inSubject = () => [];
+/** The subject has it too, but for what is no address of a Page that is there. */
+const pageInSubject =
+  ({ titleOf }: Around) =>
+  (page: string) =>
+    pageIdFrom(page) === null ? (titleOf(page) ?? page) : [];
 type NamedColour = (typeof photoColours)[number];
 
 const titled = (
@@ -330,7 +345,7 @@ type Where = NonNullable<LoomToolInput<"find">["where"]>[number];
 
 const findSays = (around: Around): Says<LoomToolInput<"find">> => ({
   words: inSubject,
-  in: inSubject,
+  in: (place) => (pageIdFrom(place) === null ? capitalized(placeIn("in", place, around)) : []),
   where: (conditions) =>
     t("chats.asked.findWhere", {
       conditions: conditions
@@ -362,7 +377,7 @@ type Import = LoomToolInput<"import_csv">;
 const importSays = (around: Around): Says<Import> => ({
   // The subject has only its name.
   file: (file) => (attachmentNameFrom(file) !== null || fileNameOf(file) === file ? [] : file),
-  database: inSubject,
+  database: pageInSubject(around),
   title: (title, { database, columns }) =>
     database === undefined && columns ? [] : t("chats.asked.newTitle", { title }),
   in: (place) => `${t("chats.asked.newDatabase")} ${placeIn("in", place, around)}`,
@@ -395,7 +410,9 @@ const trySays = (around: Around): Says<TryOut> => ({
   steps: () => [],
   goOn: () => t("chats.asked.goOn"),
   database: (database, { steps, goOn }) =>
-    steps || goOn ? { is: "title", title: titleIn(database, around) } : [],
+    steps || goOn
+      ? { is: "title", title: titleIn(database, around) }
+      : pageInSubject(around)(database),
   button: (button) => t("chats.asked.tryButton", { button }),
   reminders: (count) => t("chats.asked.tryReminders", { count }),
   rows: (rows) =>
@@ -410,39 +427,43 @@ function stepSaid(
 ): AskedLine[] {
   const around: Around = { titleOf: (address) => newOnCopy(address) ?? titleOf(address), today };
   const does: AskedLine = { is: "title", title: t(`chats.asked.steps.${tool}`, { number }) };
-  if (tool === "press" || tool === "to_day") {
-    const { page, button, day, ...others } = input;
-    const isPress = tool === "press" && typeof page === "string" && typeof button === "string";
-    const isDay = tool === "to_day" && typeof day === "string" && isDayText.test(day);
-    const known = isPress ? { day } : isDay ? { page, button } : { page, button, day };
-    const rest = Object.entries({ ...known, ...others }).filter(([, value]) => value !== undefined);
+  if (tool === "press") {
+    const { page, button, ...others } = input;
+    if (typeof page !== "string" || typeof button !== "string") return [does, ...asGiven(input)];
+    const where = [t("chats.asked.in", { place: titleIn(page, around) })];
     return [
-      does,
-      ...(isPress ? [t("chats.asked.press", { button, page: titleIn(page, around) })] : []),
-      ...(isDay ? [t("chats.asked.toDay", { day: dayInWords(day) })] : []),
-      ...rest.map(([field, value]) => unsaid(field, value)),
+      { is: "title", title: t("chats.asked.steps.pressOne", { number, button }), where },
+      ...asGiven(others),
+    ];
+  }
+  if (tool === "to_day") {
+    const { day, ...others } = input;
+    if (typeof day !== "string" || !isDayText.test(day)) return [does, ...asGiven(input)];
+    const title = t("chats.asked.steps.toDay", { number, day: dayInWords(day) });
+    return [{ is: "title", title }, ...asGiven(others)];
+  }
+  const found = tool === "find" ? loomToolAsked("find", input) : undefined;
+  if (found) {
+    const { words, in: place, ...others } = found;
+    const title = words ? t("chats.asked.steps.findWords", { number, words }) : does.title;
+    return [
+      { is: "title", title, where: place === undefined ? [] : [placeIn("in", place, around)] },
+      ...saidOf<typeof found>(others, findSays(around)),
+      ...notKnown("find", input),
     ];
   }
   const lines = askedOf(tool, input, around).flat();
-  return [
-    does,
-    ...lines.flatMap((line) => (isSubject(line) ? shortly(tool, input, around) : line)),
-  ];
+  return [does, ...lines.flatMap((line) => (isSubject(line) ? readSaid(input, around) : line))];
 }
 const isSubject = (line: AskedLine) => typeof line !== "string" && line.is === "subject";
+const asGiven = (input: Input) =>
+  Object.entries(input).map(([field, value]) => unsaid(field, value));
 
-/** The subject of a step, whose Pages may be none that could be opened. */
-function shortly(tool: LoomToolName, input: Input, around: Around): AskedLine[] {
-  if (tool === "find") {
-    const { words, in: inside } = loomToolAsked("find", input) ?? {};
-    return [
-      ...(words ? [t("common.quoted", { title: words })] : []),
-      ...(inside === undefined ? [] : [placeIn("in", inside, around)]),
-    ];
-  }
+/** What a step reads, which may be no Page that could be opened. */
+function readSaid(input: Input, around: Around): AskedLine[] {
   const { page, attachment, part } = loomToolAsked("read", input) ?? {};
   return [
-    ...(page === undefined ? [] : [titleIn(page, around)]),
+    ...(page === undefined || pageIdFrom(page) === null ? [] : [titleIn(page, around)]),
     ...(attachment === undefined ? [] : [attachmentNameFrom(attachment) ?? attachment]),
     ...(part === undefined ? [] : [t("chats.call.part", { part })]),
   ];

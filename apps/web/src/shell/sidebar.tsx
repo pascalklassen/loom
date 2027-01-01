@@ -9,12 +9,13 @@ import { Kbd } from "@loom/ui/components/kbd";
 import { cn } from "@loom/ui/lib/class-names";
 import { Link, type NavigateOptions } from "@tanstack/react-router";
 import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Search } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, type ReactNode } from "react";
 import { useInboxCount } from "../backups/backups-query.ts";
 import { useDailyNotes, useTodaysLink } from "../daily-notes/daily-notes-query.ts";
 import { shortcutLabel } from "../keyboard/shortcut-label.ts";
 import { usePaletteStore } from "../palette/palette-store.ts";
 import { useSettings } from "../settings/settings-query.ts";
+import { useOutOfView } from "../use-out-of-view.ts";
 import { allTasksLink, homeLink, inboxLink, settingsLink, trashLink } from "./links.ts";
 import { NewMenu } from "./new-menu.tsx";
 import { useNew } from "./new-store.ts";
@@ -142,20 +143,6 @@ export function Sidebar() {
       </div>
     </nav>
   );
-}
-
-/** Whether `end`, the last thing in what scrolls, is scrolled out of `view`. */
-function useOutOfView(end: RefObject<Element | null>, view: RefObject<Element | null>): boolean {
-  const [out, setOut] = useState(false);
-  useEffect(() => {
-    if (!end.current) return;
-    const observer = new IntersectionObserver(([entry]) => entry && setOut(!entry.isIntersecting), {
-      root: view.current,
-    });
-    observer.observe(end.current);
-    return () => observer.disconnect();
-  }, [end, view]);
-  return out;
 }
 
 const nowhere: readonly string[] = [];

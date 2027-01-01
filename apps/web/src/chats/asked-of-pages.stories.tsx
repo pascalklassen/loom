@@ -1,5 +1,5 @@
 import type { Page } from "@loom/contract";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import { phone } from "../../.storybook/database-story.ts";
 import type { Canvas } from "../../.storybook/page-story.ts";
@@ -73,9 +73,16 @@ export const WhatGoesOnByItself = meta.story({
       "Due is the due date",
       "Rows wait for those they link to by After",
       "Rows that wait move along by Due",
-      "Quick note asks for the title and Size and Due",
+      "Quick note asks for the title, Size and Due",
       "“Prune a tree” makes rows by itself: every year on 1 Feb, from 1 Feb 2027",
     ]);
+    // What is out of sight is hinted at, until the end of it shows.
+    const box = canvas.getByRole("group", { name: "Pages" });
+    await expect(await canvas.findByText("More below")).toBeVisible();
+    box.scrollTop = box.scrollHeight;
+    await waitFor(() => expect(canvas.queryByText("More below")).toBeNull());
+    box.scrollTop = 0;
+    await canvas.findByText("More below");
   },
 });
 
@@ -85,45 +92,58 @@ export const InGermanOnAPhone = meta.story({
   globals: { ...phone, language: "de-DE" },
   play: async ({ canvas }) => {
     await says(canvas, [
-      "State: wird es Done, setzt es Finished auf heute",
+      "State: wird sie Done, setzt sie Finished auf heute",
       "Cost: berechnet als [Hours] * 80",
       "Zeilen warten über After auf andere",
     ]);
   },
 });
 
+const views = {
+  tool: "change_database",
+  input: {
+    database,
+    views: [
+      {
+        view: "Open",
+        groups: { property: "Due", step: "week" },
+        totals: [
+          { property: "Title", total: "count" },
+          { property: "Hours", total: "sum", label: "Left this week" },
+        ],
+        colours: [{ property: "Due", test: "before-today", colour: "red" }],
+        widths: { Title: 320, Size: null },
+        opens: "center",
+      },
+      { name: "Photos", layout: "gallery", gallery: { size: "large", preview: true } },
+      { name: "Overview", layout: "dashboard", tiles: [{ view: "Open", wide: true }] },
+    ],
+  },
+} as const;
+
 /** How Views are drawn, grouped, added up and colored. */
 export const HowViewsLook = meta.story({
-  args: {
-    tool: "change_database",
-    input: {
-      database,
-      views: [
-        {
-          view: "Open",
-          groups: { property: "Due", step: "week" },
-          totals: [
-            { property: "Title", total: "count" },
-            { property: "Hours", total: "sum", label: "Left this week" },
-          ],
-          colours: [{ property: "Due", test: "before-today", colour: "red" }],
-          widths: { Title: 320, Size: null },
-          opens: "center",
-        },
-        { name: "Photos", layout: "gallery", gallery: { size: "large", preview: true } },
-        { name: "Overview", layout: "dashboard", tiles: [{ view: "Open", wide: true }] },
-      ],
-    },
-  },
+  args: views,
   play: async ({ canvas }) => {
     await says(canvas, [
       "“Open”: grouped by the week of Due",
       "“Open”: works out Count, Sum Hours (as “Left this week”)",
-      "“Open”: red where Due is before today",
+      "“Open”: rows are red where Due is before today",
       "“Open”: column widths Title 320 px, Size to fit",
       "“Open”: rows open centered",
       "“Photos”: large cards",
-      "“Overview”: shows the Views Open (full width)",
+      "“Overview”: shows the View Open (full width)",
+    ]);
+  },
+});
+
+export const HowViewsLookInGerman = meta.story({
+  args: views,
+  globals: { language: "de-DE" },
+  play: async ({ canvas }) => {
+    await says(canvas, [
+      "„Open“: Farbe Rot für Zeilen mit Due liegt vor heute",
+      "„Overview“: zeigt die Ansicht Open (volle Breite)",
     ]);
   },
 });
@@ -141,7 +161,25 @@ export const LookingForRows = meta.story({
     },
   },
   play: async ({ canvas }) => {
-    await says(canvas, ["Only rows where State is not Done and Hours is 3 or more"]);
+    await says(canvas, [
+      "Jobs in the garden",
+      "Only rows where State is not Done and Hours is 3 or more",
+    ]);
+  },
+});
+
+const longTitle = "Everything that has to be done in the garden before the first frost comes";
+
+/** A long name is never cut: there is nothing to fold open. */
+export const InAPageWithALongName = meta.story({
+  args: { tool: "find", input: { words: "compost", in: database } },
+  globals: phone,
+  beforeEach: seeded((queryClient) => {
+    queryClient.setQueryData<Page[]>(pagesQuery.queryKey, [{ ...databasePage, title: longTitle }]);
+  }),
+  play: async ({ canvas }) => {
+    const name = await canvas.findByText(longTitle);
+    await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
   },
 });
 
@@ -164,9 +202,9 @@ export const StepsOnACopy = meta.story({
     await says(canvas, [
       "1. Make",
       "Hours: 3",
-      "2. Press a Button",
-      "“Paid” in new Page 1 of the copy",
-      "until 1 Feb 2027",
+      "2. Press “Paid”",
+      "in new Page 1 of the copy",
+      "3. Let the days go by until 1 Feb 2027",
     ]);
   },
 });

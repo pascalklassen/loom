@@ -517,7 +517,9 @@ message box, in `text-chat`.
 - A diff is the same in a line, in the summary and on a card (`EditDiff`): line
   numbers, an edge, a soft fill. "Open file" leads to the file in Code.
 - What waits on the person is an amber card above the message box, and shows the
-  whole of what it asks about: the diff, the command, the plan. Once answered, a
+  whole of what it asks about: the diff, the command, the plan, all that a call of a tool of
+  Loom's asks for. A plan or a call too long for the card scrolls in it (`AskedBox`), under
+  "More below" until its end shows. Once answered, a
   question moves up into the Transcript without its colour and an approval leaves its line there, and the focus passes to the
   message box, except on a touch screen, where that would open the keyboard.
   In the Inbox the focus passes to the next card that waits, to none of its buttons,

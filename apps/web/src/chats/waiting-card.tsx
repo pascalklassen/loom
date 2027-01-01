@@ -23,6 +23,7 @@ import { sayWithReason } from "../failure.ts";
 import { isText, notText } from "../find/drawn-text.ts";
 import { host } from "../host.ts";
 import { orpc } from "../rpc/client.ts";
+import { AskedBox } from "./asked-box.tsx";
 import { AskedOfPages } from "./asked-of-pages.tsx";
 import { useCheckoutPath } from "./checkout-path.ts";
 import { EditDiff, LineCounts } from "./edit-diff.tsx";
@@ -205,14 +206,9 @@ function Asked({ point, edits }: { point: ApprovalWaitingPoint; edits: ToolEdit[
   }
   if (plan) {
     return (
-      <div
-        role="region"
-        aria-label={t("chats.answer.plan")}
-        tabIndex={0}
-        className="max-h-72 overflow-auto rounded-lg bg-background px-4 py-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
+      <AskedBox label={t("chats.answer.plan")}>
         <Markdown text={plan} />
-      </div>
+      </AskedBox>
     );
   }
   const loomTool = loomToolOf(point.toolName);

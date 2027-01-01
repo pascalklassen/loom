@@ -698,7 +698,7 @@ export const APlan = meta.story({
   play: async ({ canvas }) => {
     const card = await canvas.findByRole("region", { name: "Approval" });
     await expect(card).toHaveTextContent("Go ahead with this plan?");
-    await expect(within(card).getByRole("region", { name: "Plan" })).toHaveTextContent(
+    await expect(within(card).getByRole("group", { name: "Plan" })).toHaveTextContent(
       "Only a server's error (500 and up) is tried again",
     );
   },

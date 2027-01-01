@@ -18,7 +18,6 @@ import {
   daysFrom,
   foldedOf,
   groupsInWords,
-  opensRows,
   shownIn,
   skippedBecause,
   skippedGroups,
@@ -34,6 +33,7 @@ import {
   viewsOf,
   chartName,
 } from "@loom/databases";
+import { goesBy } from "./view-settings.ts";
 
 /** A line for each, the one that opens first on top. `under` are the lines that belong to one. */
 export function viewsForAgent(
@@ -157,7 +157,7 @@ const openedInWords: Record<RowOpening, string> = {
 /** "Open: a table; rows where all of these are true: State is To do; …" */
 export function viewForAgent(setup: DatabaseSetup, view: View): string {
   const { name, layout, match, filters, sorts, widths, colours } = view;
-  const wrapped = layout === "table" ? wrappedIn(setup, view) : [];
+  const wrapped = goesBy(layout, "wrapped") ? wrappedIn(setup, view) : [];
   const propertyOf = (id: string) => setup.properties.find((each) => each.id === id);
   const skipped = (asked: Parameters<typeof skippedBecause>[1]) =>
     skippedBecause(setup, asked)
@@ -193,7 +193,7 @@ export function viewForAgent(setup: DatabaseSetup, view: View): string {
           })
           .join(", then ")}`
       : "in the order by hand",
-    ...(view.opens !== null && opensRows(layout) ? [openedInWords[view.opens]] : []),
+    ...(view.opens !== null && goesBy(layout, "opens") ? [openedInWords[view.opens]] : []),
     `shows ${
       shownIn(setup, view)
         .map((property) => property.name)

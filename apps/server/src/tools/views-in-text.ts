@@ -8,57 +8,15 @@
 // is: then its lines say its settings by their ids, and are the same whether its
 // Database is in another Project, in the Trash or gone.
 
-import { isDeepStrictEqual } from "node:util";
 import {
-  day,
   maxViewsInBlock,
-  noValueColumn,
   pageAddressOf,
   pageIdFrom,
-  titleColumn,
   viewBlockSettings,
-  viewInText,
   type DatabaseSetup,
   type Page,
-  type StatusPart,
-  type ViewCondition,
-  type ViewInText,
-  type ViewSettings,
 } from "@loom/contract";
-import {
-  titleNameOf,
-  askedTitle,
-  asksForValue,
-  asksForDay,
-  asksForWords,
-  conditionCounts,
-  conditionsIn,
-  columnsFrom,
-  daysFrom,
-  foldedOf,
-  groupsFrom,
-  hasOptions,
-  optionOf,
-  plainView,
-  propertiesOf,
-  shownAtFirst,
-  shownIn,
-  shownType,
-  sortsOf,
-  wrappedIn,
-  hasDays,
-  hasGroups,
-  hasTotals,
-  isInLines,
-  opensRows,
-  stepStart,
-  tilesOf,
-  totalsShown,
-  viewNamed,
-  underOf,
-  untilOf,
-  type GroupedBy,
-} from "@loom/databases";
+import { viewNamed } from "@loom/databases";
 import {
   customBlocksIn,
   newRowsIn,
@@ -72,37 +30,24 @@ import {
 import type { ViewWords } from "@loom/pages/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal } from "../agents/agent-tool.ts";
-import { whatIsWrong } from "../agents/wrong-input.ts";
-import { conditionGiven, conditionOf, seenBy, settingsGiven } from "./change-views.ts";
 import { aboutBlocksInText, blockSeen, customBlockWords } from "./custom-block-in-text.ts";
 import { aboutNewRows, newRowWords } from "./new-row-in-text.ts";
 import type { SessionTools } from "./session-tools.ts";
+import { seenByView } from "./view-seen.ts";
+import {
+  isSetting,
+  settingNames,
+  settingsRead,
+  settingsSaid,
+  type SettingLines,
+} from "./view-settings.ts";
 
 export const aboutViews =
   'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, under, chart, gallery, calendar, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, wrapped, opens, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. “hidesControls: true”, right after the address, shows the rows alone, without the tabs, Filter, Sort and New over them: for a Page that is set up and only to be used. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
   `${aboutNewRows} ${aboutBlocksInText}`;
 
-type Line = keyof ViewInText;
-const lineNames = Object.keys(viewInText.shape) as Line[];
-const isLine = (name: string): name is Line => (lineNames as string[]).includes(name);
 /** The line that is the block's own, whichever of its Views shows. */
 const hides = "hidesControls";
-/** They say together how the rows are laid out. */
-const layoutLines: readonly Line[] = [
-  "layout",
-  "columnsFrom",
-  "groups",
-  "under",
-  "chart",
-  "gallery",
-  "calendar",
-  "timeline",
-  "tiles",
-  "block",
-  "totals",
-  "folded",
-  "on",
-];
 
 /** The Database a View looks at, while the Session sees it. */
 export interface SeenDatabase {
@@ -128,7 +73,7 @@ export function databasesSeen({ sight, databases }: Tools): (id: string) => Seen
 }
 
 /** The lines of one View by their names; `name` is there where it has one. */
-type Lines = ReadonlyMap<string, string>;
+type Lines = SettingLines;
 /** A block as it is written: what it says of its Database and of itself, and the lines of each of its Views. */
 interface Written {
   /** "database", and "kept" where the Session doesn't see that; "hidesControls" where it does. */
@@ -198,7 +143,7 @@ export function viewWords(tools: Tools, there: () => readonly (Node | null)[]): 
             equal: [...asked].filter(([name, value]) => each.lines.get(name) === value).length,
           }))
           .toSorted((a, b) => b.equal - a.equal)[0];
-        return settingsIn(asked, setup, like, seenBy(tools, database));
+        return settingsRead(asked, { setup, like, seen: seenByView(tools, database) });
       });
       const names = namesIn(lines.views);
       const more = settings.slice(1).map((each, index) => ({ ...each, name: names[index + 1]! }));
@@ -286,7 +231,7 @@ function linesIn(text: string): Written {
       if (said === "tab") others.push(new Map());
       const isOfBlock = said === "database" || said === "kept" || said === hides;
       const name = said === "tab" ? "name" : said;
-      if (!isOfBlock && name !== "name" && !isLine(name)) throw noSuchLine();
+      if (!isOfBlock && name !== "name" && !isSetting(name)) throw noSuchLine();
       last = { of: isOfBlock ? block : (others.at(-1) ?? first), name };
       last.of.set(name, value);
     } else if (line.trim() !== "") {
@@ -299,7 +244,7 @@ function linesIn(text: string): Written {
 
 const noSuchLine = () =>
   new ToolRefusal(
-    `Each line of a View is “database: ” and its address, or one of these with its value as JSON: ${[hides, "name", ...lineNames, "tab"].join(", ")}.`,
+    `Each line of a View is “database: ” and its address, or one of these with its value as JSON: ${[hides, "name", ...settingNames, "tab"].join(", ")}.`,
   );
 
 /** Whether these words, which a Page doesn't have, are a View's: they go by its Database's setup. */
@@ -307,7 +252,7 @@ export const areOfView = (words: string): boolean =>
   /^\s*(```+\s*(?:view|new-row|custom-block)\s*$|database\s*:\s*\/pages\/)/m.test(words) ||
   words.split("\n").some((line) => {
     const name = /^\s*([a-zA-Z]+)\s*:/.exec(line)?.[1] ?? "";
-    return name === hides || isLine(name);
+    return name === hides || isSetting(name);
   });
 
 /** Whether a block of Views reads otherwise once its Database is set up as `after`. */
@@ -317,291 +262,11 @@ export const readsOtherwise = (
 ): boolean =>
   viewsOfBlock(block).some(
     (view) =>
-      JSON.stringify(settingLines(view, before)) !== JSON.stringify(settingLines(view, after)),
+      JSON.stringify(settingsSaid(view, before)) !== JSON.stringify(settingsSaid(view, after)),
   );
 
 const viewLines = (view: ViewInBlock, setup: DatabaseSetup): Lines =>
   new Map<string, string>([
     ...(view.name === null ? [] : [["name", JSON.stringify(view.name)] as const]),
-    ...settingLines(view, setup),
+    ...settingsSaid(view, setup),
   ]);
-
-/** What differs from a plain table, but for its layout and what it shows, which are always said. */
-function settingLines(view: ViewSettings, setup: DatabaseSetup): [Line, string][] {
-  const nameOf = (id: string) => propertiesOf(setup).find((each) => each.id === id)?.name;
-  const { by } = view.layout === "board" ? columnsFrom(setup, view) : { by: null };
-  const isChart = view.layout === "chart";
-  const grouped = hasGroups(view.layout) ? groupsFrom(setup, view) : { by: null };
-  const under = underOf(setup, view);
-  const { on } = hasDays(view.layout) ? daysFrom(setup, view) : { on: null };
-  const folded = by
-    ? foldedOf(by, view).map(({ option }) => option?.name ?? null)
-    : grouped.by && !isChart
-      ? foldedGroups(grouped, view.folded)
-      : [];
-  // Figures and a chart without any count the rows, which goes without saying.
-  const totals = view.totals.length > 0 ? totalsShown(setup, view) : [];
-  const widths = Object.entries(view.widths).flatMap(([id, width]) => {
-    const column = id === titleColumn ? titleNameOf(setup) : nameOf(id);
-    return column === undefined ? [] : [[column, width]];
-  });
-  const wrapped = view.layout === "table" ? wrappedIn(setup, view) : [];
-  const oneSaid = (each: ViewCondition) => conditionSaid(setup, each) ?? { skipped: each };
-  const said: ViewInText = {
-    layout: view.layout,
-    ...(by ? { columnsFrom: by.name } : {}),
-    ...(grouped.by
-      ? { groups: { property: grouped.by.name, ...(grouped.step ? { step: grouped.step } : {}) } }
-      : {}),
-    ...(under ? { under: under.name } : {}),
-    ...(isChart ? { chart: view.chart } : {}),
-    ...(view.layout === "gallery" ? { gallery: view.gallery } : {}),
-    ...(view.layout === "calendar" ? { calendar: view.calendar } : {}),
-    ...(view.layout === "timeline"
-      ? { timeline: { until: untilOf(setup, view)?.name ?? null, step: view.timeline.step } }
-      : {}),
-    ...(view.layout === "dashboard"
-      ? {
-          tiles: tilesOf(setup, view).map(({ tile: { wide }, view: { name } }) => ({
-            view: name,
-            ...(wide ? { wide } : {}),
-          })),
-        }
-      : {}),
-    ...(view.layout === "custom" && view.block !== null
-      ? { block: pageAddressOf(view.block) }
-      : {}),
-    ...(totals.length > 0
-      ? {
-          totals: totals.map(({ property, total, label }) => ({
-            property: property?.name ?? titleNameOf(setup),
-            total,
-            ...(label === undefined ? {} : { label }),
-          })),
-        }
-      : {}),
-    ...(folded.length > 0 ? { folded } : {}),
-    ...(on ? { on: on.name } : {}),
-    ...(view.match === "any" ? { match: view.match } : {}),
-    ...(view.filters.length > 0
-      ? {
-          filters: view.filters.map((each) =>
-            "filters" in each
-              ? { match: each.match, filters: each.filters.map(oneSaid) }
-              : oneSaid(each),
-          ),
-        }
-      : {}),
-    ...(view.colours.length > 0
-      ? {
-          colours: view.colours.map((each) => {
-            const asked = conditionSaid(setup, each);
-            return asked ? { ...asked, colour: each.colour } : { skipped: each };
-          }),
-        }
-      : {}),
-    ...(sortsOf(setup, view).length > 0
-      ? {
-          sorts: sortsOf(setup, view).map(({ property, down }) => ({
-            property: property === titleColumn ? titleNameOf(setup) : nameOf(property)!,
-            ...(down ? { down } : {}),
-          })),
-        }
-      : {}),
-    shown: shownIn(setup, view).map(({ name }) => name),
-    ...(widths.length > 0 ? { widths: Object.fromEntries(widths) } : {}),
-    ...(wrapped.length > 0 ? { wrapped: wrapped.map(({ name }) => name) } : {}),
-    ...(view.opens !== null && opensRows(view.layout) ? { opens: view.opens } : {}),
-  };
-  return Object.entries(said).map(([name, value]) => [name as Line, JSON.stringify(value)]);
-}
-
-/** A condition by the names of what it asks; null for one that counts for nothing now. */
-function conditionSaid(setup: DatabaseSetup, condition: ViewCondition) {
-  const { property: id, test, value } = condition;
-  const property = [askedTitle(setup), ...setup.properties].find((each) => each.id === id);
-  if (!property || !conditionCounts(setup, condition)) return null;
-  if (typeof value === "number") return { property: property.name, test, number: value };
-  if (asksForWords(test)) return { property: property.name, test, words: String(value) };
-  if (asksForDay(test)) return { property: property.name, test, day: String(value) };
-  const option = asksForValue(test) ? optionOf(property, value ?? null) : undefined;
-  return {
-    property: property.name,
-    test,
-    ...(option ? { value: option.name } : {}),
-    ...(asksForValue(test) && !option ? { part: value as StatusPart } : {}),
-  };
-}
-
-/** The folded groups of a table as an agent names them: those that can still be there. */
-function foldedGroups({ by, step }: GroupedBy, folded: readonly string[]): (string | null)[] {
-  return folded.flatMap((id) => {
-    if (id === noValueColumn) return [null];
-    if (shownType(by) === "pages") return pageAddressOf(id);
-    if (hasOptions(by.type)) return optionOf(by, id)?.name ?? [];
-    if (step) return day.safeParse(id).success && stepStart(id, step) === id ? [id] : [];
-    return id === "true" || id === "false" ? [id] : [];
-  });
-}
-
-/** A line's value as JSON; a word alone is that word. */
-function valueIn<Name extends Line>(name: Name, written: string): ViewInText[Name] {
-  let value: unknown = written;
-  try {
-    value = JSON.parse(written);
-  } catch {
-    // `layout: board`, say.
-  }
-  const schema = viewInText.shape[name];
-  const read = schema.safeParse(value);
-  if (read.success) return read.data as ViewInText[Name];
-  throw new ToolRefusal(
-    `In a View, \`${name}\` needs a value as JSON, as \`views\` of change_database takes it.\n${whatIsWrong(read.error, schema)}`,
-  );
-}
-
-/** One that is skipped, which can only be there already. */
-const asWas = <Asked extends ViewCondition>(all: readonly Asked[], skipped: Asked): Asked => {
-  const there = all.find((one) => isDeepStrictEqual(one, skipped));
-  if (there) return there;
-  throw new ToolRefusal("`skipped` can only stay as read gave it.");
-};
-
-/**
- * What the lines say. One that reads as in `like`, a View that stands there, is as it is
- * kept in that, with whatever it names that is gone by now.
- */
-function settingsIn(
-  lines: Lines,
-  setup: DatabaseSetup,
-  like: { view: ViewSettings; lines: Lines } | undefined,
-  seen: ReturnType<typeof seenBy>,
-): ViewSettings {
-  const { refuseUnseen } = seen;
-  const plain = { ...plainView, shown: shownAtFirst(setup) };
-  const { filters: hadLines = [], sorts = [], colours: coloured = [] } = like?.view ?? {};
-  const isAsThere = (name: Line) => like !== undefined && like.lines.get(name) === lines.get(name);
-  const of = <Name extends Line>(name: Name): ViewInText[Name] => {
-    const written = lines.get(name);
-    return written === undefined ? undefined : valueIn(name, written);
-  };
-  /** One setting: as it is kept there, or as it is given, or a plain View's. */
-  const setting = <Name extends "match" | "sorts" | "shown" | "widths" | "wrapped" | "opens">(
-    name: Name,
-  ) =>
-    like && isAsThere(name)
-      ? like.view[name]
-      : (settingsGiven({ [name]: of(name) }, setup, { ...plain, sorts }, seen)[name] ??
-        plain[name]);
-  const had = conditionsIn(hadLines);
-  type WrittenCondition = Exclude<NonNullable<ViewInText["filters"]>[number], { filters: unknown }>;
-  const condition = (each: WrittenCondition) =>
-    "skipped" in each
-      ? asWas(had, each.skipped)
-      : conditionGiven(setup, each, { inPage: true, had, refuseUnseen });
-  const filters = () =>
-    of("filters")?.map((each) =>
-      "filters" in each
-        ? { match: each.match, filters: each.filters.map(condition) }
-        : condition(each),
-    ) ?? [];
-  const colours = () =>
-    of("colours")?.map((each) => {
-      if ("skipped" in each) return asWas(coloured, each.skipped);
-      const { colour, ...asked } = each;
-      return {
-        ...conditionGiven(setup, asked, {
-          inPage: true,
-          had: coloured.map(conditionOf),
-          refuseUnseen,
-        }),
-        colour,
-      };
-    }) ?? [];
-  const laidOut = () => {
-    const {
-      by,
-      on,
-      folded,
-      groups,
-      under,
-      chart,
-      gallery,
-      calendar,
-      timeline,
-      tiles,
-      block,
-      totals,
-    } = like?.view ?? plain;
-    const layout = of("layout") ?? "table";
-    const isFolding = isInLines(layout);
-    const isChart = layout === "chart";
-    const isGallery = layout === "gallery";
-    const isCalendar = layout === "calendar";
-    const isTimeline = layout === "timeline";
-    const isDashboard = layout === "dashboard";
-    const isCustom = layout === "custom";
-    const asked = {
-      layout,
-      ...(layout === "board" ? { columnsFrom: of("columnsFrom"), folded: of("folded") } : {}),
-      ...(hasDays(layout) ? { on: of("on") } : {}),
-      ...(isFolding ? { groups: of("groups"), under: of("under"), folded: of("folded") } : {}),
-      ...(isChart ? { groups: of("groups"), chart: of("chart") } : {}),
-      ...(isGallery ? { gallery: of("gallery") } : {}),
-      ...(isCalendar ? { calendar: of("calendar") } : {}),
-      ...(isTimeline ? { timeline: of("timeline") } : {}),
-      ...(isDashboard ? { tiles: of("tiles") } : {}),
-      ...(isCustom ? { block: of("block") } : {}),
-      ...(hasTotals(layout) ? { totals: of("totals") } : {}),
-    };
-    // What is folded of a table's groups is no line where it can't be said.
-    const isFoldedAsBefore = isFolding
-      ? !lines.has("folded") && !lines.has("groups")
-      : layout !== "board";
-    return {
-      layout,
-      // What only another layout goes by is there again once the View has that again.
-      by,
-      on,
-      groups: hasGroups(layout) ? null : groups,
-      under: isFolding ? null : under,
-      chart: isChart ? plain.chart : chart,
-      gallery: isGallery ? plain.gallery : gallery,
-      calendar: isCalendar ? plain.calendar : calendar,
-      timeline: isTimeline ? plain.timeline : timeline,
-      tiles: isDashboard ? plain.tiles : tiles,
-      block: isCustom ? plain.block : block,
-      totals: hasTotals(layout) ? [] : totals,
-      folded: [],
-      ...settingsGiven(asked, setup, { ...plain, by, on }, seen),
-      ...(isFoldedAsBefore ? { folded } : {}),
-    };
-  };
-  return {
-    match: setting("match"),
-    sorts: setting("sorts"),
-    shown: setting("shown"),
-    widths: setting("widths"),
-    wrapped: setting("wrapped"),
-    opens: setting("opens"),
-    filters: like && isAsThere("filters") ? like.view.filters : filters(),
-    colours: like && isAsThere("colours") ? like.view.colours : colours(),
-    ...(like && layoutLines.every(isAsThere)
-      ? {
-          layout: like.view.layout,
-          by: like.view.by,
-          groups: like.view.groups,
-          under: like.view.under,
-          chart: like.view.chart,
-          gallery: like.view.gallery,
-          calendar: like.view.calendar,
-          timeline: like.view.timeline,
-          tiles: like.view.tiles,
-          block: like.view.block,
-          totals: like.view.totals,
-          folded: like.view.folded,
-          on: like.view.on,
-        }
-      : laidOut()),
-  } as ViewSettings;
-}

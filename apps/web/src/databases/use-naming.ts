@@ -4,6 +4,7 @@
 
 import type { Page, Property } from "@loom/contract";
 import { useLayoutEffect, useRef, useState } from "react";
+import { isUnfocused } from "../unfocused.ts";
 import { titleOf, type Naming } from "./new-row.tsx";
 import { openValue, valueSpot, type TypedAhead } from "./values/from-value-to-value.ts";
 
@@ -43,7 +44,7 @@ interface Run {
     waiting: number;
     /** What is typed in the last line. */
     typed: string;
-    /** The person ended it, so the last one has the focus once it is there. */
+    /** The person ended it, so the last one has the focus once it is there, unless they went on. */
     isOver?: boolean;
   };
 }
@@ -72,7 +73,8 @@ export function useNaming(
   const [made, setMade] = useState<{ id: string; by: "enter" | "tab" | null } | null>(null);
   useLayoutEffect(() => {
     if (!made) return;
-    if (made.by === "enter") titleOf(made.id)?.focus();
+    // Whoever went on to something else meanwhile stays there.
+    if (made.by === "enter" && isUnfocused()) titleOf(made.id)?.focus();
     if (made.by === "tab") {
       if (first) openValue(valueSpot(made.id, first.id), already.current);
       else titleOf(made.id)?.focus();

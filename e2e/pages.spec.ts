@@ -411,13 +411,16 @@ test("blocks marked with the mouse stay marked, and no words are selected on the
   const lines = textOf(window).locator("p");
   await expect(lines).toHaveCount(3);
   const [first, last] = [(await lines.first().boundingBox())!, (await lines.last().boundingBox())!];
-  // From beside the first line into the last, as a hand does it.
-  await window.mouse.move(first.x - 70, first.y + 5);
+  // From beside the first line into the last, as a hand does it. From its end: on a small
+  // screen, as GitHub's Windows machines have, the handles fill the room before the text.
+  const from = first.x + first.width + 30;
+  const by = (first.x + 230 - from) / 20;
+  await window.mouse.move(from, first.y + 5);
   await window.mouse.down();
   const marked = textOf(window).locator("[data-marked]");
   const seen = [0];
   for (let step = 1; step <= 20; step += 1) {
-    const [x, y] = [first.x - 70 + step * 15, first.y + 5 + ((last.y - first.y) * step) / 20];
+    const [x, y] = [from + step * by, first.y + 5 + ((last.y - first.y) * step) / 20];
     await window.mouse.move(x, y);
     seen.push(await marked.count());
   }

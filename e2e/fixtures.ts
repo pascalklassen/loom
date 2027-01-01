@@ -222,8 +222,15 @@ export async function sidebar(page: Page): Promise<Locator> {
   return nav;
 }
 
-/** The bar over the page: Back, Forward, the way to the place, and the page's own buttons. */
+/** The bar over the page: the way to the place, and the page's own buttons. In a browser also Back and Forward. */
 export const topBar = (page: Page): Locator => page.getByRole("banner");
+
+/**
+ * A step back in the tab that shows. A window of the app keeps the steps of each of its tabs
+ * itself, so the browser's own Back leads nowhere there.
+ */
+export const stepBack = (window: Page): Promise<void> =>
+  window.getByRole("button", { name: "Back", exact: true }).click();
 
 /** A row of the sidebar's tree, by the name of what it opens. */
 export function treeRow(nav: Locator, name: string): Locator {

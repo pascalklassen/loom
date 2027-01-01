@@ -382,6 +382,26 @@ export const TypedBeforeTheRowIsThere = meta.story({
   },
 });
 
+/** Whoever goes on to another cell before the server has made the last one stays there. */
+export const WentOnBeforeTheRowIsThere = meta.story({
+  ...gardenJobs(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const { promise: made, resolve: make } = Promise.withResolvers<Page>();
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.page.create.mutationKey(), {
+      mutationFn: () => made,
+    });
+    await table(canvas);
+    await userEvent.click(addRow(canvas));
+    await userEvent.keyboard("Rake the leaves{Enter}{Escape}");
+    const other = canvas.getByRole("link", { name: "Mend the fence" });
+    other.focus();
+    const place = { parentId: databasePage.id, position: -1 };
+    make(samplePage(crypto.randomUUID(), "Rake the leaves", 0, place));
+    await expect(await canvas.findByRole("link", { name: "Rake the leaves" })).toBeVisible();
+    await expect(other).toHaveFocus();
+  },
+});
+
 /** One that is closed as it came leaves nothing behind. */
 export const NewRowLeft = meta.story({
   ...gardenJobs(),

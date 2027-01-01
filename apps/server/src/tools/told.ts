@@ -7,8 +7,6 @@ import type { TogetherPages } from "../pages/pages.ts";
 /** Makes the changes of a call, and keeps what each of them did in words for the chat. */
 export class Told {
   readonly did: string[] = [];
-  /** The Properties and Views the call has changed so far, by their ids. */
-  readonly changed = new Set<string>();
   readonly databaseId: string;
   readonly pages: TogetherPages;
   readonly #titleOf: (pageId: string) => string;
@@ -24,7 +22,6 @@ export class Told {
         // A Formula of another Database that follows is that one's.
         if (id !== databaseId) return edit;
         this.#edits.push(edit);
-        if (edit.of === "view") this.changed.add(edit.id);
         return edit;
       },
     };

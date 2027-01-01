@@ -62,6 +62,7 @@ import {
 import { ToolRefusal } from "../agents/agent-tool.ts";
 import { addViewTo, changeViewOf, removeViewOf } from "../databases/databases.ts";
 import { asContent } from "./content.ts";
+import type { MayChange } from "./known-setup.ts";
 import { noSuchOption, propertyNamed } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 import { goesByUnseen } from "./sight.ts";
@@ -73,11 +74,11 @@ type AskedCondition = Omit<NonNullable<AskedOfView["colours"]>[number], "test" |
 };
 type AskedGroup = Pick<ConditionGroup, "match"> & { filters: readonly AskedCondition[] };
 
-/** Does what is asked of one View. `knows` is the setup as the agent last read it. */
+/** Does what is asked of one View. */
 export function changeView(
   told: Told,
   asked: AskedOfView,
-  knows: DatabaseSetup,
+  mayChange: MayChange,
   { databases, sight }: Pick<SessionTools, "databases" | "sight">,
 ): void {
   const { pages, databaseId } = told;
@@ -106,7 +107,6 @@ export function changeView(
     const settings = settingsGiven(asked, setup(), newView({ name, shown: [] }, 0, ""), seen);
     told.run(() => {
       const { id } = addViewTo(pages, databaseId, { ...settings, name });
-      told.changed.add(id);
       if (before) changeViewOf(pages, databaseId, id, { before });
     });
     return;
@@ -114,26 +114,12 @@ export function changeView(
 
   const id = idOf(asked.view);
   const view = told.view(id)!;
-  // What this call did to it before is no news.
-  if (
-    !told.changed.has(id) &&
-    !isDeepStrictEqual(
-      knows.views.find((each) => each.id === id),
-      view,
-    )
-  ) {
-    throw new ToolRefusal(
-      "One of these Views was changed since you read it. Read the Database again.",
-    );
-  }
-  told.changed.add(id);
+  mayChange("views", id);
   if (asked.delete) return told.run(() => removeViewOf(pages, databaseId, id));
   if (name === "") throw new ToolRefusal("A View needs a name.");
   refuseTaken(id);
   const settings = settingsGiven(asked, setup(), view, seen);
   told.run(() => changeViewOf(pages, databaseId, id, { ...settings, name, before }));
-  // Moving one may count the others anew.
-  if (before !== undefined) for (const each of setup().views) told.changed.add(each.id);
 }
 
 /** What the View goes by already may stay. */

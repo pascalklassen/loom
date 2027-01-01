@@ -3,11 +3,8 @@
 // it is all undone with the turn. No value is lost: another type that some don't fit is
 // given only once the agent has said how many may go, and the old ones are in the Trash.
 
-import { isDeepStrictEqual } from "node:util";
 import {
   counted,
-  rowsAndTemplatesIn,
-  titleColumn,
   type DatabaseSetup,
   type LoomToolInput,
   type Page,
@@ -16,7 +13,6 @@ import {
   type PropertyType,
   type Repeat,
   type RepeatedFor,
-  type RowValues,
   type TodayWhen,
 } from "@loom/contract";
 import {
@@ -27,8 +23,6 @@ import {
   optionNamed,
   propertiesOf,
   takesColours,
-  repeatOf,
-  sameValue,
   shownType,
   typeName,
 } from "@loom/databases";
@@ -65,7 +59,16 @@ import {
   notForIt,
 } from "./row-values.ts";
 import { changedForAgent } from "./setup-effects.ts";
-import { answered, inOneGo, named, part, titlesFor, type SessionTools } from "./session-tools.ts";
+import type { MayChange } from "./known-setup.ts";
+import {
+  answered,
+  databaseAt,
+  inOneGo,
+  named,
+  part,
+  titlesFor,
+  type SessionTools,
+} from "./session-tools.ts";
 import { Told } from "./told.ts";
 import { viewsForAgent } from "./view-words.ts";
 
@@ -91,9 +94,8 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
       quickNote,
     }) => {
       const page = part("The Database", () => sight.pageToChange(address));
-      const before = databases.valuesOfRows(page.id);
       const was = databases.workedOut(page.id, { sees: sight.seeing() })!;
-      const did = part(named(page), () => {
+      const { did, isAllKnown } = part(named(page), () => {
         if (!page.database) throw new ToolRefusal("This Page is no Database.");
         const lists = add.length + change.length + views.length + repeats.length;
         const isAboutRows = newRowsFrom !== undefined;
@@ -103,24 +105,18 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
             "Say what to change: `add`, `change`, `dueDate`, `waits`, `views`, `newRowsFrom`, `repeats` or `quickNote`.",
           );
         }
-        const knows = known.get(page.id)?.setup;
-        if (!knows) throw notRead(tools, page);
-        return inOneGo(tools, (pages) => {
+        if (!known.get(page.id)?.setup) throw notRead(tools, page);
+        const before = databaseAt(tools, page);
+        const mayChange: MayChange = (...asked) => known.mayChange(page.id, before.setup, ...asked);
+        const done = inOneGo(tools, (pages) => {
           const told = new Told(pages, page.id, titlesFor(tools));
           for (const asked of change) {
             if (isTitleNamed(asked.property, pages.setup(page.id))) {
-              renameTitle(told, asked, knows);
+              renameTitle(told, asked, mayChange);
               continue;
             }
             const property = propertyNamed(propertiesOf(pages.setup(page.id)), asked.property);
-            const asRead = knows.properties.find(({ id }) => id === property.id);
-            // What this call did to it before is no news.
-            if (!told.changed.has(property.id) && !isDeepStrictEqual(asRead, property)) {
-              throw new ToolRefusal(
-                "One of these Properties was changed since you read it. Read the Database again.",
-              );
-            }
-            told.changed.add(property.id);
+            mayChange("properties", property.id);
             changeProperty(told, property, asked, tools);
           }
           for (const [index, given] of add.entries()) {
@@ -134,33 +130,27 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
               // With several Views, those stay as they are.
               const [view, ...others] = pages.setup(page.id).views;
               if (!view || others.length > 0) return;
-              told.changed.add(view.id);
               showIn(told.pages, page.id, view.id, added);
             });
           }
-          if (dueDate !== undefined) markDue(told, dueDate, knows, tools);
-          if (waits !== undefined) haveWait(told, waits, knows);
-          for (const asked of views) changeView(told, asked, knows, tools);
+          if (dueDate !== undefined) markDue(told, dueDate, mayChange, tools);
+          if (waits !== undefined) haveWait(told, waits, mayChange);
+          for (const asked of views) changeView(told, asked, mayChange, tools);
           if (isAboutRows) {
-            if (pages.setup(page.id).everyTemplate !== knows.everyTemplate) {
-              throw new ToolRefusal(
-                "Which Template every new row starts from was changed since you read it. Read the Database again.",
-              );
-            }
+            mayChange("everyTemplate");
             const template = newRowsFrom === null ? null : sight.page(newRowsFrom).id;
             told.run(() => databases.startEveryRowFrom(told.pages, page.id, template));
           }
-          for (const asked of repeats) changeRepeat(told, asked, knows, tools);
-          if (quickNote !== undefined) askInQuickNote(told, quickNote, knows);
+          for (const asked of repeats) changeRepeat(told, asked, mayChange, tools);
+          if (quickNote !== undefined) askInQuickNote(told, quickNote, mayChange);
           return told.did;
         });
+        return { did: done, isAllKnown: known.changed(page.id, before, databaseAt(tools, page)) };
       });
-      const setup = databases.setup(page.id)!;
-      rowsFollow(tools, page, setup, before);
       wroteOn([page.id]);
       const now = databases.workedOut(page.id, { sees: sight.seeing() })!;
       const answer = answered(
-        did.length === 0 ? "It was so already." : "Changed. All else is set up as you know it.",
+        did.length === 0 ? "It was so already." : `Changed. ${isAllKnown ? allKnown : someUnknown}`,
         [{ page, change: { type: "setup", did } }],
         sight.pages(),
       );
@@ -171,6 +161,10 @@ export function changeDatabaseTool(tools: SessionTools): AgentTool {
     },
   });
 }
+
+const allKnown = "All else is set up as you know it.";
+const someUnknown =
+  "Something else of it was changed since you read it: read the Database again before you change that.";
 
 /** Tells how a Database is set up that the agent hasn't read, so that the same call can follow. */
 function notRead(tools: SessionTools, page: Page): ToolRefusal {
@@ -196,47 +190,17 @@ const setupForAgent = (
     `${propertiesForAgent(worked, tools.sight.pages())}\n${viewsForAgent(worked.setup)}${templatesForAgent(tools, worked.setup, page)}`,
   );
 
-/** The agent knows what its own call did to the Database, and to the rows it had read. */
-export function rowsFollow(
-  { sight, known, databases }: SessionTools,
-  database: Page,
-  setup: DatabaseSetup,
-  before: ReadonlyMap<string, RowValues>,
-): void {
-  const had = known.get(database.id)!;
-  const isNew = (id: string) => !had.setup!.properties.some((each) => each.id === id);
-  const after = databases.valuesOfRows(database.id);
-  for (const { id: rowId } of rowsAndTemplatesIn(sight.pages(), database)) {
-    const row = known.get(rowId);
-    if (!row?.values) continue;
-    const values = new Map(row.values);
-    for (const { id } of propertiesOf(setup)) {
-      const was = before.get(rowId)?.[id] ?? null;
-      const knew = values.has(id) ? sameValue(values.get(id) ?? null, was) : isNew(id);
-      if (knew) values.set(id, after.get(rowId)?.[id] ?? null);
-    }
-    known.set(rowId, { ...row, values });
-  }
-  known.set(database.id, { ...had, setup });
-}
-
 /** Has the column of the rows' titles go by another name, which is all that can be changed of it. */
 function renameTitle(
   told: Told,
   { property: _property, name: words, ...others }: AskedOfProperty,
-  knows: DatabaseSetup,
+  mayChange: MayChange,
 ): void {
   const { pages, databaseId } = told;
   if (words === undefined || Object.values(others).some((each) => each !== undefined)) {
     throw new ToolRefusal("The rows' titles can get another `name`, and nothing else.");
   }
-  // What this call did to it before is no news.
-  if (!told.changed.has(titleColumn) && pages.setup(databaseId).titleName !== knows.titleName) {
-    throw new ToolRefusal(
-      "The rows' titles were renamed since you read this. Read the Database again.",
-    );
-  }
-  told.changed.add(titleColumn);
+  mayChange("titleName");
   const name = asLine(words);
   if (name === "") throw new ToolRefusal("The rows' titles need a name.");
   told.run(() => renameTitleOf(pages, databaseId, name));
@@ -246,29 +210,21 @@ function renameTitle(
 function markDue(
   told: Told,
   name: string | null,
-  knows: DatabaseSetup,
+  mayChange: MayChange,
   { databases }: SessionTools,
 ): void {
   const { pages, databaseId } = told;
   const setup = databases.gives(databaseId, pages.setup(databaseId));
-  if (setup.dueDate !== knows.dueDate) {
-    throw new ToolRefusal(
-      "Another Property is the due date since you read this. Read the Database again.",
-    );
-  }
+  mayChange("dueDate");
   const to = name === null ? null : dueDateNamed(propertiesOf(setup), name).id;
   told.run(() => setDueDateOf(pages, databaseId, to));
 }
 
 /** Has rows wait for others of the Database by the Property of this name, or by none. */
-function haveWait(told: Told, asked: NonNullable<Asked["waits"]> | null, knows: DatabaseSetup) {
+function haveWait(told: Told, asked: NonNullable<Asked["waits"]> | null, mayChange: MayChange) {
   const { pages, databaseId } = told;
   const setup = pages.setup(databaseId);
-  if (!isDeepStrictEqual(setup.waits, knows.waits)) {
-    throw new ToolRefusal(
-      "How rows wait for each other was changed since you read this. Read the Database again.",
-    );
-  }
+  mayChange("waits");
   const idOf = (name: string) => propertyNamed(propertiesOf(setup), name).id;
   const { by, starts, ends } = asked ?? {};
   if (ends !== undefined && starts === undefined) {
@@ -282,14 +238,10 @@ function haveWait(told: Told, asked: NonNullable<Asked["waits"]> | null, knows: 
 }
 
 /** Has Quick note ask for the Properties of these names, or with null for the first ones. */
-function askInQuickNote(told: Told, names: string[] | null, knows: DatabaseSetup): void {
+function askInQuickNote(told: Told, names: string[] | null, mayChange: MayChange): void {
   const { pages, databaseId } = told;
   const setup = pages.setup(databaseId);
-  if (!isDeepStrictEqual(setup.quickEntry, knows.quickEntry)) {
-    throw new ToolRefusal(
-      "What Quick note asks for was changed since you read this. Read the Database again.",
-    );
-  }
+  mayChange("quickEntry");
   const to = names?.map((name) => {
     const property = propertyNamed(propertiesOf(setup), name);
     if (isQuick(property)) return property.id;
@@ -304,18 +256,14 @@ function askInQuickNote(told: Told, names: string[] | null, knows: DatabaseSetup
 function changeRepeat(
   told: Told,
   { template: address, stop, weekdays, date: name, each, ...asked }: AskedOfRepeat,
-  knows: DatabaseSetup,
+  mayChange: MayChange,
   tools: SessionTools,
 ): void {
   const { sight, databases, today } = tools;
   const { pages, databaseId } = told;
   const template = sight.page(address).id;
   const setup = pages.setup(databaseId);
-  if (!isDeepStrictEqual(repeatOf(setup, template), repeatOf(knows, template))) {
-    throw new ToolRefusal(
-      "When this Template makes rows was changed since you read it. Read the Database again.",
-    );
-  }
+  mayChange("repeats", template);
   if (stop && (Object.keys(asked).length > 0 || weekdays || each || name !== undefined)) {
     throw new ToolRefusal("`stop` goes with nothing but `template`.");
   }

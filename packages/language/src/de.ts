@@ -4965,6 +4965,7 @@ export const de = {
     history: {
       movedTo: "Nach {{status}} verschoben",
       movedBack: "Zurück nach {{status}} verschoben",
+      movedAlong: "Mitgerückt mit einer Zeile, auf die sie wartet",
       plannedAgain: "Neu geplant von „{{template}}“",
       changedAs: "Geändert wie die Vorlage „{{template}}“",
       madeBy: "Erstellt von der Vorlage „{{template}}“",

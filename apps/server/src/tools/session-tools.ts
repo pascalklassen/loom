@@ -20,7 +20,7 @@ import type { Pictures } from "../blocks/pictures.ts";
 import type { Databases } from "../databases/databases.ts";
 import type { Imports } from "../databases/imports.ts";
 import { PageError } from "../pages/page-error.ts";
-import type { ChangedBy, Pages, TogetherPages } from "../pages/pages.ts";
+import type { ChangedBy, GivingPages, Pages, TogetherPages } from "../pages/pages.ts";
 import type { Photos } from "../photos/photos.ts";
 import type { Reminders } from "../reminders/reminders.ts";
 import type { Search } from "../search/search.ts";
@@ -77,6 +77,23 @@ export interface Done {
 /** Does all of a call or nothing; whatever it throws takes the whole call back. */
 export function inOneGo<T>({ pages, by }: SessionTools, work: (pages: TogetherPages) => T): T {
   return pages.together(by(), work);
+}
+
+/** The same where it gives rows values. Says which others moved along with them. */
+export function givenInOneGo<T>(
+  { pages, by }: SessionTools,
+  work: (pages: GivingPages) => T,
+): { did: T; along: readonly string[] } {
+  return pages.give(by(), work);
+}
+
+/** That rows which wait for what was changed moved on by themselves; "" where none did. */
+export function alongTold({ sight }: SessionTools, along: readonly string[]): string {
+  if (along.length === 0) return "";
+  const seen = sight.pages().filter(({ id }) => along.includes(id));
+  const which = seen.map((page) => linkToPage(page)).join(", ");
+  const rows = along.length === 1 ? "1 row that waits" : `${along.length} rows that wait`;
+  return ` Loom moved ${rows} for these to later days, so that none begins too early${which && `: ${asContent(which)}`}`;
 }
 
 /** Does a call's part about one Page. A refusal says which it was, and that nothing was done. */

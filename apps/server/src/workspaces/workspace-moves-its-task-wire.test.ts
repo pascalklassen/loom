@@ -253,6 +253,26 @@ test("starting moves a Task to the first status under In progress, landing to th
   ]);
 });
 
+test("a Task that gets a day with its status moves those along that wait for it", async () => {
+  const { database, of, task, optionIn } = await taskIn("Next");
+  const { client } = loom;
+  const { databaseId } = of;
+  const add = async (name: string, more: { type: "date" } | { type: "pages"; linksTo: string }) =>
+    (await client.database.addProperty({ databaseId, name, ...more })).property.id;
+  const on = await add("On", { type: "date" });
+  const by = await add("Waits for", { type: "pages", linksTo: databaseId });
+  await client.database.setWaits({ databaseId, waits: { by, moves: { from: on, until: null } } });
+  const becomes = (await optionIn("In progress")).id;
+  const rules = [{ becomes, sets: [{ property: on, to: "2026-12-20" }] }];
+  await client.database.changeProperty({ ...of, rules });
+  const values = { [on]: "2026-12-16", [by]: [task.id] };
+  const next = await client.page.create({ ...place(databaseId), title: "Open the till", values });
+  const workspace = await atWork(task);
+  const { rows } = await known(database);
+  expect(rows.find(({ page }) => page === next.id)?.values[on]).toBe("2026-12-21");
+  expect(await didBy(next)).toEqual([["Moved along with a row it waits for", workspace.id]]);
+});
+
 test("closing without landing puts the status from before back, also after a restart", async () => {
   const { task, now } = await taskIn("Next");
   const workspace = await atWork(task);

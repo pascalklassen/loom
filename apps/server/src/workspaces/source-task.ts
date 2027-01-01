@@ -80,10 +80,10 @@ export class SourceTasks {
     workspaceId: string,
   ): number {
     const reason = { type: "did", what, workspaceId } as const;
-    return this.#pages.together({ by: { kind: "loom" }, client: null, reason }, (pages) => {
-      pages.giveValues(pageId, { [property.id]: id });
-      return pages.changes()[0]!;
-    });
+    const { changes } = this.#pages.give({ by: { kind: "loom" }, client: null, reason }, (pages) =>
+      pages.giveValues(pageId, { [property.id]: id }),
+    );
+    return changes[0]!;
   }
 
   /** The Status of the Database it is a row of, and what it holds; none for any other Page. */

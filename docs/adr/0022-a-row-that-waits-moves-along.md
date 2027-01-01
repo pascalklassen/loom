@@ -15,6 +15,7 @@ It holds because it is so narrow. It only ever moves the two Dates named in the 
 ## Consequences
 
 - **What someone gives counts first**, as with a rule: a row that got a day of its own in the same change stays there.
+- **Whoever gives the value counts alike**: the person, an agent, a Button, a rule, Claude where it fills in a Date, Loom where it moves a Task's status, or a Template that a row starts from. `Pages.give` moves the rows along as such an act ends, and `Pages.together` is for what comes as it is.
 - **What is done stays**, and so does a row without a day. A link that is added moves nothing: its arrow is red until someone moves the row, or the one it waits for.
 - **Each row moves once in a change**, after all it waits for, so rows that wait for each other in a circle come to an end. The window doesn't let one be linked into a circle by dragging; a Property can still say it.
 - **An import, a Repeat, an Undo and a Version bring rows as they are.** Nothing moves along with those.

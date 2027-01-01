@@ -400,7 +400,7 @@ export const databaseContract = defineContract({
         row: pageId.optional(),
       }),
     )
-    .output(did.extend({ option })),
+    .output(did.extend({ option, along })),
   /**
    * Changes what is given. `before` puts it in front of another one, or with null
    * last; of a Status within its part, which `part` changes. `colour` is for those of a

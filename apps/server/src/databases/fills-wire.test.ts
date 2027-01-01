@@ -214,3 +214,29 @@ test("a rule that follows from Claude's value starts no round of its own", async
   expect(await client.page.versions({ pageId: row.id })).toHaveLength(length);
   expect(shop in window.values(row.id)).toBe(false);
 });
+
+test("rows that wait move along with a day Claude fills in, and their history says why", async () => {
+  const { databaseId, window, add, asks, make } = await receipts("");
+  const { client } = loom;
+  await asks(null);
+  const on = await add("On", "date");
+  const { property: by } = await client.database.addProperty({
+    databaseId,
+    name: "Waits for",
+    type: "pages",
+    linksTo: databaseId,
+  });
+  const moves = { from: on, until: null };
+  await client.database.setWaits({ databaseId, waits: { by: by.id, moves } });
+  await asks("say 2026-12-20", on);
+  const paint = await make("Paint");
+  const shed = await make("Shed", { [on]: "2026-12-16", [by.id]: [paint.id] });
+  await wait(25);
+  await until(() => expect(window.holds(paint)).toEqual({ On: "2026-12-20" }));
+  await until(() => expect(window.values(shed.id)[on]).toBe("2026-12-21"));
+  const [newest] = await client.page.versions({ pageId: shed.id });
+  expect(newest).toMatchObject({
+    by: { kind: "loom" },
+    reason: { type: "did", what: "Moved along with a row it waits for" },
+  });
+});

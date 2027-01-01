@@ -41,7 +41,7 @@ import {
 } from "@loom/databases";
 import { isTakenDay } from "../daily-notes/daily-table.ts";
 import { PageError } from "../pages/page-error.ts";
-import type { TogetherPages } from "../pages/pages.ts";
+import type { BringingPages, TogetherPages } from "../pages/pages.ts";
 import { stillRefused } from "../pages/still-refused.ts";
 import { giveKind } from "./change-type.ts";
 import {
@@ -411,7 +411,7 @@ function bringSettings(
  */
 export function restoreValues(
   db: Reader,
-  pages: TogetherPages,
+  pages: BringingPages,
   page: Page,
   { content: { values: held = {} }, properties: then = [] }: OpenedVersion,
   today: Day,

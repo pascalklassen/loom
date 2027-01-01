@@ -5047,6 +5047,7 @@ export const en = {
     history: {
       movedTo: "Moved to {{status}}",
       movedBack: "Moved back to {{status}}",
+      movedAlong: "Moved along with a row it waits for",
       plannedAgain: "Planned again by “{{template}}”",
       changedAs: "Changed as the Template “{{template}}” was",
       madeBy: "Made by the Template “{{template}}”",

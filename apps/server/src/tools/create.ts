@@ -43,9 +43,10 @@ import {
   valuesGiven,
 } from "./row-values.ts";
 import {
+  alongTold,
   answered,
   asTitle,
-  inOneGo,
+  givenInOneGo,
   part,
   refuseUnseenLinks,
   titlesFor,
@@ -102,7 +103,10 @@ export function createTool(tools: SessionTools): AgentTool {
         text: texts[index]!,
         cover: covers[index],
       }));
-      const { all, done } = inOneGo(tools, (pages) => {
+      const {
+        did: { all, done },
+        along,
+      } = givenInOneGo(tools, (pages) => {
         const views = viewWords(tools, () => []);
         const positionOf = inTheirOrder(pages, asked.length);
         const made = asked
@@ -222,7 +226,11 @@ export function createTool(tools: SessionTools): AgentTool {
       const next = isAnyUnread
         ? "Made. Read one that came from a Template before you change it."
         : "Made. You know what they say, so you can change them right away.";
-      return answered(`${next}${isStyled ? lookFirst(tools) : ""}`, done, all);
+      return answered(
+        `${next}${isStyled ? lookFirst(tools) : ""}${alongTold(tools, along)}`,
+        done,
+        all,
+      );
     },
   });
 }

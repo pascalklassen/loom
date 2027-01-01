@@ -1,7 +1,8 @@
 // Rows that wait for others over the wire: once one comes to end later, those that wait
 // for it move on in the same act, whoever changes it, and one Undo brings all of them back.
 
-import type { Property, StoredValue } from "@loom/contract";
+import { firstDay, type Day, type Property, type StoredValue } from "@loom/contract";
+import { addDays } from "@loom/databases";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { did, refused } from "../testing/claude-calls.ts";
 import { DatabaseWindow } from "../testing/database-window.ts";
@@ -89,6 +90,65 @@ test("rows that wait move along in the same act, and go back with it", async () 
   expect((await give(hull, { [on.id]: "2026-12-10" })).along).toBeUndefined();
   expect((await give(mast, { [on.id]: "2026-12-09" })).along).toBeUndefined();
   await areNow("2026-12-10", "2026-12-09", "2026-12-17/2026-12-18");
+});
+
+test("rows that wait move along whoever gives the other one its day, and however", async () => {
+  const { databaseId, on, by, hull, mast, sails, areNow, add, window } = await jobs();
+  const { client } = loom;
+  const moved = ["2026-12-20", "2026-12-21T09:00", "2026-12-22/2026-12-23"];
+  const goesBack = async (changes: number[]) => {
+    await client.database.takeBack({ changes });
+    await areNow(...atFirst);
+  };
+
+  const pasted = await client.database.giveCells({
+    databaseId,
+    options: [],
+    rows: [{ page: hull, values: { [on.id]: "2026-12-20" } }],
+    added: [],
+  });
+  expect(pasted.along).toEqual([mast, sails]);
+  await areNow(...moved);
+  await goesBack(pasted.changes);
+
+  // A value given by its name, which a rule of the Property goes by.
+  const { id: propertyId } = await add("Size", "choice");
+  const { option } = await client.database.addOption({ databaseId, propertyId, name: "Big" });
+  const sets = [{ property: on.id, to: "2026-12-20" }];
+  const rules = [{ becomes: option.id, sets }];
+  await client.database.changeProperty({ databaseId, propertyId, rules });
+  const big = { databaseId, propertyId, name: "Big", row: hull };
+  const named = await client.database.addOption(big);
+  expect(named.along).toEqual([mast, sails]);
+  await areNow(...moved);
+  await goesBack(named.changes);
+
+  // A new row that gives one a link, and with it a day.
+  const { id: blocks } = await add("Blocks", "pages", { mirrors: by.id });
+  await client.database.changeProperty({
+    databaseId,
+    propertyId: on.id,
+    todayWhen: { made: false, changed: [by.id] },
+  });
+  const place = { projectId, workspaceId: null, parentId: databaseId };
+  await client.page.create({ ...place, title: "Keel", values: { [blocks]: [mast] } });
+  await vi.waitFor(() => expect(window.values(sails)[on.id]).not.toBe(atFirst[2]));
+  const [today, next] = [window.values(mast)[on.id], firstDay(window.values(sails)[on.id])];
+  expect(next).toBe(addDays(today as Day, 1));
+});
+
+test("a row that starts from a Template moves those along that wait for it", async () => {
+  const { databaseId, on, make, window } = await jobs();
+  const { client } = loom;
+  const place = { projectId, workspaceId: null, parentId: databaseId };
+  const keel = (await client.page.create({ ...place, title: "Keel" })).id;
+  const deck = await make("Deck", "2026-12-16", [keel]);
+  const values = { [on.id]: "2026-12-20" };
+  const template = await client.page.create({ ...place, title: "Job", template: true, values });
+  const { changes } = await client.page.startFrom({ pageId: keel, template: template.id });
+  await vi.waitFor(() => expect(window.values(deck)[on.id]).toBe("2026-12-21"));
+  await client.database.takeBack({ changes });
+  await vi.waitFor(() => expect(window.values(deck)[on.id]).toBe("2026-12-16"));
 });
 
 test("a row that is done stays, and so do all where the person wants that", async () => {

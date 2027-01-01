@@ -33,7 +33,7 @@ export function dayOfNew(
 const monthOf = (day: Day) => day.slice(0, 7);
 
 export function ViewCalendar({ isSorted, ...props }: CalendarProps & { isSorted: boolean }) {
-  const { step, viewId, on, rows, valuesOf, today, stay, letGo, narrow } = props;
+  const { step, viewId, on, rows, valuesOf, today, keep, narrow } = props;
   const at = useShownRows((state) => state.day[viewId]) ?? today;
   const goTo = (day: Day) => useShownRows.getState().goTo(viewId, day);
   const isWeek = step === "week";
@@ -45,8 +45,7 @@ export function ViewCalendar({ isSorted, ...props }: CalendarProps & { isSorted:
     valuesOf,
     byDay,
     today,
-    stay,
-    letGo,
+    keep,
     // Where all days of the month show, one that is in sight already moves nothing.
     follow: (day) => {
       const shown = isWeek ? [weekOf(at)] : weeksOf(at);

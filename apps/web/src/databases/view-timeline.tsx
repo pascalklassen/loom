@@ -88,7 +88,7 @@ export function ViewTimeline({
   step: TimelineStep;
   dependencies: Dependencies | null;
 }) {
-  const { label, viewId, on, rows, valuesOf, today, stay, letGo, narrow, unsure } = props;
+  const { label, viewId, on, rows, valuesOf, today, keep, narrow, unsure } = props;
   const at = useShownRows((state) => state.day[viewId]) ?? today;
   const goTo = (day: Day) => useShownRows.getState().goTo(viewId, day);
   const stretch = stretchAt(at, step);
@@ -99,8 +99,7 @@ export function ViewTimeline({
     valuesOf,
     byDay: rowsByDay(rows, { on, valuesOf }),
     today,
-    stay,
-    letGo,
+    keep,
     follow: (day) => {
       if (!isIn(day, stretch)) goTo(day);
     },

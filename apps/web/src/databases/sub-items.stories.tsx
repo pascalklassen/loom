@@ -4,6 +4,7 @@ import {
   dragging,
   gardenJobs,
   known,
+  movesRefused,
   phone,
   table,
   valueOf,
@@ -315,6 +316,43 @@ export const Dragged = meta.story({
     await drop("Sharpen the shears", "Mend the fence");
     await waitFor(() => expect(valueOf(loaded, shears!, parent)).toBeUndefined());
     await expect(rowTitles(canvas).slice(1, 3)).toEqual(["Sharpen the shears", "Mend the fence"]);
+  },
+});
+
+/** A move the server refuses goes back whole: the row it stands under and its place. */
+export const MoveRefused = meta.story({
+  ...withSubItems(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await table(canvas);
+    movesRefused(loaded);
+    (await titleOf(canvas, "Sharpen the shears")).focus();
+    await userEvent.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+    const trouble = await body().findByText("Couldn't change Parent of “Sharpen the shears”");
+    await waitFor(() => expect(trouble).toBeVisible());
+    await waitFor(() => expect(rowTitles(canvas)).toEqual(inOrder));
+    await expect(await titleOf(canvas, "Sharpen the shears")).toHaveFocus();
+    // Among those it stands beside, too.
+    (await titleOf(canvas, "Plan the beds")).focus();
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    await waitFor(() => expect(body().getByText("Couldn't move the Page")).toBeVisible());
+    await waitFor(() => expect(rowTitles(canvas)).toEqual(inOrder));
+  },
+});
+
+/** One that is dropped among sub-items is put back from there. */
+export const DropRefused = meta.story({
+  ...withSubItems(),
+  play: async ({ canvas, loaded }) => {
+    await table(canvas);
+    movesRefused(loaded);
+    const onto = lineOf(canvas, "Turn the compost");
+    const drag = dragging(lineOf(canvas, "Plan the beds"), onto, {});
+    await drag.over();
+    await waitFor(() => expect(onto).toHaveAttribute("data-line", "start"));
+    drag.drop();
+    const trouble = await body().findByText("Couldn't change Parent of “Plan the beds”");
+    await waitFor(() => expect(trouble).toBeVisible());
+    await waitFor(() => expect(rowTitles(canvas)).toEqual(inOrder));
   },
 });
 

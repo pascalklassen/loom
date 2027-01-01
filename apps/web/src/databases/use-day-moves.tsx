@@ -31,24 +31,14 @@ import {
   type RowsByDay,
   type Span,
 } from "@loom/databases";
-import { useQueryClient } from "@tanstack/react-query";
-import {
-  use,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { t } from "@loom/language";
 import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
-import { inView, partWithFocus } from "./at-view.ts";
-import { setValues } from "./database-query.ts";
-import { OnlyToRead } from "./only-to-read.ts";
-import { useFocusAfter } from "./use-drag-order.tsx";
+import { inView } from "./at-view.ts";
+import { useMovingRows, type KeepInSight } from "./use-moving-rows.ts";
 import { useRowDrag, type RowDrag } from "./use-row-drag.ts";
 import { DayPanel } from "./values/date-value.tsx";
 
@@ -159,8 +149,7 @@ export function useDayMoves({
   valuesOf,
   byDay: { days, none },
   today,
-  stay,
-  letGo,
+  keep,
   follow,
   inHours = false,
 }: {
@@ -171,16 +160,12 @@ export function useDayMoves({
   valuesOf: (rowId: string) => RowValues;
   byDay: RowsByDay<Page>;
   today: Day;
-  /** The row stays in sight, though it may not fit the View there. */
-  stay: (id: string) => void;
-  letGo: (id: string) => void;
+  keep: KeepInSight;
   /** The person sent a row to this day, so it is to show. */
   follow: (day: Day) => void;
   /** Rows that have a time stand at their hours. */
   inHours?: boolean;
 }): DayMoves {
-  const queryClient = useQueryClient();
-  const onlyToRead = use(OnlyToRead);
   const isSettable = isDaySettable(on);
   const endsSettable = ends !== null && isDaySettable(ends);
   /** Another Property that says so. */
@@ -195,24 +180,24 @@ export function useDayMoves({
     const held = valuesOf(id)[property];
     return typeof held === "string" ? held : null;
   };
-  const focusAfter = useFocusAfter([...places.keys()].map((id) => `${id}:${heldBy(id, on)}`));
+  const { move, focusGoesAlong, onArrow } = useMovingRows({
+    keep,
+    drawn: [...places.keys()].map((id) => `${id}:${heldBy(id, on)}`),
+  });
   const isAtHours = (id: string) => inHours && hasHours(heldBy(id, on));
-  const set = async (id: string, property: Property, values: Record<string, string | null>) => {
-    const place = places.get(id);
-    if (!place) return;
-    stay(id);
-    const about = { property, value: values[property.id] ?? null };
-    if (!(await setValues(queryClient, place.row, values, about))) letGo(id);
+  const set = (id: string, about: Property, values: Record<string, string | null>) => {
+    const row = places.get(id)?.row;
+    if (row) move(row, { holds: { values, about } });
   };
   const put = (id: string, value: string | null) => {
-    if (value !== heldBy(id, on)) void set(id, on, { [on.id]: value });
+    if (value !== heldBy(id, on)) set(id, on, { [on.id]: value });
   };
   /** With its time by the clock, and as long as it is. */
-  const move = (id: string, day: Day) => {
+  const moveTo = (id: string, day: Day) => {
     const was = places.get(id)?.day ?? null;
     if (was === day) return;
     const end = until && endsSettable ? heldBy(id, until) : null;
-    void set(id, on, {
+    set(id, on, {
       [on.id]: movedTo(heldBy(id, on) ?? day, day),
       ...(until && end && was
         ? { [until.id]: laterBy(end, daysIn({ from: was, to: day }) - 1) }
@@ -226,33 +211,33 @@ export function useDayMoves({
     if (until) {
       const end = heldBy(id, until);
       if (lastDay(end) === day) return;
-      void set(id, until, { [until.id]: end === null ? day : endsLater(end, day) });
+      set(id, until, { [until.id]: end === null ? day : endsLater(end, day) });
     } else if (held !== null && lastDay(held) !== day) put(id, endingOn(held, day));
   };
   /** It is shown where it goes, and has the focus there. */
-  const goes = (id: string, day: Day | null, had = partWithFocus()) => {
+  const goes = (id: string, day: Day | null, part?: string) => {
     drag.glides();
-    focusAfter(() => inView(`[data-row="${id}"]`)?.querySelector<HTMLElement>(had) ?? markOf(day));
+    focusGoesAlong(id, { part, orElse: () => markOf(day) });
     if (day) follow(day);
   };
   /** By a key or its menu. */
-  const go = (id: string, day: Day, had?: string) => {
+  const go = (id: string, day: Day, part?: string) => {
     if (places.get(id)?.day === day) return;
-    goes(id, day, had);
-    move(id, day);
+    goes(id, day, part);
+    moveTo(id, day);
   };
   /** By a key or its menu, to another time. */
-  const goByMinutes = (id: string, minutes: number, part: "all" | "end", had?: string) => {
-    const value = laterByMinutes(heldBy(id, on)!, minutes, part);
+  const goByMinutes = (id: string, minutes: number, moved: "all" | "end", part?: string) => {
+    const value = laterByMinutes(heldBy(id, on)!, minutes, moved);
     if (value === heldBy(id, on)) return;
-    goes(id, firstDay(value), had);
+    goes(id, firstDay(value), part);
     put(id, value);
   };
   const drag = useRowDrag<Aim>((id, { day, to, end, value }) => {
     if (value !== undefined) return put(id, value);
     if (day === null) return put(id, null);
     if (end && to) return putEnd(id, to);
-    move(id, day);
+    moveTo(id, day);
   });
   const taken = useRef(asAWhole);
   const press = useRef<Event | null>(null);
@@ -363,33 +348,27 @@ export function useDayMoves({
       const end = until && heldBy(id, until);
       // Its other end stays, wherever that is kept.
       const isOwn = end === null && (!until || firstDay(held) !== lastDay(held));
-      void set(id, on, {
+      set(id, on, {
         [on.id]: isOwn ? endingOn(moved, to) : moved,
         ...(until && end !== null && endsSettable ? { [until.id]: endsLater(end, to) } : {}),
       });
     },
-    onKeyDown: (id) => (event) => {
-      if (onlyToRead || !event.altKey) return;
-      if (event.target instanceof HTMLInputElement) return;
-      const byMinutes = isAtHours(id) && hourSteps.find(({ key }) => key === event.key);
-      if (byMinutes) {
-        if (!isSettable) return;
-        event.preventDefault();
-        return goByMinutes(id, byMinutes.minutes, event.shiftKey ? "end" : "all");
-      }
-      const step = steps.find(({ key }) => key === event.key);
-      if (!step) return;
-      const day = places.get(id)?.day;
-      if (event.shiftKey && ends) {
-        if (!endsSettable || !day) return;
-        event.preventDefault();
-        const next = addDays(endOf(id) ?? day, step.days);
-        return putEnd(id, next < day ? day : next);
-      }
-      if (!isSettable) return;
-      event.preventDefault();
-      if (day) go(id, addDays(day, step.days));
-    },
+    onKeyDown: (id) => (event) =>
+      onArrow(event, (arrow) => {
+        const byMinutes = isAtHours(id) && hourSteps.find(({ key }) => key === arrow);
+        if (byMinutes) {
+          if (!isSettable) return undefined;
+          return () => goByMinutes(id, byMinutes.minutes, event.shiftKey ? "end" : "all");
+        }
+        const { days: by } = steps.find(({ key }) => key === arrow)!;
+        const day = places.get(id)?.day;
+        if (event.shiftKey && ends) {
+          if (!endsSettable || !day) return undefined;
+          const next = addDays(endOf(id) ?? day, by);
+          return () => putEnd(id, next < day ? day : next);
+        }
+        return isSettable ? () => day && go(id, addDays(day, by)) : undefined;
+      }),
     onPressed: (id) => (values) => {
       if (!(on.id in values)) return;
       const day = firstDay(values[on.id]);
@@ -443,7 +422,7 @@ export function useDayMoves({
           const { id } = picking.row;
           const value = given === null ? null : String(given);
           if (value === heldBy(id, picked)) return;
-          if (picking.end) return void set(id, picked, { [picked.id]: value });
+          if (picking.end) return set(id, picked, { [picked.id]: value });
           const day = firstDay(value);
           if (day !== places.get(id)?.day) goes(id, day, rowMenu);
           put(id, value);

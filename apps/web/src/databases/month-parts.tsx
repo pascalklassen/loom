@@ -22,9 +22,7 @@ import { ListRow } from "./view-list.tsx";
 const withoutAtOnce = 10;
 
 export interface CalendarProps
-  extends
-    Omit<ShownRows, "order">,
-    Pick<ReturnType<typeof useStayingRow>, "stay" | "letGo" | "staying"> {
+  extends Omit<ShownRows, "order">, Pick<ReturnType<typeof useStayingRow>, "keep" | "staying"> {
   viewId: string;
   /** Where its days come from. */
   on: Property;

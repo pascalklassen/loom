@@ -3,12 +3,12 @@
 // anywhere else on the page. Menus, panels and toasts are over the page, and count as
 // where they were opened, and a row beside its list as its place there.
 
-import type { BesidePage, Page } from "@loom/contract";
+import type { Page } from "@loom/contract";
 import { withStaying, type Staying } from "@loom/databases";
 import { useEffect, useEffectEvent, useState } from "react";
 import { isInView } from "./at-view.ts";
 import { rowBesideOf } from "./rows-beside.ts";
-import { inFrontOf } from "./use-drag-order.tsx";
+import type { KeepInSight } from "./use-moving-rows.ts";
 
 /** Marks a row, whatever it is drawn as. */
 export const rowMark = (rowId: string) => ({ "data-row": rowId });
@@ -22,6 +22,14 @@ export function rowUnder(inside: Element, x: number, y: number): string | null {
 const overThePage =
   "[role=dialog], [role=menu], [role=listbox], [data-radix-popper-content-wrapper], [data-radix-focus-guard], [data-sonner-toaster]";
 
+/** The same with one of them back where it stood before. */
+const backAmong = (ids: readonly string[], id: string, before: readonly string[]): string[] =>
+  withStaying(
+    ids.map((each) => ({ id: each })),
+    { id, among: before },
+    { id },
+  ).map((each) => each.id);
+
 export function useStayingRow(
   fitting: readonly Page[],
   /** All of the Database's. */
@@ -32,12 +40,8 @@ export function useStayingRow(
   rows: Page[];
   /** The person is at this new row, which stands on top or right after another, under those they typed just before it. */
   stayNew: (id: string, after?: string) => void;
-  /** The order was changed by hand. */
-  placed: (id: string, before: string | null) => void;
-  /** The person moved this one, in a sorted View too, and is at it now. */
-  stay: (id: string, to?: BesidePage) => void;
-  /** What was done to it was refused, so it goes back to its place. */
-  letGo: (id: string) => void;
+  /** The person moved a row. They are at it now if it holds something else there, in a sorted View too. */
+  keep: KeepInSight;
   /** The row they are at. */
   staying: string | undefined;
   /** The new rows they typed one after the other, with that one the last. */
@@ -97,14 +101,22 @@ export function useStayingRow(
         const at = after === undefined ? 0 : others.indexOf(after) + 1;
         return { viewId, id, typed: newest, among: others.toSpliced(at, 0, ...newest) };
       }),
-    placed: (id, before) =>
-      setStaying((now) => now && { ...now, among: inFrontOf(ids, id, before) }),
-    stay: (id, to) => {
+    keep: (id, { to, holds }) => {
       const others = ids.filter((each) => each !== id);
       const at = to && others.indexOf(to.beside) + (to.edge === "after" ? 1 : 0);
-      setStaying({ viewId, id, among: at === undefined ? ids : others.toSpliced(at, 0, id) });
+      const among = at === undefined ? ids : others.toSpliced(at, 0, id);
+      setStaying((now) => {
+        if (holds) return { viewId, id, among };
+        // Its place alone is no reason for it not to fit, so whoever is at another row still is.
+        return now?.viewId === viewId ? { ...now, among } : now;
+      });
+      return () =>
+        setStaying((now) => {
+          if (now?.viewId !== viewId) return now;
+          if (holds && now.id === id) return null;
+          return { ...now, among: backAmong(now.among, id, ids) };
+        });
     },
-    letGo: (id) => setStaying((now) => (now?.id === id ? null : now)),
     staying: staying?.id,
     typed,
   };

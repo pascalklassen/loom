@@ -31,12 +31,16 @@ afterAll(async () => {
 /** Anything of the other Project's: its names, its titles and its numbers. */
 const secrets = /zephyr|umbra|ferrous|nightjar|quill|7341|14682|1835/i;
 
+/** An address and the mark around a Page's words, made at random: now and then one holds 7341. */
+const madeAtRandom = /page-content-[\da-f]{12}|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/g;
+
 /** Without what the row's own link says, which is the title of the one Page it leads to. */
 const besideItsLink = (text: string) =>
   text
     .split("\n")
     .map((line) => line.replace(`[Nightjar](/pages/${here.nightjar.id})`, ""))
-    .join("\n");
+    .join("\n")
+    .replaceAll(madeAtRandom, "");
 
 /** Specs in one Project; what links to them, and what they link to, in another. */
 async function garden() {

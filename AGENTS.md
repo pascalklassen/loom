@@ -6,8 +6,8 @@ UI to any browser.
 
 ## Branches
 
-Branch from `dev` and land back on `dev`. `main` changes only through a PR
-from `dev`.
+Branch from `dev` and land back on `dev`. `main` changes only through the PR of
+a release candidate, see "Releasing".
 
 ## Landing a change
 
@@ -15,6 +15,13 @@ One ticket is one PR into `dev`. Open it as soon as the ticket is built and the
 tests near the change pass, and set it to merge itself. Don't keep it back to
 bundle it with other tickets or to polish how it looks: that is a PR of its own,
 right after.
+
+Loom's version comes from the PR's title, so it starts with a prefix: `feat:`
+for something new, `fix:`, or another one that `tools/scripts/release.mjs`
+lists. Put a `!` before the colon, as in `feat!:`, when something that worked
+stops working after the update until the person fixes it by hand, or is lost.
+`fast` refuses a title without a prefix: correct the title, then run its failed
+jobs again.
 
 A change is done when CI's `fast` check is green on its PR, about five minutes.
 Leave the whole of `pnpm check:changed` to it: CI runs the parts beside each
@@ -25,8 +32,21 @@ the quick part: format, lint, types and the small packages' tests.
 In a cloud session, where only `gh api` works, it is
 `gh api -X PUT repos/pascalklassen/loom/pulls/<number>/ccr/auto_merge -f merge_method=merge`.
 
-A PR into `main` runs the full suite and merges only when the person asks. Why
-two tiers: `docs/adr/0003-two-tier-ci.md`.
+Why two tiers: `docs/adr/0003-two-tier-ci.md`.
+
+## Releasing
+
+Each step only when the person asks for it. The numbers are worked out, never
+picked: `docs/adr/0027-versions-come-from-pr-titles.md`.
+
+1. `pnpm run release candidate` tags `dev`, and the release workflow publishes
+   the candidate. With `--dry-run` it only says which version it would be.
+2. A bug in it is fixed on `dev`. Then step 1 again.
+3. When it is good, push its commit as a branch and open a PR from that into
+   `main`, which runs the full suite:
+   `git push origin 'v0.3.0-rc.2^{commit}:refs/heads/release/0.3.0'`.
+4. Once that is merged, `pnpm run release final` tags `main` as the final
+   version.
 
 ## UI work
 

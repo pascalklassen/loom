@@ -1,4 +1,4 @@
-// Where the updater looks: the GitHub repository electron-builder wrote into
+// Where the updater looks, and for which versions. Where: the GitHub repository electron-builder wrote into
 // the installed app's app-update.yml (apps/desktop/scripts/package.mjs). The
 // repository is private, so the updater reads it with the person's token.
 
@@ -17,4 +17,20 @@ export function githubFeed(appUpdateYml: string): GithubFeed | null {
   const owner = values.get("owner");
   const repo = values.get("repo");
   return values.get("provider") === "github" && owner && repo ? { owner, repo } : null;
+}
+
+/**
+ * Looks for a version to go on to. A release candidate asks for the newest final version
+ * first and only then for a newer candidate: electron-updater, asked for both at once,
+ * gives the newest candidate even when its final version is out. A final version is never
+ * offered a candidate.
+ *
+ * @param look Looks among the final versions, or the candidates too, and says whether one is newer.
+ */
+export async function lookForUpdate(
+  installed: string,
+  look: (candidatesToo: boolean) => Promise<boolean>,
+): Promise<void> {
+  const found = await look(false);
+  if (!found && installed.includes("-")) await look(true);
 }

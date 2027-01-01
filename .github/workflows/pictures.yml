@@ -111,8 +111,9 @@ jobs:
             echo "**Approve workflows to run**, then merge."
           } > body.md
           if [ -n "$open" ]; then
-            gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$open" -F body=@body.md
-          elif ! gh pr create --head pictures --base dev --title "The stories' pictures as they look on dev" --body-file body.md; then
+            gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$open" -F body=@body.md \
+              -f title="test: The stories' pictures as they look on dev"
+          elif ! gh pr create --head pictures --base dev --title "test: The stories' pictures as they look on dev" --body-file body.md; then
             # Not allowed by default: Settings, Actions, General, "Allow GitHub Actions to create
             # and approve pull requests". The branch is there, so a person can open it.
             echo "::error::The pictures are on the branch \`pictures\`, but this workflow may not open a PR. Open it: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/dev...pictures?expand=1"

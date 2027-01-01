@@ -36,6 +36,16 @@ export default defineConfig({
           },
         };
       }),
+      // The repository's own scripts.
+      {
+        test: {
+          name: "tools",
+          root: "tools",
+          environment: "node",
+          retry,
+          include: ["**/*.test.mjs"],
+        },
+      },
       // Every Storybook story as a browser test, in each theme.
       "apps/web/vitest.config.ts",
       "apps/web/vitest.storybook-dark.config.ts",

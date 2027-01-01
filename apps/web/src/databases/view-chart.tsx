@@ -3,12 +3,14 @@
 // it is made of. The same numbers stand in a table: always for a screen reader, and in place
 // of the drawing for whoever asks for it.
 
-import type { Day, Page } from "@loom/contract";
+import { chartKinds, type Day, type Page } from "@loom/contract";
 import {
   chartAsTable,
+  chartName,
   chartOf,
   failedInChart,
   figureName,
+  groupsFrom,
   rowsBehind,
   totalsIn,
   type Chart,
@@ -23,8 +25,13 @@ import { ChartAlong } from "./chart-along.tsx";
 import { ChartDown, ChartParts } from "./chart-down.tsx";
 import { seriesColours, type DrawnChart } from "./chart-points.ts";
 import type { OpenDatabase } from "./database-query.ts";
+import { groupItems } from "./group-items.ts";
+import { standsByNothing, type Layout, type ToDraw } from "./layout.ts";
+import { NoRows } from "./no-rows.tsx";
+import { NothingToGoBy } from "./nothing-to-go-by.tsx";
 import { useSetupStays } from "./only-to-read.ts";
 import { RowsBehind, type Behind } from "./rows-behind.tsx";
+import { withoutRows } from "./rows-in-order.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import { AddTotal } from "./view-panels.tsx";
 
@@ -221,3 +228,72 @@ function ChartTable({
     table
   );
 }
+
+function DrawChart(of: ToDraw) {
+  const { page, database, view, change, today, narrow, asTable, isTile, none } = of;
+  const { setup } = database;
+  const grouped = groupsFrom(setup, view);
+  if (!grouped.by) {
+    return (
+      <NothingToGoBy
+        {...{ layout: "chart", setup, view, change, narrow }}
+        databaseId={page.id}
+        lost={grouped.lost}
+      />
+    );
+  }
+  return (
+    <>
+      <ViewChart
+        key={view.id}
+        label={view.name}
+        view={view}
+        database={database}
+        rows={of.rows.fitting}
+        today={today}
+        narrow={narrow}
+        asTable={asTable}
+        isTile={isTile}
+        change={change}
+      />
+      <NoRows why={none} />
+    </>
+  );
+}
+
+export const chartLayout: Layout = {
+  stands: ({ setup, view }) => ({ ...standsByNothing, asks: groupsFrom(setup, view).by }),
+  through: withoutRows,
+  settings: (of) => {
+    const { view, change } = of;
+    const { chart } = view;
+    return [
+      {
+        label: t("databases.view.drawAs"),
+        choices: chartKinds.map((kind) => ({
+          label: chartName(kind),
+          picked: kind === chart.kind,
+          run: () => kind !== chart.kind && change({ chart: { ...chart, kind } }),
+        })),
+      },
+      ...(chart.kind === "parts"
+        ? []
+        : [
+            {
+              label: t("databases.view.addedUp"),
+              picked: chart.running,
+              run: () => change({ chart: { ...chart, running: !chart.running } }),
+            },
+          ]),
+      ...groupItems(of, { label: t("databases.view.goesBy"), hasNone: false }),
+    ];
+  },
+  looks: ({ asTable, showAsTable }) => [
+    {
+      label: t(asTable ? "databases.view.asDrawing" : "databases.view.asTable"),
+      run: () => showAsTable(!asTable),
+    },
+  ],
+  hasNoColours: true,
+  Draw: DrawChart,
+};

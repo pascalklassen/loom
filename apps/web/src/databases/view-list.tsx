@@ -32,7 +32,7 @@ import { rowMark } from "./use-staying-row.ts";
 import type { Totals } from "./use-totals.ts";
 import type { SubItems } from "./use-sub-items.ts";
 import type { ViewHandle } from "./view-changes.ts";
-import type { ShownRows } from "./view-frame.tsx";
+import type { ShownRows } from "./layout.ts";
 
 const factsShown = 3;
 

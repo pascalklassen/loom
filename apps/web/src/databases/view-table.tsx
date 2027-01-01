@@ -49,7 +49,7 @@ import type { SubItems } from "./use-sub-items.ts";
 import { wrapping } from "./values/wrapping.ts";
 import type { ViewHandle } from "./view-changes.ts";
 import type { ShownTotal } from "./use-totals.ts";
-import type { ShownRows } from "./view-frame.tsx";
+import type { ShownRows } from "./layout.ts";
 import type { InGroups } from "./view-list.tsx";
 
 /** What stays at the left. A line sets it off once the table goes on under it. */

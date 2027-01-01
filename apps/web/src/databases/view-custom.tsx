@@ -16,11 +16,13 @@ import { pageLink } from "../shell/links.ts";
 import { restore, useRestoring } from "../trash/deleting.ts";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import type { OpenDatabase } from "./database-query.ts";
+import { standsByNothing, type Layout, type ShownRows, type ToDraw } from "./layout.ts";
+import { NoRows } from "./no-rows.tsx";
 import { useSetupStays } from "./only-to-read.ts";
 import { useOpenRow } from "./row-link.tsx";
 import { RowsOpen } from "./rows-beside.ts";
+import { inARow } from "./rows-in-order.ts";
 import type { ViewHandle } from "./view-changes.ts";
-import type { ShownRows } from "./view-frame.tsx";
 
 type Shown = ShownRows &
   ViewHandle & {
@@ -32,14 +34,14 @@ type Shown = ShownRows &
   };
 
 /** The Custom block that draws a View, while it is there. */
-export const blockOf = (
+const blockOf = (
   { layout, block }: Pick<View, "layout" | "block">,
   pages: readonly Page[],
 ): Page | undefined =>
   layout === "custom" ? pages.find((page) => page.block && page.id === block) : undefined;
 
 /** The Custom blocks that a View of this Database can have: those of its Project. */
-export const blocksFor = (pages: readonly Page[], { projectId }: Page): Page[] =>
+const blocksFor = (pages: readonly Page[], { projectId }: Page): Page[] =>
   pages.filter((page) => page.block && page.projectId === projectId);
 
 export function ViewCustom({
@@ -151,3 +153,61 @@ function NothingDraws({ view, change, blocks }: ViewHandle & { blocks: readonly 
     </div>
   );
 }
+
+function DrawCustom(of: ToDraw) {
+  const { page, pages, database, view, change, rows, shown, adding, broken, none } = of;
+  const block = blockOf(view, pages);
+  return (
+    <>
+      {block && broken}
+      <ViewCustom
+        {...shown}
+        view={view}
+        change={change}
+        page={page}
+        database={database}
+        addRow={adding.add}
+        block={block}
+        blocks={blocksFor(pages, page)}
+        // All of them: what a block leaves out is its own to say.
+        rows={rows.fitting}
+      />
+      {block && <NoRows why={none} />}
+    </>
+  );
+}
+
+export const customLayout: Layout = {
+  stands: ({ view, pages }) => ({
+    ...standsByNothing,
+    isLaidOut: blockOf(view, pages) !== undefined,
+  }),
+  through: inARow,
+  settings: ({ page, pages, view, change, router }) => {
+    const blocks = blocksFor(pages, page);
+    const drawing = blockOf(view, pages);
+    return [
+      ...(blocks.length > 0
+        ? [
+            {
+              label: t("blocks.drawnBy"),
+              choices: blocks.map((block) => ({
+                label: pageTitle(block),
+                picked: block.id === view.block,
+                run: () => block.id !== view.block && change({ block: block.id }),
+              })),
+            },
+          ]
+        : []),
+      ...(drawing
+        ? [
+            {
+              label: t("pages.openNamed", { title: pageTitle(drawing) }),
+              run: () => void router.navigate(pageLink(drawing)),
+            },
+          ]
+        : []),
+    ];
+  },
+  Draw: DrawCustom,
+};

@@ -11,6 +11,8 @@ import { PageOfTextContext } from "../pages/linked.ts";
 import { MarkedText } from "../pages/marked-text.tsx";
 import { useOpening } from "../pages/opening-query.ts";
 import { RowIcon } from "../pages/page-icon.tsx";
+import { standsByNothing, type Layout, type ShownRows, type ToDraw } from "./layout.ts";
+import { NoRows } from "./no-rows.tsx";
 import { RowBars } from "./row-bars.tsx";
 import { RowButtons } from "./row-buttons.tsx";
 import { colouredListRow } from "./row-colours.ts";
@@ -18,10 +20,12 @@ import { useFactsAndBars } from "./row-facts.ts";
 import { RowHandle } from "./row-handle.tsx";
 import { RowLink, useWayToRow } from "./row-link.tsx";
 import { RowMenu } from "./row-menu.tsx";
+import { inARow } from "./rows-in-order.ts";
+import { ShowMoreRows } from "./show-more-rows.tsx";
 import { DropLine } from "./use-drag-order.tsx";
 import type { RowOrder } from "./use-row-order.ts";
 import { rowMark } from "./use-staying-row.ts";
-import type { ShownRows } from "./view-frame.tsx";
+import { fewAtOnce } from "./use-view-rows.ts";
 
 export function ViewFeed({
   label,
@@ -132,3 +136,22 @@ function Post({
     </li>
   );
 }
+
+function DrawFeed({ view, rows, shown, broken, none }: ToDraw) {
+  return (
+    <>
+      {broken}
+      <ViewFeed {...shown} />
+      <NoRows why={none} />
+      <ShowMoreRows of={view.id} hidden={rows.hidden} atOnce={rows.atOnce} inLine />
+    </>
+  );
+}
+
+export const feedLayout: Layout = {
+  stands: () => ({ ...standsByNothing, isLaidOut: true }),
+  through: inARow,
+  // Each row has a text of its own to draw.
+  atOnce: fewAtOnce,
+  Draw: DrawFeed,
+};

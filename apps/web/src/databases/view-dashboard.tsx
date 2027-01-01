@@ -3,7 +3,7 @@
 // dashboard has only which ones it shows, in which order and how wide.
 
 import { viewLayouts, type Page, type View, type ViewLayout, type ViewPatch } from "@loom/contract";
-import { layoutName, tilesOf, viewsForTiles } from "@loom/databases";
+import { layoutName, tilesOf, viewsForTiles, type ThisPage } from "@loom/databases";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import { DropdownMenu, DropdownMenuTrigger } from "@loom/ui/components/dropdown-menu";
@@ -17,8 +17,10 @@ import { detectPlatform } from "../keyboard/platform.ts";
 import { pagePlaceLink } from "../shell/links.ts";
 import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import type { OpenDatabase } from "./database-query.ts";
+import { standsByNothing, type Layout, type ToDraw } from "./layout.ts";
 import { LayoutSign } from "./layout-signs.tsx";
 import { useSetupStays } from "./only-to-read.ts";
+import { withoutRows } from "./rows-in-order.ts";
 import { DropLine, inFrontOf, stepped, useDragOrder, useFocusAfter } from "./use-drag-order.tsx";
 import { addView, changeView, patchOf, type ViewHandle } from "./view-changes.ts";
 
@@ -29,6 +31,18 @@ export interface DrawnTile extends ViewHandle {
   name: ReactNode;
   /** For its "…". */
   items: readonly TreeMenuItem[];
+}
+
+/** What a View has of its own as a tile of a dashboard. */
+export interface OnDashboard extends Pick<DrawnTile, "name" | "items"> {
+  /** The dashboard, whose filter counts here too. */
+  view: View;
+  /** The rows that fit that one. */
+  rows: readonly Page[];
+  /** Which those are isn't known yet. */
+  unsure: boolean;
+  /** The Page in whose text the dashboard stands. */
+  page: ThisPage | undefined;
 }
 
 /** These say what they have in half of the width; the others get all of it to begin with. */
@@ -248,3 +262,17 @@ function AddTile({
     </DropdownMenu>
   );
 }
+
+const DrawDashboard = ({ page, database, view, change, narrow, inPage, drawTile }: ToDraw) => (
+  <ViewDashboard
+    {...{ page, setup: database.setup, view, change, narrow, inPage }}
+    draw={drawTile}
+  />
+);
+
+export const dashboardLayout: Layout = {
+  stands: () => standsByNothing,
+  through: withoutRows,
+  hasNoColours: true,
+  Draw: DrawDashboard,
+};

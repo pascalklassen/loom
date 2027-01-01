@@ -146,6 +146,23 @@ export const known = (loaded: Loaded, id = databasePage.id) =>
   (loaded.queryClient as QueryClient).getQueryData(databaseQuery(id).queryKey)!;
 export const valueOf = (loaded: Loaded, row: SampleRow, property: Property) =>
   known(loaded).rows.find(({ page }) => page === row.page.id)?.values[property.id];
+/**
+ * From now on the server refuses each change of a row's values and of its place: at once, or
+ * where it `waits` as soon as the answer is called.
+ */
+export function movesRefused(loaded: Loaded, { waits = false } = {}): () => void {
+  const { promise: asked, resolve: refuse } = Promise.withResolvers<void>();
+  if (!waits) refuse();
+  for (const call of [orpc.database.setValues, orpc.page.move]) {
+    (loaded.queryClient as QueryClient).setMutationDefaults(call.mutationKey(), {
+      mutationFn: async () => {
+        await asked;
+        throw new Error("There's no such row anymore.");
+      },
+    });
+  }
+  return refuse;
+}
 export const table = (canvas: Canvas) => canvas.findByRole("table");
 export const names = (canvas: Canvas) => canvas.findByRole("group", { name: "Properties" });
 export const nameIn = async (canvas: Canvas, name: string) =>

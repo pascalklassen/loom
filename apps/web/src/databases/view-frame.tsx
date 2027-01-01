@@ -300,9 +300,7 @@ export function ViewFrame({
   const {
     rows: listed,
     stayNew,
-    placed,
-    stay,
-    letGo,
+    keep,
     staying,
     typed: typedRows,
   } = useStayingRow(fitting, all, view.id);
@@ -467,9 +465,9 @@ export function ViewFrame({
     nesting,
     lines: groups ? groups.all.map((group) => group.lines) : [lines ?? []],
     isSorted,
-    stay,
+    keep,
   });
-  const order = useRowOrder({ rows, next, sorted: isSorted, placed, across: isGallery, sub });
+  const order = useRowOrder({ rows, next, isSorted, keep, across: isGallery, sub });
   useRowsInOrder({
     view,
     listed,
@@ -489,11 +487,11 @@ export function ViewFrame({
     into: groups?.into ?? columns.into,
     valuesOf,
     isSorted,
-    stay: (id, to, value) => {
+    keep: (id, place) => {
+      const value = groupedBy && place.holds?.values[groupedBy.by.id];
       if (value !== undefined) groups?.hold(id, value);
-      stay(id, to);
+      return keep(id, place);
     },
-    letGo,
     sub: groups ? sub : null,
   });
   /** A column or a group folds open for a new row in it; where one column shows, none is folded. */
@@ -1088,7 +1086,7 @@ export function ViewFrame({
               <ViewTimeline
                 key={view.id}
                 {...shown}
-                {...{ on, until, stay, letGo, staying, narrow }}
+                {...{ on, until, keep, staying, narrow }}
                 viewId={view.id}
                 step={timeline.step}
                 dependencies={dependencies}
@@ -1100,7 +1098,7 @@ export function ViewFrame({
               <ViewCalendar
                 key={view.id}
                 {...shown}
-                {...{ on, stay, letGo, staying, narrow, isSorted }}
+                {...{ on, keep, staying, narrow, isSorted }}
                 step={view.calendar.step}
                 viewId={view.id}
                 // Which day a row is on isn't known while the Formula that gives it waits.

@@ -3,16 +3,7 @@
 // in it, "Looked at beans.jpg in Garden", or of a message, "Looked at beans.jpg". What a search found, or
 // what a call changed, folds open under it.
 
-import {
-  attachmentNameFrom,
-  imageTypeOf,
-  loomToolAsked,
-  pageIdFrom,
-  pageTitle,
-  type LoomToolName,
-  type ToolPage,
-} from "@loom/contract";
-import { titleForCsv } from "@loom/databases";
+import { imageTypeOf, type LoomToolName, type ToolPage } from "@loom/contract";
 import { t } from "@loom/language";
 import { Link } from "@tanstack/react-router";
 import {
@@ -29,7 +20,9 @@ import {
 } from "lucide-react";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { pageLink } from "../shell/links.ts";
+import type { CallSubject } from "./asked-line.ts";
 import { useFold } from "./folds.ts";
+import { subjectOf } from "./loom-call.ts";
 import { ChangedPages, PageChanges, PageSign } from "./page-changes.tsx";
 import type { ToolRow } from "./steps.ts";
 import {
@@ -55,7 +48,7 @@ const settingUp: ToolWords = { icon: Settings2, does: "settingUp" };
 const importing: ToolWords = { icon: FileInput, does: "importing" };
 const trying: ToolWords = { icon: FlaskConical, does: "trying" };
 
-const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
+const wordsFor: { [Name in LoomToolName]: (subject: CallSubject) => ToolWords } = {
   find: ({ words }) => (words === null ? listing : searching),
   find_photos: () => findingPhotos,
   read: ({ file }) => (file && imageTypeOf(file) ? looking : reading),
@@ -69,108 +62,17 @@ const wordsFor: { [Name in LoomToolName]: (asked: Asked) => ToolWords } = {
   try_out: () => trying,
 };
 
-/** The Pages a call that changes some names. An agent may send anything, so what doesn't fit is left out. */
-const askedToChange: {
-  [Name in LoomToolName]?: (input: unknown) => { id: string | null; title?: string }[] | undefined;
-} = {
-  create: (input) =>
-    loomToolAsked("create", input)?.pages.map(({ title }) => ({
-      id: null,
-      title: pageTitle({ title }),
-    })),
-  edit: (input) => loomToolAsked("edit", input)?.edits.map(byAddress),
-  move: (input) => loomToolAsked("move", input)?.moves.map(byAddress),
-  delete: (input) => loomToolAsked("delete", input)?.pages.map((page) => byAddress({ page })),
-  change_database: (input) => {
-    const data = loomToolAsked("change_database", input);
-    return data && [byAddress({ page: data.database })];
-  },
-  import_csv: (input) => {
-    const data = loomToolAsked("import_csv", input);
-    if (!data) return undefined;
-    if (data.database !== undefined) return [byAddress({ page: data.database })];
-    return data.columns
-      ? [
-          {
-            id: null,
-            title: pageTitle({ title: data.title ?? titleForCsv(fileNameOf(data.file)) }),
-          },
-        ]
-      : [];
-  },
-};
-const byAddress = ({ page }: { page: string }) => ({ id: pageIdFrom(page) });
-
-/** A file goes by an address, or by a path as either system writes one. */
-const fileNameOf = (file: string): string =>
-  attachmentNameFrom(file) ?? file.split(/[\\/]/).findLast(Boolean) ?? t("chats.call.aFile");
-
-/** What a call asks for. */
-interface Asked {
-  /** The words to look for. */
-  words: string | null;
-  pages: { id: string | null; title?: string }[];
-  /** The name of the picture or the file in the Page. */
-  file?: string | undefined;
-  /** It only looks at a file that it could bring in. */
-  looks?: boolean;
-  /** How many things it does on a copy, to try them out. */
-  steps?: number | undefined;
-  /** Which part, of the Page or of the file. */
-  part: number;
-}
-
-function askedFor(tool: LoomToolName, input: Record<string, unknown>): Asked {
-  if (tool === "read") {
-    const data = loomToolAsked("read", input);
-    const { page, attachment, part = 1 } = data ?? {};
-    const file =
-      attachment === undefined
-        ? undefined
-        : (attachmentNameFrom(attachment) ?? t("chats.call.aFile"));
-    // One of a message is in no Page.
-    const pages = page === undefined && file !== undefined ? [] : [{ id: pageIdFrom(page ?? "") }];
-    return { words: null, pages, file, part };
-  }
-  if (tool === "find") {
-    const data = loomToolAsked("find", input);
-    const inside = pageIdFrom(data?.in ?? "");
-    return {
-      words: data?.words?.trim() || null,
-      pages: inside === null ? [] : [{ id: inside }],
-      part: 1,
-    };
-  }
-  if (tool === "find_photos") {
-    return { words: loomToolAsked("find_photos", input)?.words ?? null, pages: [], part: 1 };
-  }
-  if (tool === "try_out") {
-    const { steps, database, goOn } = loomToolAsked("try_out", input) ?? {};
-    const count = steps?.length ?? (goOn ? 0 : undefined);
-    // A Page of the copy is none that could be opened.
-    const pages = count === undefined ? [{ id: pageIdFrom(database ?? "") }] : [];
-    return { words: null, pages, steps: count, part: 1 };
-  }
-  const pages = askedToChange[tool]?.(input) ?? [{ id: null }];
-  if (tool === "import_csv") {
-    const data = loomToolAsked("import_csv", input);
-    const file = data ? fileNameOf(data.file) : t("chats.call.aFile");
-    return { words: null, pages, file, looks: data?.columns === undefined, part: 1 };
-  }
-  return { words: null, pages, part: 1 };
-}
-
 /** What a call is about: the words looked for or the file, and the Page, or how many there are. */
 export function LoomToolSubject({
   tool,
-  input,
+  subject,
   before,
   made,
   rowsOf,
   linked = false,
 }: {
   tool: LoomToolName;
-  input: Record<string, unknown>;
+  subject: CallSubject;
   /** What the Page was called then. */
   before?: string | undefined;
   /** The Page a call made, which it couldn't name yet. */
@@ -180,7 +82,7 @@ export function LoomToolSubject({
   /** As the chat's one line, in which the Page's name leads to it and a long name is cut. */
   linked?: boolean;
 }) {
-  const { words, pages, file, looks, steps, part } = askedFor(tool, input);
+  const { words, pages, file, looks, steps, part } = subject;
   const [page] = pages;
   const id = page?.id ?? made ?? null;
   const title = usePageTitle(id, before ?? page?.title) ?? t("chats.call.aPage");
@@ -246,18 +148,18 @@ function cameOf({ result }: ToolRow, tool: LoomToolName) {
 
 /** What the line of a call says, without what is behind it. */
 export function LoomToolSaid({ row, live, tool }: LoomToolLineProps) {
-  const asked = askedFor(tool, row.input);
-  const own = wordsFor[tool](asked);
+  const subject = subjectOf(tool, row.input);
+  const own = wordsFor[tool](subject);
   const { isError, pages, found, inAll, changed } = cameOf(row, tool);
   const isNothingNew =
-    tool === "import_csv" && !asked.looks && row.result && !isError && changed.length === 0;
+    tool === "import_csv" && !subject.looks && row.result && !isError && changed.length === 0;
   return (
     <>
       <StateIcon row={row} icon={own.icon} said live={live} />
       <Said row={row} does={own.does}>
         <LoomToolSubject
           tool={tool}
-          input={row.input}
+          subject={subject}
           before={tool === "find" ? undefined : pages[0]?.title}
           made={tool === "create" || tool === "import_csv" ? pages[0]?.id : undefined}
           rowsOf={sharedBy(pages)}

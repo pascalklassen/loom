@@ -3,33 +3,17 @@
 // sub-items, a row that is dragged goes under the same row as those it is dropped among.
 
 import type { BesidePage, Page } from "@loom/contract";
-import { t } from "@loom/language";
-import { useQueryClient } from "@tanstack/react-query";
-import { use, type KeyboardEvent } from "react";
-import { movePageTo } from "../pages/page-changes.ts";
-import { inView } from "./at-view.ts";
-import { setValue } from "./row-changes.ts";
-import { OnlyToRead } from "./only-to-read.ts";
-import { stepped, useDragOrder, useFocusAfter, type DragOrder } from "./use-drag-order.tsx";
+import { useDragOrder, type DragOrder } from "./use-drag-order.tsx";
+import { upAndDown, useMovingRows, type KeepInSight, type RowMoves } from "./use-moving-rows.ts";
 import type { SubItems } from "./use-sub-items.ts";
 
-export interface RowOrder extends DragOrder {
-  /** How deep the row would stand that is dropped at the line this one has. */
-  depthAt: (id: string) => number;
-  /** Why a row can't go one up or down, or null. */
-  withheld: (id: string, by: 1 | -1) => string | null;
-  step: (id: string, by: 1 | -1) => void;
-  /** For what a row stands in. */
-  onKeyDown: (id: string) => (event: KeyboardEvent) => void;
-}
-
-const after = (beside: string): BesidePage => ({ beside, edge: "after" });
+export interface RowOrder extends RowMoves, DragOrder {}
 
 export function useRowOrder({
   rows,
   next,
-  sorted,
-  placed,
+  isSorted,
+  keep,
   across = false,
   sub = null,
 }: {
@@ -38,113 +22,75 @@ export function useRowOrder({
   /** The one after them, which "Show more" would show. */
   next: string | null;
   /** Whether the View sorts them. */
-  sorted: boolean;
-  /** One of them was put in front of another, or with null last of all there are. */
-  placed: (id: string, before: string | null) => void;
+  isSorted: boolean;
+  keep: KeepInSight;
   /** They stand side by side, as cards do. */
   across?: boolean;
   /** Where the View shows sub-items, a row goes among those that stand under the same one. */
   sub?: SubItems | null;
 }): RowOrder {
-  const queryClient = useQueryClient();
-  const onlyToRead = use(OnlyToRead);
   const ids = rows.map(({ id }) => id);
-  const focusAfter = useFocusAfter(ids);
-  /** Among its siblings, or where it is dropped: then it stands under what the ones there do. */
-  const placeAmong = ({
-    siblingsOf,
-    isWithin,
-    valueBeside,
-    placeOf,
-    by: parent,
-    stay,
-  }: SubItems) => {
-    const nextOf = (id: string) =>
-      ids.slice(ids.indexOf(id)).find((each) => !isWithin(each, id)) ?? next;
-    const put = (id: string, to: BesidePage, value?: string[] | null) => {
-      stay(id, to);
-      if (value === undefined) void movePageTo(queryClient, id, to);
-      else void setValue(queryClient, placeOf(id)!.row, parent, value, to);
-    };
-    return {
-      stays: (id: string, before: string | null) => {
-        const at = before ?? next;
-        if (at !== null && isWithin(at, id)) return true;
-        return at === nextOf(id) && valueBeside(id, at) === undefined;
-      },
-      place: (id: string, before: string | null) => {
-        const at = before ?? next;
-        // Under all that show, by itself: the last of those that stand so is somewhere above.
-        const last = ids.findLast((each) => each !== id && placeOf(each)?.parent === null);
-        const to = at ? { beside: at, edge: "before" as const } : last && after(last);
-        if (to) put(id, to, valueBeside(id, at));
-      },
-      stepOf: (id: string, by: 1 | -1) => {
-        const siblings = siblingsOf(id);
-        const beside = siblings[siblings.indexOf(id) + by];
-        if (beside === undefined) return undefined;
-        return () => put(id, by === 1 ? after(beside) : { beside, edge: "before" });
-      },
-    };
-  };
-  const among = sub && placeAmong(sub);
-  const place = (id: string, before: string | null) => {
-    if (among) return among.place(id, before);
-    placed(id, before ?? next);
-    void movePageTo(
-      queryClient,
-      id,
-      before === null ? { beside: ids.at(-1)!, edge: "after" } : { beside: before, edge: "before" },
-    );
-  };
-  const withheld = (id: string, by: 1 | -1) => {
-    if (sorted) return t("databases.view.sorted");
-    if (among) {
-      if (among.stepOf(id, by)) return null;
-      return t(by === -1 ? "databases.view.firstOnLevel" : "databases.view.lastOnLevel");
-    }
-    if (stepped(ids, id, by) !== undefined) return null;
-    if (by === -1) return t("databases.view.first");
-    return next ? t("databases.view.lastShown") : t("databases.view.last");
-  };
-  const step = (id: string, by: 1 | -1) => {
-    if (withheld(id, by) !== null) return;
-    const line = inView(`[data-row="${id}"]`);
-    const { activeElement } = document;
-    focusAfter(() =>
-      line?.contains(activeElement)
-        ? (activeElement as HTMLElement)
-        : line?.querySelector<HTMLElement>("[data-row-more]"),
-    );
-    drag.glides();
-    if (among) among.stepOf(id, by)!();
-    else place(id, stepped(ids, id, by)!);
+  const { move, focusGoesAlong, onArrow } = useMovingRows({ keep, drawn: ids });
+  /** With `under` it stands there by what it links to. */
+  const put = (id: string, to: BesidePage, under?: string[] | null) => {
+    const row = rows.find((each) => each.id === id);
+    if (!row) return;
+    if (!sub || under === undefined) return move(row, { to });
+    move(row, { to, holds: { values: { [sub.by.id]: under }, about: sub.by } });
   };
   const drag = useDragOrder({
     ids,
     across,
-    withheld: sorted,
-    stays: among?.stays,
+    withheld: isSorted,
     within: sub?.isWithin,
-    place,
+    stays:
+      sub === null
+        ? undefined
+        : (id, before) => {
+            const at = before ?? next;
+            if (at !== null && sub.isWithin(at, id)) return true;
+            const after = ids.slice(ids.indexOf(id)).find((each) => !sub.isWithin(each, id));
+            return at === (after ?? next) && sub.valueBeside(id, at) === undefined;
+          },
+    // Where it is dropped it stands under what the ones there do.
+    place: (id, before) => {
+      const at = before ?? (sub ? next : null);
+      if (at !== null) return put(id, { beside: at, edge: "before" }, sub?.valueBeside(id, at));
+      // Under all that show, by itself: the last of those that stand so is somewhere above.
+      const last = ids.findLast(
+        (each) => each !== id && (!sub || sub.placeOf(each)?.parent === null),
+      );
+      if (last) put(id, { beside: last, edge: "after" }, sub?.valueBeside(id, null));
+    },
+  });
+  const steps = upAndDown({
+    isSorted,
+    besideOf: (id) => sub?.siblingsOf(id) ?? ids,
+    onLevel: sub !== null,
+    hasMore: () => next !== null,
+    go: (id, to) => {
+      focusGoesAlong(id);
+      drag.glides();
+      put(id, to);
+    },
   });
   return {
     ...drag,
+    ...steps,
     depthAt: (id) => {
       const beside = drag.lineAt(id) === "end" ? next : id;
       return (beside !== null && sub?.placeOf(beside)?.depth) || 0;
     },
-    withheld,
-    step,
-    onKeyDown: (id) => (event) => {
-      const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
-      const goes = { ArrowRight: sub?.goUnder, ArrowLeft: sub?.goOut }[event.key];
-      // In a field the keys are the field's.
-      if (onlyToRead || !event.altKey || event.target instanceof HTMLInputElement) return;
-      if (!by && !goes) return;
-      event.preventDefault();
-      if (by) step(id, by);
-      else goes?.(id);
-    },
+    onKeyDown: (id) => (event) =>
+      onArrow(
+        event,
+        (arrow) =>
+          ({
+            ArrowUp: () => steps.step(id, -1),
+            ArrowDown: () => steps.step(id, 1),
+            ArrowLeft: sub ? () => sub.goOut(id) : undefined,
+            ArrowRight: sub ? () => sub.goUnder(id) : undefined,
+          })[arrow],
+      ),
   };
 }

@@ -2,7 +2,7 @@
 // given for it, and the way to it.
 
 import { cn } from "@loom/ui/lib/class-names";
-import { pageTitle, type LinkTarget } from "@loom/contract";
+import { pageIdFrom, pageTitle, type LinkTarget } from "@loom/contract";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useLinked } from "./linked.ts";
@@ -13,6 +13,16 @@ import { usePages } from "./pages-query.ts";
 export function usePageTitle(id: string | null, before?: string): string | null {
   const page = usePages()?.find((each) => each.id === id);
   return page ? pageTitle(page) : (before ?? null);
+}
+
+/** What any Page is called now, by its address; null for one that isn't there. */
+export function usePageTitles(): (address: string) => string | null {
+  const pages = usePages();
+  return (address) => {
+    const id = pageIdFrom(address);
+    const page = pages?.find((each) => each.id === id);
+    return page ? pageTitle(page) : null;
+  };
 }
 
 /** A link in running text, by the words of the one who wrote it; the words alone when there is nothing left to open. */

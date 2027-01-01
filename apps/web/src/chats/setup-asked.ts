@@ -401,6 +401,7 @@ function viewSaid({ titleOf }: Around, asked: View): AskedLine[] {
         ? t("chats.asked.view.noTiles", { view })
         : t("chats.asked.view.tiles", {
             view,
+            count: tiles.length,
             views: tiles
               .map((each) =>
                 each.wide ? t("chats.asked.view.wide", { view: each.view }) : each.view,
@@ -569,6 +570,8 @@ export const setupSaid = (around: Around, asked: Asked): AskedLine[] =>
         ? t("chats.asked.quickNoteUsual")
         : names.length === 0
           ? t("chats.asked.quickNoteTitle")
-          : t("chats.asked.quickNote", { names: listed(names) }),
+          : t("chats.asked.quickNote", {
+              names: listed([t("chats.asked.quickNoteOwnTitle"), ...names]),
+            }),
     repeats: (repeats) => repeats.flatMap((each) => repeatSaid(around, each)),
   });

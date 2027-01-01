@@ -13,6 +13,7 @@ import { CoverSample } from "../pages/cover-strip.tsx";
 import { LookAsked } from "../pages/look-words.tsx";
 import { PickedIcon } from "../pages/page-icon.tsx";
 import { usePageTitles } from "../pages/page-link.tsx";
+import { AskedBox } from "./asked-box.tsx";
 import type { AskedLine } from "./asked-line.ts";
 import { askedOf } from "./loom-call.ts";
 import { LoomToolSubject } from "./loom-tool-line.tsx";
@@ -26,25 +27,23 @@ export function AskedOfPages({
   input: Record<string, unknown>;
 }) {
   const things = askedOf(tool, input, { titleOf: usePageTitles(), today: useToday() });
+  if (things.length === 0) return null;
   const [[first, ...more] = [], ...others] = things;
   if (first && more.length === 0 && others.length === 0 && isSubject(first)) {
     return <Line line={first} />;
   }
   return (
-    <ul
-      aria-label={t("chats.asked.pages")}
-      // It scrolls by itself, so the keyboard has to reach it.
-      tabIndex={0}
-      className="flex max-h-72 flex-col gap-3 overflow-y-auto rounded-lg bg-background px-4 py-3 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      {things.map((lines, at) => (
-        <li key={at} className="flex flex-col gap-2">
-          {lines.map((line, index) => (
-            <Line key={index} line={line} />
-          ))}
-        </li>
-      ))}
-    </ul>
+    <AskedBox label={t("chats.asked.pages")}>
+      <ul className="flex flex-col gap-4">
+        {things.map((lines, at) => (
+          <li key={at} className="flex flex-col gap-2">
+            {lines.map((line, index) => (
+              <Line key={index} line={line} />
+            ))}
+          </li>
+        ))}
+      </ul>
+    </AskedBox>
   );
 }
 const isSubject = (line: AskedLine) => typeof line !== "string" && line.is === "subject";

@@ -87,9 +87,10 @@ export function LoomToolSubject({
   const id = page?.id ?? made ?? null;
   const title = usePageTitle(id, before ?? page?.title) ?? t("chats.call.aPage");
   const home = usePageTitle(rowsOf?.id ?? null, rowsOf?.title);
-  const name = "min-w-0 truncate text-foreground";
   // Cut only where folding the line open shows them whole.
   const whole = "min-w-0 wrap-anywhere text-foreground in-data-folded:truncate";
+  // On a card that asks there is nothing to fold open.
+  const name = linked ? "min-w-0 truncate text-foreground" : whole;
   return (
     <>
       {words !== null && <span className={whole}>{t("common.quoted", { title: words })}</span>}
@@ -99,7 +100,7 @@ export function LoomToolSubject({
         </span>
       )}
       {file !== undefined && (
-        <span title={file} className={linked ? name : whole}>
+        <span title={file} className={name}>
           {file}
         </span>
       )}

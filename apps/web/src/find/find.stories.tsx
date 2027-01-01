@@ -396,7 +396,7 @@ export const InAPlan = meta.story({
     </main>
   ),
   play: async ({ canvas, userEvent, step }) => {
-    const plan = await canvas.findByRole("region", { name: "Plan" });
+    const plan = await canvas.findByRole("group", { name: "Plan" });
     // It scrolls by itself, and starts at its top.
     const cards = plan.closest("section")!.parentElement!;
     await expect(cards.scrollHeight).toBeGreaterThan(cards.clientHeight);

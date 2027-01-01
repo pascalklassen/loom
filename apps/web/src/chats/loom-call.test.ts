@@ -206,7 +206,7 @@ test("how a Database's rows follow each other", () => {
   expect(setup({ waits: { by: "Waits for", starts: "On" }, quickNote: ["Who", "Due"] })).toEqual([
     "Rows wait for those they link to by Waits for",
     "Rows that wait move along by On",
-    "Quick note asks for the title and Who and Due",
+    "Quick note asks for the title, Who and Due",
   ]);
   expect(setup({ waits: { by: "Waits for" } })).toContain("Rows that wait stay where they are");
   expect(
@@ -253,7 +253,7 @@ test("what a Property does by itself", () => {
     "Press: one press sets Finished to the day it is pressed, Again to 7 days after it is pressed, Times to 1 more and Who to nothing",
     "Cost: worked out as [Hours] * 80",
     "Due: reminds the day before at 18:00",
-    "Updated: Loom puts today in it in each new row and when State or Cost changes",
+    "Updated: set to today in each new row and when State or Cost changes",
     "Shop: Claude fills it in: “The shop, by its name”",
   ]);
 });
@@ -285,14 +285,21 @@ test("a step on a copy is said as the tool is that it takes", () => {
   expect(said("try_out", { steps }).slice(1)).toEqual([
     { is: "title", title: "1. Make" },
     title("Test", [`in Page ${jobs}`]),
-    { is: "title", title: "2. Press a Button" },
-    "“Paid” in new Page 1 of the copy",
-    { is: "title", title: "3. Let the days go by" },
-    "until 1 Feb 2027",
+    title("2. Press “Paid”", ["in new Page 1 of the copy"]),
+    { is: "title", title: "3. Let the days go by until 1 Feb 2027" },
     { is: "title", title: "4. Delete" },
     title("new Page 1 of the copy"),
-    { is: "title", title: "5. Look through the Pages" },
-    "“quay”",
-    `in Page ${jobs}`,
+    title("5. Look for “quay”", [`in Page ${jobs}`]),
+  ]);
+});
+
+test("a place that is no Page's address is said as well", () => {
+  const none = { titleOf: () => null, today: undefined };
+  expect(askedOf("find", { in: "project", after: 20 }, none)).toEqual([
+    ["In the Project", "Without the first 20"],
+  ]);
+  expect(askedOf("find", { in: "Jobs" }, none)).toEqual([["In Jobs"]]);
+  expect(askedOf("read", { page: "Jobs" }, none)).toEqual([
+    [expect.objectContaining({ is: "subject" }), "Jobs"],
   ]);
 });

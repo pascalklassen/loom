@@ -297,11 +297,32 @@ export {
   type Each,
   type RepeatedRow,
 } from "./repeats.ts";
+export {
+  isOfItsType,
+  isSetting,
+  neededBySettings,
+  notTaken,
+  sameSetting,
+  settingFields,
+  settingOf,
+  settingsWithout,
+  settingThatFits,
+  settingTrouble,
+  showsSetting,
+  takesSetting,
+  tidySetting,
+  withoutSettings,
+  withSetting,
+  leftOfSetting,
+  type Needed,
+  type SettingField,
+} from "./property-settings.ts";
 export { setupChanges, withSetupEdit } from "./setup-changes.ts";
 export {
   groupsInWords,
   heldInWords,
   layoutName,
+  namesIn,
   setupChangesInWords,
   setupInWords,
   totalInFull,

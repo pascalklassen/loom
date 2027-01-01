@@ -238,6 +238,22 @@ export const NewValueWhileFillingIn = meta.story({
   },
 });
 
+/** A rule gives the row a later day with the new value, so a row that waits for it moved on. */
+export const NewValueAndMovedAlong = meta.story({
+  ...gardenTasks(),
+  play: async ({ canvas, userEvent, loaded }) => {
+    const option = { id: crypto.randomUUID(), position: 9, name: "An hour", deleted: false };
+    (loaded.queryClient as QueryClient).setMutationDefaults(orpc.database.addOption.mutationKey(), {
+      mutationFn: () => Promise.resolve({ changes: [8, 9], option, along: [potatoes!.page.id] }),
+    });
+    await filling(canvas, userEvent, "Size of Sow broad beans");
+    await userEvent.keyboard("An hour{Enter}");
+    const line = await body().findByText("1 row that waits for it moved along.");
+    await waitFor(() => expect(line).toBeVisible());
+    await expect(await value(canvas, "Size of Sow broad beans")).toHaveTextContent("An hour");
+  },
+});
+
 /** Tags: the same list, which stays open for more. Backspace takes the last one out. */
 export const FillingInTags = meta.story({
   ...gardenTasks(),

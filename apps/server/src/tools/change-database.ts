@@ -23,8 +23,6 @@ import {
   optionNamed,
   propertiesOf,
   takesColours,
-  takesFill,
-  takesRules,
   shownType,
   typeName,
 } from "@loom/databases";
@@ -56,9 +54,9 @@ import {
   setsGiven,
   sprintDateNamed,
   todayWhenGiven,
-  onlyFills,
   setupSeen,
   templatesForAgent,
+  notForIt,
 } from "./row-values.ts";
 import { changedForAgent } from "./setup-effects.ts";
 import type { MayChange } from "./known-setup.ts";
@@ -368,33 +366,33 @@ function changeProperty(
           { database: databaseId, all: databases.everyOne(sight.seeing(), databaseId) },
           id,
         ).formula;
-  if (asked && told.property(id).type !== "button") {
-    throw new ToolRefusal("`sets` is for a Button.");
-  }
+  const typed = told.property(id);
+  const given = {
+    sets: asked,
+    todayWhen: setToToday ?? undefined,
+    rules: askedRules,
+    fill: filledByClaude ?? undefined,
+  };
+  const odd = notForIt(typed, { ...given, prefix: settings.prefix }, typed.type);
+  if (odd) throw new ToolRefusal(`${odd}.`);
   const beside = propertiesOf(pages.setup(databaseId));
   const sets = asked && setsGiven(asked, beside, { sight, today: today() });
   const todayWhen = setToToday && (todayWhenGiven(setToToday, beside, id) ?? never);
-  const typed = told.property(id);
-  if (settings.prefix !== undefined && typed.type !== "id") {
-    throw new ToolRefusal("`prefix` is for an ID.");
-  }
-  if (askedRules && !takesRules(typed)) {
-    throw new ToolRefusal("`rules` are for a Status, a Choice or a Checkbox.");
-  }
   const rules = askedRules && rulesGiven(askedRules, typed, beside, { sight, today: today() });
-  if (filledByClaude != null && !takesFill(typed)) throw new ToolRefusal(`${onlyFills}.`);
   const fill = filledByClaude == null ? filledByClaude : { ask: filledByClaude };
   told.run(() => {
     const kept = { linksTo: to, sprints, ...settings, formula, sets, todayWhen, rules, fill };
     changeSettings(pages, databaseId, id, kept);
     const now = databases.gives(databaseId, pages.setup(databaseId)).properties;
-    const gives = shownType(now.find((each) => each.id === id)!);
+    const { look, decimals, bar } = settings;
+    const shown = {
+      look: look ?? undefined,
+      decimals: decimals ?? undefined,
+      bar: bar ?? undefined,
+    };
     // Another kind of value would never show it.
-    if ((settings.look || settings.decimals != null || settings.bar) && gives !== "number") {
-      throw new ToolRefusal(
-        "`look`, `decimals` and `bar` are for a Number, or a Formula that gives one.",
-      );
-    }
+    const unseen = notForIt(typed, shown, shownType(now.find((each) => each.id === id)!));
+    if (unseen) throw new ToolRefusal(`${unseen}.`);
   });
   for (const each of choices) changeOption(told, id, each);
 }

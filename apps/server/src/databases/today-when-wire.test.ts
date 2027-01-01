@@ -163,3 +163,24 @@ test("it is skipped while what it follows is in the Trash, and an old Version br
   await client.page.restore({ pageId: databaseId, versionId: old.id, emptying: {} });
   await vi.waitFor(() => expect(when()).toMatchObject({ made: false, changed: [ids.balance] }));
 });
+
+test("a Date that goes by one in the Trash can still get another type", async () => {
+  const { databaseId, window, ids, set, make, fill, add } = await accounts();
+  const { client } = loom;
+  const rate = await add("Rate", "number");
+  await set({ made: true, changed: [rate.id] });
+  await client.database.removeProperty({ databaseId, propertyId: rate.id });
+  const { id: row } = await make();
+  await fill(row, { [ids.updated]: "2026-01-02" });
+  const asked = { databaseId, propertyId: ids.updated, type: "number" } as const;
+  expect((await client.database.changeType({ ...asked, emptying: 0 })).asks).toMatchObject({
+    misfits: 1,
+  });
+  const { changes } = await client.database.changeType({ ...asked, emptying: 1 });
+  const now = () => window.setup!.properties.find(({ id }) => id === ids.updated)!;
+  await vi.waitFor(() => expect(now()).toMatchObject({ type: "number" }));
+  await client.database.takeBack({ changes });
+  await vi.waitFor(() =>
+    expect(now()).toMatchObject({ type: "date", todayWhen: { made: true, changed: [rate.id] } }),
+  );
+});

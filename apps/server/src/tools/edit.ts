@@ -18,7 +18,7 @@ import { oneCalled, propertiesOf, sameValue } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
-import type { TogetherPages } from "../pages/pages.ts";
+import type { GivingPages } from "../pages/pages.ts";
 import { asContent, linkToPage, neverToTest } from "./content.ts";
 import { coverForAgent, coverFrom, coversBrought, type ReadyCover } from "./cover.ts";
 import { iconIn } from "./icon.ts";
@@ -36,9 +36,10 @@ import {
   valuesInLine,
 } from "./row-values.ts";
 import {
+  alongTold,
   answered,
   asTitle,
-  inOneGo,
+  givenInOneGo,
   named,
   part,
   refuseUnseenLinks,
@@ -91,8 +92,8 @@ export function editTool(tools: SessionTools): AgentTool {
       }));
       refuseUnread(tools, edits);
       const before = new Map<string, Node>();
-      const { done, along } = inOneGo(tools, (pages) => {
-        const all = edits.map((asked, index): Done => {
+      const { did: done, along } = givenInOneGo(tools, (pages) => {
+        return edits.map((asked, index): Done => {
           const page = part(`Page ${index + 1} of these`, () => sight.pageToChange(asked.page));
           return part(named(page), () => {
             if (!before.has(page.id)) before.set(page.id, tools.pages.read(page.id));
@@ -103,7 +104,6 @@ export function editTool(tools: SessionTools): AgentTool {
             return { page: now, change, ...(about.length > 0 ? { about: about.join("") } : {}) };
           });
         });
-        return { done: all, along: pages.moveAlong() };
       });
       wroteOn([...before.keys()]);
       await rememberLines(tools, before);
@@ -112,15 +112,6 @@ export function editTool(tools: SessionTools): AgentTool {
       return answered(did, done, sight.pages());
     },
   });
-}
-
-/** That rows which wait for what was changed moved on by themselves; "" where none did. */
-function alongTold({ sight }: SessionTools, along: readonly string[]): string {
-  if (along.length === 0) return "";
-  const seen = sight.pages().filter(({ id }) => along.includes(id));
-  const which = seen.map((page) => linkToPage(page)).join(", ");
-  const rows = along.length === 1 ? "1 row that waits" : `${along.length} rows that wait`;
-  return ` Loom moved ${rows} for these to later days, so that none begins too early${which && `: ${asContent(which)}`}`;
 }
 
 /**
@@ -180,7 +171,7 @@ function refuseUnread({ sight, known, databases }: SessionTools, edits: readonly
 
 function edit(
   tools: SessionTools,
-  pages: TogetherPages,
+  pages: GivingPages,
   page: Page,
   { title: given, icon: givenIcon, cover: givenCover, style, values = {}, passages = [] }: Asked,
 ): { change: Edited; title: string; days: string } {

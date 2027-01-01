@@ -1756,6 +1756,8 @@ export const de = {
       pressed: "Gesetzt: {{sets}}.",
       movedAlong_one: "{{count}} Zeile, die darauf wartet, ist mitgerückt.",
       movedAlong_other: "{{count}} Zeilen, die darauf warten, sind mitgerückt.",
+      waitingMoved_one: "{{count}} Zeile, die auf andere wartet, ist mitgerückt.",
+      waitingMoved_other: "{{count}} Zeilen, die auf andere warten, sind mitgerückt.",
       renamed: "{{name}} ist als {{now}} zurück",
       renamedWhy: "Den Namen hat inzwischen etwas anderes.",
       otherSide: "{{database}} zeigt jetzt „{{property}}“.",
@@ -5091,6 +5093,7 @@ export const de = {
     history: {
       movedTo: "Nach {{status}} verschoben",
       movedBack: "Zurück nach {{status}} verschoben",
+      movedAlong: "Mitgerückt mit einer Zeile, auf die sie wartet",
       plannedAgain: "Neu geplant von „{{template}}“",
       changedAs: "Geändert wie die Vorlage „{{template}}“",
       madeBy: "Erstellt von der Vorlage „{{template}}“",

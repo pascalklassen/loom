@@ -118,6 +118,7 @@ import {
   refuseTakenDay,
 } from "../daily-notes/daily-table.ts";
 import type { Database, WriteTransaction } from "../db/database.ts";
+import { forThePerson } from "../settings/for-the-person.ts";
 import {
   changeSetup,
   everyDatabase,
@@ -380,13 +381,20 @@ type RowValuesGiven = Readonly<Record<string, StoredValue | null>>;
 
 /** How rows get values as part of a change; the other side of a link goes to the rows it is kept in. */
 interface Giving {
+  /** What was given so far. */
+  given: Saved[];
   /** Whether it is another value than before. */
   setValue: (pageId: string, propertyId: string, value: StoredValue | null) => boolean;
   /** With what follows from them. */
   giveValues: (pageId: string, values: RowValuesGiven) => Record<string, StoredValue | null>;
+  /**
+   * Has the rows that wait for those that were given another end so far begin after that,
+   * where their Database wants it. Once, after all that is given. Answers with their ids.
+   */
+  settle: () => string[];
 }
 
-/** The changes to Pages that are made together, by one author (`Pages.together`). */
+/** The changes to Pages that are made together, by one author (`Pages.together`, `Pages.give`). */
 export interface TogetherPages {
   /** Makes a Page, and says which Template it was made from, if it was. */
   create(page: NewPage): Page & { from?: Page };
@@ -398,21 +406,6 @@ export interface TogetherPages {
   setStyle(pageId: string, change: StylePart): void;
   /** Moves a Page; a row takes along what fits its new Database. Answers with the names of the Properties whose values stay behind. */
   move(pageId: string, to: PageTarget): string[];
-  /** Has a row hold this for a Property; nothing changes when it does already. */
-  setValue(pageId: string, propertyId: string, value: StoredValue | null): void;
-  /**
-   * Has a row hold what someone gives it, and what its rules and the Dates that go by one of
-   * these make of it. Answers with that.
-   */
-  giveValues(
-    pageId: string,
-    values: Readonly<Record<string, StoredValue | null>>,
-  ): Record<string, StoredValue | null>;
-  /**
-   * Has the rows that wait for those that got another end so far begin after that, where
-   * their Database wants it. Called once, after all that is given. Answers with their ids.
-   */
-  moveAlong(): string[];
   /** Changes one setting of a Database, and with it what its rows hold where that has to follow. */
   setUp(databaseId: string, change: SetupChange): SetupEdit;
   /** How a Database is set up by now. */
@@ -431,10 +424,37 @@ export interface TogetherPages {
    * alone in each.
    */
   takeBack(ours: Ours): Map<string, LeftAlone[]>;
-  /** The ids of the single changes made so far. */
-  changes(): number[];
   /** How many times a row's value was changed so far; a Template is no row. */
   rowsChanged(): number;
+}
+
+/** Changes that bring values as they are: nothing follows from them. */
+export interface BringingPages extends TogetherPages {
+  /** Has a row hold this for a Property; nothing changes when it does already. */
+  setValue(pageId: string, propertyId: string, value: StoredValue | null): void;
+  /** The ids of the single changes made so far. */
+  changes(): number[];
+}
+
+/** Changes in which someone gives rows values. All that was changed is known once they end (`Gave`). */
+export interface GivingPages extends TogetherPages {
+  /**
+   * Has a row hold what someone gives it, and what its rules and the Dates that go by one of
+   * these make of it. Answers with that.
+   */
+  giveValues(
+    pageId: string,
+    values: Readonly<Record<string, StoredValue | null>>,
+  ): Record<string, StoredValue | null>;
+}
+
+/** What an act did in which rows were given values. */
+export interface Gave<T> {
+  did: T;
+  /** The ids of its single changes. */
+  changes: number[];
+  /** The rows that moved on because they wait for those that were given something. */
+  along: string[];
 }
 
 /**
@@ -671,14 +691,16 @@ export class Pages {
 
   #create({ under, ...page }: NewPage & { under?: string | undefined }, by: ChangedBy): Page {
     return this.#change((change, _tx, make) => {
+      const giving = this.#giving(change, by);
       const position = under === undefined ? undefined : this.#positionUnder(under, page);
       const made = this.#start(
         make,
         position == null ? page : { ...page, position },
         this.#templateFor(page),
         by,
-        this.#giving(change, by).giveValues,
+        giving.giveValues,
       );
+      giving.settle();
       if (under === undefined || position !== null) return made;
       // No number is left between the two, so all of them are counted anew.
       change(made.id, { type: "moved", to: { beside: under, edge: "after" } }, by);
@@ -957,12 +979,14 @@ export class Pages {
       if (row.parent_id !== null && row.parent_id === template.parentId) {
         const held = valuesOf(this.#db, pageId);
         const around = setupOf(this.#db, row.parent_id);
+        const { given, settle } = this.#giving(change, by);
         for (const property of around ? propertiesOf(around) : []) {
           const value = this.#along(property, property, copied[property.id] ?? null);
           if (value === null || held[property.id] !== undefined) continue;
           if (isTakenDay(this.#db, page, property.id, value)) continue;
-          change(pageId, { type: "value", property: property.id, value }, by);
+          given.push(change(pageId, { type: "value", property: property.id, value }, by));
         }
+        settle();
         const title =
           row.title.trim() === "" && !page.template
             ? this.titlesFrom(template)?.(valuesOf(this.#db, pageId))
@@ -974,11 +998,34 @@ export class Pages {
     });
   }
 
-  /** Makes several changes, to one Page or many: all of them, or none when `work` throws. */
-  together<T>(by: ChangedBy, work: (pages: TogetherPages) => T): T {
+  /**
+   * Makes several changes, to one Page or many: all of them, or none when `work` throws. What
+   * rows hold is brought as it is, as by an import, a Repeat, an Undo or a Version: no other
+   * row moves along with it (docs/adr/0022).
+   */
+  together<T>(by: ChangedBy, work: (pages: BringingPages) => T): T {
+    return this.#act(by, (pages) => work(pages));
+  }
+
+  /**
+   * The same where someone gives rows values. Once `work` is done, the rows that wait for
+   * those move along with them, as part of the act.
+   */
+  give<T>(by: ChangedBy, work: (pages: GivingPages) => T): Gave<T> {
+    return this.#act(by, (pages, settle) => {
+      const did = work(pages);
+      const along = settle();
+      return { did, changes: pages.changes(), along };
+    });
+  }
+
+  #act<T>(
+    by: ChangedBy,
+    work: (pages: BringingPages & GivingPages, settle: Giving["settle"]) => T,
+  ): T {
     return this.#change((change, _tx, make, made) => {
-      const { setValue, giveValues } = this.#giving(change, by);
-      return work({
+      const { setValue, giveValues, settle } = this.#giving(change, by);
+      const pages: BringingPages & GivingPages = {
         create: (page) => {
           const template = this.#templateFor(page);
           return {
@@ -999,11 +1046,6 @@ export class Pages {
         move: (pageId, to) => this.#moveRow(pageId, to, (id, edit) => change(id, edit, by)),
         setValue: (pageId, property, value) => void setValue(pageId, property, value),
         giveValues,
-        moveAlong: () => {
-          const along = [...this.#movedAlong(made)];
-          for (const [pageId, values] of along) giveValues(pageId, values);
-          return along.map(([pageId]) => pageId);
-        },
         setUp: (databaseId, setting) => {
           const set = () => change(databaseId, setting, by).change.edit as SetupEdit;
           if (setting.of === "property" && setting.field === "deleted") {
@@ -1044,13 +1086,16 @@ export class Pages {
             ({ page, change: { edit }, away }) =>
               edit.type === "value" && !away && !isTemplate(page),
           ).length,
-      });
+      };
+      return work(pages, settle);
     });
   }
 
   /** Has rows hold values as part of a change. */
   #giving(change: Changing, by: ChangedBy): Giving {
+    const given: Saved[] = [];
     const giving: Giving = {
+      given,
       setValue: (pageId, property, value) => {
         const page = fromRow(this.#row(pageId));
         const mirror = propertyOf(this.#db, property);
@@ -1062,7 +1107,7 @@ export class Pages {
         const before = valueOf(this.#db, pageId, property);
         const held = this.#valueFor(page, property, value, before);
         if (sameValue(held, before)) return false;
-        change(pageId, { type: "value", property, value: held }, by);
+        given.push(change(pageId, { type: "value", property, value: held }, by));
         return true;
       },
       giveValues: (pageId, values) => {
@@ -1079,8 +1124,22 @@ export class Pages {
         }
         return follows;
       },
+      settle: () => {
+        const along = [...this.#movedAlong(given)];
+        const { giveValues } = this.#giving(change, this.#alongWith(by));
+        for (const [pageId, values] of along) giveValues(pageId, values);
+        return along.map(([pageId]) => pageId);
+      },
     };
     return giving;
+  }
+
+  /** What Loom says it did to the one row isn't what it did to those that move along with it. */
+  #alongWith(by: ChangedBy): ChangedBy {
+    const { reason } = by;
+    if (reason?.type !== "did") return by;
+    const what = forThePerson(this.#db, () => t("server.history.movedAlong"));
+    return { ...by, reason: { ...reason, what } };
   }
 
   /**
@@ -1130,8 +1189,8 @@ export class Pages {
   }
 
   /** The new days of the rows that wait for some of those that were changed, by their ids. */
-  #movedAlong(made: readonly Saved[]): Map<string, GivenValues> {
-    const changed = made.flatMap(({ page, change: { edit }, away }) =>
+  #movedAlong(given: readonly Saved[]): Map<string, GivenValues> {
+    const changed = given.flatMap(({ page, change: { edit }, away }) =>
       edit.type === "value" && !away && !isTemplate(page) ? [{ page, edit }] : [],
     );
     const all = new Map<string, GivenValues>();
@@ -1148,11 +1207,11 @@ export class Pages {
         return known.get(id)!;
       };
       /** What each held before the first change of it. */
-      const given = new Map<string, RowValues>();
+      const heldBefore = new Map<string, RowValues>();
       for (const { page, edit } of dated.toReversed()) {
-        const { [edit.property]: _now, ...others } = given.get(page.id) ?? held(page.id);
+        const { [edit.property]: _now, ...others } = heldBefore.get(page.id) ?? held(page.id);
         const before = edit.before ?? null;
-        given.set(page.id, before === null ? others : { ...others, [edit.property]: before });
+        heldBefore.set(page.id, before === null ? others : { ...others, [edit.property]: before });
       }
       const rows = rowsHolding(this.#db, databaseId!, waits.by.id).filter((row) => !row.isTemplate);
       const links = new Map(rows.map(({ page, value }) => [page, { [waits.by.id]: value ?? [] }]));
@@ -1162,7 +1221,7 @@ export class Pages {
         (id) => links.get(id)!,
       );
       const along = movedAlong(waits.moves, {
-        given,
+        given: heldBefore,
         waiting,
         valuesOf: held,
         isDone: (id) => isDone(setup, held(id)),

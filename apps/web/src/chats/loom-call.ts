@@ -1,0 +1,456 @@
+// A call of one of Loom's own tools, before it is carried out: the question whether it may,
+// which Pages it is about, and all that it asks for. The card that asks the person and the
+// call's line in the chat both go by this.
+
+import {
+  attachmentNameFrom,
+  imageTypeOf,
+  loomToolAsked,
+  loomToolInputs,
+  pageIdFrom,
+  pageTitle,
+  type LoomToolInput,
+  type LoomToolName,
+  type photoColours,
+} from "@loom/contract";
+import { dayInWords, testInWords, titleForCsv } from "@loom/databases";
+import { inPercent, listed, t } from "@loom/language";
+import { askedLook } from "../pages/look-words.tsx";
+import { capitalized } from "../words.ts";
+import { saidOf, unsaid, type AskedLine, type CallSubject, type Says } from "./asked-line.ts";
+import {
+  givenInWords,
+  lookOf,
+  newInWords,
+  newSaid,
+  setupSaid,
+  startsFrom,
+  titleIn,
+  type Around,
+} from "./setup-asked.ts";
+
+type Input = Record<string, unknown>;
+
+/** The question over the card. */
+export function askingAbout(tool: LoomToolName, input: Input): string {
+  if (tool === "find") return t("chats.asks.find");
+  if (tool === "find_photos") return t("chats.asks.findPhotos");
+  if (tool === "read") {
+    const { attachment } = input;
+    if (typeof attachment !== "string") return t("chats.asks.readPage");
+    const isPicture = imageTypeOf(attachmentNameFrom(attachment) ?? "") !== null;
+    return t(isPicture ? "chats.asks.lookAt" : "chats.asks.readFile");
+  }
+  if (tool === "change_database") return t("chats.asks.setUp");
+  if (tool === "try_out") {
+    return t(input["steps"] ? "chats.asks.tryCopy" : "chats.asks.tryDatabase");
+  }
+  if (tool === "import_csv") {
+    return t(Array.isArray(input["columns"]) ? "chats.asks.importFile" : "chats.asks.readFile");
+  }
+  const [pages] = Object.values(input);
+  return t(`chats.asks.${tool}`, {
+    count: Array.isArray(pages) && pages.length > 1 ? pages.length : 1,
+  });
+}
+
+// -- what it is about
+
+/** The Pages a call that changes some names. An agent may send anything, so what doesn't fit is left out. */
+const askedToChange: {
+  [Name in LoomToolName]?: (input: unknown) => CallSubject["pages"] | undefined;
+} = {
+  create: (input) =>
+    loomToolAsked("create", input)?.pages.map(({ title }) => ({
+      id: null,
+      title: pageTitle({ title }),
+    })),
+  edit: (input) => loomToolAsked("edit", input)?.edits.map(byAddress),
+  move: (input) => loomToolAsked("move", input)?.moves.map(byAddress),
+  delete: (input) => loomToolAsked("delete", input)?.pages.map((page) => byAddress({ page })),
+  change_database: (input) => {
+    const data = loomToolAsked("change_database", input);
+    return data && [byAddress({ page: data.database })];
+  },
+  import_csv: (input) => {
+    const data = loomToolAsked("import_csv", input);
+    if (!data) return undefined;
+    if (data.database !== undefined) return [byAddress({ page: data.database })];
+    return data.columns
+      ? [
+          {
+            id: null,
+            title: pageTitle({ title: data.title ?? titleForCsv(fileNameOf(data.file)) }),
+          },
+        ]
+      : [];
+  },
+};
+const byAddress = ({ page }: { page: string }) => ({ id: pageIdFrom(page) });
+
+/** A file goes by an address, or by a path as either system writes one. */
+const fileNameOf = (file: string): string =>
+  attachmentNameFrom(file) ?? file.split(/[\\/]/).findLast(Boolean) ?? t("chats.call.aFile");
+
+export function subjectOf(tool: LoomToolName, input: Input): CallSubject {
+  if (tool === "read") {
+    const data = loomToolAsked("read", input);
+    const { page, attachment, part = 1 } = data ?? {};
+    const file =
+      attachment === undefined
+        ? undefined
+        : (attachmentNameFrom(attachment) ?? t("chats.call.aFile"));
+    // One of a message is in no Page.
+    const pages = page === undefined && file !== undefined ? [] : [{ id: pageIdFrom(page ?? "") }];
+    return { words: null, pages, file, part };
+  }
+  if (tool === "find") {
+    const data = loomToolAsked("find", input);
+    const inside = pageIdFrom(data?.in ?? "");
+    return {
+      words: data?.words?.trim() || null,
+      pages: inside === null ? [] : [{ id: inside }],
+      part: 1,
+    };
+  }
+  if (tool === "find_photos") {
+    return { words: loomToolAsked("find_photos", input)?.words ?? null, pages: [], part: 1 };
+  }
+  if (tool === "try_out") {
+    const { steps, database, goOn } = loomToolAsked("try_out", input) ?? {};
+    const count = steps?.length ?? (goOn ? 0 : undefined);
+    // A Page of the copy is none that could be opened.
+    const pages = count === undefined ? [{ id: pageIdFrom(database ?? "") }] : [];
+    return { words: null, pages, steps: count, part: 1 };
+  }
+  const pages = askedToChange[tool]?.(input) ?? [{ id: null }];
+  if (tool === "import_csv") {
+    const data = loomToolAsked("import_csv", input);
+    const file = data ? fileNameOf(data.file) : t("chats.call.aFile");
+    return { words: null, pages, file, looks: data?.columns === undefined, part: 1 };
+  }
+  return { words: null, pages, part: 1 };
+}
+
+// -- all that it asks for
+
+/**
+ * All that a call asks for, the lines for each thing it is about: nobody should allow what
+ * they can't see. What this Loom has no words for, as in a call of a newer one, or in one
+ * that will be refused, stands as it was given.
+ */
+export function askedOf(tool: LoomToolName, input: Input, around: Around): AskedLine[][] {
+  const subject: AskedLine = { is: "subject", tool, subject: subjectOf(tool, input) };
+  const things = thingsOf(tool, input, around);
+  if (!things) {
+    return [[subject, ...Object.entries(input).map(([field, value]) => unsaid(field, value))]];
+  }
+  const [first = [], ...others] = things;
+  const all = standsForItself.has(tool) ? things : [[subject, ...first], ...others];
+  return [...all, notKnown(tool, input)].filter((lines) => lines.length > 0);
+}
+/** The others have a subject over their lines. */
+const standsForItself: ReadonlySet<LoomToolName> = new Set([
+  "create",
+  "edit",
+  "move",
+  "delete",
+  "change_database",
+]);
+
+/** What `loomToolAsked` leaves out of a call. */
+const notKnown = (tool: LoomToolName, input: Input): AskedLine[] =>
+  (loomToolInputs[tool].safeParse(input).error?.issues ?? []).flatMap((issue) => {
+    if (issue.code !== "unrecognized_keys") return [];
+    const holder = issue.path.reduce<unknown>(
+      (at, key) => (at as Record<PropertyKey, unknown>)[key],
+      input,
+    );
+    return issue.keys.map((key) => unsaid([...issue.path, key].join("."), (holder as Input)[key]));
+  });
+
+/** Null for a call that doesn't fit. */
+function thingsOf(tool: LoomToolName, input: Input, around: Around): AskedLine[][] | null {
+  const read = <Name extends LoomToolName>(name: Name) => loomToolAsked(name, input);
+  const one = <Name extends LoomToolName>(name: Name, says: Says<LoomToolInput<Name>>) => {
+    const asked = read(name);
+    return asked ? [saidOf<LoomToolInput<Name>>(asked, says)] : null;
+  };
+  switch (tool) {
+    case "create":
+      return read("create")?.pages.map((each) => madeSaid(around, each)) ?? null;
+    case "edit":
+      return read("edit")?.edits.map((each) => editSaid(around, each)) ?? null;
+    case "move":
+      return (
+        read("move")?.moves.map(({ page, in: inside, before, after }) => [
+          titled(page, around, [
+            ...(inside === undefined ? [] : [placeIn("into", inside, around)]),
+            ...(before === undefined ? [] : [placeIn("before", before, around)]),
+            ...(after === undefined ? [] : [placeIn("after", after, around)]),
+          ]),
+        ]) ?? null
+      );
+    case "delete":
+      return read("delete")?.pages.map((page) => [titled(page, around)]) ?? null;
+    case "change_database": {
+      const asked = read("change_database");
+      return asked ? [[titled(asked.database, around), ...setupSaid(around, asked)]] : null;
+    }
+    case "import_csv":
+      return one("import_csv", importSays(around));
+    case "find":
+      return one("find", findSays(around));
+    case "find_photos":
+      return one("find_photos", {
+        words: inSubject,
+        color: (color) =>
+          t("chats.asked.photosIn", {
+            color: color.startsWith("#")
+              ? color
+              : t(`chats.asked.photoColors.${color as NamedColour}`),
+          }),
+        page: (number) => t("chats.asked.photosPage", { number }),
+      });
+    case "read":
+      return one("read", {
+        page: inSubject,
+        // The subject has the name in its address.
+        attachment: (address) => (attachmentNameFrom(address) === null ? address : []),
+        part: inSubject,
+        look: () => t("chats.asked.asPictures"),
+      });
+    case "try_out": {
+      const asked = read("try_out");
+      if (!asked) return null;
+      const { steps = [] } = asked;
+      return [
+        saidOf<typeof asked>(asked, trySays(around)),
+        ...steps.map((step, at) => stepSaid(around, step, at + 1)),
+      ];
+    }
+  }
+}
+/** The subject has it. */
+const inSubject = () => [];
+type NamedColour = (typeof photoColours)[number];
+
+const titled = (
+  address: string,
+  { titleOf }: Around,
+  where: readonly string[] = [],
+): AskedLine => ({
+  is: "title",
+  title: titleOf(address) ?? capitalized(t("chats.asked.notThere")),
+  where,
+});
+
+/** A place as Claude names it: a Page by its address, or in words. */
+function placeIn(
+  word: "in" | "into" | "before" | "after",
+  place: string,
+  { titleOf }: Around,
+): string {
+  const title = titleOf(place);
+  return title === null && (word === "in" || word === "into") && isOwnPlace(place)
+    ? t(`chats.asked.${word}${places[place]}`)
+    : t(`chats.asked.${word}`, { place: title ?? place });
+}
+const places = { project: "Project", workspace: "Workspace" } as const;
+const isOwnPlace = (place: string): place is keyof typeof places => Object.hasOwn(places, place);
+
+// -- Pages
+
+type Made = LoomToolInput<"create">["pages"][number];
+type Edit = LoomToolInput<"edit">["edits"][number];
+
+const madeSaid = (around: Around, asked: Made): AskedLine[] =>
+  saidOf<Made>(asked, {
+    title: (title, { icon, in: place }) => ({
+      is: "title",
+      title: pageTitle({ title }),
+      icon,
+      where: place === undefined ? [] : [placeIn("in", place, around)],
+    }),
+    icon: () => [],
+    in: () => [],
+    block: () => t("blocks.aBlock"),
+    template: () => t("chats.changed.aTemplate"),
+    from: (from) => startsFrom(from, "from", around),
+    cover: coverSaid,
+    style: (style) => ({ is: "look", look: askedLook(style) }),
+    database: (database) => [
+      t("chats.asked.aDatabase"),
+      ...saidOf<typeof database>(database, {
+        properties: (properties) => properties.flatMap((each) => newSaid(around, each)),
+        dueDate: (property) => t("chats.asked.dueDate", { property }),
+      }),
+    ],
+    values: (values) => valuesSaid(around, values),
+    text: (text) => ({ is: "text", text }),
+  });
+
+const editSaid = (around: Around, asked: Edit): AskedLine[] =>
+  saidOf<Edit>(asked, {
+    page: (page) => titled(page, around),
+    title: (title) => t("chats.asked.newTitle", { title }),
+    icon: (icon) => (icon === null ? t("chats.asked.withoutIcon") : { is: "icon", icon }),
+    cover: (cover) => (cover === null ? t("chats.asked.withoutCover") : coverSaid(cover)),
+    style: (style) =>
+      style === null ? t("chats.asked.withoutStyle") : { is: "look", look: askedLook(style) },
+    values: (values) => valuesSaid(around, values),
+    passages: (passages) =>
+      passages.map(({ old, new: words }) => ({ is: "passage", old, new: words })),
+  });
+
+/** A row's values as Claude gives them, by Property. */
+const valuesSaid = (around: Around, values: NonNullable<Edit["values"]>): string[] =>
+  Object.entries(values).map(([property, value]) => `${property}: ${givenInWords(value, around)}`);
+
+/** A cover's gradient as it will look; a picture by its name, as it may not be in Loom yet. */
+function coverSaid(cover: NonNullable<Edit["cover"]>): AskedLine[] {
+  const { picture, photo, gradient } = cover;
+  const isMoved = picture === undefined && photo === undefined && gradient === undefined;
+  return [
+    ...(isMoved ? [t("chats.asked.coverMoved")] : []),
+    ...saidOf<typeof cover>(cover, {
+      picture: (from) => `${t("chats.asked.cover")} ${attachmentNameFrom(from) ?? from}`,
+      photo: (number) => ({ is: "photo", photo: number }),
+      gradient: (colours, { angle = 135 }) => ({ is: "gradient", colours, angle }),
+      angle: (angle) => (gradient ? [] : t("chats.asked.coverAngle", { angle })),
+      height: (height) => t(`chats.asked.coverHeight.${height}`),
+      at: (at) => t("chats.asked.coverAt", { percent: inPercent(at / 100) }),
+    }),
+  ];
+}
+
+// -- looking
+
+type Where = NonNullable<LoomToolInput<"find">["where"]>[number];
+
+const findSays = (around: Around): Says<LoomToolInput<"find">> => ({
+  words: inSubject,
+  in: inSubject,
+  where: (conditions) =>
+    t("chats.asked.findWhere", {
+      conditions: conditions
+        .flatMap((condition) => whereInWords(around, condition))
+        .join(t("databases.holds.and")),
+    }),
+  after: (count) => t("chats.asked.findAfter", { count }),
+});
+
+/** "State is Done", "Due is 2026-12-28 or more", a text for each. */
+function whereInWords(around: Around, asked: Where): string[] {
+  const { property } = asked;
+  const tested = (test: "is" | "not" | "empty" | "filled", value?: string) =>
+    [property, testInWords(test), value].filter(Boolean).join(" ");
+  const said = saidOf<Where>(asked, {
+    property: () => [],
+    is: (is) => (is === null ? tested("empty") : tested("is", givenInWords(is, around))),
+    not: (not) => (not === null ? tested("filled") : tested("not", givenInWords(not, around))),
+    from: (from) => t("chats.asked.fromOn", { property, value: givenInWords(from, around) }),
+    to: (to) => t("chats.asked.upTo", { property, value: givenInWords(to, around) }),
+  }) as string[];
+  return said.length > 0 ? said : [property];
+}
+
+// -- a file, and a copy
+
+type Import = LoomToolInput<"import_csv">;
+
+const importSays = (around: Around): Says<Import> => ({
+  // The subject has only its name.
+  file: (file) => (attachmentNameFrom(file) !== null || fileNameOf(file) === file ? [] : file),
+  database: inSubject,
+  title: (title, { database, columns }) =>
+    database === undefined && columns ? [] : t("chats.asked.newTitle", { title }),
+  in: (place) => `${t("chats.asked.newDatabase")} ${placeIn("in", place, around)}`,
+  columns: (columns) =>
+    columns.map(({ column, to, type, look }) => {
+      if (type) {
+        const property = newInWords({ name: to, type, look });
+        return t("chats.asked.becomesNew", { column, property });
+      }
+      const becomes = t("chats.asked.becomes", { column, property: to });
+      return look ? `${becomes}, ${lookOf.look(look)}` : becomes;
+    }),
+  sameBy: (columns) =>
+    columns.length === 0
+      ? t("chats.asked.allNew")
+      : t("chats.asked.same", { columns: listed(columns), count: columns.length }),
+  numbers: (way) => t(`chats.asked.numbers.${way}`),
+  days: (first) => t(`chats.asked.days.${first}`),
+  delimiter: (sign) =>
+    t("chats.asked.delimiter", { sign: sign === "\t" ? t("chats.asked.tab") : sign }),
+  namesIn: (line) =>
+    line === null ? t("chats.asked.noNames") : t("chats.asked.namesIn", { line }),
+  misfits: (then) => t(then === "empty" ? "chats.asked.misfitsEmpty" : "chats.asked.misfitsOut"),
+});
+
+type TryOut = LoomToolInput<"try_out">;
+
+const trySays = (around: Around): Says<TryOut> => ({
+  // Each has lines of its own.
+  steps: () => [],
+  goOn: () => t("chats.asked.goOn"),
+  database: (database, { steps, goOn }) =>
+    steps || goOn ? { is: "title", title: titleIn(database, around) } : [],
+  button: (button) => t("chats.asked.tryButton", { button }),
+  reminders: (count) => t("chats.asked.tryReminders", { count }),
+  rows: (rows) =>
+    t("chats.asked.tryRows", { rows: listed(rows.map((row) => titleIn(row, around))) }),
+});
+
+/** One step on the copy, by the same words as if it were asked for by itself. */
+function stepSaid(
+  { titleOf, today }: Around,
+  { tool, input }: NonNullable<TryOut["steps"]>[number],
+  number: number,
+): AskedLine[] {
+  const around: Around = { titleOf: (address) => newOnCopy(address) ?? titleOf(address), today };
+  const does: AskedLine = { is: "title", title: t(`chats.asked.steps.${tool}`, { number }) };
+  if (tool === "press" || tool === "to_day") {
+    const { page, button, day, ...others } = input;
+    const isPress = tool === "press" && typeof page === "string" && typeof button === "string";
+    const isDay = tool === "to_day" && typeof day === "string" && isDayText.test(day);
+    const known = isPress ? { day } : isDay ? { page, button } : { page, button, day };
+    const rest = Object.entries({ ...known, ...others }).filter(([, value]) => value !== undefined);
+    return [
+      does,
+      ...(isPress ? [t("chats.asked.press", { button, page: titleIn(page, around) })] : []),
+      ...(isDay ? [t("chats.asked.toDay", { day: dayInWords(day) })] : []),
+      ...rest.map(([field, value]) => unsaid(field, value)),
+    ];
+  }
+  const lines = askedOf(tool, input, around).flat();
+  return [
+    does,
+    ...lines.flatMap((line) => (isSubject(line) ? shortly(tool, input, around) : line)),
+  ];
+}
+const isSubject = (line: AskedLine) => typeof line !== "string" && line.is === "subject";
+
+/** The subject of a step, whose Pages may be none that could be opened. */
+function shortly(tool: LoomToolName, input: Input, around: Around): AskedLine[] {
+  if (tool === "find") {
+    const { words, in: inside } = loomToolAsked("find", input) ?? {};
+    return [
+      ...(words ? [t("common.quoted", { title: words })] : []),
+      ...(inside === undefined ? [] : [placeIn("in", inside, around)]),
+    ];
+  }
+  const { page, attachment, part } = loomToolAsked("read", input) ?? {};
+  return [
+    ...(page === undefined ? [] : [titleIn(page, around)]),
+    ...(attachment === undefined ? [] : [attachmentNameFrom(attachment) ?? attachment]),
+    ...(part === undefined ? [] : [t("chats.call.part", { part })]),
+  ];
+}
+const isDayText = /^\d{4}-\d\d-\d\d$/;
+
+/** "new Page 1 of the copy" for what a step before it made; null for any other address. */
+function newOnCopy(address: string): string | null {
+  const [, number] = /^(?:\S*\/)?pages\/new-(\d+)$/.exec(address.trim()) ?? [];
+  return number === undefined ? null : t("chats.asked.newOnCopy", { number });
+}

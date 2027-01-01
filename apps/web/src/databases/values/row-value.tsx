@@ -9,7 +9,7 @@ import { isMirror, sameValue, type Failure } from "@loom/databases";
 import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, type ComponentType, type ReactNode } from "react";
-import { setValue } from "../database-query.ts";
+import { setValue } from "../row-changes.ts";
 import { useIsFilling } from "../fills-query.ts";
 import { OnlyToRead } from "../only-to-read.ts";
 import { ButtonValue } from "./button-value.tsx";

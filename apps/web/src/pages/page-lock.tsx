@@ -10,7 +10,7 @@ import { toast } from "@loom/ui/components/sonner";
 import { cn } from "@loom/ui/lib/class-names";
 import { useQueryClient } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
-import { setLocked } from "./pages-query.ts";
+import { setLocked } from "./page-changes.ts";
 
 export function LockedSign({
   page,

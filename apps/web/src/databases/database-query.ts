@@ -3,16 +3,15 @@
 // are its rows, their titles and their order are in the list of Pages
 // (`rowsIn`). What its Formulas give, and which rows link to its own, is worked out here
 // whenever it is looked at, and never kept with what the server told. The other Databases those follow links to are
-// followed as this one is, for as long as a Formula reads them. What the person changes
-// about its Properties is in property-changes.ts, about its Views in view-changes.ts.
+// followed as this one is, for as long as a Formula reads them. What the person changes in
+// its rows is in row-changes.ts, about its Properties in property-changes.ts, about its
+// Views in view-changes.ts.
 // Nothing here knows what day it is but by `useToday`.
 
 import {
   applyListDelta,
-  insideOf,
   isTemplate,
   pageTitle,
-  type BesidePage,
   type DatabaseDelta,
   type DatabaseListed,
   type DatabaseSetup,
@@ -21,7 +20,6 @@ import {
   type ListDelta,
   type Page,
   type Property,
-  type PropertyType,
   type RowValues,
   type StoredValue,
 } from "@loom/contract";
@@ -31,12 +29,9 @@ import {
   isMirror,
   isReckoned,
   isStamp,
-  linksThrough,
   linksToSprints,
   listIn,
-  valueInWords,
   workedOut,
-  type GivenValues,
   type NamedDatabase,
   type WorkedOut,
 } from "@loom/databases";
@@ -52,14 +47,12 @@ import {
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 import { sayWithReason } from "../failure.ts";
-import { addMade, liveQueryOptions, streamOf } from "../live/live-query.ts";
-import { pagesQuery, showMoved, usePages } from "../pages/pages-query.ts";
+import { liveQueryOptions, streamOf } from "../live/live-query.ts";
+import { pagesQuery, usePages } from "../pages/pages-query.ts";
 import { client, orpc } from "../rpc/client.ts";
-import { openTasksQuery, withStatus, type Given } from "../tasks/open-tasks-query.ts";
-import { rowGoes } from "../trash/deleting.ts";
-import { opensNew } from "./new-rows.ts";
+import type { Given } from "../tasks/open-tasks-query.ts";
 import { shared } from "./shared.ts";
-import { alongInWords, did, rememberChanges, remember, takeBack } from "./ways-back.ts";
+import { takeBack } from "./ways-back.ts";
 
 export { alongInWords, did, takeBack } from "./ways-back.ts";
 
@@ -124,17 +117,12 @@ export function withDelta(
 /** Without a connection a call fails now, and doesn't wait for one without a word. */
 export const atOnce = { networkMode: "always" } as const;
 
-/** What this window changed and the server hasn't confirmed. */
+/** What this window changed in a Database and the server hasn't confirmed (ahead.ts). */
 interface Ahead {
   databaseId: string;
-  /** The Database the person is at, whose Ctrl+Z takes it back, where that is another one. */
-  at?: string | undefined;
-  /** Makes the change. Made to what has it already, it changes nothing. */
   apply: (known: DatabaseSnapshot) => DatabaseSnapshot;
   /** The values it gives rows, for the list of open Tasks. */
-  gives?: readonly Given[];
-  /** It makes rows besides, which go into the Trash as it is taken back. */
-  makesRows?: boolean;
+  gives: readonly Given[];
 }
 export const useAhead = create<{ changes: readonly Ahead[] }>(() => ({ changes: [] }));
 
@@ -385,7 +373,7 @@ export function valueNow(
 }
 
 /** The rows of a Database that link to a Page by one of its Properties. A Template is no row. */
-function linkingIn(
+export function linkingIn(
   queryClient: QueryClient,
   { rows }: DatabaseSnapshot,
   propertyId: string,
@@ -396,28 +384,6 @@ function linkingIn(
   const templates = new Set(pages?.filter(isTemplate).map(({ id }) => id));
   return linking.map(({ page }) => page).filter((page) => !templates.has(page));
 }
-
-/** The change of a link's other side: what the rows that link hold then. */
-const aheadThrough = (
-  queryClient: QueryClient,
-  { id, parentId }: Page,
-  { mirrors, linksTo }: Property,
-  value: StoredValue | null,
-): Ahead => ({
-  databaseId: linksTo!,
-  at: parentId!,
-  apply: (known) => {
-    const link = known.setup.properties.find((each) => each.id === mirrors);
-    if (!link) return known;
-    const held = new Map(known.rows.map(({ page, values }) => [page, values]));
-    const rows = linksThrough(link, id, {
-      before: linkingIn(queryClient, known, link.id, id),
-      now: listIn(value),
-      linksOf: (row) => listIn(held.get(row)?.[link.id]),
-    });
-    return withRows(rows)(known);
-  },
-});
 
 /** An empty one isn't there. */
 function withValues(held: RowValues = {}, given: Record<string, StoredValue | null>): RowValues {
@@ -450,48 +416,6 @@ export const withProperty = (
   },
 });
 
-/**
- * Shows a change while its call is on the way. The server's own word of it may come
- * after the answer, so the change goes into what is known then; when the call fails
- * it is taken back, and the person is told. The way back from what its answer says it
- * changed is remembered for Ctrl+Z.
- */
-export async function aheadOf<Answer>(
-  queryClient: QueryClient,
-  ahead: Ahead,
-  call: () => Promise<Answer>,
-  /** What to say when it fails: "Couldn't …". */
-  failed: string,
-  /** What the person loses with it, for them to type again. */
-  lost = "",
-): Promise<Answer | null> {
-  useAhead.setState(({ changes }) => ({ changes: [...changes, ahead] }));
-  const over = () =>
-    useAhead.setState(({ changes }) => ({ changes: changes.filter((each) => each !== ahead) }));
-  const calling = call();
-  rememberChanges(queryClient, ahead.at ?? ahead.databaseId, calling, {
-    withPages: ahead.makesRows ?? false,
-  });
-  let answer: Answer;
-  try {
-    answer = await calling;
-  } catch (error) {
-    over();
-    sayWithReason(failed, error, { before: lost });
-    return null;
-  }
-  change(queryClient, ahead.databaseId, ahead.apply);
-  const { gives } = ahead;
-  if (gives) {
-    queryClient.setQueryData(
-      openTasksQuery.queryKey,
-      (list) => list && gives.reduce(withStatus, list),
-    );
-  }
-  over();
-  return answer;
-}
-
 export const change = (
   queryClient: QueryClient,
   databaseId: string,
@@ -501,76 +425,6 @@ export const change = (
     databaseQuery(databaseId).queryKey,
     (known) => known && next(known),
   );
-
-/**
- * Gives a row a value, or with null empties it. `to` puts it beside another row in the
- * same act, as a card is that is dropped in another column of a board. False when that
- * failed, which it says.
- */
-export const setValue = (
-  queryClient: QueryClient,
-  row: Page,
-  property: Property,
-  value: StoredValue | null,
-  to?: BesidePage,
-): Promise<boolean> =>
-  setValues(queryClient, row, { [property.id]: value }, { property, value, to });
-
-/** The same for several of its values in one act. When that failed it says so of the one `property`. */
-export async function setValues(
-  queryClient: QueryClient,
-  row: Page,
-  values: Record<string, StoredValue | null>,
-  {
-    property,
-    value,
-    to,
-  }: { property: Property; value: StoredValue | null; to?: BesidePage | undefined },
-): Promise<boolean> {
-  const setting = new MutationObserver(
-    queryClient,
-    orpc.database.setValues.mutationOptions(atOnce),
-  );
-  // What was picked is picked again as fast as it is read here.
-  const typed = value !== null && typedTypes.has(property.type);
-  const putBack = to && showMoved(queryClient, row.id, to);
-  const answer = await aheadOf(
-    queryClient,
-    isMirror(property)
-      ? aheadThrough(queryClient, row, property, value)
-      : {
-          databaseId: row.parentId!,
-          apply: (known) => withRow(known, row.id, values),
-          gives: [{ page: row.id, values }],
-        },
-    () => setting.mutate({ rows: [{ page: row.id, values, ...(to ? { to } : {}) }] }),
-    t("databases.failed.value", { property: property.name, row: pageTitle(row) }),
-    typed ? t("databases.failed.notKept", { value: valueInWords(property, value) }) : "",
-  );
-  if (!answer) putBack?.();
-  const along = alongInWords(answer?.along);
-  if (answer && along) did(queryClient, along, answer.changes);
-  return answer !== null;
-}
-
-/** Gives several rows of a Database values in one act. Null when that failed, which it says. */
-export async function setRows(
-  queryClient: QueryClient,
-  databaseId: string,
-  rows: readonly Given[],
-  failed: string,
-): Promise<{ changes: number[] } | null> {
-  const setting = new MutationObserver(
-    queryClient,
-    orpc.database.setValues.mutationOptions(atOnce),
-  );
-  return aheadOf(
-    queryClient,
-    { databaseId, apply: withRows(rows), gives: rows },
-    () => setting.mutate({ rows: [...rows] }),
-    failed,
-  );
-}
 
 /** Has several rows hold these values besides those they have. */
 export const withRows =
@@ -583,73 +437,6 @@ export const withRows =
     }));
     return withDelta(known, { rows: now });
   };
-
-const typedTypes: ReadonlySet<PropertyType> = new Set(["text", "number", "date", "web"]);
-
-/**
- * Makes a row of this title from a Template, or with null from none, that holds `values`
- * besides. It is on top of the others, or `under` one. Null when that failed, which it says. Where the row
- * shows nowhere, `says` has what a line with Undo says of it. One that opens from `opensFrom` goes
- * again if nothing is written in it (new-rows.ts).
- */
-export async function makeRow(
-  queryClient: QueryClient,
-  database: Page,
-  title: string,
-  {
-    template,
-    values,
-    under,
-    says,
-    opensFrom,
-  }: {
-    template: Page | null;
-    values: GivenValues;
-    /** The row it goes right under. */
-    under?: string | undefined;
-    says?: (row: Page) => string;
-    /** What it was started with. */
-    opensFrom?: HTMLElement;
-  },
-): Promise<Page | null> {
-  const making = new MutationObserver(queryClient, orpc.page.create.mutationOptions(atOnce));
-  const call = making.mutate({
-    ...insideOf(database),
-    title,
-    from: template?.id ?? null,
-    values,
-    under,
-    ...(opensFrom ? { draft: true } : {}),
-  });
-  const act = remember(
-    queryClient,
-    database.id,
-    call.then(
-      (row) => rowGoes(queryClient, row),
-      () => null,
-    ),
-  );
-  try {
-    const row = await call;
-    // The server's own word of what it holds may have come first.
-    change(queryClient, database.id, (known) => {
-      if (known.rows.some(({ page }) => page === row.id)) return known;
-      const its = known.rows.find(({ page }) => page === template?.id)?.values;
-      return withRow(known, row.id, { ...its, ...values });
-    });
-    addMade(queryClient, pagesQuery, row);
-    // The cache tells its readers a moment later, each by itself. What the row holds is
-    // read again now, or a card would first stand among those without a value.
-    useAhead.setState(({ changes }) => ({ changes: [...changes] }));
-    if (opensFrom) opensNew(row, { act, from: opensFrom });
-    if (says)
-      act.saidBy(toast(says(row), { action: { label: t("common.undo"), onClick: act.undo } }));
-    return row;
-  } catch (error) {
-    sayWithReason(t("databases.failed.makeRow"), error);
-    return null;
-  }
-}
 
 /** Turns a Page without text into a Database; a line says so and offers Undo. */
 export async function makeDatabase(queryClient: QueryClient, page: Page): Promise<void> {

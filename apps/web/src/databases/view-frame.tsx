@@ -89,7 +89,8 @@ import {
 } from "../shell/tree-menu.tsx";
 import { inView, tellsWhereOneIs, viewMark } from "./at-view.ts";
 import { BrokenLines, useBroken } from "./broken-formula.tsx";
-import { makeRow, type OpenDatabase } from "./database-query.ts";
+import { type OpenDatabase } from "./database-query.ts";
+import { makeRow } from "./row-changes.ts";
 import { dueDateChoices } from "./due-date.ts";
 import { dependencyItems } from "./waits.ts";
 import { useFindRows, useFoundRows, useTyped } from "./find-rows.tsx";

@@ -85,7 +85,7 @@ export function rememberChanges(
   databaseId: string,
   call: Promise<unknown>,
   pages: PagesOfIt = {},
-): void {
+): Remembered {
   const act = remember(
     queryClient,
     databaseId,
@@ -98,6 +98,7 @@ export function rememberChanges(
       () => null,
     ),
   );
+  return act;
 }
 
 /** The Pages an act made: they go into the Trash with it, or come back from these entries. */

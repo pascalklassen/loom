@@ -11,9 +11,9 @@ import {
 import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
-import { aheadOf, atOnce } from "../databases/database-query.ts";
-import { did, rememberChanges } from "../databases/ways-back.ts";
-import { sayWithReason } from "../failure.ts";
+import { aheadOf } from "../databases/ahead.ts";
+import { atOnce } from "../databases/database-query.ts";
+import { did } from "../databases/ways-back.ts";
 import { projectsQuery } from "../projects/projects-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { pageLink } from "../shell/links.ts";
@@ -53,17 +53,16 @@ export async function startFrom(
   template: Page,
 ): Promise<boolean> {
   const starting = new MutationObserver(queryClient, orpc.page.startFrom.mutationOptions(atOnce));
-  const call = starting.mutate({ pageId: page.id, template: template.id });
   const home = databaseOf(queryClient.getQueryData(pagesQuery.queryKey) ?? [], page);
-  if (home) rememberChanges(queryClient, home.id, call);
-  try {
-    const { changes } = await call;
-    did(queryClient, t("templates.started", { template: pageTitle(template) }), changes);
-    return true;
-  } catch (error) {
-    sayWithReason(t("templates.startFailed", { template: pageTitle(template) }), error);
-    return false;
-  }
+  const answer = await aheadOf(
+    queryClient,
+    { at: home?.id },
+    () => starting.mutate({ pageId: page.id, template: template.id }),
+    t("templates.startFailed", { template: pageTitle(template) }),
+  );
+  if (!answer) return false;
+  did(queryClient, t("templates.started", { template: pageTitle(template) }), answer.changes);
+  return true;
 }
 
 /** Has every new row of a Database start from this Template, or with null empty again. */

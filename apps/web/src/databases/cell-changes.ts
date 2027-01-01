@@ -21,9 +21,12 @@ import {
 import { listed, t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
-import { pagesQuery, showRetitled } from "../pages/pages-query.ts";
+import { pagesRetitled } from "../pages/page-changes.ts";
+import { pagesQuery } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
-import { aheadOf, atOnce, did, setRows, withRows } from "./database-query.ts";
+import { aheadOf } from "./ahead.ts";
+import { atOnce, did, withRows } from "./database-query.ts";
+import { setRows } from "./row-changes.ts";
 
 /** A table as far as its cells are changed. */
 export interface CellsTable {
@@ -163,16 +166,20 @@ async function give(
   const titles = rows.flatMap(({ page, title }) =>
     title === undefined ? [] : [[page, title] as const],
   );
-  const putBack = showRetitled(queryClient, new Map(titles));
   const known = withoutNew(rows, options);
   const answer = await aheadOf(
     queryClient,
-    { databaseId, apply: withRows(known), gives: known, makesRows: added.length > 0 },
+    {
+      databaseId,
+      apply: withRows(known),
+      gives: known,
+      pages: pagesRetitled(queryClient, new Map(titles)),
+      makesRows: added.length > 0,
+    },
     () => giving.mutate({ databaseId, options, rows, added, ...(under ? { under } : {}) }),
     t("databases.cells.failed", { count: cells + added.length }),
   );
-  if (!answer) return putBack();
-  if (answer.changes.length === 0 || (cells === 1 && !description)) return;
+  if (!answer || answer.changes.length === 0 || (cells === 1 && !description)) return;
   const words =
     cells === 0
       ? t("databases.cells.addedRows", { count: added.length })

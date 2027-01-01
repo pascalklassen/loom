@@ -1,7 +1,10 @@
 name: release
 
-# A tag vX.Y.Z releases Loom X.Y.Z for Windows x64 and Linux x64:
+# A tag vX.Y.Z releases Loom X.Y.Z for Windows x64 and Linux x64, and vX.Y.Z-rc.N
+# a release candidate of it, which only installed candidates are offered. `pnpm run
+# release` works the tag out and pushes it (docs/adr/0027-versions-come-from-pr-titles.md).
 #
+# 0. `version`: refuse a tag that the rules don't give its commit.
 # 1. `check`: the whole check on both operating systems, in parts (checks.yml).
 # 2. `build`: on each, package the installer (NSIS, or the deb), install it,
 #    and run the golden journey against the installed build. Its files go
@@ -17,7 +20,7 @@ name: release
 
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       dry_run:
@@ -37,7 +40,29 @@ env:
   DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      candidate: ${{ steps.version.outputs.candidate }}
+      since: ${{ steps.version.outputs.since }}
+    steps:
+      # Every commit, for the titles of the PRs since the last final version.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - id: version
+        if: env.DRY_RUN != 'true'
+        run: node tools/scripts/release.mjs check "$VERSION"
+
   check:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -83,13 +108,7 @@ jobs:
 
       - name: Version from the tag
         shell: bash
-        run: |
-          version="${VERSION#v}"
-          if [ "$DRY_RUN" != "true" ] && ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "A release tag is vX.Y.Z, not $VERSION" >&2
-            exit 1
-          fi
-          echo "LOOM_VERSION=$version" >> "$GITHUB_ENV"
+        run: echo "LOOM_VERSION=${VERSION#v}" >> "$GITHUB_ENV"
 
       - name: Package
         shell: bash
@@ -160,7 +179,7 @@ jobs:
           if-no-files-found: error
 
   draft:
-    needs: build
+    needs: [version, build]
     # A tag only, and never a dry run.
     if: github.ref_type == 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.dry_run)
     runs-on: ubuntu-latest
@@ -186,9 +205,12 @@ jobs:
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.version.outputs.candidate }}
+          SINCE: ${{ needs.version.outputs.since }}
         run: |
-          gh release create "$VERSION" --draft --verify-tag \
-            --title "Loom ${VERSION#v}" --generate-notes release-files/*
+          gh release create "$VERSION" --draft --verify-tag --prerelease="$CANDIDATE" \
+            --title "Loom ${VERSION#v}" --generate-notes --notes-start-tag "$SINCE" \
+            release-files/*
 
   verify:
     needs: draft

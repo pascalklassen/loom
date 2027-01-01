@@ -67,6 +67,8 @@ if (part === undefined || part === "code") {
 const projects = packages
   // The web app's stories are projects of their own, one per theme.
   .flatMap(({ name }) => (name === "@loom/web" ? [name, "storybook", "storybook-dark"] : [name]))
+  // The tests of tools/, which is in no package: a change there checks everything.
+  .concat(everything ? ["tools"] : [])
   .filter((project) => part === undefined || partOf(project) === part);
 if (projects.length > 0) {
   run("vitest", [

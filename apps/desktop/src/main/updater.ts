@@ -21,7 +21,7 @@ import { t } from "@loom/language";
 import { app, Notification } from "electron";
 import electronUpdater, { type UpdateInfo } from "electron-updater";
 import { inTrayFlag } from "./start-at-sign-in.ts";
-import { githubFeed, type GithubFeed } from "./update-feed.ts";
+import { githubFeed, lookForUpdate, type GithubFeed } from "./update-feed.ts";
 
 // electron-updater is CommonJS; its named exports aren't visible to ESM.
 const { autoUpdater } = electronUpdater;
@@ -131,7 +131,11 @@ export function startUpdater(hooks: UpdaterHooks): Updater | null {
       // GitHub's providers, private included, make one range request at a time.
       autoUpdater.setFeedURL({ provider: "github", ...github, private: true, token });
     }
-    await autoUpdater.checkForUpdates().catch(() => {});
+    await lookForUpdate(app.getVersion(), async (candidatesToo) => {
+      autoUpdater.allowPrerelease = candidatesToo;
+      const result = await autoUpdater.checkForUpdates().catch(() => null);
+      return result?.isUpdateAvailable ?? false;
+    });
   };
   void check();
   setInterval(() => void check(), checkEveryMs).unref();

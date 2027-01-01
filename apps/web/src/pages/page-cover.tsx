@@ -16,7 +16,7 @@ import { blockGoes, sendAttachment } from "../attachments/sending.ts";
 import { PhotoServerContext } from "../photos/photo-server.ts";
 import { CoverPanel } from "./cover-panel.tsx";
 import { CoverCredit, CoverStrip } from "./cover-strip.tsx";
-import { setLook } from "./pages-query.ts";
+import { setLook } from "./page-changes.ts";
 
 /** What a file waits for that is on its way into a cover, beside those in the Page's text. */
 const placeOf = (pageId: string) => `cover:${pageId}`;

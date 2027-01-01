@@ -28,7 +28,7 @@ import { thingOf } from "../shell/things.tsx";
 import { step, useKnown, type Known } from "../shell/trail.ts";
 import { orderWorkspaces } from "../workspaces/workspace-order.ts";
 import { useMovePage } from "./move-page-store.ts";
-import { movePagesTo, movePageTo } from "./pages-query.ts";
+import { movePagesTo, movePageTo } from "./page-changes.ts";
 import { PlaceList } from "./place-list.tsx";
 
 const close = () => useMovePage.setState({ open: false });

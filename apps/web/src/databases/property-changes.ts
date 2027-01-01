@@ -30,12 +30,11 @@ import {
 import type { Formula } from "@loom/formula";
 import { t } from "@loom/language";
 import { MutationObserver, type QueryClient } from "@tanstack/react-query";
-import { sayWithReason } from "../failure.ts";
 import { asSentence } from "../words.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
+import { aheadOf } from "./ahead.ts";
 import {
-  aheadOf,
   atOnce,
   change,
   databaseNow,
@@ -44,7 +43,6 @@ import {
   withProperty,
   withRow,
 } from "./database-query.ts";
-import { rememberChanges } from "./ways-back.ts";
 
 /** Adds a Property, which shows in `view`, if there is one. Null when that failed, which it says. */
 export async function addProperty(
@@ -81,25 +79,25 @@ export async function addProperty(
     queryClient,
     orpc.database.addProperty.mutationOptions(atOnce),
   );
-  let property: Property;
-  let changes: number[];
-  const call = adding.mutate({
-    databaseId,
-    type,
-    ...(name.trim() ? { name: name.trim() } : {}),
-    ...(formula === undefined ? {} : { formula }),
-    ...(linksTo === undefined ? {} : { linksTo }),
-    ...(single === undefined ? {} : { single }),
-    ...(mirrors === undefined ? {} : { mirrors }),
-    ...(view ? { view: view.id } : {}),
-  });
-  rememberChanges(queryClient, at, call);
-  try {
-    ({ property, changes } = await call);
-  } catch (error) {
-    sayWithReason(t("databases.failed.addProperty"), error, { before: lost });
-    return null;
-  }
+  const answer = await aheadOf(
+    queryClient,
+    { databaseId, at },
+    () =>
+      adding.mutate({
+        databaseId,
+        type,
+        ...(name.trim() ? { name: name.trim() } : {}),
+        ...(formula === undefined ? {} : { formula }),
+        ...(linksTo === undefined ? {} : { linksTo }),
+        ...(single === undefined ? {} : { single }),
+        ...(mirrors === undefined ? {} : { mirrors }),
+        ...(view ? { view: view.id } : {}),
+      }),
+    t("databases.failed.addProperty"),
+    lost,
+  );
+  if (!answer) return null;
+  const { property, changes } = answer;
   const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
   // The server's own word of it may have come first.
   change(queryClient, databaseId, (known) => {
@@ -260,29 +258,30 @@ export async function changeType(
     queryClient,
     (again ? orpc.database.giveTypeBack : orpc.database.changeType).mutationOptions(atOnce),
   );
-  const call = changing.mutate({ databaseId, propertyId: id, type, emptying });
-  rememberChanges(queryClient, at, call);
-  try {
-    const { asks, kept, changes } = await call;
-    if (asks || changes.length === 0) return asks;
-    const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
-    const about = [
-      ...(type === "status" && rows.length > 0 ? [tasksNow(rows.length)] : []),
-      ...(was === "status" ? [noTasks(rows.length)] : []),
-      ...(kept ? [t("databases.done.oldInTrash")] : []),
-    ].join(" ");
-    did(
-      queryClient,
-      asSentence(t("databases.did.typed", { property: name, type: typeName(type) })),
-      changes,
-      {
-        description: about || undefined,
-        inTrash: kept,
-      },
-    );
-  } catch (error) {
-    sayWithReason(t("databases.failed.type", { name, type: typeName(type) }), error);
-  }
+  const answer = await aheadOf(
+    queryClient,
+    { databaseId, at },
+    () => changing.mutate({ databaseId, propertyId: id, type, emptying }),
+    t("databases.failed.type", { name, type: typeName(type) }),
+  );
+  if (!answer) return null;
+  const { asks, kept, changes } = answer;
+  if (asks || changes.length === 0) return asks;
+  const rows = rowsIn(queryClient.getQueryData(pagesQuery.queryKey) ?? [], { id: databaseId });
+  const about = [
+    ...(type === "status" && rows.length > 0 ? [tasksNow(rows.length)] : []),
+    ...(was === "status" ? [noTasks(rows.length)] : []),
+    ...(kept ? [t("databases.done.oldInTrash")] : []),
+  ].join(" ");
+  did(
+    queryClient,
+    asSentence(t("databases.did.typed", { property: name, type: typeName(type) })),
+    changes,
+    {
+      description: about || undefined,
+      inTrash: kept,
+    },
+  );
   return null;
 }
 
@@ -346,21 +345,21 @@ export async function addOption(
   { name, part, row }: { name: string; part?: StatusPart | undefined; row?: string },
 ): Promise<Option | null> {
   const adding = new MutationObserver(queryClient, orpc.database.addOption.mutationOptions(atOnce));
-  let option: Option;
-  const call = adding.mutate({
-    databaseId,
-    propertyId: property.id,
-    name,
-    ...(part ? { part } : {}),
-    ...(row ? { row } : {}),
-  });
-  rememberChanges(queryClient, databaseId, call);
-  try {
-    ({ option } = await call);
-  } catch (error) {
-    sayWithReason(t("databases.failed.makeOption", { name }), error);
-    return null;
-  }
+  const answer = await aheadOf(
+    queryClient,
+    { databaseId },
+    () =>
+      adding.mutate({
+        databaseId,
+        propertyId: property.id,
+        name,
+        ...(part ? { part } : {}),
+        ...(row ? { row } : {}),
+      }),
+    t("databases.failed.makeOption", { name }),
+  );
+  if (!answer) return null;
+  const { option } = answer;
   change(queryClient, databaseId, (known) => {
     const added = withProperty(known, property.id, (each) =>
       optionOf(each, option.id) ? each : { ...each, options: [...(each.options ?? []), option] },

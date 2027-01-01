@@ -14,6 +14,7 @@ import {
   openSettings,
   sidebar,
   startWorkspace,
+  stepBack,
   test,
   themeChoice,
 } from "./fixtures.ts";
@@ -165,7 +166,7 @@ test("code tabs load under the CSP and share their colours", async ({ window, re
   const loom = (await coloursBySurface(window))["file-view"]!;
   await openSettings(window);
   await themeChoice(window, "Atom One").click();
-  await window.goBack();
+  await stepBack(window);
   await expect.poll(async () => sameColours(await coloursBySurface(window))).toBe("same");
   expect((await coloursBySurface(window))["file-view"]).not.toEqual(loom);
 

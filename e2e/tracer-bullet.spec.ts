@@ -43,6 +43,7 @@ test("the window holds no Node and no secret", async ({ window }) => {
       "quickNotePainted",
       "closeQuickNote",
       "onOpen",
+      "onOpenTab",
       "print",
       "savePdf",
       "openPdf",

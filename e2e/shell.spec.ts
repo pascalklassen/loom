@@ -18,6 +18,7 @@ import {
   sidebar,
   startChat,
   startWorkspace,
+  stepBack,
   test,
   topBar,
   treeRow,
@@ -60,26 +61,26 @@ test("Back, Forward and reload follow the places chosen in the sidebar", async (
   const project = new URL(window.url()).pathname;
   expect(project).toMatch(/^\/projects\/[^/]+$/);
 
-  await topBar(window).getByRole("button", { name: "Back" }).click();
+  await stepBack(window);
   await expect(window).toHaveURL((url) => url.pathname === first);
   await expect(place(window)).toHaveText("Build the sidebar");
-  await window.goBack();
+  await stepBack(window);
   await expect(window).toHaveURL((url) => url.pathname === second);
   await expect(place(window)).toHaveText("Write the docs");
   await expect(heading(window, "Write the docs")).toBeVisible();
-  await topBar(window).getByRole("button", { name: "Forward" }).click();
+  const forward = window.getByRole("button", { name: "Forward", exact: true });
+  await forward.click();
   await expect(place(window)).toHaveText("Build the sidebar");
-  await window.goForward();
+  await forward.click();
   await expect(window).toHaveURL((url) => url.pathname === project);
   await expect(place(window)).toHaveText("loom-reimagined");
-  const forward = topBar(window).getByRole("button", { name: "Forward" });
   await expect(forward).toBeDisabled();
 
   await window.reload();
   await expect(window).toHaveURL((url) => url.pathname === project);
   await expect(place(window)).toHaveText("loom-reimagined");
   await expect(heading(window, "loom-reimagined")).toBeVisible();
-  await window.goBack();
+  await stepBack(window);
   await window.reload();
   await expect(place(window)).toHaveText("Build the sidebar");
   await expect(heading(window, "Build the sidebar")).toBeVisible();
@@ -101,7 +102,7 @@ test("Loom opens on Home with what the person had open, and the sidebar as they 
   await expect(heading(window, "Pick up here")).toBeVisible();
   // One that Loom is still making when it closes couldn't start, and leaves the sidebar.
   await expect(window.getByRole("main").getByTestId("workspace-state")).toHaveText("Idle");
-  await topBar(window).getByRole("button", { name: "Hide the sidebar" }).click();
+  await window.getByRole("button", { name: "Hide the sidebar" }).click();
   await expect(window.getByRole("navigation", { name: "Sidebar" })).toHaveCount(0);
   await first.close();
 
@@ -114,9 +115,7 @@ test("Loom opens on Home with what the person had open, and the sidebar as they 
     const recent = again.getByRole("main").getByRole("list", { name: "Recent" });
     await recent.getByRole("link").first().click();
     await expect(heading(again, "Pick up here")).toBeVisible();
-    await topBar(again)
-      .getByRole("button", { name: /^Show the sidebar/ })
-      .click();
+    await again.getByRole("button", { name: /^Show the sidebar/ }).click();
     await expect(treeRow(await sidebar(again), "Pick up here")).toHaveAttribute(
       "aria-current",
       "page",

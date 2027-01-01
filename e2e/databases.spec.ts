@@ -11,6 +11,7 @@ import {
   openBrowserTab,
   pickInRow,
   startChat,
+  stepBack,
   test,
   topBar,
   treeRow,
@@ -24,13 +25,12 @@ async function openAsPage(window: Page, title: string): Promise<void> {
   await window.getByRole("menuitem", { name: "Open as a page" }).click();
 }
 
-/** A window of the app keeps the steps of each of its tabs itself, so the browser's own Back leads nowhere. */
-const stepBack = (window: Page) =>
-  window.getByRole("button", { name: "Back", exact: true }).click();
+/** The panel with the row that shows. The one that is on its way out is no longer found by its role. */
+const rowPanel = (window: Page) => window.getByRole("complementary", { name: "Row", exact: true });
 
 /** What New opened, typed and closed. */
 async function typeInNewRow(window: Page, title: string): Promise<void> {
-  const field = window.getByLabel("Row", { exact: true }).getByLabel("Page title");
+  const field = rowPanel(window).getByRole("textbox", { name: "Page title" });
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("");
   await window.keyboard.type(title);
@@ -68,7 +68,7 @@ test("New opens a row, which goes again unless something is written in it", asyn
   await window.keyboard.type("Done");
   await window.getByRole("dialog").getByRole("button", { name: "Checkbox" }).click();
   await add.click();
-  const row = window.getByLabel("Row", { exact: true });
+  const row = rowPanel(window);
   await expect(row.getByLabel("Page title")).toBeFocused();
   await row.getByRole("checkbox", { name: /^Done/ }).click();
   await window.keyboard.press("Escape");

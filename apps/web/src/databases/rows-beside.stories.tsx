@@ -13,6 +13,7 @@ import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import { textOf, writingOn, type Canvas, type Loaded } from "../../.storybook/page-story.ts";
 import { pressEsc } from "../../.storybook/press-esc.ts";
 import preview from "../../.storybook/preview.tsx";
+import { settled } from "../../.storybook/settled.ts";
 import { docOf, heading, line, pageIds, samplePage } from "../pages/page-samples.ts";
 import { pagesQuery } from "../pages/pages-query.ts";
 import { useSideWidth } from "../shell/side-width-store.ts";
@@ -541,13 +542,18 @@ export const ClosedWhileDragged = meta.story({
     const beside = await card(canvas);
     const edge = within(beside).getByRole("separator", { name: "Width of the row" });
     const { left } = beside.getBoundingClientRect();
+    const rows = (await rowOf(canvas, mended)).closest("table")!;
+    await waitFor(() => expect(whole(rows)).toMatch(/px$/));
     const to = (clientX: number) => ({ target: edge, coords: { clientX } });
     await userEvent.pointer([{ keys: "[MouseLeft>]", ...to(left) }, to(left + 40)]);
     const both = beside.closest("[data-page-and-beside]")!;
     await expect(both).toHaveAttribute("data-held");
+    // Whoever drags it does so for longer than the Page takes to be laid out.
+    await settled();
     await pressEsc();
     await isClosed(canvas);
     await expect(both).not.toHaveAttribute("data-held");
+    await waitFor(() => expect(whole(rows)).toBe(""));
   },
 });
 

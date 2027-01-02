@@ -242,10 +242,15 @@ export const AtRandom = meta.story({
     await signsIn(panel);
     const random = panel.getByRole("button", { name: "Random icon" });
     const shows = () => canvas.getByRole("button", { name: "Change the icon", hidden: true });
-    await waitFor(async () => {
+    // The same one each time, for its picture. Not by a spy, which makes its own ids with it.
+    const byChance = Math.random;
+    Math.random = () => 0.5;
+    try {
       await userEvent.click(random);
-      await expect(drawn(shows(), "psychiatry")).toBeNull();
-    });
+    } finally {
+      Math.random = byChance;
+    }
+    await waitFor(() => expect(drawn(shows(), "psychiatry")).toBeNull());
     await expect(shows().querySelector("svg")).toBeVisible();
     await expect(random).toBeVisible();
   },

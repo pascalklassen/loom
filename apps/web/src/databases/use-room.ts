@@ -109,7 +109,14 @@ export function useRoom(isTile = false): Room & { ref: RefCallback<HTMLElement>;
       const observer = new ResizeObserver(measure);
       observer.observe(element);
       if (page) observer.observe(page);
-      return () => observer.disconnect();
+      // Let go of because the panel closed, the Page stays as wide as it was while it was held.
+      const letGo = new MutationObserver(measure);
+      const both = page?.closest("[data-page-and-beside]");
+      if (both) letGo.observe(both, { attributeFilter: ["data-held"] });
+      return () => {
+        observer.disconnect();
+        letGo.disconnect();
+      };
     },
     [isTile],
   );

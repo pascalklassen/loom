@@ -392,6 +392,13 @@ function PageChange({
           )}
           {change.block && <p className={quiet}>{t("blocks.aBlock")}</p>}
           {change.template && <p className={quiet}>{t("chats.changed.aTemplate")}</p>}
+          {change.copyOf !== undefined && (
+            <p className={quiet}>
+              <Filled text={t("chats.changed.copyOf", { title: slot })}>
+                <Inked>{t("common.quoted", { title: change.copyOf })}</Inked>
+              </Filled>
+            </p>
+          )}
           {change.from !== undefined && (
             <p className={quiet}>
               <Filled text={t("chats.changed.fromTemplate", { template: slot })}>

@@ -1025,7 +1025,7 @@ export const loomToolInputs = {
       .array(
         z.strictObject({
           title: newTitle.describe(
-            "One line. It isn't repeated in the text. Empty for a row that gets its title from its Template, as one with braces gives it.",
+            "One line. It isn't repeated in the text. Empty for a row that gets its title from its Template, as one with braces gives it, and for a copy to be called as the Page, with a number.",
           ),
           text: markdown.optional().describe("What the Page says, as Markdown."),
           icon: icon.optional().describe(`Its icon: ${whichIcon}.`),
@@ -1064,11 +1064,11 @@ export const loomToolInputs = {
           values: values
             .optional()
             .describe(`For a row, a Page in a Database: its values, by Property. ${howValues}`),
-          from: pageAddress("The Template it starts from")
+          from: pageAddress("The Template or Page it starts from")
             .nullable()
             .optional()
             .describe(
-              "The Template it starts from, by its address: it gets a copy of the Template's text, icon and values and of the Pages in it. What you give of these takes their place. Left out, a row starts from the one its Database has for every new row, if there is one; null for none. Or one of Loom's own by its name, such as “Tasks”, which makes a Database; take that rather than `database` when it is what the person asks for.",
+              "What it starts as a copy of, by its address: a Template, or any Page to have it twice. It gets the text, the look, the values and all Pages in it, a Database with its Properties, Views and rows. What you give of these takes their place. Left out, a row starts from the one its Database has for every new row, if there is one; null for none. Or one of Loom's own by its name, such as “Tasks”, which makes a Database; take that rather than `database` when it is what the person asks for.",
             ),
           template: z
             .literal(true)
@@ -1541,6 +1541,8 @@ export const toolPageChange = z.discriminatedUnion("type", [
     template: z.literal(true).optional(),
     /** What the Template is called that it was made from. */
     from: z.string().optional(),
+    /** What the Page is called that it is a copy of, where that is no Template. */
+    copyOf: z.string().optional(),
   }),
   z.object({
     type: z.literal("edited"),

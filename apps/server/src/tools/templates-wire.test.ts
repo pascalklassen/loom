@@ -95,7 +95,7 @@ test("create makes a row from a Template, which it has to read before it changes
   expect(lampRead.text).toContain("It hums.");
   expect(lampRead.text).not.toContain("What happens?");
   expect(lampRead.text).toContain("Size (Number): 1");
-  expect(await refused(chat, "create", { pages: [{ title: "No", from: tasks.id }] })).toContain(
+  expect(await refused(chat, "create", { pages: [{ title: "No", from: "Chores" }] })).toContain(
     "`from` is the address of a Template",
   );
 });

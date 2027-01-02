@@ -341,6 +341,21 @@ test("Claude looks at a Page it styled: as it looks to the person, a long one in
     expect(looked.text.match(/\[image\]/g)).toHaveLength(3);
     const past = await chat.calls("read", { page, look: true, part: 9 });
     expect(past.text).toContain("only 3 parts");
+
+    // Each tab of a View is there, one under the other.
+    const tabs = [
+      "```view",
+      `database: ${database}`,
+      "hidesControls: true",
+      'name: "Rows"',
+      'tab: "Sum"',
+      'layout: "figures"',
+      "```",
+    ].join("\n");
+    const two = await chat.calls("create", { pages: [{ title: "Tabs", text: tabs }] });
+    const seen = await chat.calls("read", { page: two.pages![0]!.id, look: true });
+    expect(seen.text).toContain("Of tabs all show here");
+    expect(seen.text.match(/\[image\]/g)).toHaveLength(3);
   } finally {
     loom.close();
   }

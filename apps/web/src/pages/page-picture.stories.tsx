@@ -1,13 +1,16 @@
+import type { DatabaseSetup, View } from "@loom/contract";
 import { newView } from "@loom/databases";
 import { readPage } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
-import { expect, waitFor } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import { seeded } from "../../.storybook/app-at.ts";
 import preview from "../../.storybook/preview.tsx";
 import { blockCodeQuery, drawsViewsQuery } from "../blocks/block-query.ts";
 import { habits } from "../blocks/block-samples.ts";
 import {
   databasePage,
+  finish,
+  finished,
   idOf,
   jobs,
   picked,
@@ -15,9 +18,19 @@ import {
   seedToday,
   setupOf,
   tenRows,
+  tenToFinish,
 } from "../databases/database-samples.ts";
 import { trashQuery } from "../trash/trash-query.ts";
-import { docOf, heading, inLook, line, pageIds, samplePage } from "./page-samples.ts";
+import {
+  docOf,
+  heading,
+  inLook,
+  line,
+  pageIds,
+  samplePage,
+  tabs,
+  type Block,
+} from "./page-samples.ts";
 import { PagePicture } from "./page-picture.tsx";
 import { pagesQuery } from "./pages-query.ts";
 
@@ -38,10 +51,22 @@ const plan = samplePage(pageIds.plan, "Beds for next year", 50, {
     looks: [{ name: "Warning", colour: "#b3541e", fill: "soft", edge: "side", words: "theme" }],
   },
 });
-const { id: _id, position: _at, ...settings } = newView({ name: "", shown: [jobs.who.id] }, 0, "");
+const settingsOf = (asked: Partial<View> = {}) => {
+  const {
+    id: _id,
+    position: _at,
+    ...settings
+  } = newView({ name: "", shown: [jobs.who.id], ...asked }, 0, "");
+  return settings;
+};
+/** A block with Views of the jobs in the garden. */
+const viewOf = (attrs: Record<string, unknown> = {}): Block => ({
+  type: "view",
+  attrs: { database: garden.id, ...settingsOf(), name: null, ...attrs },
+});
 const text = docOf(
   inLook("Warning", heading(1, "Before the frost"), line("Drain the pipes.")),
-  { type: "view", attrs: { database: garden.id, ...settings, name: null } },
+  viewOf(),
   { type: "customBlock", attrs: { block: week.id } },
   line("Then water them."),
 );
@@ -66,13 +91,20 @@ const meta = preview.meta({
   }),
 });
 
-/** All that is in it, in its look, and nothing to change it with. */
+/** The same jobs, with a Button that finishes one. */
+const withButton = (setup: DatabaseSetup = setupOf([picked.state, finished, finish])) => ({
+  beforeEach: seeded((queryClient: QueryClient) =>
+    seedDatabase(queryClient, garden.id, setup, tenToFinish),
+  ),
+});
+
+/** All that is in it, in its look, with the buttons that the person has there. */
 export const Seen = meta.story({
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(first!.page.title)).toBeVisible();
     await expect(canvas.getByRole("group", { name: "Warning" })).toHaveTextContent("Drain");
     await waitFor(() => expect(canvas.getByTitle(week.title)).toBeVisible());
-    await expect(canvas.queryByRole("textbox")).toBeNull();
+    await expect(canvas.getByRole("button", { name: "New row" })).toBeVisible();
     await expect(canvas.queryByText("This chat doesn't see what stands here.")).toBeNull();
   },
 });
@@ -97,5 +129,101 @@ export const ADatabase = meta.story({
   play: async ({ canvas }) => {
     await expect(await canvas.findByText(first!.page.title)).toBeVisible();
     await expect(canvas.getByRole("heading", { name: garden.title })).toBeVisible();
+  },
+});
+
+/** A View that shows its rows alone does so here, with the Button in each. */
+export const ControlsHidden = meta.story({
+  args: {
+    doc: readPage(docOf(viewOf({ shown: [picked.state.id, finish.id], hidesControls: true }))),
+  },
+  ...withButton(),
+  play: async ({ canvas }) => {
+    await expect((await canvas.findAllByRole("button", { name: /^Finish/ }))[0]).toBeVisible();
+    for (const name of [/^Filter/, /^Sort/, "New row"]) {
+      await expect(canvas.queryByRole("button", { name })).toBeNull();
+    }
+  },
+});
+
+/** Nobody turns to another tab: the first shows as it does to the person, the others under it. */
+export const EachTabOfAView = meta.story({
+  args: {
+    doc: readPage(
+      docOf(
+        viewOf({
+          name: "Everything",
+          more: [
+            settingsOf({
+              name: "Done",
+              filters: [{ property: picked.state.id, test: "is", value: "done" }],
+            }),
+            settingsOf({ name: "Board", layout: "board", by: picked.state.id }),
+          ],
+        }),
+      ),
+    ),
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findAllByRole("tab")).toHaveLength(3);
+    await expect(canvas.getByRole("tab", { name: "Everything" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(canvas.getAllByRole("tabpanel")).toHaveLength(3);
+    await expect(canvas.getByText("Done", { selector: "p" })).toBeVisible();
+    await expect(canvas.getByText("Board", { selector: "p" })).toBeVisible();
+    // The Board's own columns.
+    await expect(canvas.getAllByRole("region").length).toBeGreaterThan(1);
+  },
+});
+
+/** So it is with tabs that hold blocks of the text. */
+export const EachTabOfTheText = meta.story({
+  args: {
+    doc: readPage(
+      docOf(
+        tabs(
+          ["Overview", [line("Beans go along the south fence.")], "🌱"],
+          ["Jobs", [line("What is left to do."), viewOf()], "🔨"],
+          ["Last year", [line("Too much rain.")]],
+        ),
+      ),
+    ),
+  },
+  play: async ({ canvas }) => {
+    const names = within(await canvas.findByRole("tablist", { name: "Tabs" }));
+    await expect(names.getAllByRole("tab")).toHaveLength(3);
+    for (const words of ["Beans go along the south fence.", "Too much rain."]) {
+      await expect(canvas.getByText(words)).toBeVisible();
+    }
+    // The first one's name is on its tab alone.
+    await expect(canvas.getAllByText("Overview")).toHaveLength(1);
+    await expect(canvas.getAllByText("Last year")).toHaveLength(2);
+  },
+});
+
+/** A locked Page has its rows to use, and nothing to set their View up with. */
+export const Locked = meta.story({
+  args: {
+    page: { ...plan, locked: true },
+    doc: readPage(docOf(viewOf({ shown: [picked.state.id, finish.id] }))),
+  },
+  ...withButton(),
+  play: async ({ canvas }) => {
+    await expect((await canvas.findAllByRole("button", { name: /^Finish/ }))[0]).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Filter/ })).toBeNull();
+  },
+});
+
+/** A row has its Properties over its text, the Button among them. */
+export const ARow = meta.story({
+  args: { page: tenToFinish[1]!.page, doc: readPage(docOf(line("Two boards are loose."))) },
+  ...withButton(),
+  play: async ({ canvas }) => {
+    const properties = within(await canvas.findByLabelText("Properties"));
+    await expect(
+      properties.getByRole("button", { name: "Finish of Mend the fence" }),
+    ).toBeVisible();
   },
 });

@@ -19,6 +19,7 @@ import { useBlockRuns } from "../blocks/running-blocks.ts";
 import { OnlyToRead } from "../databases/only-to-read.ts";
 import { notText } from "../find/drawn-text.ts";
 import { AttachmentCorner } from "./attachment-corner.tsx";
+import { useInPicture } from "./may-draw.tsx";
 import { isElsewhere, useIsShown, useShownWebsites } from "./shown-websites.ts";
 import { TextOf } from "./text-of.ts";
 import { useAttachedBlock } from "./use-attached-block.ts";
@@ -27,7 +28,7 @@ export function EmbedView({ editor, node, getPos }: ReactNodeViewProps) {
   const { address, height } = node.attrs as EmbedAttrs;
   const { editable, held } = useAttachedBlock({ editor, getPos });
   // In a chat, on paper and in a picture of the Page it is a link.
-  const isRead = [use(TextOf) === null, use(OnlyToRead)].some(Boolean);
+  const isRead = [use(TextOf) === null, use(OnlyToRead), useInPicture()].some(Boolean);
   const site = siteOf(address);
   const isAsked = !useIsShown(address);
   const shows = !isRead && isElsewhere(address);

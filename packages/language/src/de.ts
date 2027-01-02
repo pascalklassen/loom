@@ -4249,6 +4249,17 @@ export const de = {
         align: { start: "linksbündig", center: "zentriert", end: "rechtsbündig" },
         shadow: { none: "ohne Schatten", soft: "zarter Schatten", strong: "kräftiger Schatten" },
         gradient: "Verlauf aus {{colors}}",
+        angle: "in Richtung {{degrees}}°",
+        around: {
+          gradient: "ohne Verlauf",
+          corners: "Ecken wie ringsum",
+          shadow: "Schatten wie ringsum",
+          spacing: "Abstand wie ringsum",
+          font: "Schrift wie ringsum",
+          size: "Größe wie ringsum",
+          weight: "Strichstärke wie ringsum",
+          align: "Ausrichtung wie ringsum",
+        },
         headingColor: {
           theme: "Farbe des Designs",
           main: "Hauptfarbe",

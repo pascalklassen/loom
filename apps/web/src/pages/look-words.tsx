@@ -44,12 +44,16 @@ const colourSaid = ({ main, tint }: Partial<PageColour>): Said => ({
 const lettersSaid = ({ font, size }: Partial<PageLetters>): Said => ({
   words: [font && t(`pages.look.said.font.${font}`), size && t(`pages.look.said.size.${size}`)],
 });
-/** How words are set. What is taken away is as around them, which needs no word. */
+/** What Claude asks to take away, which is then as it is around it. */
+const around = (
+  what: "gradient" | "corners" | "shadow" | "spacing" | "font" | "size" | "weight" | "align",
+) => t(`pages.look.said.around.${what}`);
+/** How words are set. */
 const setSaid = ({ font, size, weight, align }: Asked<BoxLook>): Said["words"] => [
-  font ? t(`pages.look.said.font.${font}`) : undefined,
-  size ? t(`pages.look.said.size.${size}`) : undefined,
-  weight ? t(`pages.look.said.weight.${weight}`) : undefined,
-  align ? t(`pages.look.said.align.${align}`) : undefined,
+  font === null ? around("font") : font && t(`pages.look.said.font.${font}`),
+  size === null ? around("size") : size && t(`pages.look.said.size.${size}`),
+  weight === null ? around("weight") : weight && t(`pages.look.said.weight.${weight}`),
+  align === null ? around("align") : align && t(`pages.look.said.align.${align}`),
 ];
 function titleSaid({ colour, ...others }: Asked<PageTitleLook>): Said {
   const isOwn = colour?.startsWith("#");
@@ -67,7 +71,14 @@ function headingsSaid({ mark, ...others }: Asked<PageHeadings>): Said {
   };
 }
 const cornersSaid = (corners: number | null | undefined) =>
-  corners == null ? undefined : t("pages.look.said.corners", { pixels: String(corners) });
+  corners === null
+    ? around("corners")
+    : corners !== undefined && t("pages.look.said.corners", { pixels: String(corners) });
+const shadowSaid = (shadow: BoxLook["shadow"] | null) =>
+  shadow === null ? around("shadow") : shadow && t(`pages.look.said.shadow.${shadow}`);
+const angleSaid = (angle: number) => t("pages.look.said.angle", { degrees: String(angle) });
+/** Where a gradient leads that nobody gave a direction. */
+const usualAngle = 135;
 const cardsSaid = ({ on, fill, edge, corners, spacing, shadow }: Asked<PageCards>): Said => ({
   words: [
     ...(on ?? []).map((each) => t(`pages.look.said.on.${each}`)),
@@ -75,7 +86,7 @@ const cardsSaid = ({ on, fill, edge, corners, spacing, shadow }: Asked<PageCards
     edge && t(`pages.look.said.edge.${edge}`),
     cornersSaid(corners),
     spacing && t(`pages.look.said.spacing.${spacing}`),
-    shadow && t(`pages.look.said.shadow.${shadow}`),
+    shadowSaid(shadow),
   ],
 });
 
@@ -102,7 +113,10 @@ function boxSaid({
     ...its,
     words: [
       ...its.words,
-      gradient && t("pages.look.said.gradient", { colors: gradient.colours.join(" – ") }),
+      gradient === null
+        ? around("gradient")
+        : gradient && t("pages.look.said.gradient", { colors: gradient.colours.join(" – ") }),
+      gradient && gradient.angle !== usualAngle && angleSaid(gradient.angle),
       !gradient && fill && t(`pages.look.said.boxFill.${fill}`),
       edge && edge !== "none"
         ? edge === "side"
@@ -111,8 +125,8 @@ function boxSaid({
         : undefined,
       words === "coloured" && t("pages.look.said.words"),
       cornersSaid(corners),
-      shadow && t(`pages.look.said.shadow.${shadow}`),
-      spacing && t(`pages.look.said.spacing.${spacing}`),
+      shadowSaid(shadow),
+      spacing === null ? around("spacing") : spacing && t(`pages.look.said.spacing.${spacing}`),
       ...setSaid(others),
     ],
   };
@@ -268,7 +282,7 @@ type AskedFigure = NonNullable<NonNullable<AskedFigures["each"]>[string]>;
 function askedBox({ color, words, edge, gradient, angle, ...others }: AskedBox): Said {
   const { words: said, ...its } = boxSaid({
     ...others,
-    gradient: gradient && { colours: gradient, angle: angle ?? 135 },
+    gradient: gradient && { colours: gradient, angle: usualAngle },
     edge,
     colour: color,
     words: words === "colored" ? "coloured" : words,
@@ -277,6 +291,7 @@ function askedBox({ color, words, edge, gradient, angle, ...others }: AskedBox):
     ...its,
     words: [
       ...said,
+      angle !== undefined && angleSaid(angle),
       edge === "none" && t("pages.look.said.edge.none"),
       words === "theme" && t("pages.look.said.wordsOfTheme"),
     ],

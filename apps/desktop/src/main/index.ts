@@ -5,7 +5,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { speak, spoken, t } from "@loom/language";
-import { app, dialog, globalShortcut, powerMonitor, session, shell } from "electron";
+import { app, dialog, globalShortcut, powerMonitor, session, shell, type Session } from "electron";
 import { installHostCapabilities } from "./host-capabilities.ts";
 import { keepPermissions } from "./loom-page.ts";
 import { loomWindows, type LoomWindows } from "./loom-windows.ts";
@@ -59,6 +59,7 @@ if (!app.requestSingleInstanceLock()) {
 
 async function run(): Promise<void> {
   let appOrigin = "";
+  let serverPort = 0;
   /** Loom is on its way out, so closing the window really closes it. */
   let quitting = false;
   /** Started at sign-in: no window until the person asks for one. */
@@ -101,10 +102,18 @@ async function run(): Promise<void> {
         windows?.show(path);
       });
     },
-    draw: (pageId, what) => picturesOf({ pageId, what }, () => appOrigin),
+    draw: (pageId, what, key) =>
+      picturesOf(
+        { pageId, what },
+        {
+          origin: () => appOrigin,
+          signIn: (own) => setSessionCookie(own, appOrigin, { port: serverPort, secret: key }),
+        },
+      ),
     onReady: async (info) => {
       appOrigin = devOrigin ?? `http://127.0.0.1:${info.port}`;
-      await setSessionCookie(appOrigin, info);
+      serverPort = info.port;
+      await setSessionCookie(session.defaultSession, appOrigin, info);
     },
   });
   app.on("before-quit", () => server.stop());
@@ -215,9 +224,16 @@ async function openInBrowser(server: ServerHost, origin: string): Promise<void> 
   }
 }
 
-/** The launch secret as the session cookie, set before the window loads, so no URL carries it. */
-async function setSessionCookie(origin: string, { port, secret }: ServerInfo): Promise<void> {
-  await session.defaultSession.cookies.set({
+/**
+ * The launch secret, or the key of windows that take pictures, as the session cookie, set before
+ * the window loads, so no URL carries it.
+ */
+async function setSessionCookie(
+  { cookies }: Session,
+  origin: string,
+  { port, secret }: ServerInfo,
+): Promise<void> {
+  await cookies.set({
     url: origin,
     name: `loom_session_${port}`,
     value: secret,

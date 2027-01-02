@@ -16,6 +16,7 @@ import { useTakesLong } from "../attachments/use-takes-long.ts";
 import { OnlyToRead } from "../databases/only-to-read.ts";
 import { notText } from "../find/drawn-text.ts";
 import { AttachmentCorner } from "./attachment-corner.tsx";
+import { useInPicture } from "./may-draw.tsx";
 import { TextOf } from "./text-of.ts";
 import { useAttachedBlock } from "./use-attached-block.ts";
 
@@ -27,7 +28,7 @@ export function AttachedFileView({ editor, node, getPos }: ReactNodeViewProps) {
   const opens = isPdf(name);
   const plays = playsAs(name);
   // Not in a chat, on paper, or in a picture of the Page.
-  const isRead = [use(TextOf) === null, use(OnlyToRead)].some(Boolean);
+  const isRead = [use(TextOf) === null, use(OnlyToRead), useInPicture()].some(Boolean);
   const Sign = state === "missing" ? FileX : opens ? FileText : plays ? playing[plays] : Paperclip;
   const takesLong = useTakesLong(state === "sending");
   const words = takesLong

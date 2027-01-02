@@ -267,17 +267,7 @@ export class SourceNews {
     const { databases, sight } = this.#options;
     const page = this.#page(now.pageId)!;
     const linked = sight(sessionId).linked();
-    const wordsOf = sight(sessionId).linkWords();
-    const standsNow = new Set(linksIn(now.text).map(linkAddressOf));
-    const nameOf: NameOf = (to, words) => {
-      if (to.kind === "file") return wordsOf(to, words);
-      const isNamed =
-        to.kind === "page"
-          ? linked.has(to.id) || page.linksTo.includes(to.id)
-          : standsNow.has(linkAddressOf(to));
-      // What only stood there before may be something this chat has no right to any more.
-      return isNamed ? wordsOf(to, words) : `another ${kindInWords[to.kind]}`;
-    };
+    const nameOf = namesSince(sight(sessionId), page, now.text);
     const linkOf = (id: string) =>
       linked.has(id) ? linkToPage(linked.get(id)!) : nameOf({ kind: "page", id });
     const seen = new Set(
@@ -331,6 +321,24 @@ export class SourceNews {
       ),
     );
   }
+}
+
+/**
+ * What links are called in a Page's text as it was and as it is `now`. What only stood there
+ * before may be something the chat has no right to any more, and isn't named.
+ */
+export function namesSince(sight: Sight, page: Page, now: Node): NameOf {
+  const linked = sight.linked();
+  const wordsOf = sight.linkWords();
+  const standsNow = new Set(linksIn(now).map(linkAddressOf));
+  return (to, words) => {
+    if (to.kind === "file") return wordsOf(to, words);
+    const isNamed =
+      to.kind === "page"
+        ? linked.has(to.id) || page.linksTo.includes(to.id)
+        : standsNow.has(linkAddressOf(to));
+    return isNamed ? wordsOf(to, words) : `another ${kindInWords[to.kind]}`;
+  };
 }
 
 const isSame = (one: Said, other: Said): boolean =>

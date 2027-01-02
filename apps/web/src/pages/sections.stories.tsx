@@ -571,9 +571,7 @@ export const AColumnsEdgeIsDragged = meta.story({
     );
     const part = left!.width / 6;
     const { clientX: middle, clientY } = middleOf(edge!);
-    // It is in the gap between the two.
-    await expect(middle).toBeGreaterThan(left!.right);
-    await expect(middle).toBeLessThan(right!.left);
+    await expect(middle).toBeCloseTo((left!.right + right!.left) / 2, 0);
     const at = (parts: number) => ({ ...mouse, clientX: middle + parts * part, clientY });
 
     await fireEvent.pointerDown(edge!, at(0));
@@ -692,6 +690,12 @@ export const DraggedToAnotherColumn = meta.story({
     const [column] = (await textOf(canvas)).querySelectorAll("[data-column]");
     await expect(grip.getBoundingClientRect().left).toBeGreaterThanOrEqual(
       column!.getBoundingClientRect().right,
+    );
+    // On the edge, where the line shows, there is none.
+    const [edge] = edgesOf(await textOf(canvas));
+    await fireEvent.pointerMove(edge!, { ...mouse, ...middleOf(edge!) });
+    await waitFor(() =>
+      expect(canvas.queryByRole("button", { name: "Move or change this block" })).toBeNull(),
     );
     await dragOver(canvas, "Peas", "Compost");
     await becomes(loaded, "Top", "| Beans", "| Peas", "  Compost", "End");

@@ -46,6 +46,8 @@ export const serverToHost = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("draw"),
     requestId: z.string(),
+    /** In the place of the launch secret: what it is drawn from, to be read and no more. */
+    key: z.string().min(1),
     pageId: z.uuid(),
     what: z.discriminatedUnion("kind", [
       z.object({

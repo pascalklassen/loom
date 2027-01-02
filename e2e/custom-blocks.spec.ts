@@ -341,6 +341,46 @@ test("Claude looks at a Page it styled: as it looks to the person, a long one in
     expect(looked.text.match(/\[image\]/g)).toHaveLength(3);
     const past = await chat.calls("read", { page, look: true, part: 9 });
     expect(past.text).toContain("only 3 parts");
+
+    // Each tab of a View is there, one under the other.
+    const tabs = [
+      "```view",
+      `database: ${database}`,
+      "hidesControls: true",
+      'name: "Rows"',
+      'tab: "Sum"',
+      'layout: "figures"',
+      "```",
+    ].join("\n");
+    const two = await chat.calls("create", { pages: [{ title: "Tabs", text: tabs }] });
+    const seen = await chat.calls("read", { page: two.pages![0]!.id, look: true });
+    expect(seen.text).toContain("Of tabs all show here");
+    expect(seen.text.match(/\[image\]/g)).toHaveLength(3);
+
+    // And so does a Page that only the copy has, which it tries its design out on.
+    const tried = await chat.calls("try_out", {
+      steps: [
+        { tool: "create", input: { pages: [{ title: "Tried", text: tabs, style, cover }] } },
+        { tool: "read", input: { page: "/pages/new-1", look: true } },
+      ],
+    });
+    expect(tried.text).toContain("Of tabs all show here");
+    expect(tried.text.match(/\[image\]/g)).toHaveLength(3);
+
+    // The windows speak the person's language from their first word on.
+    const spoken = await app.evaluateHandle(({ app: loomApp }) => {
+      const said: string[] = [];
+      loomApp.on("browser-window-created", (_, { webContents }) => {
+        webContents.once("dom-ready", async () => {
+          said.push(await webContents.executeJavaScript("document.documentElement.lang"));
+        });
+      });
+      return said;
+    });
+    await loom.client.settings.update({ language: "de-DE" });
+    await expect(window.locator("html")).toHaveAttribute("lang", "de-DE");
+    await chat.calls("read", { page: two.pages![0]!.id, look: true });
+    expect(await spoken.jsonValue()).toEqual(["de-DE", "de-DE", "de-DE"]);
   } finally {
     loom.close();
   }

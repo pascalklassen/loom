@@ -7,7 +7,7 @@ import { expect, test } from "vitest";
 import { remindersIn } from "./dates-in-text.ts";
 import { pageText, readPage } from "./format.ts";
 import { docOf, pageMarkdown, readMarkdown } from "./markdown.ts";
-import { replacePassage } from "./passages.ts";
+import { replacePassages } from "./passages.ts";
 import { markdownFile, writtenOut } from "./written-out.ts";
 
 const date = (value: string, ...marks: string[]): JSONContent => ({
@@ -57,10 +57,12 @@ test("an address that says no day is none, and one of a website isn't either", (
 
 test("whatever an agent calls the day, the address counts", () => {
   const known = page(line(text("Due "), date("2027-01-05"), text(".")));
-  const { now } = replacePassage(known, known, {
-    old: "Due [tomorrow](/dates/2027-01-05).",
-    new: "Due [on Friday](/dates/2027-01-08T10:00?remind=0m).",
-  });
+  const { now } = replacePassages(known, known, [
+    {
+      old: "Due [tomorrow](/dates/2027-01-05).",
+      new: "Due [on Friday](/dates/2027-01-08T10:00?remind=0m).",
+    },
+  ]);
   expect(now.after.toJSON()).toEqual(
     page(line(text("Due "), date("2027-01-08T10:00 -0m"), text("."))).toJSON(),
   );

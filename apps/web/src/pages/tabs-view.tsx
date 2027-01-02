@@ -2,7 +2,8 @@
 // blocks of the one that shows (shown-tabs.ts). A press shows a tab, and a press on the one that
 // shows opens its menu. The arrows go from one to the next, Alt and an arrow or dragging puts
 // them in order, and "+" makes one more. In a text that shows all of them there are no pills:
-// each has its name over its blocks.
+// each has its name over its blocks. In a picture for Claude the first one stands under the
+// pills, as the person sees it, and the others under their names.
 
 import { t } from "@loom/language";
 import { tabIn, type TabAttrs } from "@loom/pages";
@@ -35,6 +36,7 @@ import { formatChord } from "../keyboard/chords.ts";
 import { detectPlatform } from "../keyboard/platform.ts";
 import { TreeDropdownItems, type TreeMenuItem } from "../shell/tree-menu.tsx";
 import { IconPanel } from "./icon-panel.tsx";
+import { useInPicture } from "./may-draw.tsx";
 import { RowIcon } from "./page-icon.tsx";
 import { CopyPartLinkContext } from "./part-links.ts";
 import { showsAllTabs, shownTab, showTab } from "./shown-tabs.ts";
@@ -43,16 +45,19 @@ import { addTab, changeTab, placeTab, removeTab, tabAt } from "./tab-editing.ts"
 const platform = detectPlatform();
 
 export function TabsView({ editor, node, getPos }: ReactNodeViewProps) {
+  const inPicture = useInPicture();
+  const inTurn = !showsAllTabs(editor.state);
   return (
-    <NodeViewWrapper data-in-turn={showsAllTabs(editor.state) ? undefined : ""}>
-      {!showsAllTabs(editor.state) && <Pills {...{ editor, node, getPos }} />}
+    <NodeViewWrapper data-in-turn={inTurn ? "" : undefined}>
+      {(inTurn || inPicture) && <Pills {...{ editor, node, getPos }} />}
       <NodeViewContent />
     </NodeViewWrapper>
   );
 }
 
 /** What one tab holds. Its name stands over it only where all of them show. */
-export function TabView({ editor, node }: ReactNodeViewProps) {
+export function TabView({ editor, node, getPos }: ReactNodeViewProps) {
+  const inPicture = useInPicture();
   const { title, icon } = tabIn(node)!;
   const name = title || t("pages.tabs.untitled");
   const empty = { "--empty": JSON.stringify(t("pages.tabs.empty")) } as CSSProperties;
@@ -63,12 +68,15 @@ export function TabView({ editor, node }: ReactNodeViewProps) {
       </NodeViewWrapper>
     );
   }
+  const isUnderPills = inPicture && editor.state.doc.resolve(getPos()!).index() === 0;
   return (
     <NodeViewWrapper role="group" aria-label={name}>
-      <div contentEditable={false} className="tab-name">
-        {icon !== null && <RowIcon icon={icon} />}
-        <span className={cn(!title && "text-muted-foreground")}>{name}</span>
-      </div>
+      {!isUnderPills && (
+        <div contentEditable={false} className="tab-name">
+          {icon !== null && <RowIcon icon={icon} />}
+          <span className={cn(!title && "text-muted-foreground")}>{name}</span>
+        </div>
+      )}
       <NodeViewContent />
     </NodeViewWrapper>
   );

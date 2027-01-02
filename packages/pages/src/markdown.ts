@@ -387,7 +387,7 @@ function blockMarkdown(block: JSONContent): string {
 }
 
 /** Words as they stand in Markdown: none of their signs means anything there. */
-const wordsMarkdown = (text: string): string => blockMarkdown(line(text));
+export const wordsMarkdown = (text: string): string => blockMarkdown(line(text));
 
 /** Each of these blocks as Markdown. */
 export const blocksMarkdown = (

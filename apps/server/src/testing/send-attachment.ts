@@ -11,7 +11,7 @@ export const idOf = (bytes: Uint8Array | string) =>
 
 /** Sends the bytes from `at` on as one part. */
 export function sendPart(
-  server: SpawnedServer,
+  server: Pick<SpawnedServer, "origin" | "cookie">,
   id: string,
   { size, at, bytes }: { size: number; at: number; bytes: Uint8Array },
   headers: Record<string, string> = {},
@@ -25,7 +25,7 @@ export function sendPart(
 
 /** Sends all of one in parts of `each` bytes, and answers with its id. */
 export async function send(
-  server: SpawnedServer,
+  server: Pick<SpawnedServer, "origin" | "cookie">,
   { client }: WsClient,
   content: Uint8Array | string,
   each = 1024 * 1024,

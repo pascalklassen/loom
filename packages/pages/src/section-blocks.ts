@@ -21,6 +21,9 @@ import {
 import type { Node as ProseNode } from "@tiptap/pm/model";
 import { areWidths, ownWidths, widthsLike } from "./column-widths.ts";
 
+/** The tags that hold blocks, as `tagged` was asked for them. */
+const tagNames = new Set<string>();
+
 const styled = "styled";
 const synced = "synced";
 
@@ -323,6 +326,7 @@ export const blocksIn = (tokens: MarkdownToken[], helpers: MarkdownParseHelpers)
 
 /** Reads a tag that starts a line, to the end tag that belongs to it. Without one it stays words. */
 export function tagged(name: string, tag: string): MarkdownTokenizer {
+  tagNames.add(tag);
   const opens = new RegExp(`^ {0,3}<${tag}(?:\\s[^<>]*)?>`, "i");
   return {
     name,
@@ -363,10 +367,31 @@ function lengthOfTagged(text: string, tag: string): number | null {
     new RegExp(`</${tag}\\s*>`, "gi"),
   ];
   let depth = 0;
+  for (const { at, line, words } of linesOutsideCode(text)) {
+    depth += words.match(opens)?.length ?? 0;
+    const ends = [...words.matchAll(closes)];
+    depth -= ends.length;
+    if (depth <= 0) {
+      const last = ends.at(-1);
+      if (!last) return null;
+      const end = at + last.index + last[0].length;
+      // What stands behind it in its line isn't lost.
+      return line.slice(last.index + last[0].length).trim() === "" ? at + line.length : end;
+    }
+  }
+  return null;
+}
+
+/** What a line of Markdown can start with: the signs of lists and quotes. */
+const signsBefore = String.raw`\s*(?:[-*+>]\s+|\d+[.)]\s+)*`;
+const fenceIn = new RegExp(`^${signsBefore}(\`{3,}|~{3,})(.*)$`);
+
+/** The lines that are no code, and where each starts; in `words` what is code in it is blank. */
+function* linesOutsideCode(text: string): Generator<{ at: number; line: string; words: string }> {
   let at = 0;
   let fence: string | null = null;
   for (const line of text.split("\n")) {
-    const sign = /^\s*(?:[-*+>]\s+|\d+[.)]\s+)*(`{3,}|~{3,})(.*)$/.exec(line);
+    const sign = fenceIn.exec(line);
     if (fence !== null) {
       if (sign?.[1]!.startsWith(fence) && sign[2]!.trim() === "") fence = null;
     } else if (sign && !(sign[1]!.startsWith("`") && sign[2]!.includes("`"))) fence = sign[1]!;
@@ -374,18 +399,33 @@ function lengthOfTagged(text: string, tag: string): number | null {
       const words = line.replaceAll(/(`+)(?!`).*?(?<!`)\1(?!`)/g, (code) =>
         " ".repeat(code.length),
       );
-      depth += words.match(opens)?.length ?? 0;
-      const ends = [...words.matchAll(closes)];
-      depth -= ends.length;
-      if (depth <= 0) {
-        const last = ends.at(-1);
-        if (!last) return null;
-        const end = at + last.index + last[0].length;
-        // What stands behind it in its line isn't lost.
-        return line.slice(last.index + last[0].length).trim() === "" ? at + line.length : end;
-      }
+      yield { at, line, words };
     }
     at += line.length + 1;
   }
-  return null;
 }
+
+/**
+ * The first tag around blocks that has no end, or no beginning: what it stands around would
+ * fall apart, and the tag become words. Null when each has its other half.
+ */
+export function unevenTag(text: string): string | null {
+  const tags = new RegExp(`<(/?)(${[...tagNames].join("|")})(?=[\\s>]|$)[^<>]*>?`, "gi");
+  const open: string[] = [];
+  for (const { words } of linesOutsideCode(text)) {
+    for (const { 0: whole, 1: ends, 2: name, index } of words.matchAll(tags)) {
+      const tag = name!.toLowerCase();
+      // Further in, it is a word of its line.
+      const isFirst = startsLine.test(words.slice(0, index));
+      if (!ends) {
+        if (isFirst || open.includes(tag)) open.push(tag);
+      } else if (open.at(-1) === tag) open.pop();
+      else if (open.includes(tag)) return `<${open.at(-1)}>`;
+      else if (isFirst) return whole;
+    }
+  }
+  return open.length > 0 ? `<${open.at(-1)}>` : null;
+}
+
+/** Nothing but signs and other tags. */
+const startsLine = new RegExp(`^${signsBefore}(?:<[^<>]*>\\s*)*$`);

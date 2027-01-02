@@ -1,5 +1,5 @@
-// An agent's change of a passage: the words it read, and what stands there
-// instead, both as Markdown. The passage is looked for in the text as the agent
+// An agent's change of passages: the words it read, and what stands there
+// instead, both as Markdown. A passage is looked for in the text as the agent
 // knows it, and changed in the text as it is now, in the same place, by the
 // smallest steps. If it doesn't read as the agent knows it any more, nothing is
 // changed (docs/adr/0008-pages-live-in-looms-database.md).
@@ -9,8 +9,15 @@ import { dateInWords } from "@loom/databases";
 import { Fragment, type Node } from "@tiptap/pm/model";
 import { Mapping, StepMap, type Step } from "@tiptap/pm/transform";
 import type { PageDoc } from "./format.ts";
-import { linkTargetOf } from "./links.ts";
-import { blocksMarkdown as markdownOf, docOf, readMarkdown, type ViewWords } from "./markdown.ts";
+import { linkTargetOf, type NameOf } from "./links.ts";
+import {
+  blocksMarkdown as markdownOf,
+  docOf,
+  readMarkdown,
+  wordsMarkdown,
+  type ViewWords,
+} from "./markdown.ts";
+import { unevenTag } from "./section-blocks.ts";
 import { stepAtEnd, stepsBetween } from "./steps-between.ts";
 
 /**
@@ -29,46 +36,86 @@ const withLinkWords = (text: string) =>
     return to ? `[${linkWords}](${linkAddressOf(to)})` : link;
   });
 
+/** An excerpt of a text that was written for a change, with the names its links have for a reader. */
+export const withLinkNames = (text: string, nameOf: NameOf): string =>
+  text.replaceAll(/\[Link\]\((\/[^\s()\\]+)\)/g, (link, address: string) => {
+    const to = linkTargetAt(address);
+    return to ? `[${wordsMarkdown(nameOf(to))}](${address})` : link;
+  });
+
 export interface Passage {
   /** As the agent read it; absent to add `new` at the end. */
   old?: string | undefined;
   new: string;
 }
+type Replacement = Passage & { old: string };
 
-/** Why a passage isn't changed: it isn't there, stands there more than once, or can't be said in Markdown. */
-export type NotReplaced = "missing" | "several" | "changed" | "unsayable";
+/**
+ * Why a passage isn't changed: it isn't there, stands there more than once, can't be said in
+ * Markdown, or would leave a tag without the one that ends or begins it.
+ */
+export type NotReplaced = "missing" | "several" | "changed" | "unsayable" | "uneven";
 export class PassageError extends Error {
   readonly why: NotReplaced;
+  /** Which of the passages it is about, counted from 0. */
+  readonly nth: number;
+  /** Of a missing one: what stands in the text where its words are the closest. */
+  readonly closest: Closest | undefined;
+  /** Of an uneven one: the tag that stands alone, such as `</details>`. */
+  readonly tag: string | undefined;
 
-  constructor(why: NotReplaced) {
+  constructor(
+    why: NotReplaced,
+    { nth = 0, closest, tag }: { nth?: number; closest?: Closest | undefined; tag?: string } = {},
+  ) {
     super(`The passage is ${why}`);
     this.why = why;
+    this.nth = nth;
+    this.closest = closest;
+    this.tag = tag;
   }
 }
 
-/** What a change of a passage did. */
-export interface ReplacedPassage {
+/** What a change of passages did. */
+export interface ReplacedPassages {
   steps: Step[];
   /** The whole text with it. */
   after: Node;
   /** The blocks it touched, as they were and as they are, with little of what is around them. */
-  shown: { before: PageDoc[]; came: PageDoc[] };
+  shown: { before: PageDoc[]; came: PageDoc[] }[];
 }
 
 /**
- * Changes a passage in `now`, which the agent knows as `known`; answers with that,
- * and with what the agent knows then. Throws `PassageError`.
+ * Changes passages in `now`, which the agent knows as `known`; answers with that, and with
+ * what the agent knows then. They are made at once, so one can write a tag and another the one
+ * that ends it. It takes as many from the first on as stand in the text as it is known; one
+ * that stands there only after those is for the next call. Throws `PassageError`.
  */
-export function replacePassage(
+export function replacePassages(
   known: Node,
   now: Node,
-  { old, new: text }: Passage & { old: string },
+  passages: readonly Replacement[],
   views?: ViewWords,
-): { now: ReplacedPassage; known: Node } {
-  const place = placeOf(known, now, old, views);
-  const inKnown = replaced(known, place.known, place.words, text, views);
-  return { now: replaced(now, place.now, place.words, text, views), known: inKnown.after };
+): { took: number; now: ReplacedPassages; known: Node } {
+  const places = placesOf(known, now, passages, views);
+  const groups = grouped(known, places, views);
+  for (const group of groups) {
+    const nth = group[0]!.nth;
+    const tag = madeUneven(known, group, "known", views);
+    if (tag !== null) throw new PassageError("uneven", { nth, tag });
+    // Someone else took a tag out between the two.
+    if (madeUneven(now, group, "now", views) !== null) throw new PassageError("changed", { nth });
+  }
+  return {
+    took: places.length,
+    now: replaced(now, groups, "now", views),
+    known: replaced(known, groups, "known", views).after,
+  };
 }
+
+/** Whether these words stand in a text, once or several times. */
+export const standsIn = (doc: Node, old: string, views?: ViewWords): boolean =>
+  wordsIn(written(doc, views), old, views) !== undefined;
 
 /** Adds blocks at the end, in the place of an empty last line. */
 export function withAtEnd(doc: Node, added: readonly Node[]): Node {
@@ -83,34 +130,175 @@ export function withAtEnd(doc: Node, added: readonly Node[]): Node {
  * in a text that is no more than that line: someone may be typing there, without a
  * connection too, and their words would be gone with it.
  */
-export function addAtEnd(doc: Node, text: string, views?: ViewWords): ReplacedPassage {
+export function addAtEnd(doc: Node, text: string, views?: ViewWords): ReplacedPassages {
+  const tag = unevenTag(text);
+  if (tag !== null) throw new PassageError("uneven", { tag });
   const added = readMarkdown(text.replaceAll(/^\s*\n|\s+$/g, ""), views);
   const step = stepAtEnd(doc, added);
-  return { steps: [step], after: step.apply(doc).doc!, shown: changedPart([], added) };
+  return { steps: [step], after: step.apply(doc).doc!, shown: [changedPart([], added)] };
 }
 
 /** Some of a text's blocks: from the first up to, but without, the second. */
 type Run = readonly [number, number];
 
-/** Where the passage stands in both texts, and how it is written there. */
-function placeOf(
+/** Where a passage stands in one text: its blocks, and how far into their Markdown. */
+interface Spot {
+  run: Run;
+  at: number;
+}
+interface Place {
+  known: Spot;
+  now: Spot;
+  /** How it is written in both. */
+  words: string;
+  instead: string;
+  nth: number;
+}
+type Which = "known" | "now";
+
+/** Where the passages stand in both texts, up to the first that stands there only once others are made. */
+function placesOf(
   known: Node,
   now: Node,
-  old: string,
+  passages: readonly Replacement[],
   views?: ViewWords,
-): { known: Run; now: Run; words: string } {
-  const has = (text: string) => runsOf(known, text, views).length > 0;
-  const words = [old, withLinkWords(old)].find(has) ?? [asWritten(old, views)].find(has);
-  if (words === undefined) throw new PassageError("missing");
-  const [run, ...more] = runsOf(known, words, views);
-  if (more.length > 0) throw new PassageError("several");
-  // The same blocks now, with whatever was put right beside them.
+): Place[] {
+  const text = written(known, views);
   const mapping = new Mapping(stepsBetween(known, now).map((step) => step.getMap()));
-  const [start, end] = [placeAt(known, run![0]), placeAt(known, run![1])];
-  const there = blocksFrom(now, mapping.map(start, -1), mapping.map(end, 1));
-  const runs = runsOf(now, words, views, there);
-  if (runs.length !== 1) throw new PassageError("changed");
-  return { known: run!, now: runs[0]!, words };
+  const places: Place[] = [];
+  for (const [nth, { old, new: instead }] of passages.entries()) {
+    const words = wordsIn(text, old, views);
+    const [spot, ...more] = words === undefined ? [] : spotsOf(text, words);
+    if (words === undefined || !spot || more.length > 0) {
+      // Those before it may put it there, or take the other ones away.
+      if (nth > 0) break;
+      if (more.length > 0) throw new PassageError("several");
+      if (standsIn(now, old, views)) throw new PassageError("changed");
+      throw new PassageError("missing", { closest: closestTo(text.text, withLinkWords(old)) });
+    }
+    // The same blocks now, with whatever was put right beside them.
+    const [start, end] = spot.run.map((index) => placeAt(known, index)) as [number, number];
+    const there = blocksFrom(now, mapping.map(start, -1), mapping.map(end, 1));
+    const spots = spotsOf(written(now, views, there), words);
+    if (spots.length !== 1) throw new PassageError("changed", { nth });
+    const place = { known: spot, now: spots[0]!, words, instead, nth };
+    if (places.some((other) => overlap(text, other, place))) break;
+    places.push(place);
+  }
+  return places;
+}
+
+/** How a passage is written in a text that has it. */
+const wordsIn = ({ text }: Written, old: string, views?: ViewWords): string | undefined => {
+  const has = (words: string) => words !== "" && text.includes(words);
+  return [old, withLinkWords(old)].find(has) ?? [asWritten(old, views)].find(has);
+};
+
+/** Whether two passages share a letter of the text as it is known. */
+function overlap({ starts }: Written, one: Place, other: Place): boolean {
+  const from = ({ known: { run, at } }: Place) => starts[run[0]]! + at;
+  const until = (place: Place) => from(place) + place.words.length;
+  return from(one) < until(other) && from(other) < until(one);
+}
+
+/**
+ * The places in the text's order, together where they are in the same blocks, or where one
+ * alone would leave a tag without its other half.
+ */
+function grouped(known: Node, places: readonly Place[], views?: ViewWords): Place[][] {
+  const groups: Place[][] = [];
+  const sorted = places.toSorted(
+    (a, b) => a.known.run[0] - b.known.run[0] || a.known.at - b.known.at,
+  );
+  for (const place of sorted) {
+    const last = groups.at(-1);
+    const touches = (which: Which) => last && place[which].run[0] < spanOf(last, which)[1];
+    if (touches("known") || touches("now")) last!.push(place);
+    else if (last && madeUneven(known, last, "known", views) !== null) last.push(place);
+    else groups.push([place]);
+  }
+  return groups;
+}
+
+const spanOf = (group: readonly Place[], which: Which): Run => [
+  Math.min(...group.map((place) => place[which].run[0])),
+  Math.max(...group.map((place) => place[which].run[1])),
+];
+
+/** The tag that these changes leave alone; null for none, or where one stood alone before. */
+function madeUneven(
+  doc: Node,
+  group: readonly Place[],
+  which: Which,
+  views?: ViewWords,
+): string | null {
+  const { before, after } = textsOf(doc, group, which, views);
+  return unevenTag(before) === null ? unevenTag(after) : null;
+}
+
+/** The blocks that a group of passages is in, as Markdown, without and with their changes. */
+function textsOf(
+  doc: Node,
+  group: readonly Place[],
+  which: Which,
+  views?: ViewWords,
+): { before: string; after: string } {
+  const span = spanOf(group, which);
+  const { text, starts } = written(doc, views, span);
+  const spots = group
+    .map((place) => ({ ...place, from: starts[place[which].run[0] - span[0]]! + place[which].at }))
+    .toSorted((a, b) => a.from - b.from);
+  let after = "";
+  let reached = 0;
+  for (const { from, words, instead, nth } of spots) {
+    if (from < reached) throw new PassageError("changed", { nth });
+    after += text.slice(reached, from);
+    after += words.endsWith("\n") ? instead : instead.replace(/\n+$/, "");
+    reached = from + words.length;
+  }
+  return { before: text, after: after + text.slice(reached) };
+}
+
+/** What stands in a text where words that aren't in it are the closest to it. */
+export interface Closest {
+  /** The text there, with a little of what is the same. */
+  there: string;
+  /** The words from where they differ. */
+  asked: string;
+}
+/** With fewer letters in common the place says nothing. */
+const closeEnough = 12;
+const shownSame = 60;
+const shownOther = 160;
+
+function closestTo(text: string, words: string): Closest | undefined {
+  const old = words.trim();
+  /** The most letters, from the start or the end, that stand in the text. */
+  const inCommon = (part: (length: number) => string): number => {
+    let [has, hasNot] = [0, old.length + 1];
+    while (hasNot - has > 1) {
+      const middle = Math.floor((has + hasNot) / 2);
+      if (text.includes(part(middle))) has = middle;
+      else hasNot = middle;
+    }
+    return has;
+  };
+  const first = inCommon((length) => old.slice(0, length));
+  const last = inCommon((length) => old.slice(old.length - length));
+  if (Math.max(first, last) < closeEnough) return undefined;
+  if (first >= last) {
+    const at = text.indexOf(old.slice(0, first)) + first;
+    return {
+      there: text.slice(Math.max(at - Math.min(shownSame, first), 0), at + shownOther),
+      asked: old.slice(first, first + shownSame),
+    };
+  }
+  const from = old.length - last;
+  const at = text.indexOf(old.slice(from));
+  return {
+    there: text.slice(Math.max(at - shownOther, 0), at + Math.min(shownSame, last)),
+    asked: old.slice(Math.max(from - shownSame, 0), from),
+  };
 }
 
 /** As Loom writes it: an agent may write "Q&A" where it read "Q&amp;A". Empty when it says no text. */
@@ -123,61 +311,75 @@ function asWritten(old: string, views?: ViewWords): string {
   }
 }
 
-/** The blocks each match of the words stands in, among those of `within`. */
-function runsOf(
-  doc: Node,
-  words: string,
-  views?: ViewWords,
-  [first, last]: Run = [0, doc.childCount],
-): Run[] {
-  if (words === "") return [];
-  const { text, starts } = written(doc, [first, last], views);
-  const runs: Run[] = [];
+/** Each place where the words stand. */
+function spotsOf({ text, starts, blocks: [first, last] }: Written, words: string): Spot[] {
+  const spots: Spot[] = [];
   for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + 1)) {
     const from = starts.findLastIndex((start) => start <= at);
     // The next one starts after an empty line.
     const next = starts.findIndex((start, index) => index > from && start - 2 >= at + words.length);
-    runs.push([first + from, next === -1 ? last : first + next]);
+    const run = [first + from, next === -1 ? last : first + next] as const;
+    spots.push({ run, at: at - starts[from]! });
   }
-  return runs;
+  return spots;
 }
 
-/** These blocks as Markdown, and where in it each starts. */
-function written(
-  doc: Node,
-  [first, last]: Run,
-  views?: ViewWords,
-): { text: string; starts: number[] } {
-  const parts = blocksMarkdown(doc.children.slice(first, last), views);
+/** Blocks as Markdown, and where in it each starts. */
+interface Written {
+  text: string;
+  starts: number[];
+  blocks: Run;
+}
+
+/** All of a text, or some of its blocks. */
+function written(doc: Node, views?: ViewWords, blocks: Run = [0, doc.childCount]): Written {
+  const parts = blocksMarkdown(doc.children.slice(...blocks), views);
   let at = 0;
   const starts = parts.map((part) => {
     const start = at;
     at += part.length + 2;
     return start;
   });
-  return { text: parts.join("\n\n"), starts };
+  return { text: parts.join("\n\n"), starts, blocks };
 }
 
+/** Changes the last group first, so that the places of those before it stay as they are. */
 function replaced(
   doc: Node,
-  run: Run,
-  words: string,
-  instead: string,
+  groups: readonly Place[][],
+  which: Which,
   views?: ViewWords,
-): ReplacedPassage {
+): ReplacedPassages {
+  const all: ReplacedPassages = { steps: [], after: doc, shown: [] };
+  const inOrder = groups.toSorted((a, b) => spanOf(a, which)[0] - spanOf(b, which)[0]);
+  for (const group of inOrder.toReversed()) {
+    const { steps, after, shown } = replacedIn(all.after, group, which, views);
+    all.steps.push(...steps);
+    all.after = after;
+    all.shown.unshift(...shown);
+  }
+  return all;
+}
+
+function replacedIn(
+  doc: Node,
+  group: readonly Place[],
+  which: Which,
+  views?: ViewWords,
+): ReplacedPassages {
+  const run = spanOf(group, which);
+  const unsayable = () => new PassageError("unsayable", { nth: group[0]!.nth });
   const blocks = doc.children.slice(...run);
-  const { text } = written(doc, run, views);
-  const at = text.indexOf(words);
-  const put = words.endsWith("\n") ? instead : instead.replace(/\n+$/, "");
+  const text = textsOf(doc, group, which, views);
   // Both with what Markdown has no place for, so that only what the agent changed differs.
   const [before, target] = withSaid(
     blocks,
-    docOf(readMarkdown(text, views)),
-    readMarkdown(text.slice(0, at) + put + text.slice(at + words.length), views),
+    docOf(readMarkdown(text.before, views)),
+    readMarkdown(text.after, views),
   );
   // What Markdown can't say of these blocks, the steps between the two leave alone;
   // but only if it says the blocks themselves.
-  if (!sameShape(before, docOf(blocks))) throw new PassageError("unsayable");
+  if (!sameShape(before, docOf(blocks))) throw unsayable();
   const all = [...doc.children];
   const start = placeAt(doc, run[0]);
   const steps =
@@ -187,12 +389,12 @@ function replaced(
   let after = doc;
   for (const step of steps) {
     const { doc: next } = step.apply(after);
-    if (!next) throw new PassageError("unsayable");
+    if (!next) throw unsayable();
     after = next;
   }
   const count = after.childCount - (doc.childCount - blocks.length);
   const came = after.children.slice(run[0], run[0] + count);
-  return { steps, after, shown: changedPart(blocks, target.length === 0 ? [] : came) };
+  return { steps, after, shown: [changedPart(blocks, target.length === 0 ? [] : came)] };
 }
 
 /**
@@ -245,7 +447,10 @@ function saidByLinks(blocks: readonly Node[]): Map<string, (LinesSaid | null)[]>
 }
 
 /** Two runs of blocks without those at either end that stayed the same; of a list, its changed items. */
-function changedPart(before: readonly Node[], came: readonly Node[]): ReplacedPassage["shown"] {
+function changedPart(
+  before: readonly Node[],
+  came: readonly Node[],
+): ReplacedPassages["shown"][number] {
   const [went, now] = without(before, came, 0);
   return { before: asJson(went), came: asJson(now) };
 }

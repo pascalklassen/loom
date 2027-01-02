@@ -7,6 +7,7 @@ import { t } from "@loom/language";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { EachTab } from "../pages/may-draw.tsx";
 import type { PageSearch } from "../search.ts";
 import { pagePlaceLink } from "../shell/links.ts";
 import { Note } from "../shell/note.tsx";
@@ -33,7 +34,19 @@ export function DatabaseRows(props: Rows) {
   if (!database || !today) {
     return <div aria-busy>{slow && <Note>{t("databases.view.loading")}</Note>}</div>;
   }
-  return <Views {...props} database={database} today={today} />;
+  const views = viewsOf(database.setup);
+  return (
+    <EachTab names={views.map(({ name }) => name)}>
+      {(nth) => (
+        <Views
+          {...props}
+          {...(nth !== null && { viewId: views[nth]!.id, hasTabs: nth === 0 })}
+          database={database}
+          today={today}
+        />
+      )}
+    </EachTab>
+  );
 }
 
 function Views({
@@ -41,9 +54,10 @@ function Views({
   viewId,
   mayAdd,
   startsAtNew,
+  hasTabs = true,
   database,
   today,
-}: Rows & Pick<Parameters<typeof ViewFrame>[0], "database" | "today">) {
+}: Rows & { hasTabs?: boolean } & Pick<Parameters<typeof ViewFrame>[0], "database" | "today">) {
   const queryClient = useQueryClient();
   const router = useRouter();
   useEffect(() => {
@@ -89,7 +103,7 @@ function Views({
         change={(patch) => change(view.id, patch)}
         today={today}
         mayAdd={mayAdd}
-        tabs={tabs}
+        {...(hasTabs && { tabs })}
       />
     </div>
   );

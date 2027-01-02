@@ -400,8 +400,12 @@
  */
 .page-text [data-columns] {
   --column-gap: 2rem;
-  /* Beside the line between two (.column-edge) there is room for what stands beside rows. */
+  /*
+   * Room for what stands beside rows, whose ticks stay clear of the line in the middle
+   * (.column-edge). Those of a list are further out, as its rows are filled past their words.
+   */
   --gap-beside-rows: 3.75rem;
+  --gap-beside-list: 4.5rem;
   position: relative;
   container-type: inline-size;
   margin-bottom: 1.25rem;
@@ -415,6 +419,9 @@
 }
 .page-text [data-columns]:has(> div > [data-column] + [data-column] [data-rows-beside]) {
   --column-gap: var(--gap-beside-rows);
+}
+.page-text [data-columns]:has(> div > [data-column] + [data-column] [data-rows-beside="list"]) {
+  --column-gap: var(--gap-beside-list);
 }
 @container (min-width: 28rem) {
   .page-text [data-columns] > div:not(:has(> :nth-child(3))) {
@@ -447,18 +454,20 @@
   box-shadow: 0 0 0 0.25rem var(--ground);
 }
 /*
- * The edge between two, dragged to size. Its line is right beside the column on its left, since
- * the rest of the gap is for the grip of the blocks on its right, and the dots and ticks of their
- * rows. It goes a little further above and below than they do.
+ * The edge between two, dragged to size, in the middle of the gap. The grip of the blocks on its
+ * right and the dots of their rows come there too, but never while the pointer is on the edge, which
+ * is when its line shows. It goes a little further above and below than the columns do.
  */
 .page-text .column-edge {
+  --edge-width: min(1rem, var(--column-gap));
   display: none;
   position: absolute;
   inset-block: -0.5rem;
   left: calc(
-    (100% - var(--gaps) * var(--column-gap)) * var(--before) + var(--index) * var(--column-gap)
+    (100% - var(--gaps) * var(--column-gap)) * var(--before) + var(--index) * var(--column-gap) +
+      (var(--column-gap) - var(--edge-width)) / 2
   );
-  width: min(1rem, var(--column-gap));
+  width: var(--edge-width);
   cursor: col-resize;
   touch-action: none;
   user-select: none;
@@ -466,7 +475,7 @@
 .page-text .column-edge::after {
   position: absolute;
   inset-block: 0;
-  left: min(0.25rem, var(--column-gap) / 2 - 0.125rem);
+  left: calc(50% - 0.125rem);
   width: 0.25rem;
   border-radius: 999px;
   content: "";
@@ -1449,6 +1458,7 @@ del.page-change + ins.page-change {
   --column-gap: var(--card-gap);
   /* A part of what stands beside rows is within their card. */
   --gap-beside-rows: max(var(--card-gap), 3.75rem - var(--card-room));
+  --gap-beside-list: var(--gap-beside-rows);
 }
 [data-cards~="columns"] .page-text [data-columns] > div {
   row-gap: var(--card-gap);

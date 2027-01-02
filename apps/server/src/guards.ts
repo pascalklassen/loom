@@ -73,6 +73,11 @@ export function guards(options: GuardOptions): MiddlewareHandler<GuardEnv> {
       }
       return c.text("Not signed in", 401);
     }
+    // What a call over RPC may do there, the router says.
+    const isCall = c.req.path.startsWith("/rpc/");
+    if (caller?.forPictures && !safeMethods.has(c.req.method) && !isCall) {
+      return c.text("Nothing is changed for a picture", 403);
+    }
     c.set("caller", caller);
     await next();
   };

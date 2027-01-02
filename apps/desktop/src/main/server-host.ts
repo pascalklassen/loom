@@ -30,8 +30,8 @@ export interface ServerHostOptions {
   onLanguage: (language: Settings["language"]) => void;
   /** A day is near. It may come before the server is ready. */
   onRemind: (reminder: HostReminder) => void;
-  /** Takes pictures of a Page, for the agent that wrote it. */
-  draw: (pageId: string, what: ToDraw) => Promise<Drawn>;
+  /** Takes pictures of a Page, for the agent that wrote it, in windows signed in with `key`. */
+  draw: (pageId: string, what: ToDraw, key: string) => Promise<Drawn>;
   /** Called after every start, the first included, before anything else talks to it. */
   onReady: (info: ServerInfo) => Promise<void> | void;
 }
@@ -104,9 +104,9 @@ export class ServerHost {
         } else if (message.data.type === "remind") {
           this.#options.onRemind(message.data);
         } else if (message.data.type === "draw") {
-          const { requestId, pageId, what } = message.data;
+          const { requestId, key, pageId, what } = message.data;
           void this.#options
-            .draw(pageId, what)
+            .draw(pageId, what, key)
             .catch((error: unknown) => {
               console.error("[desktop] No pictures of a Page:", error);
               return null;

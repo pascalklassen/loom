@@ -173,6 +173,7 @@ export {
   typeToGiveBack,
   lineOf,
   typeGiven,
+  optionGiven,
   withGives,
   workedOut,
   type Failure,

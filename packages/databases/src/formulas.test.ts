@@ -13,6 +13,7 @@ import {
   heldInWords,
   isSortable,
   kindTrouble,
+  optionGiven,
   rowsOf,
   setupChanges,
   setupChangesInWords,
@@ -124,6 +125,51 @@ const gives = (line: string) => {
   const { valuesOf, failureOf } = look([...plain, formula("it", line)]);
   return Object.keys(rows).map((id) => failureOf(id, "it")?.error ?? valuesOf(id)["it"] ?? null);
 };
+
+describe("a text that is the name of a value", () => {
+  const paint = property("paint", "choice", { values: ["Red", "Oak"] });
+  const plan = property("plan", "pages", { linksTo: "drawings", single: true });
+  const all = [...plain, paint, plan];
+  /** The Property and the name of the value it is, for a row that holds these. */
+  const named = (line: string, held: RowValues) => {
+    const it = property("it", "formula", { formula: kept(line, all) });
+    const { setup, valuesOf } = look([...all, it], {
+      valuesOf: (id, databaseId) => (databaseId === home ? held : (drawings[id] ?? {})),
+    });
+    const found = optionGiven(setup.properties.at(-1)!, valuesOf("raft")["it"] ?? null);
+    const owner = [...all, ...plans.properties].find(({ options }) => options?.includes(found!));
+    return found && `${owner?.name}: ${found.name}`;
+  };
+
+  test.each<[string, RowValues, string | undefined]>([
+    ["[Wood]", { wood: "Ash" }, "Wood: Ash"],
+    // Written in the line, where the Choice is only read.
+    ['IF([Wood]="","Oak",[Wood])', {}, "Wood: Oak"],
+    ['IF([Wood]="","None",[Wood])', {}, undefined],
+    ['[Wood]&"!"', { wood: "Ash" }, undefined],
+    // Of a Choice in another Database, through a link.
+    ["[Plan].[Stage]", { plan: ["hull"] }, "Stage: Built"],
+    // Two have an Oak: it is that of the one whose values it gives.
+    ['IF([Wood]="Oak",[Paint],"")', { wood: "Oak", paint: "Oak" }, "Paint: Oak"],
+    ["[Price]", { price: 4 }, undefined],
+    ["[Wood]", {}, undefined],
+  ])("%s with %j is %s", (line, held, is) => {
+    expect(named(line, held)).toBe(is);
+  });
+
+  test("through another Formula, and not one that was deleted", () => {
+    const first = property("first", "formula", { formula: kept("[Wood]", all) });
+    const second = property("second", "formula", { formula: "{property:first}" });
+    const given = look([...all, first, second]).setup.properties.at(-1)!;
+    expect(optionGiven(given, "Oak")?.name).toBe("Oak");
+    const gone = all.map((each) =>
+      each.id === "wood"
+        ? { ...each, options: each.options!.map((option) => ({ ...option, deleted: true })) }
+        : each,
+    );
+    expect(optionGiven(look([...gone, first]).setup.properties.at(-1)!, "Oak")).toBeUndefined();
+  });
+});
 
 describe("over a row", () => {
   test.each<[string, unknown[]]>([

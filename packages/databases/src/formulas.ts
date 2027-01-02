@@ -8,6 +8,7 @@ import {
   isTemplate,
   type DatabaseSetup,
   type Day,
+  type Option,
   type Page,
   type Property,
   type PropertyKind,
@@ -35,6 +36,8 @@ import { isStamp, listIn } from "./values.ts";
 export interface Gives {
   /** Undefined for one that doesn't work now, and for any Property that is none. */
   gives?: PropertyType | undefined;
+  /** What a text that it gives can be the name of: the values of each Choice, Status and Tags it reads. */
+  names?: readonly Option[] | undefined;
 }
 
 const typeOfKind = {
@@ -79,21 +82,65 @@ export function formulasAmong(databases: readonly NamedDatabase[]): Formulas {
   );
 }
 
-/** The same setup, with what each Formula gives. */
+/** The same setup, with what each Formula gives. Of `others` are the values that it can name. */
 export function withGives<Setup extends Pick<DatabaseSetup, "properties">>(
   setup: Setup,
   formulas: Formulas,
+  others: readonly Pick<DatabaseSetup, "properties">[] = [],
 ): Setup {
   if (!setup.properties.some(isFormula)) return setup;
+  const all = once(
+    () =>
+      new Map(
+        [...others, setup].flatMap(({ properties }) => properties.map((each) => [each.id, each])),
+      ),
+  );
   return {
     ...setup,
     properties: setup.properties.map((property): Property & Gives => {
       if (!isFormula(property)) return property;
       const { formula } = formulas.of(property.id);
-      return { ...property, gives: formula && typeGiven(formula) };
+      const names = formula ? namesOf(formula, all) : [];
+      return {
+        ...property,
+        gives: formula && typeGiven(formula),
+        ...(names.length > 0 ? { names } : {}),
+      };
     }),
   };
 }
+
+/**
+ * The values that a text a Formula gives can be meant by. Where two Properties have one of the
+ * same name, it is that of the one whose values it gives, or else of the one it reads first.
+ */
+function namesOf(
+  { kind, values, reads, readsInAll }: Formula,
+  all: () => ReadonlyMap<string, Property>,
+): Option[] {
+  if (kind !== "text") return [];
+  const from = new Set([
+    ...(values === undefined ? [] : [values]),
+    ...reads.properties,
+    ...readsInAll.properties,
+  ]);
+  const names = new Map<string, Option>();
+  for (const id of from) {
+    const property = all().get(id);
+    if (!property || !hasOptions(property.type)) continue;
+    for (const option of optionsOf(property)) {
+      if (!names.has(option.name)) names.set(option.name, option);
+    }
+  }
+  return [...names.values()];
+}
+
+/** The value of a Choice, a Status or Tags that what a Formula gives is the name of, if it is one. */
+export const optionGiven = (
+  { names = [] }: Pick<Property, "type"> & Gives,
+  value: StoredValue | null,
+): Option | undefined =>
+  typeof value === "string" ? names.find(({ name }) => name === value) : undefined;
 
 const isFormula = ({ type }: Pick<Property, "type">): boolean => type === "formula";
 
@@ -201,7 +248,7 @@ export function workedOut<Setup extends Pick<DatabaseSetup, "properties" | "titl
       titleName: looked.setup.titleName,
     },
   ]);
-  const typed = withGives(looked.setup, formulas);
+  const typed = withGives(looked.setup, formulas, others);
   const there = once(() => new Map([...looked.pages()].map((page) => [page.id, page])));
   const source = sourceOf(looked, there);
   /** What a Property to sprints knows of them; undefined for any other, and while they aren't there. */

@@ -17,7 +17,7 @@ import {
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
-import { buying, fiveToBuy } from "./database-samples.ts";
+import { buying, fiveToBuy, property, withColours } from "./database-samples.ts";
 
 // Formulas: a Property worked out from a row's others. Its line in the panel, with
 // suggestions, what it gives or what is wrong with it, and its values in a View.
@@ -36,7 +36,7 @@ const panel = async (name = "Formula") => within(await body().findByRole("dialog
 const field = formulaField;
 const take = takeSuggested;
 const lineOf = (loaded: Loaded, name: string) =>
-  known(loaded).setup.properties.find((property: Property) => property.name === name)?.formula;
+  known(loaded).setup.properties.find((one: Property) => one.name === name)?.formula;
 /** What stands under the line. */
 const says = (words: string | RegExp) =>
   waitFor(() => expect(field()).toHaveAccessibleDescription(words));
@@ -414,6 +414,35 @@ export const FilteredAndSorted = meta.story({
         "Water butt",
       ]),
     );
+  },
+});
+
+const shops = withColours(from, ["green", "orange"]);
+/** Where to buy: "Anywhere" is none of the shops, and "Nursery" stands in the line. */
+const where = property(30, "Where", "formula", {
+  formula: `IF({property:${price.id}}>80,"Anywhere",IF({property:${price.id}}>40,"Nursery",{property:${from.id}}))`,
+});
+/** A text that is the name of a Choice's value has the color that it has there. */
+export const NamesOfValues = meta.story({
+  ...toBuy({ properties: [price, shops, where] }),
+  play: async ({ canvas }) => {
+    const colourOf = async (of: string) =>
+      (await value(canvas, of)).querySelector("[data-status]")?.getAttribute("data-status");
+    await expect(await colourOf("From of Seed potatoes")).toBe("green");
+    await expect(await colourOf("Where of Seed potatoes")).toBe("green");
+    await expect(await colourOf("Where of Gravel")).toBe("green");
+    await expect(await colourOf("Where of Gate hinges")).toBe("orange");
+    await expect(await value(canvas, "Where of Water butt")).toHaveTextContent("Anywhere");
+    await expect(await colourOf("Where of Water butt")).toBeUndefined();
+  },
+});
+
+/** The same on a row's page on a phone. */
+export const NamesOfValuesOnAPhone = meta.story({
+  ...toBuy({ at: fiveToBuy[4]!.page, properties: [price, shops, where] }),
+  globals: phone,
+  play: async ({ canvas }) => {
+    await expect(await value(canvas, "Where of Gravel")).toHaveTextContent("Nursery");
   },
 });
 

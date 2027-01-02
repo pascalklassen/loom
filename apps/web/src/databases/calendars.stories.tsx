@@ -15,6 +15,7 @@ import {
 import { withKeyboardShortcuts } from "../../.storybook/keyboard-shortcuts.tsx";
 import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
+import { settled } from "../../.storybook/settled.ts";
 import { orpc } from "../rpc/client.ts";
 import {
   jobs,
@@ -493,6 +494,8 @@ export const GivenADay = meta.story({
   ...onCalendar(),
   play: async ({ canvas, userEvent, loaded }) => {
     await userEvent.click(await without(canvas, "2 rows"));
+    // The list comes into view as it opens, which scrolls the Page.
+    await settled();
     const there = dragging(
       rowOf(canvas, "Sow broad beans"),
       await cellOf(canvas, "2026-12-30"),

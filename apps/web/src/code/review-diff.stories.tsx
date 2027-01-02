@@ -25,9 +25,28 @@ const meta = preview.meta({
   },
 });
 
-export const SideBySide = meta.story();
-
 const slow = { timeout: 5000 };
+
+/** Each side in the colors of its language, to its last line. */
+export const SideBySide = meta.story({
+  play: async ({ canvasElement }) => {
+    const colorOf = (side: string, word: string) => {
+      const spans = canvasElement.querySelectorAll(`.editor.${side} .view-line span > span`);
+      const found = [...spans].find((each) => each.textContent.trim() === word);
+      return found && getComputedStyle(found).color;
+    };
+    await waitFor(
+      async () => {
+        for (const side of ["original", "modified"]) {
+          const keyword = colorOf(side, "import");
+          await expect(keyword).toBeTruthy();
+          await expect(colorOf(side, "return")).toBe(keyword);
+        }
+      },
+      { timeout: 10_000 },
+    );
+  },
+});
 
 /** One column: an added line is green all the way across, the old line numbers' column too. */
 export const OneColumn = meta.story({

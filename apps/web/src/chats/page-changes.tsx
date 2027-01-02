@@ -462,6 +462,9 @@ function PageChange({
               ))}
             </Values>
           )}
+          {change.wide !== undefined && (
+            <p className={quiet}>{t(`chats.changed.${change.wide ? "wide" : "notWide"}`)}</p>
+          )}
           {(change.title ||
             change.icon ||
             change.cover ||

@@ -65,7 +65,7 @@ type Edited = Extract<ToolPageChange, { type: "edited" }>;
 export function editTool(tools: SessionTools): AgentTool {
   const { sight, wroteOn } = tools;
   return loomTool("edit", {
-    description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it; it then says what is different. To put other blocks around a part of the Page, or take them away, such as tabs in place of folding sections, replace the tags alone, each in a passage of its own, all in one call: what is between them stays and needn't be sent. ${aboutTagsInShort} ${aboutFiles} ${aboutEmbeds} ${aboutViewsInShort} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
+    description: `Changes Pages: passages of their text, their title, their icon, their cover, style and width, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it; it then says what is different. To put other blocks around a part of the Page, or take them away, such as tabs in place of folding sections, replace the tags alone, each in a passage of its own, all in one call: what is between them stays and needn't be sent. ${aboutTagsInShort} ${aboutFiles} ${aboutEmbeds} ${aboutViewsInShort} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
     readOnly: false,
     run: async ({ edits: given }) => {
       const texts = await placed(
@@ -129,6 +129,9 @@ function refuseUnread({ sight, known, databases }: SessionTools, edits: readonly
   const told = new Map<string, Page>();
   for (const [index, { page: address, passages = [], values = {} }] of edits.entries()) {
     const page = part(`Page ${index + 1} of these`, () => sight.pageToChange(address));
+    // How wide it is shown is nothing it could write over.
+    const { page: _page, wide: _wide, ...others } = edits[index]!;
+    if (Object.values(others).every((each) => each === undefined)) continue;
     const knows = known.get(page.id);
     const setup = setupAround(databases, page);
     const held = setup ? databases.values(page.id) : {};
@@ -178,16 +181,24 @@ function edit(
   tools: SessionTools,
   pages: GivingPages,
   page: Page,
-  { title: given, icon: givenIcon, cover: givenCover, style, values = {}, passages = [] }: Asked,
+  {
+    title: given,
+    icon: givenIcon,
+    cover: givenCover,
+    style,
+    wide,
+    values = {},
+    passages = [],
+  }: Asked,
   /** Its text as the call began. */
   textBefore: Node,
 ): { change: Edited; title: string; days: string } {
   const { sight, known, pages: kept, databases, today } = tools;
   const names = Object.keys(values);
-  const isBeside = [given, givenIcon, givenCover, style].some((each) => each !== undefined);
+  const isBeside = [given, givenIcon, givenCover, style, wide].some((each) => each !== undefined);
   if (!isBeside && !passages.length && !names.length) {
     throw new ToolRefusal(
-      "Say what to change: `passages`, `title`, `icon`, `cover`, `style` or `values`.",
+      "Say what to change: `passages`, `title`, `icon`, `cover`, `style`, `wide` or `values`.",
     );
   }
   if (page.database && passages.length > 0) {
@@ -231,6 +242,12 @@ function edit(
       return { type: "style", ...to, before: before.to } as StyleEdit;
     });
     if (changed.length > 0) change.style = changed;
+  }
+  if (wide !== undefined && wide !== page.wide) {
+    if (page.locked) throw new ToolRefusal("The person locked it, so its width stays too.");
+    tools.widened(page);
+    kept.setWide(page.id, wide);
+    change.wide = wide;
   }
   let days = "";
   if (names.length > 0) {

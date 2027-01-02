@@ -7,6 +7,7 @@ import {
   type Day,
   type FileNow,
   type FileNowInput,
+  type Page,
   type Project,
   type SentAttachment,
   type Session,
@@ -86,6 +87,8 @@ export interface LoomToolsOptions {
   turn: (sessionId: string) => string;
   /** A Session's agent was given one part of a Page's text, of so many. */
   hasRead: (sessionId: string, pageId: string, part: number, parts: number) => void;
+  /** A Page has another width than `was` says since this turn. */
+  widened: (was: Pick<Page, "id" | "wide">, its: { sessionId: string; turn: string }) => void;
   /** What brings back what was; none on a copy. */
   waysBack?: Pick<WaysBack, "restoring" | "undo" | "atOnce">;
   /** Rows of a file came into a Database in this turn. */
@@ -234,6 +237,7 @@ function toolsOf(sessionId: string, options: LoomToolsOptions): SessionTools {
       turn: options.turn(sessionId),
     }),
     importedInto: (databaseId) => options.importedInto(databaseId, options.turn(sessionId)),
+    widened: (was) => options.widened(was, { sessionId, turn: options.turn(sessionId) }),
     wroteOn: (pageIds) => options.wroteOn(sessionId, pageIds),
   };
 }
@@ -268,6 +272,7 @@ function onCopy(sessionId: string, options: LoomToolsOptions): TryOutOptions["on
         // What is done to a copy is no change of the turn, and no news to anyone.
         hasRead: () => {},
         importedInto: () => {},
+        widened: () => {},
         wroteOn: () => {},
       });
       return work(trial, { tools, all: makers.map((make) => make(tools)) });

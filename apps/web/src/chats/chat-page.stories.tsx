@@ -1801,6 +1801,7 @@ export const ACoverAdded = meta.story({
     const page = canvas.getByRole("region", { name: /The quay wall/ });
     await expect(page).toHaveTextContent(/Color:\s*#3d7ea6, soft tint\s*#8d6b94, soft tint/);
     await expect(page).toHaveTextContent(/Headings:\s*main color, small, with a line/);
+    await expect(canvas.getByText("Full width")).toBeVisible();
   },
 });
 

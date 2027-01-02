@@ -1039,6 +1039,10 @@ export const loomToolInputs = {
             .describe(
               "How it looks, where that isn't the Theme's. Give it when the person asks for a look: one color and little else is often best.",
             ),
+          wide: z
+            .boolean()
+            .optional()
+            .describe("Gives it all the width there is, for long tables and boards."),
           database: z
             .strictObject({
               properties: z
@@ -1108,6 +1112,10 @@ export const loomToolInputs = {
             .describe(
               "How it looks. What you leave out stays as it is; null for all of it as the Theme has it. The cover isn't part of it.",
             ),
+          wide: z
+            .boolean()
+            .optional()
+            .describe("Whether it has all the width there is, for long tables and boards."),
           values: values
             .optional()
             .describe(`For a row: its new values, by Property. Others stay. ${howValues}`),
@@ -1551,6 +1559,8 @@ export const toolPageChange = z.discriminatedUnion("type", [
     cover: changed(pageCover.nullable()).optional(),
     /** The other parts of its look that changed. */
     style: z.array(styleEdit).optional(),
+    /** Whether it has all the width now, where that is new. */
+    wide: z.boolean().optional(),
     /** For a row: its values, in words, as they were and are; empty is "". */
     values: z
       .array(z.object({ property: z.string(), type: propertyType, ...changed(z.string()).shape }))

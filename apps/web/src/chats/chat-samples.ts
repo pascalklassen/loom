@@ -461,6 +461,7 @@ const dusk = { type: "gradient" as const, colours: ["#2b2d42", "#8d6b94"], angle
 const quayCovered = nowSays(quayWall, {
   type: "edited",
   format: pageFormat,
+  wide: true,
   cover: { from: null, to: { of: dusk, height: "low", at: 50 } },
   style: [
     {

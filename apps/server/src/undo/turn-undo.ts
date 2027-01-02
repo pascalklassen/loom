@@ -60,6 +60,8 @@ interface Did {
   made: boolean;
   /** Whether it took it out of the Trash, where it had been before. */
   restored: boolean;
+  /** Whether it had all the width before, where it changed that; null where it didn't. */
+  wideBefore: boolean | null;
   /** Whether it changed how the Page is set up as a Database. */
   setUp: boolean;
   /** Whether it did no more to it than followed from a change to its Database's setup. */
@@ -85,6 +87,7 @@ interface UndoRow {
   deleted: number;
   imported: number;
   restored_by: string | null;
+  wide_before: number | null;
   change_id: number;
 }
 
@@ -137,6 +140,29 @@ export class TurnUndo {
     });
   }
 
+  /** The Session's turn shows a Page at another width than before; back as it was, that is nothing. */
+  widened(
+    { id, wide }: Pick<Page, "id" | "wide">,
+    { sessionId, turn }: Pick<UndoAsked, "sessionId" | "turn">,
+  ): void {
+    const { db, pages, now } = this.#options;
+    db.write((tx) =>
+      tx.run(
+        `INSERT INTO turn_undos
+           (turn, page_id, turn_at, undone, undos, deleted, wide_before, wide_by, change_id)
+         VALUES (?, ?, ?, 0, '[]', 0, ?, ?, ?)
+         ON CONFLICT (turn, page_id) DO UPDATE
+           SET wide_before = coalesce(wide_before, excluded.wide_before), wide_by = excluded.wide_by`,
+        turn,
+        id,
+        now(),
+        wide ? 1 : 0,
+        sessionId,
+        pages.newestChange(id),
+      ),
+    );
+  }
+
   /**
    * The Session's last turn but this one of whose changes to Pages some are there, and the
    * Pages these are in; undefined when there is none whose Undo isn't over. An Undo that
@@ -150,7 +176,7 @@ export class TurnUndo {
          UNION ALL
          SELECT turn, at FROM trash WHERE author = 'session' AND author_id = ?1
          UNION ALL
-         SELECT turn, turn_at FROM turn_undos WHERE restored_by = ?1
+         SELECT turn, turn_at FROM turn_undos WHERE restored_by = ?1 OR wide_by = ?1
        )
        SELECT turn FROM did
        WHERE turn IS NOT NULL AND turn != ?2
@@ -215,6 +241,11 @@ export class TurnUndo {
       together.takeBack({ turns: new Map(turns), going: (list) => goingFrom(list).pages }),
     );
     for (const [id, stayed] of leftIn) left.get(id)?.push(...stayed);
+    for (const id of there) {
+      const { wideBefore } = did.get(id)!;
+      // With two ways to show it, whoever changed it since has brought it back already.
+      if (wideBefore !== null) pages.setWide(id, again ? !wideBefore : wideBefore);
+    }
 
     const going = goingFrom(pages.list());
     for (const [id, stayed] of going.left) left.get(id)!.push(stayed);
@@ -260,6 +291,7 @@ export class TurnUndo {
         settled: what.settled,
         deleted: what.deleted || row?.deleted === 1,
         imported: row?.imported === 1,
+        wideBefore: row?.wide_before == null ? null : row.wide_before === 1,
         restored: row !== undefined && row.restored_by !== null,
         undone: row?.undone === 1,
         undos: row ? (JSON.parse(row.undos) as string[]) : [],

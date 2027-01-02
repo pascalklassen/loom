@@ -64,6 +64,8 @@ export interface SessionTools {
   by: () => ChangedBy;
   /** Its turn's Undo is about this Database, and the rows that came into it. */
   importedInto: (databaseId: string) => void;
+  /** Its turn shows this Page at another width than it had, which the turn's Undo takes back. */
+  widened: (was: Pick<Page, "id" | "wide">) => void;
   /** The agent wrote on these Pages. */
   wroteOn: (pageIds: readonly string[]) => void;
 }

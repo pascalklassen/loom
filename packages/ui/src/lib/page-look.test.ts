@@ -180,6 +180,53 @@ test.each(Object.entries(shippedThemes).map(([name, theme]) => ({ name, theme })
   },
 );
 
+const buttonKinds = ["solid", "soft", "outlined", "plain"] as const;
+// On the Page itself, in a box with a pale fill, in a full one, and in one without a fill there.
+test.each(
+  Object.entries(shippedThemes).flatMap(([name, theme]) =>
+    (["light", "dark"] as const).map((side) => ({ name, theme, side })),
+  ),
+)("buttons read well and charts are seen in every color in $name, $side", ({ theme, side }) => {
+  const missed: string[] = [];
+  const places = [undefined, "Pale", "Full", "Open"];
+  for (const [at, colour] of colours.entries()) {
+    const ground = colours[(at * 7 + 5) % colours.length]!;
+    const kind = buttonKinds[at % buttonKinds.length]!;
+    const look = { colour: ground, edge: "none", words: "theme" } as const;
+    const page: PageStyle = {
+      colour: { main: ground, tint: "strong" },
+      charts: { colours: [colour, ground] },
+      buttons: { colour, kind },
+      looks: [
+        { ...look, name: "Pale", fill: "strong" },
+        { ...look, name: "Full", fill: "full" },
+        { ...look, name: "Open", fill: "none", buttons: { colour: "main", kind } },
+      ],
+    };
+    const its = pageLook(page, theme, side)!;
+    for (const place of places) {
+      const inFull = lookInBox(its, { look: "Full" });
+      const { style } =
+        place === undefined ? its : lookInBox(place === "Open" ? inFull : its, { look: place });
+      const value = (name: string) =>
+        style[`--${name}`] ?? theme[side].tokens[name as "background"]!;
+      const on = value("background");
+      const fill = value("button-fill");
+      const words = linearSrgbOf(value("button-words"));
+      const solid = linearSrgbOf(fill === "transparent" ? on : fill);
+      const what = `${place ?? "the Page"}: ${JSON.stringify(page)}`;
+      if (contrastRatio(words, solid) < readable) missed.push(`${kind} button in ${what}`);
+      if (contrastRatio(words, over(value("button-hover"), solid)) < readable) {
+        missed.push(`${kind} button under the pointer in ${what}`);
+      }
+      for (const chart of ["chart-1", "chart-2"]) {
+        if (ratio(value(chart), on) < 3) missed.push(`${chart} in ${what}`);
+      }
+    }
+  }
+  expect(missed.slice(0, 5)).toEqual([]);
+});
+
 const full = (colour: string) =>
   boxTokens({ colour, fill: "full", edge: "none", words: "theme" }, {}, loomTheme, "light");
 

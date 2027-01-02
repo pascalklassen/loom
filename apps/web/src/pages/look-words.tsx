@@ -5,6 +5,7 @@ import {
   partOf,
   wordedParts,
   type LoomToolInput,
+  type PageButtons,
   type PageCards,
   type PageColour,
   type PageDividers,
@@ -46,7 +47,19 @@ const lettersSaid = ({ font, size }: Partial<PageLetters>): Said => ({
 });
 /** What Claude asks to take away, which is then as it is around it. */
 const around = (
-  what: "gradient" | "corners" | "shadow" | "spacing" | "font" | "size" | "weight" | "align",
+  what: keyof Pick<
+    BoxLook,
+    | "gradient"
+    | "corners"
+    | "shadow"
+    | "spacing"
+    | "font"
+    | "size"
+    | "weight"
+    | "align"
+    | "charts"
+    | "buttons"
+  >,
 ) => t(`pages.look.said.around.${what}`);
 /** How words are set. */
 const setSaid = ({ font, size, weight, align }: Asked<BoxLook>): Said["words"] => [
@@ -97,6 +110,16 @@ const named = (colour: string | undefined): Said => {
   if (colour === "quiet") return { words: [t("pages.look.said.gray")] };
   return { words: [t(`pages.look.said.headingColor.${colour as "theme" | "main"}`)] };
 };
+const buttonsSaid = ({ colour, kind, corners }: Asked<PageButtons>): Said => {
+  const its = named(colour ?? undefined);
+  const how = [kind && t(`pages.look.said.buttonKind.${kind}`), cornersSaid(corners)];
+  return { ...its, words: [...its.words, ...how] };
+};
+/** The same within what is said of a box. */
+const buttonsInBox = (buttons: Asked<PageButtons>): string => {
+  const { colour, words } = buttonsSaid(buttons);
+  return t("pages.look.said.buttons", { how: [colour, ...words].filter(Boolean).join(", ") });
+};
 function boxSaid({
   colour,
   fill,
@@ -106,8 +129,12 @@ function boxSaid({
   corners,
   shadow,
   spacing,
+  charts,
+  buttons,
   ...others
-}: Asked<BoxLook>): Said {
+}: Omit<Asked<BoxLook>, "buttons"> & {
+  buttons?: Asked<PageButtons> | null | undefined;
+}): Said {
   const its = named(colour ?? undefined);
   return {
     ...its,
@@ -128,6 +155,10 @@ function boxSaid({
       shadowSaid(shadow),
       spacing === null ? around("spacing") : spacing && t(`pages.look.said.spacing.${spacing}`),
       ...setSaid(others),
+      charts === null
+        ? around("charts")
+        : charts && t("pages.look.said.charts", { colors: charts.colours.join(" – ") }),
+      buttons === null ? around("buttons") : buttons && buttonsInBox(buttons),
     ],
   };
 }
@@ -135,11 +166,25 @@ function dividersSaid({ colour, line }: Partial<PageDividers>): Said {
   const its = named(colour);
   return { ...its, words: [...its.words, line && t(`pages.look.said.rule.${line}`)] };
 }
-function tablesSaid({ colour, fill, line }: Partial<PageTables>): Said {
-  const its = named(colour);
+function tablesSaid({
+  colour,
+  fill,
+  line,
+  rows,
+  stripes,
+  databases,
+}: Omit<Asked<PageTables>, "stripes" | "databases"> & {
+  stripes?: boolean | undefined;
+  databases?: boolean | undefined;
+}): Said {
+  const its = named(colour ?? undefined);
   const how = [
     fill && t(`pages.look.said.boxFill.${fill}`),
     line && t(`pages.look.said.under.${line}`),
+    rows !== undefined && t(`pages.look.said.rows.${rows ?? "theme"}`),
+    stripes !== undefined && t(stripes ? "pages.look.said.stripes" : "pages.look.said.noStripes"),
+    databases !== undefined &&
+      t(databases ? "pages.look.said.inDatabases" : "pages.look.said.notInDatabases"),
   ];
   return { ...its, words: [...its.words, ...how] };
 }
@@ -211,6 +256,10 @@ function saidOf({ part, to }: StylePart): Said | null {
         cards: to.cards,
         each: to.each?.map(boxNamed) ?? [],
       });
+    case "charts":
+      return { words: [to.colours.join(" – ")] };
+    case "buttons":
+      return buttonsSaid(to);
     case "looks":
       return looksSaid(to.map(boxNamed));
   }
@@ -278,11 +327,26 @@ type AskedStyle = NonNullable<LoomToolInput<"edit">["edits"][number]["style"]>;
 type AskedFigures = NonNullable<AskedStyle["figures"]>;
 type AskedBox = NonNullable<AskedStyle["callouts"]>;
 type AskedFigure = NonNullable<NonNullable<AskedFigures["each"]>[string]>;
+const askedButtons = ({ color, ...others }: NonNullable<AskedStyle["buttons"]>) => ({
+  ...others,
+  colour: color,
+});
 /** All that is asked of a box: what is as the Theme has it too, since it may be another now. */
-function askedBox({ color, words, edge, gradient, angle, ...others }: AskedBox): Said {
+function askedBox({
+  color,
+  words,
+  edge,
+  gradient,
+  angle,
+  charts,
+  buttons,
+  ...others
+}: AskedBox): Said {
   const { words: said, ...its } = boxSaid({
     ...others,
     gradient: gradient && { colours: gradient, angle: usualAngle },
+    charts: charts && { colours: charts },
+    buttons: buttons && askedButtons(buttons),
     edge,
     colour: color,
     words: words === "colored" ? "coloured" : words,
@@ -312,7 +376,7 @@ export type AskedLook = readonly { part: WordedPart; said: Said | null }[];
 /** What Claude asks to set, as it gives it: only that is said. */
 export function askedLook(style: AskedStyle): AskedLook {
   const { color, tint, font, textSize, title, headings, cards } = style;
-  const { callouts, dividers, tables, figures, looks } = style;
+  const { callouts, dividers, tables, figures, charts, buttons, looks } = style;
   const asked: Record<WordedPart, Said | null | undefined> = {
     colour: color === undefined && tint === undefined ? undefined : askedColour({ color, tint }),
     letters: font || textSize ? lettersSaid({ font, size: textSize }) : undefined,
@@ -325,6 +389,8 @@ export function askedLook(style: AskedStyle): AskedLook {
     figures:
       figures &&
       figuresSaid({ ...figures, colour: figures.color, each: eachAsked(figures.each ?? {}) }),
+    charts: charts && { words: [charts.join(" – ")] },
+    buttons: buttons && buttonsSaid(askedButtons(buttons)),
     looks: looks && looksSaid(eachAsked(looks)),
   };
   return wordedParts.flatMap((part) => {

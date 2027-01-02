@@ -13,10 +13,13 @@ import {
   type BoxLook,
   type LoomToolInput,
   type NamedLook,
+  type PageButtons,
   type PageCards,
   type PageCover,
+  type PageDividers,
   type PageFigures,
   type PageStyle,
+  type PageTables,
   type PageTitleLook,
   type FigureLook,
   type StylePart,
@@ -31,7 +34,7 @@ export type AskedStyle = NonNullable<LoomToolInput<"edit">["edits"][number]["sty
 export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined): StylePart[] {
   if (asked === null) return wordedParts.map((part) => ({ part, to: null }));
   const { color, tint, font, textSize, cards } = asked;
-  const { callouts, figures, looks } = asked;
+  const { callouts, dividers, tables, figures, charts, buttons, looks } = asked;
   const parts: StylePart[] = [];
   if (color === null) {
     if (tint) throw new ToolRefusal("`tint` is a tint of the `color`: leave it out without one.");
@@ -64,21 +67,29 @@ export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined):
     const before = was?.callouts ?? plainParts.callouts;
     parts.push({ part: "callouts", to: callouts && boxFrom(callouts, before) });
   }
-  // A color is a color in all of these.
-  for (const part of ["dividers", "tables"] as const) {
-    const its = asked[part];
-    if (its === undefined) continue;
-    const { color: colour, ...others } = given(its ?? {});
-    const to = {
-      ...(was?.[part] ?? plainParts[part]),
+  if (dividers !== undefined) {
+    const { color: colour, line } = dividers ?? {};
+    const to = changed<PageDividers>(was?.dividers ?? plainParts.dividers, { colour, line });
+    const isNone = dividers === null || isPlain(to, plainParts.dividers);
+    parts.push({ part: "dividers", to: isNone ? null : to });
+  }
+  if (tables !== undefined) {
+    const { color: colour, stripes, databases, ...others } = tables ?? {};
+    const to = changed<PageTables>(was?.tables ?? plainParts.tables, {
       ...others,
-      ...(colour === undefined ? {} : { colour }),
-    };
-    const isNone = its === null || (part !== "tables" && isPlain(to, plainParts[part]));
-    parts.push({ part, to: isNone ? null : to } as StylePart);
+      colour,
+      // No is said by nothing.
+      stripes: stripes === false ? null : stripes,
+      databases: databases === false ? null : databases,
+    });
+    parts.push({ part: "tables", to: tables && to });
   }
   if (figures !== undefined) {
     parts.push({ part: "figures", to: figures && figuresFrom(figures, was?.figures) });
+  }
+  if (charts !== undefined) parts.push({ part: "charts", to: charts && { colours: charts } });
+  if (buttons !== undefined) {
+    parts.push({ part: "buttons", to: buttons && buttonsFrom(buttons, was?.buttons) });
   }
   if (looks !== undefined) {
     const to = looks && looksFrom(looks, was?.looks ?? []);
@@ -90,7 +101,7 @@ export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined):
 type AskedBox = NonNullable<AskedStyle["callouts"]>;
 
 function boxFrom(
-  { color: colour, words, gradient, angle, ...others }: AskedBox,
+  { color: colour, words, gradient, angle, charts, buttons, ...others }: AskedBox,
   before: BoxLook,
 ): BoxLook {
   const was = before.gradient;
@@ -98,8 +109,19 @@ function boxFrom(
   // Another fill takes its place, unless it is given along with that.
   const isFilledAnew = gradient === undefined && angle === undefined && others.fill !== undefined;
   const runs = colours && !isFilledAnew ? { colours, angle: angle ?? was?.angle ?? 135 } : null;
-  return changed(before, { ...others, colour, words: words && wordsAsked[words], gradient: runs });
+  return changed(before, {
+    ...others,
+    colour,
+    words: words && wordsAsked[words],
+    gradient: runs,
+    charts: charts && { colours: charts },
+    buttons: buttons && buttonsFrom(buttons, before.buttons),
+  });
 }
+const buttonsFrom = (
+  { color: colour, ...others }: NonNullable<AskedStyle["buttons"]>,
+  was: PageButtons = plainParts.buttons,
+): PageButtons => changed<PageButtons>(was, { ...others, colour });
 const wordsAsked = { colored: "coloured", theme: "theme" } as const;
 
 /** Null for figures as the Theme has them. */
@@ -149,12 +171,24 @@ function looksFrom(
   return [...looks].map(([name, look]) => ({ name, ...look }));
 }
 
-const boxForAgent = ({ colour, fill, edge, words, gradient, ...others }: BoxLook) => ({
+const buttonsForAgent = ({ colour, ...others }: PageButtons) => ({ color: colour, ...others });
+const boxForAgent = ({
+  colour,
+  fill,
+  edge,
+  words,
+  gradient,
+  charts,
+  buttons,
+  ...others
+}: BoxLook) => ({
   color: colour,
   ...(gradient ? { gradient: gradient.colours, angle: gradient.angle } : { fill }),
   edge,
   words: words === "coloured" ? "colored" : words,
   ...others,
+  ...(charts && { charts: charts.colours }),
+  ...(buttons && { buttons: buttonsForAgent(buttons) }),
 });
 const wordsForAgent = ({ colour, size, weight, ...others }: PageTitleLook) => ({
   color: colour,
@@ -162,6 +196,8 @@ const wordsForAgent = ({ colour, size, weight, ...others }: PageTitleLook) => ({
   weight,
   ...others,
 });
+
+const tablesForAgent = ({ colour, ...others }: PageTables) => ({ color: colour, ...others });
 
 const byName = (looks: readonly (BoxLook & { name: string })[]) =>
   Object.fromEntries(looks.map(({ name, ...look }) => [name, boxForAgent(look)]));
@@ -205,18 +241,8 @@ export function looksMissing(doc: Node, style: PageStyle | undefined): string {
 
 /** The same as it would give it, in a sentence; empty when nothing is set. */
 export function styleForAgent(style: PageStyle | undefined): string {
-  const {
-    colour,
-    letters,
-    pageTitle,
-    headings,
-    cards,
-    callouts,
-    dividers,
-    tables,
-    figures,
-    looks,
-  } = style ?? {};
+  const { colour, letters, pageTitle, headings, cards, callouts } = style ?? {};
+  const { dividers, tables, figures, charts, buttons, looks } = style ?? {};
   const said = {
     ...(colour && { color: colour.main, tint: colour.tint }),
     ...(letters && { font: letters.font, textSize: letters.size }),
@@ -225,7 +251,7 @@ export function styleForAgent(style: PageStyle | undefined): string {
     ...(cards && { cards }),
     ...(callouts && { callouts: boxForAgent(callouts) }),
     ...(dividers && { dividers: { color: dividers.colour, line: dividers.line } }),
-    ...(tables && { tables: { color: tables.colour, fill: tables.fill, line: tables.line } }),
+    ...(tables && { tables: tablesForAgent(tables) }),
     ...(figures && {
       figures: {
         color: figures.colour,
@@ -234,6 +260,8 @@ export function styleForAgent(style: PageStyle | undefined): string {
         ...(figures.each && { each: byName(figures.each) }),
       },
     }),
+    ...(charts && { charts: charts.colours }),
+    ...(buttons && { buttons: buttonsForAgent(buttons) }),
     ...(looks && { looks: byName(looks) }),
   };
   return Object.keys(said).length === 0 ? "" : `Its style is ${JSON.stringify(said)}.`;

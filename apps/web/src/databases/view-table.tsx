@@ -286,6 +286,7 @@ export function ViewTable({
           <TickForAll className="absolute inset-y-0 right-full bg-background touch:hidden" />
           <div
             ref={names}
+            data-names=""
             role="group"
             aria-label={t("things.properties")}
             className="overflow-clip border-b bg-background"
@@ -367,6 +368,7 @@ export function ViewTable({
               ref={tell}
               // What needs one line stands beside the first one of what needs several.
               data-tops={wrapped.size > 0 || undefined}
+              data-rows=""
               className="group/lines h-px w-full min-w-(--view-whole) border-separate border-spacing-0 text-left text-row"
             >
               <thead>

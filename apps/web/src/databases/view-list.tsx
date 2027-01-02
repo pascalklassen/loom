@@ -131,7 +131,7 @@ export function ViewList({
                   ),
               )}
               <Fold open={!group.isFolded}>
-                <ul aria-label={group.name} className="flex flex-col border-t">
+                <ul aria-label={group.name} data-rows="" className="flex flex-col border-t">
                   {withNew(
                     group.shown,
                     newRow,
@@ -189,7 +189,7 @@ export function ViewList({
     <>
       {(rows.length > 0 || naming) && (
         <GlidingItems>
-          <ul aria-label={label} className="flex flex-col border-t">
+          <ul aria-label={label} data-rows="" className="flex flex-col border-t">
             {withNew(
               rows,
               naming,

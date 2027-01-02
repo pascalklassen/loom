@@ -21,6 +21,7 @@ import {
   seedDatabase,
   setupOf,
   tenRows,
+  tenTasks,
 } from "../databases/database-samples.ts";
 import { useOpenSections } from "./open-sections.ts";
 import {
@@ -87,7 +88,7 @@ const text = docOf(
 );
 
 /** The Page with this look, and the Database that its Views show. */
-function styled(style?: PageStyle, says = text) {
+function styled(style?: PageStyle, says = text, held = tenRows.slice(0, 4)) {
   const page: Page = { ...plain, ...(style ? { style } : {}) };
   const story = writingOn(page, says);
   return {
@@ -102,7 +103,7 @@ function styled(style?: PageStyle, says = text) {
         ...tenRows.map((row) => row.page),
       ]);
       const setup = setupOf([picked.state, jobs.who, jobs.due, jobs.hours], [{ name: "All" }]);
-      seedDatabase(queryClient, databasePage.id, setup, tenRows.slice(0, 4));
+      seedDatabase(queryClient, databasePage.id, setup, held);
       return undo;
     },
   };
@@ -558,6 +559,77 @@ export const TilesInFullColorOnAPhone = meta.story({
     const main = canvas.getByRole("main");
     await expect(main.scrollWidth).toBe(main.clientWidth);
   },
+});
+
+const newRow = {
+  type: "newRow",
+  attrs: { database: databasePage.id, label: "Add a job", asks: null, template: null },
+};
+const databasesStyled: PageStyle = {
+  colour: { main: "#0f4a3c", tint: "soft" },
+  cards: { ...cards, on: ["views"], corners: 20 },
+  tables: {
+    colour: "main",
+    fill: "full",
+    line: "none",
+    rows: "none",
+    stripes: true,
+    databases: true,
+  },
+  charts: { colours: ["#0f4a3c", "#e0a030", "#a3402a"] },
+  buttons: { colour: "main", kind: "outlined", corners: 16 },
+  looks: [
+    {
+      name: "Night",
+      colour: "#26221c",
+      fill: "full",
+      edge: "none",
+      words: "theme",
+      corners: 20,
+      charts: { colours: ["#ffd9a8", "#7fc8b0", "#e88a70"] },
+      buttons: { colour: "#ffd9a8", kind: "solid", corners: 4 },
+    },
+  ],
+};
+const byState = viewOf({
+  layout: "chart",
+  groups: { property: picked.state.id },
+  totals: [
+    { property: jobs.hours.id, total: "sum", label: "Hours" },
+    { property: jobs.hours.id, total: "average", label: "Hours a job" },
+  ],
+});
+const withStates = tenRows.map((row, index) => ({
+  ...row,
+  values: { ...row.values, [picked.state.id]: tenTasks[index]!.values[picked.state.id]! },
+}));
+const databasesShown = docOf(
+  newRow,
+  viewOf({ shown: [jobs.due.id, picked.state.id, jobs.hours.id] }),
+  columns([byState], [inLook("Night", byState, newRow)]),
+  table(["Bed", "What"], ["North", "Peas"], ["South", "Beans"], ["West", "Corn"]),
+);
+
+/** Tables, charts and buttons by the Page's style, and others in a box whose look has its own. */
+export const DatabasesInAStyle = meta.story({
+  ...styled(databasesStyled, databasesShown, withStates),
+  play: async ({ canvas }) => {
+    const written = within(await textOf(canvas));
+    const names = (await written.findAllByRole("group", { name: "Properties" }))[0]!;
+    await expect(groundOf(names)).toBe("rgb(15, 74, 60)");
+    const due = within(names).getByRole("button", { name: /^Due/ });
+    await expect(contrastOf(due, names)).toBeGreaterThanOrEqual(4.5);
+    const [plainAdd, nightAdd] = await written.findAllByRole("button", { name: "Add a job" });
+    await expect(getComputedStyle(plainAdd!).borderTopColor).toBe(colourOf(plainAdd!));
+    await expect(getComputedStyle(plainAdd!).borderTopLeftRadius).toBe("16px");
+    await expect(groundOf(nightAdd!)).toBe("rgb(255, 217, 168)");
+    await expect(getComputedStyle(nightAdd!).borderTopLeftRadius).toBe("4px");
+  },
+});
+
+export const DatabasesInAStyleOnAPhone = meta.story({
+  ...styled(databasesStyled, databasesShown, withStates),
+  ...phone,
 });
 
 const rust = "#a3402a";

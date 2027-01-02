@@ -344,7 +344,7 @@ export function ViewFrame({
     ...(inPage?.items ?? []),
   ];
   const tools = (
-    <div className="ml-auto flex shrink-0 items-center gap-0.5">
+    <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-0.5">
       {finds && !hidesControls && findRows.inBar}
       {/* The panel of a View that goes meanwhile isn't the next one's. */}
       {!setupStays && !hidesControls && (

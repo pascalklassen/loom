@@ -1429,6 +1429,88 @@ del.page-change + ins.page-change {
   background-color: var(--names-fill);
   color: var(--names-color);
 }
+/* The same over the table of a View (view-table.tsx), whose names are buttons. */
+[data-tables~="databases"] [data-names] {
+  --foreground: var(--names-color);
+  --strong: var(--names-color);
+  --accent-foreground: var(--names-color);
+  --muted-foreground: var(--names-color);
+  --ring: var(--names-color);
+  color: var(--names-color);
+  --accent: color-mix(in srgb, var(--names-color) 12%, transparent);
+  border-bottom: var(--names-line);
+}
+[data-tables~="databases"][data-tables~="filled"] [data-names] {
+  --background: var(--names-fill);
+}
+/* The lines between rows, which then have none beside them. */
+[data-tables~="rows"] .page-text :is(th, td):where(:not(.database-block *)) {
+  border-inline-width: 0;
+}
+[data-tables~="rows"] .page-text td:where(:not(.database-block *)),
+[data-tables~="databases"][data-tables~="rows"]
+  :is([data-rows] > tbody > tr[data-row] > *, ul[data-rows] > li[data-row]) {
+  border-block-width: 0 var(--rows-line);
+}
+/* Every other row. One that a rule of its View colours is drawn by that. */
+[data-tables~="stripes"]
+  .page-text
+  tr:nth-child(even of :has(> td)):where(:not(.database-block *)) {
+  background-color: color-mix(in srgb, var(--muted) 60%, var(--background));
+}
+/* A list is what a table becomes on a phone. Its rows start at their words, so a fill goes past them. */
+[data-tables~="databases"][data-tables~="stripes"]
+  ul[data-rows]
+  > li:nth-child(even of [data-row]):not(.row-red, .row-amber, .row-green) {
+  margin-inline: -0.5rem;
+  padding-inline: 0.5rem;
+  background-color: color-mix(in srgb, var(--muted) 60%, var(--background));
+}
+[data-tables~="databases"][data-tables~="stripes"]
+  [data-rows]
+  > tbody
+  > tr:nth-child(even of [data-row]):not(.row-red, .row-amber, .row-green) {
+  --stripe: color-mix(in srgb, var(--muted) 60%, var(--background));
+  & > * {
+    --background: var(--stripe);
+    background-color: var(--stripe);
+  }
+}
+
+/*
+ * The buttons among the words: New over the rows of a Database with the arrow beside it, and
+ * those the person put there. Where nothing is said of them they are as the Theme has them.
+ */
+[data-buttons]
+  :is([data-variant="own"], [data-size="sm-split"], [data-size="icon-split"])[data-slot="button"] {
+  --fill: var(--button-fill, var(--primary));
+  --fill-pointed: var(--button-hover, var(--primary-hover));
+  background-color: var(--fill);
+  color: var(--button-words, var(--primary-foreground));
+  &[data-variant="own"] {
+    --fill: var(--button-fill, var(--primary-pale));
+    --fill-pointed: var(--button-hover, var(--primary-pale-hover));
+    color: var(--button-words, var(--primary-pale-foreground));
+  }
+  &:is(:hover, [aria-expanded="true"]) {
+    background-color: var(--fill-pointed);
+  }
+  &:not(:focus-visible) {
+    border-color: var(--button-line, transparent);
+  }
+  border-start-start-radius: var(--button-corners, var(--radius-lg));
+  border-end-start-radius: var(--button-corners, var(--radius-lg));
+  border-start-end-radius: var(--button-corners, var(--radius-lg));
+  border-end-end-radius: var(--button-corners, var(--radius-lg));
+  &[data-size="sm-split"] {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+  &[data-size="icon-split"] {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+}
 
 /* A card in another would be a box in a box: only the outer one is drawn. One that was put
  * in the text by itself (.card-block) always is. */

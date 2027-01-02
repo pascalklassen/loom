@@ -982,6 +982,11 @@ no Save button and nothing that says "saved".
   single heading, callout or divider a look is how that one looks, without a box around it. Words
   in a line have a look in the same way. "Look" in a block's menu, and in the bar over selected
   words, gives one of the Page's looks or takes it away; without looks it isn't there.
+- A style also says how charts, tables and buttons look in the text (`page.css`, by `data-tables`
+  and `data-buttons` on the Page's element). Charts get it by their tokens. Of buttons only "New",
+  with the arrow beside it, and the person's own (`Button`'s `own`) change; Filter, Sort and "…"
+  are Loom's controls and stay as they are. On a phone, where a table is a list, its lines and
+  stripes are the list's.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".

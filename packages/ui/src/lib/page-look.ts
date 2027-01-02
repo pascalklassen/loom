@@ -7,12 +7,15 @@ import type {
   BoxLook,
   CardColour,
   FigureLook,
+  PageButtons,
+  PageCharts,
   PageDividers,
   PageStyle,
   PageTables,
   PageTitleLook,
 } from "@loom/contract";
 import {
+  contrastRatio,
   linearSrgbOf,
   mix,
   over,
@@ -132,7 +135,7 @@ function wordsOn(all: Tokens, more: readonly LinearRgb[], main?: string): Tokens
 /** Null when not all words can be read at this tint. */
 function coloursAt(
   tint: number,
-  { colour, headings, cards }: PageStyle,
+  { colour, headings, cards, charts }: PageStyle,
   theirs: Tokens,
   side: Side,
 ): PageTokens | null {
@@ -190,6 +193,7 @@ function coloursAt(
           "chart-1": tone,
         }
       : {}),
+    ...(charts ? chartTokens(charts, [...surfacesOf(all), linearSrgbOf(card)]) : {}),
   };
   const tokens = Object.fromEntries(
     Object.entries(drawn).filter(([name, value]) => toHex(value) !== toHex(theirs[name]!)),
@@ -198,6 +202,56 @@ function coloursAt(
     if (tokens[other]) tokens[name] = tokens[other];
   }
   return { tokens, card, band, heading, tone };
+}
+
+/** What marks and signs need to be seen, which is less than words do. */
+const seen = 3;
+const chartTokens = ({ colours }: PageCharts, grounds: readonly LinearRgb[]): Tokens =>
+  Object.fromEntries(
+    colours.map((colour, at) => [`chart-${at + 1}`, readableOn(colour, grounds, seen) ?? colour]),
+  );
+
+/** From here on a fill is set off from what it lies on by itself. */
+const setOff = 1.35;
+/** The buttons of a Page or in a box, whose colours are these and whose main one is `main`. */
+function buttonTokens(
+  { colour, kind, corners }: PageButtons,
+  main: string,
+  all: Tokens,
+  ...[grounds, side]: [readonly string[], Side]
+): Tokens {
+  const own =
+    colour === "main" ? main : colour === "quiet" ? toHex(all["muted-foreground"]!) : colour;
+  const page = all["background"]!;
+  const values = (): Tokens => {
+    if (kind === "solid") {
+      const ground = fullGround([own]);
+      const [fill, on] = [ground.stops[0]!, ground.ink];
+      const isSetOff = grounds.every(
+        (each) => contrastRatio(linearSrgbOf(fill), linearSrgbOf(each)) >= setOff,
+      );
+      const line = isSetOff ? "transparent" : mix(fill, on, 0.3);
+      return { fill, words: on, hover: hoverOf(ground), line };
+    }
+    if (kind === "soft") {
+      const pale = paleButton(own, page, side);
+      const [fill, words] = [pale["primary-pale"]!, pale["primary-pale-foreground"]!];
+      const darker = pale["primary-pale-hover"]!;
+      // Between light and dark the words are white or black, and it moves away from them.
+      const isRead = contrastRatio(linearSrgbOf(words), linearSrgbOf(darker)) >= readable;
+      const hover = isRead
+        ? darker
+        : mix(fill, toHex(words) === "#ffffff" ? "#000000" : "#ffffff", 0.12);
+      return { fill, words, hover, line: "transparent" };
+    }
+    const words = wordsOn(all, grounds.map(linearSrgbOf), own)?.["link"] ?? all["strong"]!;
+    const line = kind === "outlined" ? words : "transparent";
+    return { fill: "transparent", words, hover: all["accent"]!, line };
+  };
+  return Object.fromEntries([
+    ...Object.entries(values()).map(([name, value]) => [`button-${name}`, value]),
+    ...(corners === undefined ? [] : [["button-corners", `${corners}px`]]),
+  ]) as Tokens;
 }
 
 /** The colour that a box asks for. */
@@ -241,7 +295,9 @@ export interface BoxTokens extends PageTokens {
 }
 
 /** The colours of a box in a Page: it is a Page of its own, with its colour for the main one. */
-export function boxTokens(look: BoxLook, page: PageStyle, theme: Theme, side: Side): BoxTokens {
+export function boxTokens(look: BoxLook, around: PageStyle, theme: Theme, side: Side): BoxTokens {
+  const charts = look.charts ?? around.charts;
+  const page = { ...around, charts };
   const main = colourOf(look.colour, page, theme[side].tokens);
   if (isFull(look)) {
     const picked = look.gradient?.colours ?? [main];
@@ -254,7 +310,16 @@ export function boxTokens(look: BoxLook, page: PageStyle, theme: Theme, side: Si
       readable,
     );
     return inBox(look, {
-      found: { tokens, card, band, heading: heading ?? ground.ink, tone: tokens["link"]! },
+      found: {
+        tokens: {
+          ...tokens,
+          ...(charts ? chartTokens(charts, [...grounds, card].map(linearSrgbOf)) : {}),
+        },
+        card,
+        band,
+        heading: heading ?? ground.ink,
+        tone: tokens["link"]!,
+      },
       main,
       isMain: true,
       theirs: theme[ground.side].tokens,
@@ -343,6 +408,9 @@ const boxNames: readonly string[] = [
   "primary-pale-foreground",
   "primary-pale-hover",
   "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
   "sidebar",
   "muted",
   ...surfaceText,
@@ -369,6 +437,9 @@ const toneNames = [
   "primary-pale-foreground",
   "primary-pale-hover",
   "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
 ] as const;
 
 /** Tokens that only a box has. */
@@ -410,6 +481,11 @@ const afterwards = [
   "page-weight",
   "page-align",
   "callout-grow",
+  "button-fill",
+  "button-words",
+  "button-hover",
+  "button-line",
+  "button-corners",
   "page-scheme",
   "text-document",
   "text-document--line-height",
@@ -475,6 +551,7 @@ export function cardStyle(
   const { tokens, card, band, heading } = box;
   return {
     ...named({ ...tokens, "heading-color": heading, "heading-band": band, "card-fill": card }),
+    ...named(buttonsIn(look, page, box, theme, side)),
     ...(hasFull(page) ? { "--page-scheme": side, ...openIn(box, page, theme, side) } : {}),
   };
 }
@@ -529,6 +606,7 @@ function setBox(
     ...(hasFull(page) ? { "page-scheme": box.side } : {}),
     ...shapeOf(look, box),
     ...lettersOf(look, page, theme, side),
+    ...buttonsIn(look, page, box, theme, side),
   };
   // It has no ground of its own then, and what isn't of its colour is as around it.
   if (isOpen(look)) {
@@ -541,6 +619,20 @@ function setBox(
   }
   for (const [name, value] of Object.entries(values)) into[`--${slotOf(slot)}-${name}`] = value;
   return box;
+}
+
+/** The buttons of the look, or of the Page, in the colours of a box. */
+function buttonsIn(
+  look: BoxLook,
+  page: PageStyle,
+  around: BoxTokens,
+  ...[theme, side]: [Theme, Side]
+): Tokens {
+  const buttons = look.buttons ?? page.buttons;
+  if (!buttons) return {};
+  const main = colourOf(look.colour, page, theme[side].tokens);
+  const all = { ...theme[around.side].tokens, ...around.tokens };
+  return buttonTokens(buttons, main, all, [...around.grounds, around.card], around.side);
 }
 
 /** The lines, the corners and the room of a box. */
@@ -659,6 +751,8 @@ function openIn(
       "edge-color": look.edge === "thin" ? mix(around.grounds[0]!, tone, 0.45) : tone,
       ...(isSaid ? { words: tone } : {}),
       ...ruleOf(look, tone, undefined),
+      ...(look.charts ? chartTokens(look.charts, grounds) : {}),
+      ...buttonsIn(look, page, around, theme, side),
     };
     for (const [name, value] of Object.entries(values)) into[`--${slotOf(slot)}-${name}`] = value;
   };
@@ -727,7 +821,8 @@ export interface PageLook {
   "data-look": string;
   "data-heading-mark"?: "line" | "band";
   "data-cards"?: string;
-  "data-tables"?: "";
+  "data-tables"?: string;
+  "data-buttons"?: "";
   /** What each box sets for those in it, by its name: no attribute, but for `insideRules`. */
   inside?: Record<string, PageLook["style"]>;
 }
@@ -755,7 +850,7 @@ export function pageLook(
 ): PageLook | undefined {
   if (!Object.values(look).some(Boolean)) return undefined;
   const { letters, pageTitle, headings, cards, callouts } = look;
-  const { dividers, tables, figures, looks = [] } = look;
+  const { dividers, tables, figures, buttons, looks = [] } = look;
   const { tokens, card, band, heading } = pageTokens(look, theme, side);
   /** Words of a colour that is asked for, on all that they may stand on. */
   const wordsIn = (asked: string, ground?: string) => {
@@ -803,6 +898,11 @@ export function pageLook(
   }
   if (dividers) Object.assign(style, ruleStyle(dividers, wordsIn));
   if (tables) Object.assign(style, tableStyle(tables, wordsIn, look, theme, side));
+  if (buttons) {
+    const all = { ...theme[side].tokens, ...tokens };
+    const main = colourOf("main", look, theme[side].tokens);
+    Object.assign(style, named(buttonTokens(buttons, main, all, [all["background"]!, card], side)));
+  }
   if (figures) {
     if (figures.colour !== "theme") style["--figure-color"] = wordsIn(figures.colour);
     if (figures.standsOut !== null) {
@@ -817,7 +917,8 @@ export function pageLook(
     "data-look": "",
     ...(headings && headings.mark !== "none" ? { "data-heading-mark": headings.mark } : {}),
     ...(cards ? { "data-cards": cards.on.join(" ") } : {}),
-    ...(tables ? { "data-tables": "" } : {}),
+    ...(tables ? { "data-tables": tableMarks(tables) } : {}),
+    ...([look, callouts, ...looks].some((each) => each?.buttons) ? { "data-buttons": "" } : {}),
     ...(Object.values(inside).some((each) => Object.keys(each).length > 0) ? { inside } : {}),
   };
 }
@@ -841,9 +942,15 @@ function titleStyle(
   };
 }
 
-/** The first row of the tables in a text. */
+/** What page.css draws of tables, in words: each is there or not. */
+const tableMarks = ({ fill, rows, stripes, databases }: PageTables): string =>
+  [fill !== "none" && "filled", rows && "rows", stripes && "stripes", databases && "databases"]
+    .filter(Boolean)
+    .join(" ");
+
+/** Tables: the names over their columns, and the lines between their rows. */
 function tableStyle(
-  { colour: asked, fill, line }: PageTables,
+  { colour: asked, fill, line, rows }: PageTables,
   wordsIn: WordsIn,
   ...on: [PageStyle, Theme, Side]
 ): PageLook["style"] {
@@ -857,6 +964,7 @@ function tableStyle(
     "--names-color": tone,
     "--names-line":
       line === "none" ? "1px solid var(--border)" : `${line === "thin" ? 1 : 2}px solid ${tone}`,
+    ...(rows ? { "--rows-line": edgeWidths[rows] } : {}),
   };
 }
 

@@ -26,11 +26,13 @@ import { PageOfTextContext } from "../pages/linked.ts";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { MarkedText, MarkedWords } from "../pages/marked-text.tsx";
 import { usePages } from "../pages/pages-query.ts";
+import { momentInWords } from "../pages/version-words.ts";
 import { useProjects } from "../projects/projects-query.ts";
 import { pageLink } from "../shell/links.ts";
 import { ShowMore } from "../shell/show-more.tsx";
 import { entryOfPage, useTrash } from "../trash/trash-query.ts";
 import { pagesInside } from "../trash/trash-words.ts";
+import { useNow } from "../workspaces/workspace-age.ts";
 import { AllProjectsContext } from "./all-projects.tsx";
 import { FoldRow } from "./fold-row.tsx";
 import { useFold } from "./folds.ts";
@@ -171,7 +173,8 @@ function ChangedPageRow({
   const within = rowOf ? [projectName, rowOf.title].filter(Boolean).join(between) : null;
   const outcome = undone?.outcomeOf(page);
   const undo = undone?.undoOf([page]);
-  const deleted = was("deleted") && (!outcome || outcome === "deletedForGood");
+  const went = changes.findLast(({ type }) => type === "deleted" || type === "restored");
+  const deleted = went?.type === "deleted" && (!outcome || outcome === "deletedForGood");
   const became = outcome
     ? t(`chats.undo.became.${outcome}`)
     : deleted
@@ -180,7 +183,9 @@ function ChangedPageRow({
         ? t("shell.new")
         : was("moved")
           ? t("chats.changed.moved")
-          : null;
+          : was("restored")
+            ? t("trash.restored")
+            : null;
   return (
     <FoldRow
       icon={<PageSign id={id} />}
@@ -373,6 +378,8 @@ function PageChange({
             : t("chats.changed.trashed")}
         </p>
       );
+    case "restored":
+      return <Restored {...change} />;
     case "created":
       return (
         <>
@@ -477,6 +484,19 @@ function PageChange({
         </>
       );
   }
+}
+
+function Restored({ along, at }: Extract<ToolPageChange, { type: "restored" }>) {
+  const now = useNow();
+  return (
+    <p className={quiet}>
+      {at !== undefined
+        ? t("chats.changed.toVersion", { when: momentInWords(at, now) })
+        : along > 0
+          ? t("chats.changed.untrashedWith", { inside: pagesInside(along) })
+          : t("chats.changed.untrashed")}
+    </p>
+  );
 }
 
 /** What came of a CSV file, and what of it didn't. */

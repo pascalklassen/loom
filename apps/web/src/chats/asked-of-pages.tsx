@@ -1,7 +1,13 @@
 // What Claude wants to do to Pages, whole, on the card that asks: seen only when a
 // rule of the person's own has a tool of Loom's ask first. What it says is `askedOf`'s.
 
-import { attachmentNameFrom, drawnIcon, type LoomToolName } from "@loom/contract";
+import {
+  attachmentNameFrom,
+  drawnIcon,
+  pageIdFrom,
+  pageTitle,
+  type LoomToolName,
+} from "@loom/contract";
 import { t } from "@loom/language";
 import { linesIn, pictureLinesIn } from "@loom/pages";
 import { use, type ComponentProps } from "react";
@@ -13,6 +19,7 @@ import { CoverSample } from "../pages/cover-strip.tsx";
 import { LookAsked } from "../pages/look-words.tsx";
 import { PickedIcon } from "../pages/page-icon.tsx";
 import { usePageTitles } from "../pages/page-link.tsx";
+import { useTrash } from "../trash/trash-query.ts";
 import { AskedBox } from "./asked-box.tsx";
 import type { AskedLine } from "./asked-line.ts";
 import { askedOf } from "./loom-call.ts";
@@ -26,7 +33,18 @@ export function AskedOfPages({
   tool: LoomToolName;
   input: Record<string, unknown>;
 }) {
-  const things = askedOf(tool, input, { titleOf: usePageTitles(), today: useToday() });
+  const titleOf = usePageTitles();
+  const trash = useTrash();
+  const inTrash = (address: string) => {
+    const id = pageIdFrom(address);
+    const page = trash?.flatMap(({ pages }) => pages).find((each) => each.id === id);
+    return page ? pageTitle(page) : null;
+  };
+  const things = askedOf(tool, input, {
+    // What it wants to bring back isn't there yet.
+    titleOf: tool === "restore" ? (address) => titleOf(address) ?? inTrash(address) : titleOf,
+    today: useToday(),
+  });
   if (things.length === 0) return null;
   const [[first, ...more] = [], ...others] = things;
   if (first && more.length === 0 && others.length === 0 && isSubject(first)) {

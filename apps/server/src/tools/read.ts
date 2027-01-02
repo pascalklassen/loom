@@ -47,12 +47,14 @@ import {
 } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 import {
+  partIn,
   rowsOfView,
   rowsOfViews,
   textInParts,
   tableInParts,
   type RowTold,
 } from "./rows-in-parts.ts";
+import { readVersion, readVersions } from "./read-versions.ts";
 import { howItIsDoing, type Sight } from "./sight.ts";
 import { titleTold } from "./template-titles.ts";
 import { totalsForAgent } from "./view-totals.ts";
@@ -107,6 +109,16 @@ export function readTool(
         if (other === undefined) return readView(tools, asked, { name: given.view, part });
         throw new ToolRefusal(`\`view\` gives the rows of one View: leave \`${other}\` out.`);
       }
+      if (given.versions || given.version !== undefined) {
+        const one = given.version === undefined ? "versions" : "version";
+        const other = Object.keys(given).find((name) => !["page", "part", one].includes(name));
+        if (other !== undefined) {
+          throw new ToolRefusal(`\`${one}\` is about the Page's history: leave \`${other}\` out.`);
+        }
+        return given.version === undefined
+          ? readVersions(tools, asked, part)
+          : readVersion(tools, asked, { version: given.version, part });
+      }
       if (look) return asked.block ? lookAtBlock(asked, tools) : lookAtPage(asked, tools, part);
       const before = textOf(pages, asked.id);
       if (attachment !== undefined) {
@@ -151,7 +163,7 @@ export function readTool(
             ),
             withRows ? rowsOfViews(tools, page, textAsked, linkOf) : [],
           );
-      const text = partOf(parts, part);
+      const text = partIn(parts, part);
       const values = around ? databases.values(page.id) : {};
       known.set(page.id, {
         title: page.title,
@@ -248,7 +260,7 @@ function readView(
   const about = `# ${titleIn(page)}\nIn ${places().of(page, seen)}\n\n${viewForAgent(setup, view)}`;
   const told = rowsOfView(tools, { database: page, setup, view }, linksSeen(sight));
   const { parts, shown } = textInParts(about, told);
-  const text = partOf(parts, part);
+  const text = partIn(parts, part);
   known.saw(page);
   sawRows(known, shown[part - 1]);
   const more =
@@ -257,16 +269,6 @@ function readView(
     text: `${pageAddressOf(page.id)}, one View of it alone.${parts.length > 1 ? ` Part ${part} of ${parts.length}.` : ""}\n${asContent(text)}${more}`,
     pages: [{ id: page.id, title: pageTitle(page), ...rowOf(seen, page) }],
   };
-}
-
-function partOf(parts: readonly string[], part: number): string {
-  const text = parts[part - 1];
-  if (text !== undefined) return text;
-  throw new ToolRefusal(
-    parts.length === 1
-      ? "This Page has only one part."
-      : `This Page has only ${parts.length} parts.`,
-  );
 }
 
 /** The agent knows by now what these rows hold, beside what it knew of them. */

@@ -36,7 +36,10 @@ type Input = Record<string, unknown>;
 
 /** The question over the card. */
 export function askingAbout(tool: LoomToolName, input: Input): string {
-  if (tool === "find") return t("chats.asks.find");
+  if (tool === "find") {
+    const list = loomToolAsked("find", input)?.list;
+    return list ? t(`chats.asks.findIn.${list}`) : t("chats.asks.find");
+  }
   if (tool === "find_photos") return t("chats.asks.findPhotos");
   if (tool === "read") {
     const { attachment, guide } = input;
@@ -50,6 +53,7 @@ export function askingAbout(tool: LoomToolName, input: Input): string {
     return t(input["steps"] ? "chats.asks.tryCopy" : "chats.asks.tryDatabase");
   }
   if (tool === "take_over") return t("chats.asks.takeOver");
+  if (tool === "restore" && input["pages"] === undefined) return t("chats.asks.undoLast");
   if (tool === "import_csv") {
     return t(Array.isArray(input["columns"]) ? "chats.asks.importFile" : "chats.asks.readFile");
   }
@@ -73,6 +77,7 @@ const askedToChange: {
   edit: (input) => loomToolAsked("edit", input)?.edits.map(byAddress),
   move: (input) => loomToolAsked("move", input)?.moves.map(byAddress),
   delete: (input) => loomToolAsked("delete", input)?.pages.map((page) => byAddress({ page })),
+  restore: (input) => loomToolAsked("restore", input)?.pages?.map(byAddress),
   change_database: (input) => {
     const data = loomToolAsked("change_database", input);
     return data && [byAddress({ page: data.database })];
@@ -112,6 +117,13 @@ export function subjectOf(tool: LoomToolName, input: Input): CallSubject {
   }
   if (tool === "find") {
     const data = loomToolAsked("find", input);
+    if (data?.list) {
+      const looked = data.words?.trim();
+      const file = looked
+        ? t(`chats.call.listedFor.${data.list}`, { words: looked })
+        : t(`chats.call.listed.${data.list}`);
+      return { words: null, pages: [], file, part: 1 };
+    }
     const inside = pageIdFrom(data?.in ?? "");
     return {
       words: data?.words?.trim() || null,
@@ -132,6 +144,9 @@ export function subjectOf(tool: LoomToolName, input: Input): CallSubject {
   if (tool === "take_over") {
     const steps = loomToolAsked("take_over", input)?.steps.length;
     return { words: null, pages: [], steps: steps ?? 0, part: 1 };
+  }
+  if (tool === "restore" && input["lastTurn"] !== undefined && input["pages"] === undefined) {
+    return { words: null, pages: [], file: t("chats.call.lastChanges"), part: 1 };
   }
   const pages = askedToChange[tool]?.(input) ?? [{ id: null }];
   if (tool === "import_csv") {
@@ -175,6 +190,7 @@ const standsForItself: ReadonlySet<LoomToolName> = new Set([
   "edit",
   "move",
   "delete",
+  "restore",
   "change_database",
 ]);
 
@@ -213,6 +229,20 @@ function thingsOf(tool: LoomToolName, input: Input, around: Around): AskedLine[]
       );
     case "delete":
       return read("delete")?.pages.map((page) => [titled(page, around)]) ?? null;
+    case "restore": {
+      const asked = read("restore");
+      if (!asked) return null;
+      const { pages = [], lastTurn } = asked;
+      return [
+        ...(lastTurn ? [[t("chats.asked.undoLast")]] : []),
+        ...pages.map((each) =>
+          saidOf<typeof each>(each, {
+            page: (page) => titled(page, around),
+            version: (version) => t("chats.asked.toVersion", { version }),
+          }),
+        ),
+      ];
+    }
     case "change_database": {
       const asked = read("change_database");
       return asked ? [[titled(asked.database, around), ...setupSaid(around, asked)]] : null;
@@ -242,6 +272,8 @@ function thingsOf(tool: LoomToolName, input: Input, around: Around): AskedLine[]
         under: (title) => t("chats.asked.onlyUnder", { title }),
         rows: () => t("chats.asked.withoutRows"),
         view: (view) => t("chats.asked.onlyView", { view }),
+        versions: () => t("chats.asked.itsVersions"),
+        version: (version) => t("chats.asked.aVersion", { version }),
         guide: inSubject,
       });
     case "take_over":
@@ -382,6 +414,7 @@ const findSays = (around: Around): Says<LoomToolInput<"find">> => ({
     return last ? t("chats.asked.findTasks.until", { to: last }) : t("chats.asked.findTasks.all");
   },
   changedSince: (day) => t("chats.asked.findChanged", { day: dayInWords(day) }),
+  list: (list) => t(`chats.asked.findList.${list}`),
   after: (count) => t("chats.asked.findAfter", { count }),
 });
 

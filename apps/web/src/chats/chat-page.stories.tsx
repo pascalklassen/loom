@@ -1433,6 +1433,36 @@ export const TakingOverFromACopy = meta.story({
   },
 });
 
+/** What Claude brought back says where it was, and its last turn is undone without naming each Page. */
+export const RestoringPages = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.restoring.session.id },
+  play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
+    const searched = (await canvas.findByText("Looked through")).parentElement!;
+    await expect(searched).toHaveTextContent("the Trash for “rope”");
+    await expect(canvas.getByText("Undid").parentElement!).toHaveTextContent(
+      "Undidits last changes to Pages",
+    );
+    const [fromTrash, toVersion] = canvas.getAllByRole("button", { name: /^Restored/ });
+    await userEvent.click(fromTrash!);
+    await expect(canvas.getByText(/^Came back out of the Trash, with .*2/)).toBeVisible();
+    await userEvent.click(toVersion!);
+    await expect(canvas.getByText(/^Went back to the Version of/)).toBeVisible();
+  },
+});
+
+/** Asked first, each Page stands there with what it goes back to. */
+export const AskedToRestorePages = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.askedToRestore.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Restore these 2 Pages\?/);
+    await expect(card).toHaveTextContent("Back to an earlier Version, number 12");
+  },
+});
+
 /** Asked first, the person reads which steps those are. */
 export const AskedToTakeOver = meta.story({
   ...withRows(tenRows),

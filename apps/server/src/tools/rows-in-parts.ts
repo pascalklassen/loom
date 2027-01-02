@@ -12,6 +12,7 @@ import {
   type View,
   type ViewSettings,
 } from "@loom/contract";
+import { ToolRefusal } from "../agents/agent-tool.ts";
 import {
   conditionsOf,
   daysFrom,
@@ -222,3 +223,14 @@ const asShown = (setup: DatabaseSetup, view: ViewSettings): DatabaseSetup => ({
   ...setup,
   properties: toldIn(setup, view).map((property, position) => ({ ...property, position })),
 });
+
+/** One of the parts of what was read, counted from 1. */
+export function partIn(parts: readonly string[], part: number): string {
+  const text = parts[part - 1];
+  if (text !== undefined) return text;
+  throw new ToolRefusal(
+    parts.length === 1
+      ? "This Page has only one part."
+      : `This Page has only ${parts.length} parts.`,
+  );
+}

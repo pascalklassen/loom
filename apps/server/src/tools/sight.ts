@@ -28,9 +28,11 @@ import {
   type FileNowInput,
   type LinkTarget,
   type Page,
+  type PageAuthor,
   type PagePlace,
   type Project,
   type Session,
+  type TrashEntry,
   type Workspace,
   type WorkspaceState,
   type LinesSaid,
@@ -124,6 +126,8 @@ interface NamedPlace {
  */
 const isOwnOf = (session: Session, thing: { projectId: string | null }): boolean =>
   session.projectId === null ? session.toolSet === "pages" : thing.projectId === session.projectId;
+
+type DeletedPages = Extract<TrashEntry, { kind: "page" | "rows" }>;
 
 export class Sight {
   readonly #has: SightOptions;
@@ -391,6 +395,62 @@ export class Sight {
       );
     }
     return page;
+  }
+
+  /**
+   * What is in the Trash of what Claude put there: of its own Pages in whichever chat, and
+   * elsewhere, as in a Page that was mentioned, only what it deleted itself. What the person
+   * deleted is gone for it.
+   */
+  deleted(entries: readonly TrashEntry[]): DeletedPages[] {
+    const session = this.#has.session();
+    if (!session) return [];
+    const projects = new Set(this.#has.projects().map(({ id }) => id));
+    return entries
+      .filter((entry) => entry.kind === "page" || entry.kind === "rows")
+      .filter(
+        ({ by, pages: [page] }) =>
+          by.kind === "session" &&
+          projects.has(page!.projectId) &&
+          (isOwnOf(session, page!) || by.sessionId === session.id),
+      );
+  }
+
+  /** The chats it sees, by their names alone, the one last changed first. */
+  chats(): { id: string; title: string; updatedAt: number; where: string }[] {
+    const own = this.#has.session();
+    const workspaces = new Map(this.#has.workspaces().map((each) => [each.id, each]));
+    const projects = new Map(this.#has.projects().map((each) => [each.id, each]));
+    return this.#seenOf(this.#has.sessions())
+      .toSorted((a, b) => b.updatedAt - a.updatedAt)
+      .map(({ id, title, updatedAt, workspaceId, projectId }) => {
+        const workspace = workspaceId === undefined ? undefined : workspaces.get(workspaceId);
+        const project = own?.projectId === null ? projects.get(projectId ?? "") : undefined;
+        const where = [
+          ...(id === own?.id ? [", this one"] : []),
+          ...(project ? [`, in the Project ${oneLine(project.name)}`] : []),
+          ...(workspace
+            ? [
+                `, in the Workspace ${linkTo({ kind: "workspace", id: workspace.id }, workspace.title)}`,
+              ]
+            : []),
+        ].join("");
+        return { id, title, updatedAt, where };
+      });
+  }
+
+  /** The Workspaces it sees and how each is doing, the newest first. */
+  workspaces(): { title: string; line: string }[] {
+    return this.#seenOf(this.#has.workspaces())
+      .toSorted((a, b) => b.createdAt - a.createdAt)
+      .map((each) => ({ title: each.title, line: inOneLine(each).slice(2) }));
+  }
+
+  /** Who did something, as the Session's agent is told. */
+  authorInWords(by: PageAuthor): string {
+    if (by.kind === "person") return "the person";
+    if (by.kind === "loom") return "Loom";
+    return by.sessionId === this.#has.session()?.id ? "you" : "Claude in another chat";
   }
 
   /** Whether a Page the Session sees holds this Attachment. */

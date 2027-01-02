@@ -8,7 +8,7 @@ import { answered, part, type Done, type SessionTools } from "./session-tools.ts
 
 export function deleteTool({ sight, trash, by }: SessionTools): AgentTool {
   return loomTool("delete", {
-    description: `Puts Pages into the Trash, each with everything inside it, up to ${pagesAtOnce} in one call: all of them or none. The person can restore them; you can't. It doesn't ask the person first.`,
+    description: `Puts Pages into the Trash, each with everything inside it, up to ${pagesAtOnce} in one call: all of them or none. restore brings them back. It doesn't ask the person first.`,
     readOnly: false,
     run: ({ pages: addresses }) => {
       const seen = sight.pages();

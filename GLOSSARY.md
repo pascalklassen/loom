@@ -224,7 +224,7 @@ A Page as it stood at one moment: its title, icon, style, text and Property valu
 _Avoid_: revision, snapshot
 
 **Trash**:
-Where deleted Pages, Projects and Properties stay until the person restores them or deletes them for good. Nothing leaves it on its own.
+Where deleted Pages, Projects and Properties stay until the person restores them or deletes them for good. Nothing leaves it on its own. Claude can restore the Pages that it deleted itself.
 _Avoid_: archive, bin
 
 **Undo of a turn**:

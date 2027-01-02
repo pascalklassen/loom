@@ -151,7 +151,7 @@ A row that stands under another row of its Database, its parent, because it link
 _Avoid_: subtask, child, nested page (that is a Page in a Page)
 
 **Total**:
-One number or day that a View works out over a Property of all its rows, such as their sum, the latest or how many are filled in, or the count of the rows. It is worked out again for each Group, and never kept.
+One number, day or text that a View works out over a Property of all its rows, such as their sum, the latest how many are filled in or the values themselves, each once, or the count of the rows. It is worked out again for each Group, and never kept.
 _Avoid_: aggregate, summary, rollup
 
 **Custom block**:

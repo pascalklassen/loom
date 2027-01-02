@@ -157,6 +157,7 @@ export {
   figureName,
   rowsBehind,
   totalsFor,
+  usualTotal,
   totalsIn,
   totalsOfColumn,
   withTotal,

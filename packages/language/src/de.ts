@@ -1273,7 +1273,9 @@ export const de = {
       earliest: "Frühester Tag",
       latest: "Spätester Tag",
       ticked: "Angehakt",
+      values: "Werte",
     },
+    valuesAndMore: "{{values}} und {{more}} weitere",
     totalNamed: "{{total}} von {{property}}",
     totalFilled: "{{property}} ausgefüllt",
     totalEmpty: "{{property}} leer",
@@ -1448,6 +1450,7 @@ export const de = {
       anotherKind:
         "{{total}} wird nicht gezeichnet, weil das eine andere Art von Zahlen ist als {{first}}.",
       isADay: "{{total}} wird nicht gezeichnet, weil das ein Tag ist.",
+      isWords: "{{total}} wird nicht gezeichnet, weil das Wörter sind.",
       onlyFirst: "Nur die ersten {{most}} Auswertungen werden gezeichnet.",
       tooMany:
         "Es sind zu viele {{steps}}, um alle zu zeichnen. Gezeichnet wird deshalb nach {{step}}.",
@@ -1455,6 +1458,7 @@ export const de = {
       withoutValue_other: "{{count}} Zeilen sind ohne {{property}} und werden nicht gezeichnet.",
       noWhole: "{{total}} ergibt kein Ganzes: Das tut nur eine Summe oder eine Anzahl.",
       onlyDays: "{{total}} ist ein Tag, und ein Diagramm zeichnet Zahlen.",
+      onlyWords: "{{total}} besteht aus Wörtern, und ein Diagramm zeichnet Zahlen.",
       failed: "{{total}} kann für {{place}} nicht ausgerechnet werden: {{why}}",
       belowZero: "{{place}} kommt auf {{amount}}, und ein Ganzes hat keinen Teil unter null.",
       zero: "{{total}} ist überall 0, deshalb gibt es kein Ganzes zu teilen.",

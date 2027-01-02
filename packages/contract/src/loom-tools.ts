@@ -531,14 +531,14 @@ const changedView = z.strictObject({
     .max(100)
     .optional()
     .describe(
-      "Of a table, a list, figures or a chart: what is worked out over the rows it shows, one for each Property, in place of all it has: “count” for “Title”; “sum”, “average”, “smallest” or “largest” of a Number; “earliest” or “latest” of a Date; “ticked” of a Checkbox; “filled” or “empty” of any but a Checkbox and a Status. read gives what comes out.",
+      "Of a table, a list, figures or a chart: what is worked out over the rows it shows, one for each Property, in place of all it has: “count” for “Title”; “sum”, “average”, “smallest” or “largest” of a Number; “earliest” or “latest” of a Date; “ticked” of a Checkbox; “filled” or “empty” of any but a Checkbox and a Status; “values” of a Text, a Choice, Tags, a Status or a Formula that gives a text: what the rows hold, each once. So figures can show words too, such as “On track” out of the one row that a filter leaves. read gives what comes out.",
     ),
   colours: z
     .array(askedCondition.extend({ colour: rowColour }))
     .max(100)
     .optional()
     .describe(
-      "Which rows stand out, in place of all the rules it has: each is a condition as `filters` has them, and the `colour` of the rows for which it is true, “red”, “amber”, “green” or “faint” for grey text. The first that is true for a row counts. In figures a rule is for the total of its own Property, by what comes out, so “less-than” 0 with “red” makes a sum below zero red. [] for none.",
+      "Which rows stand out, in place of all the rules it has: each is a condition as `filters` has them, and the `colour` of the rows for which it is true, “red”, “amber”, “green” or “faint” for grey text. The first that is true for a row counts. In figures a rule is for the total of its own Property, by what comes out, so “less-than” 0 with “red” makes a sum below zero red, and “contains” “Late” a text that says so. [] for none.",
     ),
   before: viewName
     .nullable()

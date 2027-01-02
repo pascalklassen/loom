@@ -15,6 +15,7 @@ import type { Canvas, Loaded } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
 import {
   buying,
+  eachPicked,
   fiveToBuy,
   jobs,
   picked,
@@ -176,6 +177,64 @@ export const FigureThatFails = meta.story({
     await userEvent.click(failed);
     const panel = within(await body().findByRole("dialog"));
     await expect(panel.getByRole("link", { name: /^Garden twine/ })).toHaveTextContent("#DIV/0!");
+  },
+});
+
+const light = property(74, "Light", "formula", {
+  formula: `IF({property:${hours.id}}>3,"🟡 Almost all of the day is taken","🟢 On track")`,
+});
+const words: View["totals"] = [
+  { property: hours.id, total: "sum" },
+  { property: light.id, total: "values" },
+  { property: picked.size.id, total: "values" },
+  { property: picked.needs.id, total: "values" },
+  { property: picked.state.id, total: "values", label: "Where it stands" },
+];
+const figuresOfWords = (asked: Partial<SampleView> = {}) =>
+  figuresOf({ totals: words, ...asked }, { properties: [...properties, light, ...eachPicked] });
+
+/** What the one row that fits says stands among its numbers, and a rule colours it as it does those. */
+export const FiguresOfWords = meta.story({
+  ...figuresOfWords({
+    filters: [{ property: hours.id, test: "exactly", value: 1 }],
+    colours: [{ property: light.id, test: "contains", value: "On track", colour: "green" }],
+  }),
+  play: async ({ canvas, userEvent }) => {
+    const all = within(await figures(canvas)).getAllByRole("button");
+    await expect(all.map(({ textContent }) => textContent)).toEqual([
+      "1Hours",
+      "🟢 On trackLight",
+      "SmallSize",
+      "GlovesNeeds",
+      "DoneWhere it stands",
+    ]);
+    await expect(all[1]!.className).toContain("row-green");
+    await userEvent.click(all[1]!);
+    const panel = within(await body().findByRole("dialog", { name: "Light: 🟢 On track" }));
+    await expect(panel.getAllByRole("link")).toHaveLength(1);
+  },
+});
+
+/** Of many rows each value stands once. What is long goes on in a second line, and is whole on pointing. */
+export const FiguresOfManyWords = meta.story({
+  ...figuresOfWords(),
+  play: async ({ canvas }) => {
+    const both = await figure(canvas, /Light$/);
+    await expect(both).toHaveAttribute("title", "🟡 Almost all of the day is taken, 🟢 On track");
+    await expect(await figure(canvas, /^Small, Half a day, A weekend ?Size$/)).toBeVisible();
+  },
+});
+
+export const FiguresOfManyWordsOnAPhone = FiguresOfManyWords.extend({ globals: phone });
+
+/** A text that is added here is what it says, where under a table it would be counted. */
+export const AddingWords = meta.story({
+  ...figuresOfWords({ totals: [] }),
+  play: async ({ canvas, userEvent, loaded }) => {
+    await userEvent.click(await canvas.findByRole("button", { name: "Add a total" }));
+    await userEvent.click(await item("Light"));
+    await waitFor(() => expect(viewNow(loaded).totals).toEqual([words[1]]));
+    await expect(await figure(canvas, /Light$/)).toBeVisible();
   },
 });
 

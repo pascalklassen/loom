@@ -172,6 +172,14 @@ describe("what is drawn", () => {
     });
   });
 
+  test("nor words, which a total of values is", () => {
+    const totals = [{ property: "size", total: "values" as const }];
+    const alone = drawn(jobs, { groups: by("size"), totals })!;
+    expect(alone.refused).toBe("Size is words, and a chart draws numbers.");
+    const beside = drawn(jobs, { groups: by("size"), totals: [sum("hours"), ...totals] })!;
+    expect(beside.notes).toEqual(["Size isn't drawn, as it is words."]);
+  });
+
   test("what can't be worked out is a gap that says why", () => {
     const failure = { error: "#DIV/0!", why: "It divides by zero." };
     const chart = drawn(jobs, { groups: by("size"), totals: [sum("rate")] }, { dig: failure })!;

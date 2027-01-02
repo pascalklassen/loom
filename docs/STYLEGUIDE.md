@@ -1202,9 +1202,11 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   shrinks before any of it is cut. A press opens the rows it is made of (`RowsBehind`), each
   with what it adds: of the largest, the row that has it. One that can't be worked out has
   Excel's code with the row and why under its name, and one of no value a dash, but a sum of
-  nothing is 0. Without totals it counts its rows and has "Add a total". There is no Sort and no New: what adds
-  up has no order, and a new row wouldn't show. A rule colours the figure that totals the
-  Property it asks about.
+  nothing is 0. "Values" of a Text, a Choice, Tags or a Status says what the rows hold, each
+  once and five at most, so that a figure can be words: long ones shrink to the size of the
+  text and then go on in a second line. Without totals it counts its rows and has "Add a
+  total". There is no Sort and no New: what adds up has no order, and a new row wouldn't
+  show. A rule colours the figure that totals the Property it asks about.
 - A chart draws a View's totals, one Group beside the other (`ViewChart`; what is in it says
   `charts.ts` in `@loom/databases`). "Draw as" makes it bars, a line or the parts of a whole,
   "Goes by" says what stands along it, and "Added up from one to the next" gives each Group

@@ -497,6 +497,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       part: [{ page: out, part: 2 }],
       under: [{ page: out, under: "Top" }],
       rows: [{ page: out, rows: false }],
+      guide: [{ page: out, guide: "views" }],
     },
     create: {
       pages: [

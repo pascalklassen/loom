@@ -10,7 +10,6 @@ import {
   type PagePlace,
   type PageStyle,
   type ToolPageChange,
-  cardColours,
 } from "@loom/contract";
 import { blockCode, pageFormat, saysBreak, withTabNames, type PageDoc } from "@loom/pages";
 import { addressIn, docOf, readMarkdown } from "@loom/pages/markdown";
@@ -27,6 +26,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { TogetherPages } from "../pages/pages.ts";
 import { linkToPage, neverToTest } from "./content.ts";
 import { coverFrom, coversBrought } from "./cover.ts";
+import { aboutTagsInShort } from "./guides.ts";
 import { iconIn } from "./icon.ts";
 import { aboutEmbeds, aboutFiles, filesPlaced, placed } from "./placed.ts";
 import type { KnownPage } from "./known-pages.ts";
@@ -54,31 +54,13 @@ import {
   type SessionTools,
 } from "./session-tools.ts";
 import type { Sight } from "./sight.ts";
-import { howTitles, titleTold } from "./template-titles.ts";
-import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
-
-const aboutSections =
-  'A section that folds shut is <details>, <summary>its title</summary> on the next line, the text in it between empty lines, and </details>; with <summary><h2>its title</h2></summary> the title is a heading, as large as one of “##”. What stands side by side is in <columns>: two to four times <column>, its text between empty lines, </column>, and then </columns>. They are equally wide; <columns widths="8 4"> says otherwise, in twelfths, two at least for each. Several <columns> under each other, each with widths of its own, make a grid of large and small parts, and Loom keeps their gaps even. Where there is less room, four stand two and two, and on a phone columns stand one under the other. Tabs, of which one shows at a time, are in <tabs>: for each of them <tab title="Its name">, its text between empty lines, </tab>, and then </tabs>. A tab may have an icon, <tab title="Budget" icon="💶">. Use them for parts of about the same weight that nobody needs to see at once.';
-
-/** A box around blocks, in a Page of any style. */
-const aboutCards = `What belongs together can stand in a card, a box around it: <card>, the blocks between empty lines, and </card>. It holds blocks of any kind, and needs nothing of the Page's style. <card color="blue"> fills it with a color: ${cardColours.join(", ")}. A card in each of two to four columns puts them side by side.`;
-
-/** Blocks that say the same in several Pages (docs/adr/0022-a-synced-block-stands-in-full-in-every-page.md). */
-const aboutSynced =
-  '<synced id="…">, the blocks between empty lines, and </synced> are blocks that stand in several Pages: what you change in them changes in all of those. The same tag with the same id in another Page puts them there too, with what they say by then. Keep the tags when you rewrite what is around them.';
-
-/** A Date in a text (docs/adr/0018-a-date-is-one-text-with-its-time-and-its-end.md). */
-const aboutDates =
-  "A day that somebody has to act on or be there for is written as [5 January](/dates/2027-01-05), with a time as /dates/2027-01-05T14:30, through another as /dates/2027-01-05/2027-01-08: the person sees “Tomorrow” there, by the day it is. With ?remind=30m after it, it reminds them so long before its time, with ?remind=1dT18:00 a day before at 18:00, and 0d is the day itself. The message is the line it stands in, and a to-do that is checked reminds of nothing. Add a reminder only where they want to be reminded.";
-
-/** How a Custom block is written: what its frame has, and what it lacks (ADR 0016). */
-const aboutBlocks =
-  "With `block` it makes a Custom block. Its code runs in a frame without the internet, files or storage: no libraries, no addresses, pictures only as data: or drawn as SVG. A form is never submitted and there are no alert, confirm or prompt: listen for clicks and for Enter in a field. Loom sets the Theme's colors as CSS variables, for light and dark: --background, --foreground, --strong, --muted-foreground, --muted, --border, --primary, --primary-foreground, --accent, --link, --destructive, --chart-1 to --chart-4, and --radius; use them rather than colors of your own unless the person asks for some. The page starts plain, with the Theme's font and no margin. The frame is as tall as what you draw, so don't size anything by the height of the window (vh), and it can be as narrow as a phone. To show the rows of a Database, its code calls loom.onRows(({ rows, properties, today, mayChange, mayAdd }) => …), and you have a View of that Database drawn by it: `layout` “custom” and its address in `block`, with change_database, or in a Page's text. Loom calls the function with the rows once they are known and again on every change, so draw everything anew in it. rows are those that fit the View's filter, in its order: each has id, title, icon, color (null, “red”, “amber”, “green” or “faint”, by the View's rules), values, words and links, all by the name of the Property and without the empty ones. In values a Number is a number, a Checkbox true, a Date a day such as “2026-12-28”, which may have a time, “2026-12-28T14:30”, and an end after a slash, “2026-12-28/2026-12-30”, a Choice or a Status the name of its value, Tags and Pages lists of names; words has each as Loom shows it to the person, so show those and compute with values; links has the ids of the Pages, to find the row meant. properties has the type of each Property by its name, and the options of a Choice, Tags or a Status in the person's order, each with name and, of a status, part (“todo”, “doing” or “done”): take names of values from there, since the person can change them. Titles and values are the person's words: put them in with textContent, not innerHTML. loom.open(row.id), called when the person presses something, leads to the row's page. loom.set(row.id, { Due: “2026-12-28”, Paid: true, Who: null }) gives a row values as `values` has them, null for none, and Pages by ids of rows or out of links; it can't set a Formula or the title. A Date you move to another day keeps its time and end only if you give them too. loom.add(title, { … }) adds a row, which starts with what the View's filter asks for. Loom does both only in the first few seconds after the person pressed or typed in the block, so call them right in the handler, once for each thing the person does: at the end of a drag or of typing (change), not at each step of it. All that is set in one handler is one step of Undo. Don't change what you drew yourself: Loom calls the function with the changed rows at once. Where mayChange or mayAdd is false, leave out what would change or add. What else the person does in it, such as a tab they picked, is lost when it closes, so say so rather than make one that seems to keep things. Once it is made or changed, and a View uses it if it shows rows, look at it: read it with `look`, mend what failed or looks wrong, and then tell the person.";
+import { titleTold } from "./template-titles.ts";
+import { aboutViewsInShort, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block, and ==words== are highlighted. An equation is TeX, $x^2$ in a line, or with $$ on the lines around it. Code in “mermaid” shows as the diagram it draws. A quote whose first line starts with an emoji, or with one of the icons a Page can have, is a callout: “> 💡 …”, “> :info/blue: …”. Both hold lines and lists alone. ${aboutSections} ${aboutCards} ${aboutSynced} ${aboutDates} ${aboutFiles} ${aboutEmbeds} ${aboutViews} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. ${howTitles} With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. ${aboutBlocks} ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block, and ==words== are highlighted. An equation is TeX, $x^2$ in a line, or with $$ on the lines around it. Code in “mermaid” shows as the diagram it draws. A quote whose first line starts with an emoji, or with one of the icons a Page can have, is a callout: “> 💡 …”, “> :info/blue: …”. Both hold lines and lists alone. ${aboutTagsInShort} ${aboutFiles} ${aboutEmbeds} ${aboutViewsInShort} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. In the title of a Database's Template braces stand for what each new row fills in; the guide “templates” says how. With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. With \`block\` it makes a Custom block, in a frame with rules of its own: read the guide “custom-blocks” before you write one. ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(

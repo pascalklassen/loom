@@ -36,7 +36,8 @@ export function askingAbout(tool: LoomToolName, input: Input): string {
   if (tool === "find") return t("chats.asks.find");
   if (tool === "find_photos") return t("chats.asks.findPhotos");
   if (tool === "read") {
-    const { attachment } = input;
+    const { attachment, guide } = input;
+    if (guide !== undefined) return t("chats.asks.readGuide");
     if (typeof attachment !== "string") return t("chats.asks.readPage");
     const isPicture = imageTypeOf(attachmentNameFrom(attachment) ?? "") !== null;
     return t(isPicture ? "chats.asks.lookAt" : "chats.asks.readFile");
@@ -95,7 +96,8 @@ const fileNameOf = (file: string): string =>
 export function subjectOf(tool: LoomToolName, input: Input): CallSubject {
   if (tool === "read") {
     const data = loomToolAsked("read", input);
-    const { page, attachment, part = 1 } = data ?? {};
+    const { page, attachment, guide, part = 1 } = data ?? {};
+    if (guide) return { words: null, pages: [], file: t(`chats.call.guides.${guide}`), part };
     const file =
       attachment === undefined
         ? undefined
@@ -231,6 +233,7 @@ function thingsOf(tool: LoomToolName, input: Input, around: Around): AskedLine[]
         look: () => t("chats.asked.asPictures"),
         under: (title) => t("chats.asked.onlyUnder", { title }),
         rows: () => t("chats.asked.withoutRows"),
+        guide: inSubject,
       });
     case "try_out": {
       const asked = read("try_out");

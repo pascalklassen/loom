@@ -214,8 +214,8 @@ export function BlockGrip({
     const move = (event: PointerEvent) => {
       if (event.pointerType === "touch" || press.current) return;
       if (buttons.current?.contains(event.target as Node)) return;
-      // The blocks move under it while columns are made wider.
-      if ((event.target as Element).matches(".column-edge[data-held]")) return setOver(null);
+      // The line between two columns shows there, and a grip would stand on it.
+      if ((event.target as Element).matches(".column-edge")) return setOver(null);
       setOver(blockUnder(view, event.clientX, event.clientY));
     };
     const leave = () => {

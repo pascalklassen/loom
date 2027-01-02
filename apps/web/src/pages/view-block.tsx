@@ -6,7 +6,6 @@
 import { maxViewName, maxViewsInBlock, pageTitle, type Page, type ViewPatch } from "@loom/contract";
 import {
   freeViewName,
-  isInLines,
   layoutName,
   layoutSet,
   newView,
@@ -50,6 +49,12 @@ import { isShutAway } from "./folds.ts";
 import { usePages } from "./pages-query.ts";
 import { TextOf } from "./text-of.ts";
 
+/** What stands beside the rows of any of these, by which page.css makes the gap of columns. */
+function rowsBesideIn(views: readonly ViewInBlock[]): "list" | "rows" | undefined {
+  if (views.some(({ layout }) => layout === "list")) return "list";
+  return views.some(({ layout }) => layout === "table" || layout === "feed") ? "rows" : undefined;
+}
+
 export function ViewBlockView(block: ReactNodeViewProps) {
   const { editor, node, getPos } = block;
   const views = viewIn(node)!;
@@ -59,9 +64,7 @@ export function ViewBlockView(block: ReactNodeViewProps) {
       block={block}
       what="view"
       // Of any of its tabs, so that the columns stay as they are when it turns to another.
-      hasRowsBeside={viewsOfBlock(views).some(
-        ({ layout }) => isInLines(layout) || layout === "feed",
-      )}
+      rowsBeside={rowsBesideIn(viewsOfBlock(views))}
       inWords={(database) => <InWords database={database} block={views} />}
     >
       {(database) =>

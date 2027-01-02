@@ -111,11 +111,13 @@ export const insideCopy = (
 
 /** An id is written the same way wherever it stands, and nothing else looks like one. */
 const anyId = /\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g;
+/** Every id that stands in a text. */
+export const uuidsIn = (text: string): string[] => text.match(anyId) ?? [];
 export const renamed = <Thing>(thing: Thing, ids: IdsInCopy): Thing =>
   JSON.parse(JSON.stringify(thing).replaceAll(anyId, (id) => ids.get(id) ?? id)) as Thing;
 
 /** A setup without the Properties in the Trash, which stay with the Database they are of. */
-function withoutTrash(
+export function withoutTrash(
   setup: DatabaseSetup,
   /** Whether a Property is one of what is copied together. */
   isCopied: (propertyId: string) => boolean,

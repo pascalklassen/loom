@@ -349,13 +349,13 @@ test("a Page is exported into a folder from the desktop app, and as one zip file
     await app.evaluate(({ dialog: system }, picked) => {
       system.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] });
     }, folder);
-    await exportFrom(window, "Choose a folder…");
+    await exportFrom(window, "Choose a folder…", "markdown");
     await expect(window.getByRole("dialog", { name: "Exported “Beds: 2027”" })).toBeVisible();
     const written = join(folder, "Beds- 2027", "Beds- 2027.md");
     expect(readFileSync(written, "utf8")).toBe(text);
 
     const download = tab.waitForEvent("download");
-    await exportFrom(tab, "Save the zip file");
+    await exportFrom(tab, "Save the zip file", "markdown");
     const file = await download;
     expect(file.suggestedFilename()).toBe("Beds- 2027.zip");
     const files = readZip(readFileSync(await file.path()));
@@ -366,12 +366,47 @@ test("a Page is exported into a folder from the desktop app, and as one zip file
   }
 });
 
+test("a Page that was exported as a Loom file comes back as it was, and Undo takes it away", async ({
+  app,
+  window,
+}) => {
+  const nav = await addPlainProject(window, "Garden");
+  await pickInRow(window, "Garden", "New Page");
+  await expect(titleOf(window)).toBeFocused();
+  await window.keyboard.type("Beds\nBeans by the fence");
+  const { tab, browser } = await openBrowserTab(app);
+  try {
+    await tab.goto(new URL(new URL(window.url()).pathname, tab.url()).href);
+    await expect(textOf(tab)).toHaveText("Beans by the fence");
+    const download = tab.waitForEvent("download");
+    await exportFrom(tab, "Save the Loom file", "loom");
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("Beds.loom");
+    const path = test.info().outputPath("Beds.loom");
+    await file.saveAs(path);
+
+    await pickInRow(window, "Garden", "Import…");
+    const dialog = window.getByRole("dialog", { name: "Import into Garden" });
+    await dialog.getByLabel("Loom file or CSV file").setInputFiles(path);
+    await dialog.getByRole("button", { name: "Import 1 Page" }).click();
+    await expect(window.getByText("Imported 1 Page")).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Beds" })).toHaveCount(2);
+    await expect(titleOf(window)).toHaveValue("Beds");
+    await expect(textOf(window)).toHaveText("Beans by the fence");
+    await window.getByRole("button", { name: "Undo" }).click();
+    await expect(nav.getByRole("link", { name: "Beds" })).toHaveCount(1);
+  } finally {
+    await browser.close();
+  }
+});
+
 /** "Export…" from the "…" of the Page that shows. */
-async function exportFrom(page: Page, how: string): Promise<void> {
+async function exportFrom(page: Page, how: string, as: "loom" | "markdown"): Promise<void> {
   await topBar(page)
     .getByRole("button", { name: /^More for/ })
     .click();
   await page.getByRole("menuitem", { name: "Export…" }).click();
+  if (as === "markdown") await page.getByRole("radio", { name: "To read without Loom" }).click();
   await page.getByRole("button", { name: how }).click();
 }
 

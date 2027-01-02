@@ -2,9 +2,12 @@
 
 import {
   isTemplate,
+  loomFileEnding,
   pagesOfExport,
+  pagesOfLoomFile,
   pagesUnder,
   pageTitle,
+  type ExportAs,
   type ExportOf,
   type ExportStatus,
 } from "@loom/contract";
@@ -34,7 +37,8 @@ export const about = (
 ): string => (what === null ? t(`export.${text}All`) : t(`export.${text}`, { what }));
 
 /** How many Pages would be in it now. */
-export const pagesIn = (of: ExportOf, { pages }: Known): number => pagesOfExport(of, pages).length;
+export const pagesIn = (of: ExportOf, as: ExportAs, { pages }: Known): number =>
+  (as === "loom" ? pagesOfLoomFile : pagesOfExport)(of, pages).length;
 
 /** Whether there are Templates in a Page that stay out of its export. */
 export function leavesTemplates(of: ExportOf & { kind: "page" }, { pages }: Known): boolean {
@@ -62,4 +66,6 @@ export function whatIsUnread(titles: readonly string[]): string {
   return t("export.unread", { names: listed(names) });
 }
 
-export const zipName = ({ name }: ExportStatus): string => `${name}.zip`;
+/** What a browser saves it as. */
+export const fileName = ({ as, name }: ExportStatus): string =>
+  `${name}${as === "loom" ? loomFileEnding : ".zip"}`;

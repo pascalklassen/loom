@@ -55,6 +55,8 @@ import { CrashReports } from "./crashes/crash-reports.ts";
 import { Doctor } from "./doctor/doctor.ts";
 import { exportRoutes } from "./export/export-route.ts";
 import { Exports } from "./export/exports.ts";
+import { importRoutes } from "./loom-file/import-route.ts";
+import { arrivedDir, neededToRead, PageImports } from "./loom-file/page-imports.ts";
 import { CheckoutFiles } from "./files/checkout-files.ts";
 import { serveImage } from "./files/image-route.ts";
 import { LinkedFiles } from "./files/linked-files.ts";
@@ -515,11 +517,13 @@ async function startLoom(
   });
   const files = new CheckoutFiles({ projects, workspaces });
   const linkedFiles = new LinkedFiles({ files, workspaces });
+  const migrations = loomMigrations();
   const exports = new Exports({
     db: stores.db,
     dataDir: options.dataDir,
     now,
     today: () => today.day,
+    needs: neededToRead(migrations),
     attachments,
     workspace: (id) => workspaces.get(id),
     fileNow: (link) => linkedFiles.now(link),
@@ -568,6 +572,15 @@ async function startLoom(
     trash,
     today: () => today.day,
     now,
+  });
+  const pageImports = new PageImports({
+    db: stores.db,
+    dataDir: options.dataDir,
+    now,
+    migrations: migrations.map(({ id }) => id),
+    pages,
+    projects,
+    attachments,
   });
   const dailyNotes = new DailyNotes({ db: stores.db, pages, trash, today });
   const isClosed = (id: string) => {
@@ -658,6 +671,7 @@ async function startLoom(
     databases,
     fills,
     imports,
+    pageImports,
     dailyNotes,
     repeats,
     reminders,
@@ -701,6 +715,7 @@ async function startLoom(
       attachmentRoutes(app, attachments, stores.db);
       photoRoutes(app, photos);
       exportRoutes(app, exports, stores.db);
+      importRoutes(app, pageImports, stores.db);
     },
     onClientGone: (id) => presence.disconnect(id),
   });
@@ -757,6 +772,7 @@ async function startLoom(
       today.close();
       themes.close();
       await exports.close();
+      await pageImports.close();
       await Promise.all([sessions.close(), workspaces.stopWriting(), fills.stop()]);
       if (stopWork) await workspaces.stopCommands();
       await workspaces.stopWatching();
@@ -788,6 +804,7 @@ function ownFiles(dataDir: string, copies: readonly string[]): OffLimits[] {
         `${backupsDir}/**`,
         `${agentCopiesDir}/**`,
         `${trialsDir}/**`,
+        `${arrivedDir}/**`,
       ],
     },
     ...copies.map((folder) => ({

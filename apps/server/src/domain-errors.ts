@@ -8,6 +8,7 @@ import { BackupError } from "./backups/backup-error.ts";
 import { ReadOnlyDatabaseError } from "./db/database.ts";
 import { DeviceError } from "./devices/devices.ts";
 import { ExportError } from "./export/exports.ts";
+import { PageImportError } from "./loom-file/page-imports.ts";
 import { PageError } from "./pages/page-error.ts";
 import { ProjectError } from "./projects/projects.ts";
 import { SessionError } from "./sessions/sessions.ts";
@@ -45,6 +46,7 @@ const refusals = [
   ProjectError,
   DeviceError,
   PageError,
+  PageImportError,
   AttachmentError,
   TrashError,
   TurnUndoError,

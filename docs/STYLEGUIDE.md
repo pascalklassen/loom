@@ -1053,6 +1053,9 @@ no Save button and nothing that says "saved".
 and a Project, and in Settings for everything. All open the shell's one `ExportDialog`
 (`askToExport`).
 
+- It asks first what it is for: "To import into Loom", a Loom file, which is picked already,
+  or "To read without Loom", Markdown. The list under that says what is in the picked one and
+  what isn't.
 - The dialog goes from what comes out, to how far it is, to where it lies. How far is a
   line filled by the Pages done, with their count and the size under it. Close is its
   default, never Stop.
@@ -1081,10 +1084,16 @@ and a Project, and in Settings for everything. All open the shell's one `ExportD
 
 ## An import
 
-`apps/web/src/import`: "Import…" stands in the "…" of a Database, and "From a CSV file…"
-under "New Database". All open the shell's one `ImportDialog` (`askToImport`).
+`apps/web/src/import`: "Import…" stands before "Export…" in the "…" of a Page and a Project, and
+in Settings, and "From a CSV file…" under "New Database". All open the shell's one
+`ImportDialog` (`askToImport`). What is pressed says where it goes: rows in a Database, Pages
+inside any other Page or on top of a Project, and from Settings new Projects.
 
-- The dialog is one page, in the order a person thinks: the file, which is picked or
+- A Loom file shows how many Pages are in it and since when, then in a plain list what becomes
+  of them and what is missing (`loom-import.tsx`). There is nothing to answer, so Import has the
+  focus. It opens the first Page, and the toast says where the rest is.
+- Markdown is refused in words that say how to get a file that does come back.
+- For a CSV file the dialog is one page, in the order a person thinks: the file, which is picked or
   dropped anywhere on it, what only they know, where each column goes, the rows as they
   will be, how many come in, and Import with their count. Each answer changes the rows
   under it at once, and nothing is made before Import.

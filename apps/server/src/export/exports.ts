@@ -1,10 +1,11 @@
-// Exports: Pages written out as Markdown files, when the person asks for it
-// (docs/adr/0008-pages-live-in-looms-database.md). One at a time, of Loom as it was
-// when it began: what changes or is deleted meanwhile doesn't show in it.
+// Exports: Pages written out when the person asks for it, as one Loom file to import
+// again (docs/adr/0028-a-loom-file-holds-pages-as-they-are-kept.md) or as Markdown files to
+// read without Loom (docs/adr/0008-pages-live-in-looms-database.md). One at a time, of Loom
+// as it was when it began: what changes or is deleted meanwhile doesn't show in it.
 //
 // Into a folder, all is written under a name that says it is unfinished, and gets its
-// own name last, so a folder by that name is always whole. One that stops or fails is
-// removed again. A browser gets a zip file, made while it fetches it.
+// own name last, so a folder or file by that name is always whole. One that stops or fails
+// is removed again. A browser gets one file, made while it fetches it.
 
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, rm } from "node:fs/promises";
@@ -12,9 +13,12 @@ import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import {
   hasRepository,
+  loomFileEnding,
+  pagesOfLoomFile,
   workspaceStateFacts,
   type CheckoutRef,
   type Day,
+  type ExportAs,
   type ExportOf,
   type ExportStarted,
   type ExportStatus,
@@ -26,13 +30,14 @@ import {
 import { t } from "@loom/language";
 import { fileLinksIn, type FileLinkIn } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
-import { moveFinished, writeUnfinished } from "../atomic-file.ts";
+import { createFileExclusive, moveFinished, syncFile, writeUnfinished } from "../atomic-file.ts";
 import type { Attachments } from "../attachments/attachments.ts";
 import { inWords } from "../backups/backup-error.ts";
 import { folderAt } from "../backups/backups.ts";
 import type { Database } from "../db/database.ts";
 import { filesNow } from "../files/files-now.ts";
 import { LiveStream } from "../live-stream.ts";
+import { loomFile } from "../loom-file/loom-file-written.ts";
 import { PageError } from "../pages/page-error.ts";
 import { linkNameIn } from "../pages/link-names.ts";
 import { Pages } from "../pages/pages.ts";
@@ -44,7 +49,7 @@ import { numbered } from "./file-names.ts";
 import { layoutOf, type Layout, type Tree } from "./layout.ts";
 import { zipOf } from "./zip.ts";
 import { SpokenError } from "../settings/spoken-error.ts";
-import { nameOfGone } from "../pages/title-in-words.ts";
+import { nameOfGone, titleInWords } from "../pages/title-in-words.ts";
 import { forThePerson } from "../settings/for-the-person.ts";
 
 /** An export the server refuses, with a message fit to show the person. */
@@ -64,6 +69,8 @@ export interface ExportsOptions {
   dataDir: string;
   now: () => number;
   today: () => Day;
+  /** The last migration without which a Loom can't read what this one keeps. */
+  needs: string;
   attachments: Pick<Attachments, "open">;
   /** As they are now: which of them has a file that a Page links to. */
   workspace: (id: string) => Workspace | undefined;
@@ -88,7 +95,9 @@ interface Held extends Tree {
 interface Run {
   /** Loom as it was when it began. */
   db: Database;
-  layout: Layout;
+  as: ExportAs;
+  /** As the status has it. */
+  name: string;
   files: AsyncGenerator<ExportedFile>;
   stopping: AbortController;
   /** Its zip file on the way to the browser. */
@@ -121,10 +130,12 @@ export class Exports {
 
   async start({
     of,
+    as,
     folder,
     anyName = false,
   }: {
     of: ExportOf;
+    as: ExportAs;
     folder?: string | undefined;
     anyName?: boolean | undefined;
   }): Promise<ExportStarted> {
@@ -139,12 +150,14 @@ export class Exports {
         const held = this.#heldIn(db);
         const layout = forThePerson(db, () => layoutOf(of, held));
         if (!layout) throw new ExportError("not-found", () => t("refused.others.nothingToExport"));
-        if (into !== null && !anyName && (await isThere(join(into, layout.name)))) {
+        const ending = endingOf(as);
+        const name = `${layout.name}${ending}`;
+        if (into !== null && !anyName && (await isThere(join(into, name)))) {
           db.close();
-          const free = await freeName(into, layout.name);
-          return { began: false, folder: join(into, layout.name), free };
+          const free = await freeName(into, layout.name, ending);
+          return { began: false, folder: join(into, name), free };
         }
-        return { began: true, status: this.#begin(of, into, db, held, layout) };
+        return { began: true, status: this.#begin({ of, as }, into, db, held, layout) };
       } catch (error) {
         db.close();
         throw error;
@@ -189,19 +202,21 @@ export class Exports {
   }
 
   #begin(
-    of: ExportOf,
+    { of, as }: { of: ExportOf; as: ExportAs },
     into: string | null,
     db: Database,
     held: Held,
     layout: Layout,
   ): ExportStatus {
+    const inLoomFile = as === "loom" ? pagesOfLoomFile(of, held.pages) : [];
     const status: ExportStatus = {
       id: randomUUID(),
       of,
+      as,
       name: layout.name,
       into,
       state: "running",
-      pages: { done: 0, all: layout.pages.size },
+      pages: { done: 0, all: as === "loom" ? inLoomFile.length : layout.pages.size },
       size: 0,
       missing: 0,
       unread: [],
@@ -212,24 +227,44 @@ export class Exports {
     this.#status = status;
     const stopping = new AbortController();
     const withFiles = new Set(held.projects.filter(hasRepository).map(({ id }) => id));
-    const files = exportedFiles({
+    const unread = (title: string) =>
+      this.#tell(run, ({ unread: others }) => ({ unread: [...others, title] }));
+    const source = {
       db,
       textOf: held.textOf,
-      pages: held.pages,
-      layout,
-      today: this.#options.today(),
       attachments: this.#options.attachments,
-      fileNow: (page, link) =>
-        withFiles.has(link.to.projectId) ? this.#fileNow(page, link) : null,
       signal: stopping.signal,
-      told: {
-        pageDone: () =>
-          this.#tell(run, ({ pages: { done, all } }) => ({ pages: { done: done + 1, all } })),
-        missing: () => this.#tell(run, ({ missing }) => ({ missing: missing + 1 })),
-        unread: (title) => this.#tell(run, ({ unread }) => ({ unread: [...unread, title] })),
-      },
-    });
-    const run: Run = { db, layout, files, stopping, over: Promise.resolve() };
+    };
+    const told = {
+      pageDone: () =>
+        this.#tell(run, ({ pages: { done, all } }) => ({ pages: { done: done + 1, all } })),
+      missing: () => this.#tell(run, ({ missing }) => ({ missing: missing + 1 })),
+    };
+    const files =
+      as === "loom"
+        ? loomFile({
+            ...source,
+            name: nameOf(of, held) ?? layout.name,
+            madeAt: this.#options.now(),
+            needs: this.#options.needs,
+            projects: held.projects,
+            all: held.pages,
+            pages: inLoomFile,
+            told: {
+              ...told,
+              unread: (page) => unread(forThePerson(db, () => titleInWords(page))),
+            },
+          })
+        : exportedFiles({
+            ...source,
+            pages: held.pages,
+            layout,
+            today: this.#options.today(),
+            fileNow: (page, link) =>
+              withFiles.has(link.to.projectId) ? this.#fileNow(page, link) : null,
+            told: { ...told, unread },
+          });
+    const run: Run = { db, as, name: layout.name, files, stopping, over: Promise.resolve() };
     this.#run = run;
     if (into === null) {
       run.waiting = setTimeout(
@@ -327,23 +362,19 @@ export class Exports {
 
   async #writeInto(run: Run, into: string): Promise<void> {
     let unfinished: string | null = null;
+    const ending = endingOf(run.as);
     try {
-      unfinished = await newFolder(
-        into,
-        this.#say(() => t("server.exports.unfinished", { name: run.layout.name })),
-      );
-      const made = new Set([unfinished]);
-      for await (const { path, content } of run.files) {
-        const to = join(unfinished, ...path.split("/"));
-        if (!made.has(dirname(to))) {
-          await mkdir(dirname(to), { recursive: true });
-          made.add(dirname(to));
-        }
-        const bytes = typeof content === "string" ? [Buffer.from(content)] : content.read();
-        await writeUnfinished(to, 0, this.#counted(run, bytes), Infinity);
+      const name = this.#say(() => t("server.exports.unfinished", { name: run.name }));
+      if (run.as === "loom") {
+        unfinished = await newFile(into, name, ending);
+        await writeUnfinished(unfinished, 0, this.#counted(run, this.#asZip(run)), Infinity);
+        await syncFile(unfinished);
+      } else {
+        unfinished = await newFolder(into, name);
+        await this.#writeFiles(run, unfinished);
       }
       run.stopping.signal.throwIfAborted();
-      const folder = join(into, await freeName(into, run.layout.name));
+      const folder = join(into, await freeName(into, run.name, ending));
       await moveFinished(unfinished, folder);
       this.#end(run, { state: "done", folder });
     } catch (error) {
@@ -352,6 +383,29 @@ export class Exports {
       console.error("[export] It failed:", error);
       this.#end(run, { state: "failed", why: this.#say(() => inWords(error)), left });
     }
+  }
+
+  async #writeFiles(run: Run, folder: string): Promise<void> {
+    const made = new Set([folder]);
+    for await (const { path, content } of run.files) {
+      const to = join(folder, ...path.split("/"));
+      if (!made.has(dirname(to))) {
+        await mkdir(dirname(to), { recursive: true });
+        made.add(dirname(to));
+      }
+      const bytes = typeof content === "string" ? [Buffer.from(content)] : content.read();
+      await writeUnfinished(to, 0, this.#counted(run, bytes), Infinity);
+    }
+  }
+
+  /** All of it as one file: the folder of Markdown files in it, or what a Loom file holds. */
+  #asZip(run: Run): AsyncGenerator<Uint8Array> {
+    const inFolder = async function* () {
+      for await (const { path, content } of run.files) {
+        yield { path: run.as === "loom" ? path : `${run.name}/${path}`, content };
+      }
+    };
+    return zipOf(inFolder(), new Date(this.#options.now()));
   }
 
   /** The same bytes, counted as they go. */
@@ -367,11 +421,11 @@ export class Exports {
 
   // -- to a browser
 
-  /** The zip file of the export that waits to be fetched, once; null for any other. */
+  /** The file of the export that waits to be fetched, once; null for any other. */
   send(id: string, { peek }: { peek: boolean }): { name: string; bytes: Readable | null } | null {
     const run = this.#run;
     if (!run || this.#status?.id !== id || this.#status.into !== null || run.sending) return null;
-    const name = `${run.layout.name}.zip`;
+    const name = `${run.name}${run.as === "loom" ? loomFileEnding : ".zip"}`;
     if (peek) return { name, bytes: null };
     clearTimeout(run.waiting);
     const over = Promise.withResolvers<void>();
@@ -386,13 +440,8 @@ export class Exports {
   }
 
   async *#zipped(run: Run): AsyncGenerator<Uint8Array> {
-    const inFolder = async function* () {
-      for await (const { path, content } of run.files) {
-        yield { path: `${run.layout.name}/${path}`, content };
-      }
-    };
     try {
-      yield* this.#counted(run, zipOf(inFolder(), new Date(this.#options.now())));
+      yield* this.#counted(run, this.#asZip(run));
       this.#end(run, { state: "done" });
     } catch (error) {
       if (!run.stopping.signal.aborted && !run.sending?.destroyed) {
@@ -437,10 +486,32 @@ async function isThere(path: string): Promise<boolean> {
   }
 }
 
+/** What the name of what lies in a folder ends with. */
+const endingOf = (as: ExportAs): string => (as === "loom" ? loomFileEnding : "");
+
+/** What was exported, as the person calls it; null for everything. */
+function nameOf(of: ExportOf, { pages, projects }: Held): string | null {
+  if (of.kind === "everything") return null;
+  const named =
+    of.kind === "page"
+      ? pages.find(({ id }) => id === of.id)?.title
+      : projects.find(({ id }) => id === of.id)?.name;
+  return named?.trim() || null;
+}
+
 /** The name, or with a number behind it the first one nothing in the folder has. */
-async function freeName(folder: string, name: string): Promise<string> {
+async function freeName(folder: string, name: string, ending: string): Promise<string> {
   for (let count = 1; ; count += 1) {
-    if (!(await isThere(join(folder, numbered(name, count))))) return numbered(name, count);
+    const free = `${numbered(name, count)}${ending}`;
+    if (!(await isThere(join(folder, free)))) return free;
+  }
+}
+
+/** Makes an empty file that wasn't there, as `newFolder` does a folder. */
+async function newFile(folder: string, name: string, ending: string): Promise<string> {
+  for (let count = 1; ; count += 1) {
+    const path = join(folder, `${numbered(name, count)}${ending}`);
+    if (await createFileExclusive(path, "")) return path;
   }
 }
 
@@ -457,7 +528,7 @@ async function newFolder(folder: string, name: string): Promise<string> {
   }
 }
 
-/** Removes a folder an export made. Answers what is left of it, as far as that can be told. */
+/** Removes a folder or file an export made. Answers what is left of it, as far as that can be told. */
 async function leftOf(folder: string): Promise<ExportStatus["left"]> {
   try {
     // Without `force`, which takes a folder on a drive that is gone for one that is removed.

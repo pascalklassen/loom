@@ -1,7 +1,7 @@
 // "Export…": what comes out and where it goes, then how far it is, then where it lies.
 // Loom's server makes it, one at a time, so it goes on when this is closed.
 
-import { exportFileUrl, type ExportOf, type ExportStatus } from "@loom/contract";
+import { exportFileUrl, type ExportAs, type ExportOf, type ExportStatus } from "@loom/contract";
 import { t } from "@loom/language";
 import { Button } from "@loom/ui/components/button";
 import {
@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@loom/ui/components/dialog";
+import { RadioGroup, RadioGroupItem } from "@loom/ui/components/radio-group";
 import { toast } from "@loom/ui/components/sonner";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FolderOpen, LoaderCircle } from "lucide-react";
@@ -34,7 +35,7 @@ import {
   pagesIn,
   whatIsUnread,
   whatItIs,
-  zipName,
+  fileName,
 } from "./export-words.ts";
 
 const close = () => useExport.setState({ open: false });
@@ -74,7 +75,7 @@ function sayItEnded(status: ExportStatus, what: string | null): void {
       description: (
         <>
           <span className="block wrap-anywhere">
-            {status.folder ?? t("export.zipOnly", { zip: zipName(status) })}
+            {status.folder ?? t("export.zipOnly", { zip: fileName(status) })}
           </span>
           {status.missing > 0 && (
             <span className="block">{t("export.missing", { count: status.missing })}</span>
@@ -90,7 +91,7 @@ function sayItEnded(status: ExportStatus, what: string | null): void {
   }
 }
 
-/** Where it would have gone, had there not been a folder by its name. */
+/** Where it would have gone, had nothing there had its name. */
 interface Taken {
   /** The folder picked. */
   into: string;
@@ -100,7 +101,7 @@ interface Taken {
   free: string;
 }
 
-function useStart(of: ExportOf) {
+function useStart(of: ExportOf, as: ExportAs) {
   const queryClient = useQueryClient();
   const [taken, setTaken] = useState<Taken | null>(null);
   const start = useMutation({
@@ -112,12 +113,12 @@ function useStart(of: ExportOf) {
         last?.id === status.id ? last : status,
       );
       began(status);
-      if (status.into === null) saveFile(exportFileUrl(status.id), zipName(status));
+      if (status.into === null) saveFile(exportFileUrl(status.id), fileName(status));
     },
   });
   const choose = async () => {
     const folder = await host.pickFolder().catch(() => null);
-    if (folder) start.mutate({ of, folder });
+    if (folder) start.mutate({ of, as, folder });
   };
   return { start, choose, taken };
 }
@@ -135,10 +136,11 @@ function saveFile(url: string, name: string): void {
 /** `known` once it is clear that Loom makes no other one just now. */
 function Question({ of, known }: { of: ExportOf; known: boolean }) {
   const all = useKnown();
-  const { start, choose, taken } = useStart(of);
+  const as = useExport((state) => state.as);
+  const { start, choose, taken } = useStart(of, as);
   const looking = useAfter(start.isPending, spinnerAfterMs);
   const waits = !known || start.isPending;
-  const count = pagesIn(of, all);
+  const count = pagesIn(of, as, all);
   const problem = start.isError && (
     <p role="alert" className="wrap-anywhere text-destructive">
       {whyFailed(start.error)}
@@ -151,7 +153,14 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
         <DialogHeader>
           <DialogTitle className="mr-6 wrap-anywhere">{t("export.isThere", { name })}</DialogTitle>
           <DialogDescription className="wrap-anywhere">
-            <Around text={(folder) => t("export.staysAsItIs", { folder, free: taken.free })}>
+            <Around
+              text={(folder) =>
+                t(as === "loom" ? "export.fileStaysAsItIs" : "export.staysAsItIs", {
+                  folder,
+                  free: taken.free,
+                })
+              }
+            >
               <Path>{taken.folder}</Path>
             </Around>
           </DialogDescription>
@@ -165,7 +174,7 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
             autoFocus
             className="max-w-full min-w-0 shrink"
             disabled={waits}
-            onClick={() => start.mutate({ of, folder: taken.into, anyName: true })}
+            onClick={() => start.mutate({ of, as, folder: taken.into, anyName: true })}
           >
             {looking && <LoaderCircle className="animate-spin" />}
             <span className="truncate">{t("export.exportAs", { free: taken.free })}</span>
@@ -188,14 +197,37 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
               : t("export.aPage")}
         </DialogDescription>
       </DialogHeader>
+      <RadioGroup<ExportAs>
+        aria-label={t("export.whatFor")}
+        value={as}
+        onValueChange={(picked) => useExport.setState({ as: picked })}
+      >
+        <RadioGroupItem value="loom" description={t("export.forLoomAbout")}>
+          {t("export.forLoom")}
+        </RadioGroupItem>
+        <RadioGroupItem value="markdown" description={t("export.forReadingAbout")}>
+          {t("export.forReading")}
+        </RadioGroupItem>
+      </RadioGroup>
       <ul className="flex list-disc flex-col gap-1 pl-4 marker:text-muted-foreground">
-        <li>{t("export.aFileEach")}</li>
-        <li>{t("export.pictures")}</li>
-        <li>{t("export.tables")}</li>
-        {of.kind === "page" && leavesTemplates(of, all) && <li>{t("export.noTemplates")}</li>}
-        {of.kind !== "page" && <li>{t("export.leftOut")}</li>}
+        {as === "loom" ? (
+          <>
+            <li>{t("export.allOfIt")}</li>
+            <li>{t("export.loomLeftOut")}</li>
+          </>
+        ) : (
+          <>
+            <li>{t("export.aFileEach")}</li>
+            <li>{t("export.pictures")}</li>
+            <li>{t("export.tables")}</li>
+            {of.kind === "page" && leavesTemplates(of, all) && <li>{t("export.noTemplates")}</li>}
+            {of.kind !== "page" && <li>{t("export.leftOut")}</li>}
+          </>
+        )}
       </ul>
-      {!toFolder && <p className="text-muted-foreground">{t("export.asOneZip")}</p>}
+      {!toFolder && as === "markdown" && (
+        <p className="text-muted-foreground">{t("export.asOneZip")}</p>
+      )}
       {problem}
       <DialogFooter>
         <Button variant="outline" onClick={close}>
@@ -204,10 +236,12 @@ function Question({ of, known }: { of: ExportOf; known: boolean }) {
         <Button
           autoFocus
           disabled={waits}
-          onClick={() => (toFolder ? void choose() : start.mutate({ of }))}
+          onClick={() => (toFolder ? void choose() : start.mutate({ of, as }))}
         >
           <Icon className={looking ? "animate-spin" : undefined} />
-          {toFolder ? t("export.chooseFolder") : t("export.saveZip")}
+          {t(
+            toFolder ? "export.chooseFolder" : as === "loom" ? "export.saveFile" : "export.saveZip",
+          )}
         </Button>
       </DialogFooter>
     </>
@@ -235,7 +269,7 @@ function Running({ status, what }: { status: ExportStatus; what: string | null }
         <DialogTitle className="mr-6 wrap-anywhere">{about("running", what)}</DialogTitle>
         <DialogDescription className="wrap-anywhere">
           {status.into === null ? (
-            t("export.savedAs", { zip: zipName(status) })
+            t("export.savedAs", { zip: fileName(status) })
           ) : (
             <Around text={(folder) => t("export.into", { folder })}>
               <Path>{status.into}</Path>
@@ -280,7 +314,7 @@ function Running({ status, what }: { status: ExportStatus; what: string | null }
 }
 
 function Done({ status, what }: { status: ExportStatus; what: string | null }) {
-  const { folder, missing, unread } = status;
+  const { as, folder, missing, unread } = status;
   const amount = howMuch(status);
   const lacks = [
     ...(missing > 0 ? [t("export.missing", { count: missing })] : []),
@@ -292,7 +326,7 @@ function Done({ status, what }: { status: ExportStatus; what: string | null }) {
         <DialogTitle className="mr-6 wrap-anywhere">{about("done", what)}</DialogTitle>
         <DialogDescription role="status" className="wrap-anywhere">
           {folder === null ? (
-            t("export.inZip", { amount, zip: zipName(status) })
+            t("export.inZip", { amount, zip: fileName(status) })
           ) : (
             <Around text={(at) => t("export.inFolder", { amount, folder: at })}>
               <Path>{folder}</Path>
@@ -301,7 +335,9 @@ function Done({ status, what }: { status: ExportStatus; what: string | null }) {
         </DialogDescription>
       </DialogHeader>
       {lacks.length > 0 && (
-        <p className="wrap-anywhere">{[...lacks, t("export.pagesSaySo")].join(" ")}</p>
+        <p className="wrap-anywhere">
+          {[...lacks, ...(as === "markdown" ? [t("export.pagesSaySo")] : [])].join(" ")}
+        </p>
       )}
       <DialogFooter>
         <Button autoFocus onClick={close}>
@@ -329,7 +365,10 @@ function NotDone({ status, what }: { status: FollowedExport; what: string | null
         <Button variant="outline" onClick={close}>
           {t("common.close")}
         </Button>
-        <Button autoFocus onClick={() => useExport.setState({ of: status.of, followed: null })}>
+        <Button
+          autoFocus
+          onClick={() => useExport.setState({ of: status.of, as: status.as, followed: null })}
+        >
           {failed ? t("common.tryAgain") : t("export.startAgain")}
         </Button>
       </DialogFooter>
@@ -339,9 +378,9 @@ function NotDone({ status, what }: { status: FollowedExport; what: string | null
 
 /** Of one that stopped or failed, on the disk or in the browser: as much as is known of it. */
 function WhatIsLeft({ status }: { status: FollowedExport }) {
-  const { into, size, why, left, lost, name } = status;
+  const { as, into, size, why, left, lost, name } = status;
   if (into === null) {
-    if (size > 0) return t("export.zipBroken", { zip: zipName(status) });
+    if (size > 0) return t("export.zipBroken", { zip: fileName(status) });
     // Why it failed says as much.
     return why ? null : t("export.browserHasNothing");
   }
@@ -359,7 +398,7 @@ function WhatIsLeft({ status }: { status: FollowedExport }) {
       </Around>
     );
   }
-  if (lost) return t("export.maybeLeftNamed", { name });
+  if (lost) return t(as === "loom" ? "export.maybeFileLeft" : "export.maybeLeftNamed", { name });
   return t("export.nothingLeft");
 }
 

@@ -38,7 +38,7 @@ export function hasRepository(candidate: Project): candidate is ProjectWithRepos
   return candidate.path !== null;
 }
 
-const projectName = z.string().trim().min(1).max(200);
+export const projectName = z.string().trim().min(1).max(200);
 /** An absolute path to the repository or any folder inside it. */
 const repositoryPath = z.string().trim().min(1);
 

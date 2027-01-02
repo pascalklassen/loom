@@ -136,7 +136,7 @@ test("an export has the picture over the title", async () => {
   const page = await newPage("Going out");
   await setCover(page.id, photo(await send(server, loom, "exported")));
   const folder = newFolder();
-  await loom.client.export.start({ of: { kind: "page", id: page.id }, folder });
+  await loom.client.export.start({ as: "markdown", of: { kind: "page", id: page.id }, folder });
   const text = (name: string) => {
     const paths = readdirSync(folder, { recursive: true }) as string[];
     return readFileSync(

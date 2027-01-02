@@ -10,6 +10,7 @@ import { filesContract } from "./files.ts";
 import { gitContract } from "./git.ts";
 import { layoutContract } from "./layout.ts";
 import { pageContract } from "./page.ts";
+import { pageImportContract } from "./page-import.ts";
 import { photoContract } from "./photo.ts";
 import { presenceContract } from "./presence.ts";
 import { defineContract } from "./procedure.ts";
@@ -42,6 +43,7 @@ export const contract = defineContract({
   git: gitContract,
   layout: layoutContract,
   page: pageContract,
+  pageImport: pageImportContract,
   photo: photoContract,
   presence: presenceContract,
   project: projectContract,
@@ -85,6 +87,7 @@ export * from "./message-attachment.ts";
 export * from "./icon-names.ts";
 export * from "./page.ts";
 export * from "./page-icon.ts";
+export * from "./page-import.ts";
 export * from "./photo.ts";
 export * from "./page-limits.ts";
 export * from "./page-style.ts";

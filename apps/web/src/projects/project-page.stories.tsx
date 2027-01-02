@@ -175,6 +175,7 @@ export const ItsMenu = meta.story({
     await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "New Template",
       "Project settings",
+      "Import…",
       "Export…It has no Pages.",
       "Remove from Loom",
     ]);
@@ -225,6 +226,7 @@ export const InGerman = meta.story({
     await expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
       "Neue Vorlage",
       "Projekteinstellungen",
+      "Importieren …",
       "Exportieren …Es hat keine Seiten.",
       "Aus Loom entfernen",
     ]);

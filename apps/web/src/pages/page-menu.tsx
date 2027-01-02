@@ -181,17 +181,13 @@ export function PageMenu({
               label: historyShows ? t("shell.history.close") : t("shell.history.name"),
               run: () => (historyShows ? closeHistory : openHistory)(router, page),
             },
-            ...(page.database
-              ? [
-                  importItem(page, {
-                    view: () => {
-                      const { view }: PageSearch = router.state.location.search;
-                      return view;
-                    },
-                    withheld: closed ? t("pages.menu.workspaceClosed") : null,
-                  }),
-                ]
-              : []),
+            importItem(page, {
+              view: () => {
+                const { view }: PageSearch = router.state.location.search;
+                return view;
+              },
+              withheld: closed ? t("pages.menu.workspaceClosed") : null,
+            }),
             exportItem({ kind: "page", id: page.id }),
             // What covers it isn't the Page.
             ...(covered ? [] : printItems(page, shortcutLabel("page.print", keybindings))),

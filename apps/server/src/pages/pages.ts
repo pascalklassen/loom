@@ -371,6 +371,10 @@ export type NewPage = PagePlace & {
   parts?: readonly KeptPart[] | undefined;
   /** Where it stands, unless on top. */
   position?: number | undefined;
+  /** Of one from a Loom file: whether the person locked it, and since when it is there and as it is. */
+  locked?: boolean | undefined;
+  createdAt?: number | undefined;
+  updatedAt?: number | undefined;
   /** From a Template: the title that a row without its own gets, by what it holds. */
   titled?: TitleOf | undefined;
 };
@@ -501,7 +505,8 @@ export interface ChangedInTurn {
 const listEveryMs = 60_000;
 
 /** The Properties whose values a row holds itself, unlike the other side of a link. */
-const keptIn = (setup: DatabaseSetup) => propertiesOf(setup).filter((each) => !isMirror(each));
+const keptIn = (setup: Pick<DatabaseSetup, "properties">) =>
+  propertiesOf(setup).filter((each) => !isMirror(each));
 
 /** A Page that was opened: those who watch it, and while any do its document, read already. */
 interface Watched {
@@ -1461,33 +1466,70 @@ export class Pages {
     const left: string[] = [];
     const setup = from !== null && from !== place.parentId ? setupOf(this.#db, from) : null;
     if (setup) {
-      const there = place.parentId === null ? null : setupOf(this.#db, place.parentId);
-      const moved = { ...fromRow(row), ...place };
       const kept = valuesKept(this.#db, pageId);
-      for (const property of keptIn(setup)) {
-        // Its number is one of that Database: here the row gets another, back there its own again.
-        if (property.type === "id") continue;
-        const same =
-          there &&
-          oneCalled(
-            keptIn(there).filter(({ type }) => type === property.type),
-            property.name,
-          );
-        const held = kept.get(property.id) ?? null;
-        const along = same ? this.#along(property, same, held) : null;
-        const taken = same && isTakenDay(this.#db, moved, same.id, along);
-        const value = taken ? null : along;
-        const all = Array.isArray(held) ? listIn(value).length === held.length : value !== null;
-        if (held !== null && !all) left.push(property.name);
-        // Nothing of a value that has no place there; what the row held there before stays then.
-        if (!same || (held !== null && value === null)) continue;
-        if (!sameValue(value, kept.get(same.id) ?? null)) {
-          change(pageId, { type: "value", property: same.id, value });
-        }
+      const moved = { ...fromRow(row), ...place };
+      const carried = this.#carried(keptIn(setup), (id) => kept.get(id) ?? null, moved);
+      left.push(...carried.left);
+      for (const [property, value] of carried.values) {
+        if (sameValue(value, kept.get(property) ?? null)) continue;
+        change(pageId, { type: "value", property, value });
       }
     }
     change(pageId, { type: "moved", to });
     return left;
+  }
+
+  /**
+   * What a row from elsewhere holds where `page` says it is now, by the Properties there that
+   * are called as its own were: null for those it held nothing for. `left` names its
+   * Properties whose values, or a part of them, have no place there.
+   */
+  #carried(
+    from: readonly Property[],
+    heldFor: (propertyId: string) => StoredValue | null,
+    page: Pick<Page, "id" | "parentId" | "template">,
+  ): { values: [propertyId: string, value: StoredValue | null][]; left: string[] } {
+    const there = page.parentId === null ? null : setupOf(this.#db, page.parentId);
+    const values: [string, StoredValue | null][] = [];
+    const left: string[] = [];
+    for (const property of from) {
+      // Its number is one of that Database: here the row gets another, back there its own again.
+      if (property.type === "id") continue;
+      const alike = there ? keptIn(there).filter(({ type }) => type === property.type) : [];
+      const same = alike.find(({ id }) => id === property.id) ?? oneCalled(alike, property.name);
+      const held = heldFor(property.id);
+      const along = same ? this.#along(property, same, held) : null;
+      const value = same && isTakenDay(this.#db, page, same.id, along) ? null : along;
+      const all = Array.isArray(held) ? listIn(value).length === held.length : value !== null;
+      if (held !== null && !all) left.push(property.name);
+      // Nothing of a value that has no place there; what the row held there before stays then.
+      if (same && (held === null || value !== null)) values.push([same.id, value]);
+    }
+    return { values, left };
+  }
+
+  /**
+   * The same for a row out of a Loom file that comes into `place`, from a Database with these
+   * Properties (`NewPage.copied`).
+   */
+  carriedTo(
+    parentId: string | null,
+    { from, held }: { from: readonly Property[]; held: RowValues },
+  ): { copied: RowValues; left: string[] } {
+    const { values, left } = this.#carried(
+      keptIn({ properties: [...from] }),
+      (id) => held[id] ?? null,
+      {
+        id: "",
+        parentId,
+      },
+    );
+    return {
+      copied: Object.fromEntries(
+        values.flatMap(([id, value]) => (value === null ? [] : [[id, value]])),
+      ),
+      left,
+    };
   }
 
   /** What of a value another Database's Property can hold, null for nothing. */
@@ -1832,6 +1874,9 @@ export class Pages {
       parts = [],
       asGiven = true,
       position,
+      locked = false,
+      createdAt,
+      updatedAt,
       template,
       from: _from,
       addsToTemplate: _addsToTemplate,
@@ -1857,12 +1902,13 @@ export class Pages {
       icon,
       database: setup !== undefined,
       wide,
+      ...(locked ? { locked } : {}),
       ...(block ? { block } : {}),
       ...(style ? { style } : {}),
       ...(nearest === undefined ? {} : { template: nearest }),
       linksTo: pagesLinkedIn(doc),
-      createdAt: at,
-      updatedAt: at,
+      createdAt: createdAt ?? at,
+      updatedAt: updatedAt ?? at,
     };
     if (setup && !isEmpty(doc)) throw noTextInDatabase();
     const held: RowValues = {};
@@ -1894,8 +1940,8 @@ export class Pages {
     page.title = title;
     const kept = doc.toJSON() as PageDoc;
     tx.run(
-      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at, template, wide, block, style)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO pages (id, project_id, workspace_id, parent_id, position, title, icon, doc, format, version, created_at, updated_at, template, wide, block, style, locked)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
       page.id,
       page.projectId,
       page.workspaceId,
@@ -1905,12 +1951,13 @@ export class Pages {
       icon,
       JSON.stringify(kept),
       this.#format,
-      at,
-      at,
+      page.createdAt,
+      page.updatedAt,
       page.template ?? null,
       wide ? 1 : 0,
       block ? 1 : 0,
       style ? JSON.stringify(style) : null,
+      locked ? 1 : 0,
     );
     if (setup) putSetup(tx, page.id, setup);
     putParts(tx, page.id, parts);

@@ -111,7 +111,7 @@ async function pick({ canvas, userEvent }: Play, file: File) {
   await canvas.findByRole("heading", { name: databasePage.title });
   askToImport({ databaseId: databasePage.id });
   const dialog = await dialogNamed();
-  await userEvent.upload(dialog.getByLabelText("CSV file"), file);
+  await userEvent.upload(dialog.getByLabelText("Loom file or CSV file"), file);
   return dialog;
 }
 /** By New, with "From a CSV file…". */
@@ -359,7 +359,7 @@ export const InGermanOnAPhone = meta.story({
     await canvas.findByRole("heading", { name: databasePage.title });
     askToImport({ databaseId: databasePage.id });
     const dialog = await dialogNamed(/^In „.+“ importieren$/);
-    await userEvent.upload(dialog.getByLabelText("CSV-Datei"), fileOf(misfitting));
+    await userEvent.upload(dialog.getByLabelText("Loom-Datei oder CSV-Datei"), fileOf(misfitting));
     await dialog.findByRole("heading", { name: "8 Werte passen nicht" });
     const list = within(dialog.getByRole("list", { name: "Werte, die nicht passen" }));
     await expect(list.getAllByRole("listitem")[0]).toHaveTextContent(

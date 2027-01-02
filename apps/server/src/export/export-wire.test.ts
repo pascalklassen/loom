@@ -91,7 +91,7 @@ async function over(id: string): Promise<ExportStatus> {
 
 /** Writes it into a folder, and answers with what became of it. */
 async function exported(of: ExportOf, folder = newFolder()): Promise<ExportStatus> {
-  const started = await loom.client.export.start({ of, folder });
+  const started = await loom.client.export.start({ as: "markdown", of, folder });
   if (!started.began) throw new Error(`${started.folder} is there already`);
   return over(started.status.id);
 }
@@ -1209,7 +1209,11 @@ test("everything is a folder for each Project with Pages, and links lead from on
     const roof = await writtenPage(at, { projectId: one }, "Roof");
     await writtenPage(at, { projectId: two }, "Tiles", [lineOf(linkTo(roof.id))]);
     const folder = newFolder();
-    const started = await client.export.start({ of: { kind: "everything" }, folder });
+    const started = await client.export.start({
+      as: "markdown",
+      of: { kind: "everything" },
+      folder,
+    });
     if (!started.began) throw new Error("There is nothing yet");
     for await (const { data } of await client.export.status()) if (data?.state === "done") break;
     const files = filesIn(folder);
@@ -1236,6 +1240,7 @@ test("it is of Loom as it was when it began, whatever changes meanwhile", async 
   }
   const folder = newFolder();
   const started = await loom.client.export.start({
+    as: "markdown",
     of: { kind: "project", id: projectId },
     folder,
   });
@@ -1259,11 +1264,11 @@ test("a folder that is there stays as it is, and the export takes another name o
   mkdirSync(join(folder, "Attic"));
   // An empty one too, and one whose name only looks taken by its case.
   mkdirSync(join(folder, "Attic 2"));
-  const asked = await loom.client.export.start({ of, folder });
+  const asked = await loom.client.export.start({ as: "markdown", of, folder });
   expect(asked).toEqual({ began: false, folder: join(folder, "Attic"), free: "Attic 3" });
   expect(readdirSync(folder).toSorted()).toEqual(["Attic", "Attic 2"]);
 
-  const again = await loom.client.export.start({ of, folder, anyName: true });
+  const again = await loom.client.export.start({ as: "markdown", of, folder, anyName: true });
   if (!again.began) throw new Error("It has a free name");
   expect((await over(again.status.id)).folder).toBe(join(folder, "Attic 3"));
   expect(readdirSync(folder).toSorted()).toEqual(["Attic", "Attic 2", "Attic 3"]);
@@ -1286,7 +1291,7 @@ async function large(name: string): Promise<ExportOf> {
 test("one that is stopped leaves nothing, says so in every window, and makes room for the next", async () => {
   const of = await large("Films");
   const folder = newFolder();
-  const started = await loom.client.export.start({ of, folder });
+  const started = await loom.client.export.start({ as: "markdown", of, folder });
   if (!started.began) throw new Error("There is nothing yet");
   const { id } = started.status;
   // It shows how far it is, under a name that says it isn't whole.
@@ -1294,7 +1299,7 @@ test("one that is stopped leaves nothing, says so in every window, and makes roo
   expect(readdirSync(folder)).toEqual(["Films (unfinished)"]);
   const small = await newProject("Small");
   await writtenPage(loom, { projectId: small }, "Small");
-  const next = { of: { kind: "project", id: small } as const, folder };
+  const next = { as: "markdown", of: { kind: "project", id: small }, folder } as const;
   await expect(loom.client.export.start(next)).rejects.toMatchObject({ code: "CONFLICT" });
 
   const other = await connectClient(server);
@@ -1313,7 +1318,7 @@ const fetchZip = (id: string, signal?: AbortSignal) =>
     ...(signal ? { signal } : {}),
   });
 async function began(of: ExportOf): Promise<string> {
-  const started = await loom.client.export.start({ of });
+  const started = await loom.client.export.start({ as: "markdown", of });
   if (!started.began) throw new Error("A zip file has no folder in its way");
   return started.status.id;
 }
@@ -1336,7 +1341,7 @@ test("what became of it is known only while its folder can be reached", async ()
   const of = await large("Slides");
   const [drive, folder] = [newFolder(), join(newFolder(), "drive")];
   symlinkSync(drive, folder, "junction");
-  const started = await loom.client.export.start({ of, folder });
+  const started = await loom.client.export.start({ as: "markdown", of, folder });
   if (!started.began) throw new Error("There is nothing yet");
   for await (const { data } of await loom.client.export.status()) if (data!.size > 0) break;
   // As if the drive was pulled out: Windows moves no folder in which a file is written.
@@ -1386,7 +1391,7 @@ test("one that waits for git is stopped at once", async () => {
     await writtenPage(mine, { projectId }, "Ropes", [lineOf(linkOf(gone))]);
     const of = { kind: "project", id: projectId } as const;
     await git.holdUp();
-    const started = await mine.client.export.start({ of, folder: newFolder() });
+    const started = await mine.client.export.start({ as: "markdown", of, folder: newFolder() });
     if (!started.began) throw new Error("There is nothing yet");
     await vi.waitFor(() => expect(git.asked().join("\n")).toContain(" log "), 5_000);
     const asked = performance.now();
@@ -1403,7 +1408,9 @@ test("one that waits for git is stopped at once", async () => {
 test("a folder that can't be written to, or is Loom's own, is refused with why", async () => {
   const projectId = await newProject("Porch");
   const of = { kind: "project", id: projectId } as const;
-  await expect(loom.client.export.start({ of, folder: newFolder() })).rejects.toMatchObject({
+  await expect(
+    loom.client.export.start({ as: "markdown", of, folder: newFolder() }),
+  ).rejects.toMatchObject({
     code: "NOT_FOUND",
   });
   await writtenPage(loom, { projectId }, "Porch");
@@ -1413,7 +1420,7 @@ test("a folder that can't be written to, or is Loom's own, is refused with why",
   symlinkSync(server.dataDir, link, "junction");
   const linked = [link, join(link, "attachments")];
   for (const folder of [server.dataDir, inLoom, ...linked, join(outside, "nowhere"), "relative"]) {
-    await expect(loom.client.export.start({ of, folder })).rejects.toMatchObject({
+    await expect(loom.client.export.start({ as: "markdown", of, folder })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
   }
@@ -1470,7 +1477,7 @@ test("a zip file that is stopped or cut off never looks whole", async () => {
 /** Last, as it closes the server all of these share. */
 test("one under way as Loom closes leaves nothing", async () => {
   const folder = newFolder();
-  await loom.client.export.start({ of: await large("Reels"), folder });
+  await loom.client.export.start({ as: "markdown", of: await large("Reels"), folder });
   for await (const { data } of await loom.client.export.status()) if (data!.size > 0) break;
   expect(readdirSync(folder)).toEqual(["Reels (unfinished)"]);
   loom.close();

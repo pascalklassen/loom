@@ -130,6 +130,27 @@ export class Projects {
     return project;
   }
 
+  /** Makes one without a repository, as part of a write: it is told of once that has worked. */
+  addWithoutRepository(
+    { name, instructions }: Pick<Project, "name" | "instructions">,
+    now: number,
+  ): Project {
+    return this.#db.write((tx) => {
+      const taken = idsIn(tx, `SELECT id FROM projects UNION ${idsWithWork}`);
+      const id = uniqueId(slug(name), taken);
+      tx.run(
+        "INSERT INTO projects (id, name, instructions, added_at) VALUES (?, ?, ?, ?)",
+        id,
+        name,
+        instructions,
+        now,
+      );
+      const project = fromRow(tx.get<ProjectRow>("SELECT * FROM projects WHERE id = ?", id)!);
+      this.#db.afterWrite(() => this.live.upserted(project));
+      return project;
+    });
+  }
+
   /** Gives a Project without a repository the one that contains `path`. */
   async addRepository(id: string, path: string): Promise<Project> {
     const without = (project: Project | undefined): void => {

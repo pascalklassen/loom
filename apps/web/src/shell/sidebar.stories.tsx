@@ -454,6 +454,7 @@ export const AProjectsMenus = meta.story({
       "Copy link",
       "New Template",
       "Project settings",
+      "Import…",
       "Export…It has no Pages.",
       "Remove from Loom",
     ]);

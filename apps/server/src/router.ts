@@ -38,6 +38,7 @@ import type { Exports } from "./export/exports.ts";
 import type { CheckoutFiles } from "./files/checkout-files.ts";
 import type { LinkedFiles } from "./files/linked-files.ts";
 import type { Layouts } from "./layouts/layouts.ts";
+import type { PageImports } from "./loom-file/page-imports.ts";
 import type { ChangedBy, Pages } from "./pages/pages.ts";
 import type { Restoring } from "./pages/restoring.ts";
 import type { Projects } from "./projects/projects.ts";
@@ -100,6 +101,7 @@ export interface RouterDeps {
   databases: Databases;
   fills: Fills;
   imports: Imports;
+  pageImports: PageImports;
   dailyNotes: DailyNotes;
   repeats: Repeats;
   reminders: Reminders;
@@ -201,6 +203,7 @@ export function createRouter({
   databases,
   fills,
   imports,
+  pageImports,
   dailyNotes,
   repeats,
   reminders,
@@ -287,6 +290,12 @@ export function createRouter({
       ),
       start: base.export.start.handler(({ input }) => exports.start(input)),
       stop: base.export.stop.handler(({ input }) => exports.stop(input.id)),
+    },
+    pageImport: {
+      run: base.pageImport.run.handler(({ input, context }) =>
+        pageImports.run(input, personOf(context)),
+      ),
+      letGo: base.pageImport.letGo.handler(({ input }) => pageImports.letGo(input.id)),
     },
     device: {
       list: base.device.list.handler(({ lastEventId, signal }) =>

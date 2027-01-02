@@ -12,7 +12,7 @@ import {
   type Restored,
   type TrashEntry,
 } from "@loom/contract";
-import { t } from "@loom/language";
+import { listed, t } from "@loom/language";
 import { toast } from "@loom/ui/components/sonner";
 import { MutationObserver, useIsMutating, type QueryClient } from "@tanstack/react-query";
 import { sessionsQuery } from "../chats/sessions-query.ts";
@@ -143,23 +143,43 @@ async function intoTheTrash(queryClient: QueryClient, page: Page): Promise<Trash
 }
 
 /** Takes a Project out of Loom, into the Trash; a line says so and offers Undo. */
-export async function removeProject(queryClient: QueryClient, project: Project): Promise<void> {
-  const { id, name } = project;
+export const removeProject = (queryClient: QueryClient, project: Project): Promise<void> =>
+  removeProjects(queryClient, [project]);
+
+/** The same for several in one act, with one line and one Undo. */
+export async function removeProjects(
+  queryClient: QueryClient,
+  projects: readonly Project[],
+): Promise<void> {
   const removing = new MutationObserver(queryClient, orpc.project.remove.mutationOptions());
-  try {
-    await removing.mutate({ id });
-  } catch (error) {
-    sayWithReason(t("trash.removeFailed", { project: name }), error);
-    return;
+  const gone: Project[] = [];
+  for (const project of projects) {
+    const { id, name } = project;
+    try {
+      await removing.mutate({ id });
+    } catch (error) {
+      sayWithReason(t("trash.removeFailed", { project: name }), error);
+      continue;
+    }
+    const pages = knownNow(queryClient).pages.filter((page) => page.projectId === id);
+    const by = { kind: "person" } as const;
+    intoTrash(queryClient, { kind: "project", id, at: Date.now(), by, project, pages });
+    gone.push(project);
   }
-  const pages = knownNow(queryClient).pages.filter((page) => page.projectId === id);
-  const by = { kind: "person" } as const;
-  intoTrash(queryClient, { kind: "project", id, at: Date.now(), by, project, pages });
-  const line = toast(t("trash.projectRemoved", { project: name }), {
-    description: hasRepository(project) ? t("trash.filesUntouched") : t("trash.itsInTheTrash"),
-    action: { label: t("common.undo"), onClick: () => void restoreAndSay(queryClient, id) },
+  if (gone.length === 0) return;
+  const bringBack = async () => {
+    for (const { id } of gone) await restoreAndSay(queryClient, id);
+  };
+  const line = toast(t("trash.projectRemoved", { project: listed(gone.map(({ name }) => name)) }), {
+    description:
+      gone.length > 1
+        ? t("trash.theyAreInTheTrash")
+        : gone.some(hasRepository)
+          ? t("trash.filesUntouched")
+          : t("trash.itsInTheTrash"),
+    action: { label: t("common.undo"), onClick: () => void bringBack() },
   });
-  saidGone(id, line);
+  for (const { id } of gone) saidGone(id, line);
 }
 
 /**

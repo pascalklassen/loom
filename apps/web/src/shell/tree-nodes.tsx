@@ -270,7 +270,7 @@ const newRow = (router: AnyRouter, database: Page): Promise<void> =>
 /** What a Page's row offers besides its place among the others. */
 const pageItems = (router: AnyRouter, page: Page): TreeMenuItem[] => [
   copyMarkdownItem(router.options.context.queryClient, page),
-  ...(page.database ? [importItem(page)] : []),
+  importItem(page),
   exportItem({ kind: "page", id: page.id }),
   {
     label: t("shell.delete"),

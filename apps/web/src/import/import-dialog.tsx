@@ -1,8 +1,16 @@
-// "Import…": a CSV file whose lines become rows of a Database. The person picks or drops
-// it, says what Loom can't know, and sees the rows as they will be. Until they press
-// Import nothing is made, and one Undo takes back all of it.
+// "Import…": a CSV file whose lines become rows of a Database, or a Loom file with Pages
+// (loom-import.tsx). The person picks or drops it, says what Loom can't know of a CSV file,
+// and sees the rows as they will be. Until they press Import nothing is made, and one Undo
+// takes back all of it.
 
-import { isTemplate, pageTitle, type CsvPicks, type Day, type Page } from "@loom/contract";
+import {
+  isTemplate,
+  pageTitle,
+  type ArrivedFile,
+  type CsvPicks,
+  type Day,
+  type Page,
+} from "@loom/contract";
 import {
   csvImportOf,
   csvPlan,
@@ -35,12 +43,15 @@ import { whyFailed } from "../failure.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { orpc } from "../rpc/client.ts";
 import { pageLink } from "../shell/links.ts";
+import { useKnown, type Known } from "../shell/trail.ts";
 import { spinnerAfterMs, useAfter } from "../use-after.ts";
 import { csvFiles, readFile, readOtherwise, type CsvFile } from "./csv-file.ts";
 import { ImportColumns } from "./import-columns.tsx";
 import { ImportPreview } from "./import-preview.tsx";
 import { HowItIsRead, Misfits, Part, Questions, SameRows } from "./import-questions.tsx";
 import { useImport, type ImportInto } from "./import-store.ts";
+import { arriving, kindOf } from "./loom-file.ts";
+import { LoomFile } from "./loom-import.tsx";
 
 const close = () => useImport.setState({ open: false });
 const newOne = { properties: [], views: [] };
@@ -53,10 +64,14 @@ export function ImportDialog() {
       {into && (
         <Import
           key={times}
+          open={open}
           into={into}
           onDone={() => {
+            const now = useImport.getState();
+            if (!now.open || now.times !== times) return false;
             opens.current = true;
             close();
+            return true;
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -70,25 +85,59 @@ export function ImportDialog() {
 }
 
 function Import({
+  open,
   into,
   onDone,
   onCloseAutoFocus,
 }: {
+  /** It stays there while the dialog fades out, and until it opens again. */
+  open: boolean;
   into: ImportInto;
-  onDone: () => void;
+  /** Closes it. False when the person did so before, and isn't to be led to what was made. */
+  onDone: () => boolean;
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const [file, setFile] = useState<CsvFile | null>(null);
+  const [arrived, setArrived] = useState<{ name: string; is: ArrivedFile } | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
+  const arrival = useMutation({ ...arriving, ...atOnce });
+  const { mutate: letGo } = useMutation(orpc.pageImport.letGo.mutationOptions(atOnce));
   const picking = useRef<HTMLInputElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
-  const page = usePages()?.find(({ id }) => "databaseId" in into && id === into.databaseId);
+  const known = useKnown();
+  const page = known.pages.find(({ id }) => "databaseId" in into && id === into.databaseId);
+  const words = wordsFor(into, known);
   const take = async (picked: File | undefined) => {
-    if (!picked) return;
-    const read = await readFile(picked);
-    setFile("trouble" in read ? null : read);
-    setTrouble("trouble" in read ? read.trouble : null);
+    if (!picked || arrival.isPending) return;
+    const kind = kindOf(picked, into);
+    setFile(null);
+    setArrived(null);
+    setTrouble(null);
+    if (kind === "loom") {
+      try {
+        const is = await arrival.mutateAsync(picked);
+        if (stays.current) setArrived({ name: picked.name, is });
+        else letGo({ id: is.id });
+      } catch (error) {
+        setTrouble(whyFailed(error));
+      }
+      return;
+    }
+    const read = kind === "csv" ? await readFile(picked) : kind;
+    if ("trouble" in read) setTrouble(read.trouble);
+    else setFile(read);
   };
+  /** Whether the dialog is still open for what is on its way. */
+  const stays = useRef(open);
+  useEffect(() => {
+    stays.current = open;
+    return () => void (stays.current = false);
+  }, [open]);
+  const arrivedId = arrived?.is.id;
+  // The server need not keep it once the dialog is closed, or has another one.
+  useEffect(() => {
+    if (open && arrivedId) return () => letGo({ id: arrivedId });
+  }, [open, arrivedId, letGo]);
   useEffect(() => {
     // The button that had the focus may be gone.
     if (file) dialog.current?.focus();
@@ -103,30 +152,27 @@ function Import({
       {...handlers}
     >
       <DialogHeader>
-        <DialogTitle className="mr-6 wrap-anywhere">
-          {"place" in into
-            ? t("imports.newDatabase")
-            : page
-              ? t("imports.into", { page: pageTitle(page) })
-              : t("imports.intoOne")}
-        </DialogTitle>
+        <DialogTitle className="mr-6 wrap-anywhere">{words.title}</DialogTitle>
         <DialogDescription>
-          {file ? t("imports.nothingYet", { file: file.name }) : t("imports.about")}
+          {file || arrived
+            ? t("imports.nothingYet", { file: (file ?? arrived)!.name })
+            : words.about}
         </DialogDescription>
       </DialogHeader>
       <input
         ref={picking}
         type="file"
-        accept={csvFiles}
+        // A phone greys out a file that ends in what it doesn't know.
+        accept={words.takesLoomFiles ? undefined : csvFiles}
         hidden
-        aria-label={t("imports.file")}
+        aria-label={words.file}
         onChange={(event) => {
           const [picked] = event.target.files ?? [];
           event.target.value = "";
           void take(picked);
         }}
       />
-      {file ? (
+      {file && !("projects" in into) ? (
         <Opened
           key={`${file.name}:${file.text.length}`}
           file={file}
@@ -135,11 +181,21 @@ function Import({
           onDone={onDone}
           onAnother={pick}
         />
+      ) : arrived ? (
+        <LoomFile
+          key={arrived.is.id}
+          file={arrived.is}
+          into={into}
+          onDone={onDone}
+          onAnother={pick}
+        />
+      ) : arrival.isPending ? (
+        <Reading />
       ) : (
         <div
           className={cn(
-            "flex flex-col items-center gap-3 rounded-lg border border-dashed px-4 py-8 text-center text-muted-foreground",
-            over && "border-ring bg-accent",
+            "flex flex-col items-center gap-3 rounded-lg border border-dashed border-input px-4 py-8 text-center text-muted-foreground",
+            over && "border-landing bg-accent",
           )}
         >
           {trouble ? (
@@ -153,11 +209,43 @@ function Import({
             <FileUp />
             {trouble ? t("imports.chooseOther") : t("imports.choose")}
           </Button>
-          <p className="text-2xs">{t("imports.which")}</p>
+          {!trouble && <p className="text-2xs">{words.which}</p>}
         </div>
       )}
     </DialogContent>
   );
+}
+
+/** What the dialog says before a file is there, by where it goes. */
+function wordsFor(into: ImportInto, { pages, projects }: Known) {
+  const either = {
+    takesLoomFiles: true,
+    file: t("imports.eitherFile"),
+    which: t("imports.whichLoom"),
+  };
+  if ("projects" in into) {
+    const about = t("imports.aboutProjects");
+    return { ...either, title: t("imports.intoPlace"), about, file: t("imports.loomFile") };
+  }
+  const id = "place" in into ? into.place.parentId : into.databaseId;
+  const page = pages.find((each) => each.id === id);
+  const intoPage = page && t("imports.into", { page: pageTitle(page) });
+  if ("databaseId" in into) {
+    return { ...either, title: intoPage ?? t("imports.intoOne"), about: t("imports.aboutRows") };
+  }
+  if ("withPages" in into) {
+    const project = projects.find((each) => each.id === into.place.projectId);
+    const intoProject = project && t("imports.intoProject", { project: project.name });
+    const title = intoPage ?? intoProject ?? t("imports.intoPlace");
+    return { ...either, title, about: t("imports.aboutPages") };
+  }
+  return {
+    takesLoomFiles: false,
+    title: t("imports.newDatabase"),
+    about: t("imports.about"),
+    file: t("imports.file"),
+    which: t("imports.which"),
+  };
 }
 
 const isFile = (event: DragEvent) => event.dataTransfer.types.includes("Files");
@@ -189,10 +277,10 @@ function useFileDrop(take: (file: File | undefined) => void) {
 
 interface OpenedProps {
   file: CsvFile;
-  into: ImportInto;
+  into: Exclude<ImportInto, { projects: "new" }>;
   /** The Database it goes into; none for a new one. */
   page: Page | undefined;
-  onDone: () => void;
+  onDone: () => boolean;
   onAnother: () => void;
 }
 
@@ -313,7 +401,7 @@ function Preview({
       into: "place" in into ? { ...into.place, title } : { databaseId: into.databaseId, view },
       picked: { header: file.header, picks: { ...picks, columns: targets } },
     });
-    onDone();
+    const isLed = onDone();
     didWithPages(queryClient, databaseId, {
       words: t("imports.done", { rows: rowsCounted(count) }),
       description: page
@@ -323,7 +411,7 @@ function Preview({
     });
     const link = pageLink({ id: databaseId });
     const isHere = router.state.location.pathname === router.buildLocation(link).pathname;
-    if (!isHere) void router.navigate(link);
+    if (isLed && !isHere) void router.navigate(link);
   };
 
   return (

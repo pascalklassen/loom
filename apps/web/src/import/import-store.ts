@@ -1,7 +1,8 @@
-// "Import…": which Database a CSV file is for, or where a new one goes. The shell shows the
-// dialog, so every menu, Search and "New Database" open the same one.
+// "Import…": where what is in a file goes, be it the lines of a CSV file or the Pages of a
+// Loom file. The shell shows the dialog, so every menu, Search, Settings and "New Database"
+// open the same one.
 
-import type { Page, PagePlace } from "@loom/contract";
+import { directlyIn, insideOf, type Page, type PagePlace, type Project } from "@loom/contract";
 import { t } from "@loom/language";
 import { create } from "zustand";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
@@ -10,8 +11,12 @@ import { focusedNow } from "../workspaces/workspace-commands.ts";
 export type ImportInto =
   /** `view` is the one the person looks at, where new Properties show. */
   | { databaseId: string; view?: string | undefined }
-  /** A new Database, there. */
-  | { place: PagePlace };
+  /** A new Database, there, of a CSV file. */
+  | { place: PagePlace }
+  /** The same, or the Pages of a Loom file. */
+  | { place: PagePlace; withPages: true }
+  /** The Pages of a Loom file, in new Projects like those they were in. */
+  | { projects: "new" };
 
 interface ImportState {
   open: boolean;
@@ -37,12 +42,23 @@ export const askToImport = (into: ImportInto): void =>
     opener: focusedNow(),
   }));
 
-/** "Import…" in the menu of a Database. */
+/** "Import…" in the menu of a Page: what comes are rows in a Database, and Pages inside any other. */
 export const importItem = (
-  { id }: Pick<Page, "id">,
+  page: Page,
   { view, withheld = null }: { view?: () => string | undefined; withheld?: string | null } = {},
 ): TreeMenuItem => ({
   label: t("imports.item"),
-  run: () => askToImport({ databaseId: id, view: view?.() }),
+  run: () =>
+    askToImport(
+      page.database
+        ? { databaseId: page.id, view: view?.() }
+        : { place: insideOf(page), withPages: true },
+    ),
   withheld,
+});
+
+/** The same in the menu of a Project. */
+export const importIntoProjectItem = ({ id }: Pick<Project, "id">): TreeMenuItem => ({
+  label: t("imports.item"),
+  run: () => askToImport({ place: directlyIn(id), withPages: true }),
 });

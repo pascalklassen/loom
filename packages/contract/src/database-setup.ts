@@ -534,6 +534,7 @@ export const totalKinds = [
   "earliest",
   "latest",
   "ticked",
+  "values",
 ] as const;
 export const totalKind = z.enum(totalKinds);
 export type TotalKind = z.infer<typeof totalKind>;

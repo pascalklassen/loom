@@ -26,6 +26,7 @@ import {
   titleAndProperties,
   totalKindName,
   totalsOfColumn,
+  usualTotal,
   typeName,
 } from "@loom/databases";
 import { spoken, t } from "@loom/language";
@@ -247,7 +248,10 @@ export function AddTotal({ setup, view, change }: Of) {
         ...left.map(signed),
       ]}
       onAdd={(id) => {
-        const [usual] = totalsOfColumn(properties.find((each) => each.id === id));
+        const usual = usualTotal(
+          properties.find((each) => each.id === id),
+          view,
+        );
         if (usual) change({ column: { id, total: usual } });
       }}
     />

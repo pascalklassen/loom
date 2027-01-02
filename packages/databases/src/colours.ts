@@ -4,6 +4,7 @@
 import type { RowColour, RowValues, StoredValue, View } from "@loom/contract";
 import { t } from "@loom/language";
 import { looksLikeValues, type Total } from "./totals.ts";
+import { shownType } from "./values.ts";
 import { conditionCounts, holdsIn, type Viewed } from "./views.ts";
 
 export const colourName = (colour: RowColour): string => t(`databases.colors.${colour}`);
@@ -36,7 +37,8 @@ export function colourIn({
 
 /**
  * What colour a total has where it stands by itself: that of the first rule about its own
- * Property which holds for it, as if a row held it. How many rows there are is no value.
+ * Property which holds for it, as if a row held it. How many rows there are is no value, and
+ * several different ones are not what any row holds.
  */
 export function colourOfTotal(
   came: Total,
@@ -45,6 +47,9 @@ export function colourOfTotal(
   if ("failure" in came || !came.property || !looksLikeValues(came.total)) return null;
   const { id } = came.property;
   const colours = view.colours.filter(({ property }) => property === id);
-  const value: StoredValue | null = came.value;
+  const several = Array.isArray(came.value) ? came.value : null;
+  if (several && several.length > 1) return null;
+  const isList = shownType(came.property) === "tags";
+  const value: StoredValue | null = several && !isList ? several[0]! : came.value;
   return colourIn({ setup, view: { colours }, ...at })(value === null ? {} : { [id]: value });
 }

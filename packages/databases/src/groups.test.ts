@@ -20,6 +20,7 @@ import {
   totalName,
   totalsIn,
   totalsShown,
+  usualTotal,
   viewTrouble,
   withTotal,
   workTotal,
@@ -55,6 +56,7 @@ const setup = {
     property("watered", "checkbox"),
     property("bed", "pages", { single: true }),
     property("plans", "pages"),
+    property("light", "formula", { gives: "text" }),
     property("late", "formula", { gives: "checkbox" }),
     property("rate", "formula", { gives: "number" }),
     property("gone", "choice", { options: options("A"), deleted: true }),
@@ -248,8 +250,20 @@ describe("totals", () => {
     ["due", "latest", [undefined], ""],
     ["watered", "ticked", [true, undefined, true], "2"],
     ["size", "filled", ["Small", "Huge"], "1"],
+    // Each once, as they come or in the person's order, and nothing that was deleted.
+    ["light", "values", ["On track"], "On track"],
+    ["light", "values", ["Late", undefined, "On track", "Late"], "Late, On track"],
+    ["light", "values", [undefined], ""],
+    ["light", "values", ["a", "b", "c", "d", "e", "f", "g"], "a, b, c, d, e and 2 more"],
+    ["size", "values", ["Large", "Huge", "Small", "Large"], "Small, Large"],
+    ["status", "values", ["Doing"], "Doing"],
   ] as const)("%s, %s of %j is %s", (id, total, held, words) => {
     expect(totalInWords(of(id, total, [...held]), today)).toBe(words);
+  });
+
+  test("each of several Tags counts by itself", () => {
+    const words = totalInWords(of("needs", "values", [["Ladder"], ["Rope", "Ladder"]]));
+    expect(words).toBe("Rope, Ladder");
   });
 
   test("fails with the row it can't be worked out for", () => {
@@ -302,7 +316,12 @@ describe("totals", () => {
 });
 
 describe("the rows behind a total", () => {
-  const { all, valuesOf } = rows({ hours: 2 }, {}, { hours: 5, watered: true }, { hours: 5 });
+  const { all, valuesOf } = rows(
+    { hours: 2 },
+    { light: "Late" },
+    { hours: 5, watered: true, light: "On track" },
+    { hours: 5 },
+  );
   const behind = (
     id: string | null,
     total: TotalKind,
@@ -320,6 +339,7 @@ describe("the rows behind a total", () => {
     ["hours", "empty", ["1"]],
     ["watered", "ticked", ["2"]],
     ["due", "earliest", []],
+    ["light", "values", ["1", "2"]],
   ])("of %s, %s", (id, total, expected) => {
     expect(behind(id, total)).toEqual(expected);
   });
@@ -344,6 +364,13 @@ test("figures show a View's totals, and count its rows while there are none", ()
       { property: "cost", total: "average" },
     ]),
   ).toEqual(["Hours", "Average Cost"]);
+});
+
+test("a figure of a text says what it is before anyone picks, a table how many there are", () => {
+  const light = setup.properties.find(({ id }) => id === "light");
+  expect(usualTotal(light, { layout: "figures" })).toBe("values");
+  expect(usualTotal(light, { layout: "table" })).toBe("filled");
+  expect(usualTotal(undefined, { layout: "figures" })).toBe("count");
 });
 
 describe("what a View can't be set to", () => {

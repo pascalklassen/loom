@@ -461,6 +461,21 @@ test("Claude makes figures and reads what they say", async () => {
   expect(text).toContain("At a glance: figures: Sum of Hours; all rows");
   expect(text).toContain("Totals: Sum of Hours 6.5");
 
+  // A figure can be words, such as what a Formula says of the one row that is left.
+  const line = 'IF([Hours]>3,"Too long","On track")';
+  const light = { name: "Light", type: "formula", formula: line };
+  await did(chat, "change_database", { database: databaseId, add: [light] });
+  const longest = [{ property: "Hours", test: "more-than" as const, number: 3 }];
+  const values = [{ property: "Light", total: "values" as const }];
+  await did(chat, ...call([{ name: "How it goes", layout: "figures", totals: values }]));
+  await did(
+    chat,
+    ...call([{ name: "Longest", layout: "figures", totals: values, filters: longest }]),
+  );
+  const { text: told } = await did(chat, "read", { page: databaseId });
+  expect(told).toContain("Totals: Values of Light On track, Too long");
+  expect(told).toContain("Totals: Values of Light Too long");
+
   const left = { property: "Hours", total: "sum", label: "Left to do" } as const;
   await did(chat, ...call([{ view: "At a glance", totals: [left] }]));
   await vi.waitFor(() =>

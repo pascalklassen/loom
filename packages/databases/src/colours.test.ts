@@ -25,6 +25,7 @@ const setup = {
     property("due", "date"),
     property("hours", "number"),
     property("needs", "pages"),
+    property("words", "text"),
     property("gone", "checkbox", { deleted: true }),
   ],
 };
@@ -83,10 +84,11 @@ test("a rule asks only what its Property can be asked, but one that stands may s
 });
 
 describe("a total by itself has the colour of a rule about its Property", () => {
-  const [, due, hours] = setup.properties;
+  const [, due, hours, , words] = setup.properties;
   const colours = [
     ...rules,
     { property: "due", test: "filled", colour: "green" },
+    { property: "words", test: "contains", value: "late", colour: "red" },
   ] satisfies ViewColour[];
   const ofTotal = (total: Parameters<typeof colourOfTotal>[0]) =>
     colourOfTotal(total, { setup, view: { colours }, today });
@@ -95,6 +97,8 @@ describe("a total by itself has the colour of a rule about its Property", () => 
     ["none that doesn't", { property: hours!, total: "sum", value: 5 }, null],
     ["as a day", { property: due!, total: "earliest", value: "2026-12-01" }, "red"],
     ["the next one that holds", { property: due!, total: "latest", value: "2027-01-01" }, "green"],
+    ["of a text", { property: words!, total: "values", value: ["Too late"] }, "red"],
+    ["none for several texts", { property: words!, total: "values", value: ["Late", "x"] }, null],
     ["none for how many rows there are", { property: hours!, total: "filled", value: 9 }, null],
     ["none for the rows", { property: null, total: "count", value: 9 }, null],
     [

@@ -87,6 +87,27 @@ const pageAddress = (what: string) =>
   z.string().max(500).describe(`${what}, by its address, such as /pages/<id>.`);
 const whole = z.int().max(1_000_000);
 
+/**
+ * What an agent reads when it needs it, with `read`, and isn't told from the start: every chat
+ * would pay for it, and Claude Code cuts a description that is too long.
+ */
+export const loomGuides = [
+  "text",
+  "views",
+  "properties",
+  "templates",
+  "style",
+  "custom-blocks",
+] as const;
+export type LoomGuide = (typeof loomGuides)[number];
+
+/**
+ * Leaves what stands here to a guide: an agent is told only the names of its parts
+ * (apps/server/src/agents/told-input.ts). It is checked all the same.
+ */
+const inGuide = <Schema extends z.ZodType>(guide: LoomGuide, schema: Schema): Schema =>
+  schema.meta({ guide });
+
 /** How many Pages one call changes, all of them or none. */
 export const pagesAtOnce = 50;
 const markdown = z.string().max(500_000);
@@ -931,6 +952,12 @@ export const loomToolInputs = {
       .describe(
         "Leaves out rows: those that the Views in a Page's text show, and a Database's own. What is left is the text alone, or how the Database is set up. Do so when you are after the text, or read it again.",
       ),
+    guide: z
+      .enum(loomGuides)
+      .optional()
+      .describe(
+        "Instead of a Page: one of Loom's guides, which say what these tools take where their descriptions don't. “text”: folding sections, columns, tabs, cards and days in a text. “views”: Views, in a Database and in a Page's text, and the button for new rows. “properties”: a Database's Properties, Formulas, Buttons and rules. “templates”: Templates whose titles fill in, and rows that make themselves. “style”: how a Page looks. “custom-blocks”: how the code of one is written. Read it before the first call that needs it, once in a chat.",
+      ),
   }),
   create: z.strictObject({
     pages: z
@@ -946,7 +973,7 @@ export const loomToolInputs = {
             .describe(
               "What stands across its top, over the title. Give one when the person asks for it or for a Page that looks good.",
             ),
-          style: howItLooks
+          style: inGuide("style", howItLooks)
             .optional()
             .describe(
               "How it looks, where that isn't the Theme's. Give it when the person asks for a look: one color and little else is often best.",
@@ -954,7 +981,7 @@ export const loomToolInputs = {
           database: z
             .strictObject({
               properties: z
-                .array(newProperty)
+                .array(inGuide("properties", newProperty))
                 .max(50)
                 .describe("Its Properties, in order. A row's title is there anyway."),
               dueDate: propertyName
@@ -1014,7 +1041,7 @@ export const loomToolInputs = {
             .describe(
               "What stands across its top, over the title. What you leave out of it stays as it is; null takes it away.",
             ),
-          style: howItLooks
+          style: inGuide("style", howItLooks)
             .nullable()
             .optional()
             .describe(
@@ -1064,7 +1091,7 @@ export const loomToolInputs = {
   change_database: z.strictObject({
     database: pageAddress("The Database to change"),
     add: z
-      .array(newProperty)
+      .array(inGuide("properties", newProperty))
       .max(50)
       .optional()
       .describe(
@@ -1072,96 +1099,107 @@ export const loomToolInputs = {
       ),
     change: z
       .array(
-        z.strictObject({
-          property: propertyName.describe(
-            "The Property to change, by its name now. The rows' titles, “Title” unless they were renamed, can only get another `name`.",
-          ),
-          name: propertyName.optional().describe("Its new name."),
-          type: propertyType
-            .optional()
-            .describe(
-              "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages, a Formula, a Button, an “id”, “created” and “edited” can't become another type, nor another type one of them.",
+        inGuide(
+          "properties",
+          z.strictObject({
+            property: propertyName.describe(
+              "The Property to change, by its name now. The rows' titles, “Title” unless they were renamed, can only get another `name`.",
             ),
-          emptying: whole
-            .optional()
-            .describe(
-              "With `type`: how many values may be empty after it. Leave it out at first: when some don't fit, nothing is changed and you are told how many, to call again with that number if it is right to go on. The old values are kept in the Trash then.",
-            ),
-          delete: z
-            .literal(true)
-            .optional()
-            .describe(
-              "Puts the Property into the Trash with its values, from where the person can restore it. What goes by it, such as a View's filter, is skipped from then on, and you are told what that is.",
-            ),
-          look: look.nullable().optional().describe(`${look.description} Null for a plain number.`),
-          decimals: decimals
-            .nullable()
-            .optional()
-            .describe(`${decimals.description} Null for that.`),
-          bar: bar.nullable().optional().describe(`${bar.description} Null for none.`),
-          prefix: prefix.nullable().optional().describe(`${prefix.description} Null for none.`),
-          formula: formula.optional().describe("Another line for a Formula."),
-          sets: sets
-            .optional()
-            .describe("For a Button: what it sets, in place of all that it sets now."),
-          remind: remind
-            .optional()
-            .describe(
-              "For a Date, or a Formula that gives one: its reminders, in place of all it has now; [] for none.",
-            ),
-          setToToday: setToToday
-            .optional()
-            .describe(
-              `${setToToday.description} It takes the place of what the Date has now; false and [] for never.`,
-            ),
-          rules: rules
-            .optional()
-            .describe(
-              "For a Status, a Choice or a Checkbox: all its rules, in place of those it has now; [] for none.",
-            ),
-          filledByClaude: filledByClaude
-            .nullable()
-            .optional()
-            .describe(`${filledByClaude.description} Null has Claude stop, and values stay.`),
-          linksTo: onlyFrom.nullable().optional().describe(`${onlyFrom.description} Null for any.`),
-          single: single.optional(),
-          sprintsBy: sprintDates
-            .nullable()
-            .optional()
-            .describe(`${sprintDates.description} Null for no sprints.`),
-          hidden: hidden.optional(),
-          choices: z
-            .array(
-              z.strictObject({
-                choice: optionName
-                  .optional()
-                  .describe("The value to change, by its name now. Leave it out for a new one."),
-                name: optionName.optional().describe("Its new name, or what a new one is called."),
-                part: statusPart
-                  .optional()
-                  .describe("Of a Status: whether it counts as to do, in progress or done."),
-                colour: colourOfOption
-                  .nullable()
-                  .optional()
-                  .describe(`${colourOfOption.description} Null for none.`),
-                before: optionName
-                  .nullable()
-                  .optional()
-                  .describe("Put it right before this one; null for last."),
-                delete: z
-                  .literal(true)
-                  .optional()
-                  .describe(
-                    "Takes it off every row. Tasks with this status get the first one left in its part, which keeps at least one.",
-                  ),
-              }),
-            )
-            .max(200)
-            .optional()
-            .describe(
-              "What to do to the values of a Choice, Tags or a Status, one after the other.",
-            ),
-        }),
+            name: propertyName.optional().describe("Its new name."),
+            type: propertyType
+              .optional()
+              .describe(
+                "Another type. Each value becomes that where it fits: a Choice, Tags or a Status gets a value for each different one, and a Choice's all count as to do in a Status. Pages, a Formula, a Button, an “id”, “created” and “edited” can't become another type, nor another type one of them.",
+              ),
+            emptying: whole
+              .optional()
+              .describe(
+                "With `type`: how many values may be empty after it. Leave it out at first: when some don't fit, nothing is changed and you are told how many, to call again with that number if it is right to go on. The old values are kept in the Trash then.",
+              ),
+            delete: z
+              .literal(true)
+              .optional()
+              .describe(
+                "Puts the Property into the Trash with its values, from where the person can restore it. What goes by it, such as a View's filter, is skipped from then on, and you are told what that is.",
+              ),
+            look: look
+              .nullable()
+              .optional()
+              .describe(`${look.description} Null for a plain number.`),
+            decimals: decimals
+              .nullable()
+              .optional()
+              .describe(`${decimals.description} Null for that.`),
+            bar: bar.nullable().optional().describe(`${bar.description} Null for none.`),
+            prefix: prefix.nullable().optional().describe(`${prefix.description} Null for none.`),
+            formula: formula.optional().describe("Another line for a Formula."),
+            sets: sets
+              .optional()
+              .describe("For a Button: what it sets, in place of all that it sets now."),
+            remind: remind
+              .optional()
+              .describe(
+                "For a Date, or a Formula that gives one: its reminders, in place of all it has now; [] for none.",
+              ),
+            setToToday: setToToday
+              .optional()
+              .describe(
+                `${setToToday.description} It takes the place of what the Date has now; false and [] for never.`,
+              ),
+            rules: rules
+              .optional()
+              .describe(
+                "For a Status, a Choice or a Checkbox: all its rules, in place of those it has now; [] for none.",
+              ),
+            filledByClaude: filledByClaude
+              .nullable()
+              .optional()
+              .describe(`${filledByClaude.description} Null has Claude stop, and values stay.`),
+            linksTo: onlyFrom
+              .nullable()
+              .optional()
+              .describe(`${onlyFrom.description} Null for any.`),
+            single: single.optional(),
+            sprintsBy: sprintDates
+              .nullable()
+              .optional()
+              .describe(`${sprintDates.description} Null for no sprints.`),
+            hidden: hidden.optional(),
+            choices: z
+              .array(
+                z.strictObject({
+                  choice: optionName
+                    .optional()
+                    .describe("The value to change, by its name now. Leave it out for a new one."),
+                  name: optionName
+                    .optional()
+                    .describe("Its new name, or what a new one is called."),
+                  part: statusPart
+                    .optional()
+                    .describe("Of a Status: whether it counts as to do, in progress or done."),
+                  colour: colourOfOption
+                    .nullable()
+                    .optional()
+                    .describe(`${colourOfOption.description} Null for none.`),
+                  before: optionName
+                    .nullable()
+                    .optional()
+                    .describe("Put it right before this one; null for last."),
+                  delete: z
+                    .literal(true)
+                    .optional()
+                    .describe(
+                      "Takes it off every row. Tasks with this status get the first one left in its part, which keeps at least one.",
+                    ),
+                }),
+              )
+              .max(200)
+              .optional()
+              .describe(
+                "What to do to the values of a Choice, Tags or a Status, one after the other.",
+              ),
+          }),
+        ),
       )
       .max(50)
       .optional()
@@ -1186,7 +1224,7 @@ export const loomToolInputs = {
         "Has each row wait for those it links to by a Property; a timeline draws arrows for it. With `starts`, a row that would begin too early moves on by itself when one it waits for comes to end later. Null for no more waiting. Goes by the names after `change`, and may be of what `add` makes.",
       ),
     views: z
-      .array(changedView)
+      .array(inGuide("views", changedView))
       .max(50)
       .optional()
       .describe(
@@ -1207,7 +1245,7 @@ export const loomToolInputs = {
         "The Properties that Quick note, the person's box for a few words, asks for beside the title when it makes a row here, in order: of the types Text, Number, Date, Checkbox, Choice and Status. [] for the title alone, null for the first three of the first View.",
       ),
     repeats: z
-      .array(repeats)
+      .array(inGuide("templates", repeats))
       .max(50)
       .optional()
       .describe(

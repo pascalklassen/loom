@@ -42,7 +42,7 @@ import {
 } from "../databases/databases.ts";
 import { changeView } from "./change-views.ts";
 import { asContent, neverToTest } from "./content.ts";
-import { formulaGiven, howFormulas } from "./formula-lines.ts";
+import { formulaGiven } from "./formula-lines.ts";
 import {
   databaseSeen,
   dueDateNamed,
@@ -80,7 +80,7 @@ type AskedOfOption = NonNullable<AskedOfProperty["choices"]>[number];
 export function changeDatabaseTool(tools: SessionTools): AgentTool {
   const { sight, known, databases, wroteOn } = tools;
   return loomTool("change_database", {
-    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says when a Date reminds the person and when Loom puts today in it by itself, says what else a row gets once a Status, a Choice or a Checkbox becomes a value, such as today in a Date when it becomes Done, says which Date is the due date and how rows wait for each other, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, has a Template make rows by itself, again and again, also for each row of another Database, and says what Quick note asks for. All of a call is done or none. Read the Database before you change it. ${neverToTest} It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. ${howFormulas}`,
+    description: `Changes how a Database is set up: adds Properties, renames them, gives them another type, deletes them into the Trash, limits what a Pages Property links to, says what a Button sets, says when a Date reminds the person and when Loom puts today in it by itself, says what else a row gets once a Status, a Choice or a Checkbox becomes a value, such as today in a Date when it becomes Done, says which Date is the due date and how rows wait for each other, sets how a Number looks, writes Formulas, adds, renames, moves or deletes the values of a Choice, Tags or a Status, and makes, changes, moves or deletes its Views, each a table or a board with its own filter, sorting and columns, says which of its Templates every new row starts from, has a Template make rows by itself, again and again, also for each row of another Database, and says what Quick note asks for. All of a call is done or none. Read the Database before you change it. ${neverToTest} It doesn't ask the person first; they see the change at once and can take it back. Its title, its icon and its rows are changed with edit. How Properties, Formulas, Views and Repeats are given is in the guides “properties”, “views” and “templates”, which \`read\` gives.`,
     readOnly: false,
     run: ({
       database: address,

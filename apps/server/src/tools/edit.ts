@@ -24,6 +24,7 @@ import type { GivingPages } from "../pages/pages.ts";
 import { changedLines } from "./changed-lines.ts";
 import { asContent, linkToPage, neverToTest } from "./content.ts";
 import { coverForAgent, coverFrom, coversBrought, type ReadyCover } from "./cover.ts";
+import { aboutTagsInShort } from "./guides.ts";
 import { iconIn } from "./icon.ts";
 import { aboutEmbeds, aboutFiles, filesPlaced, placed } from "./placed.ts";
 import { rememberLines } from "./lines-said.ts";
@@ -54,7 +55,7 @@ import { lookFirst } from "./look-at-page.ts";
 import { looksMissing, partsFrom, styleForAgent } from "./page-look.ts";
 import { namesSince } from "./source-news.ts";
 import { titleTold } from "./template-titles.ts";
-import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
+import { aboutViewsInShort, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
 type Asked = Omit<LoomToolInput<"edit">["edits"][number], "cover"> & {
   cover?: ReadyCover | null | undefined;
@@ -64,7 +65,7 @@ type Edited = Extract<ToolPageChange, { type: "edited" }>;
 export function editTool(tools: SessionTools): AgentTool {
   const { sight, wroteOn } = tools;
   return loomTool("edit", {
-    description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it; it then says what is different. To put other blocks around a part of the Page, or take them away, such as tabs in place of folding sections, replace the tags alone, each in a passage of its own, all in one call: what is between them stays and needn't be sent. ${aboutFiles} ${aboutEmbeds} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
+    description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it; it then says what is different. To put other blocks around a part of the Page, or take them away, such as tabs in place of folding sections, replace the tags alone, each in a passage of its own, all in one call: what is between them stays and needn't be sent. ${aboutTagsInShort} ${aboutFiles} ${aboutEmbeds} ${aboutViewsInShort} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
     readOnly: false,
     run: async ({ edits: given }) => {
       const texts = await placed(

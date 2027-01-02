@@ -46,6 +46,10 @@ export const aboutViews =
   'A View of a Database stands in the text as a block of code in the language “view”. Its first line is “database: /pages/<id>”, and that is all a new one needs: it is a table then, with every Property but the hidden ones. Each further line is a setting and its value as JSON, in the words that `views` has in change_database: layout, columnsFrom, groups, under, chart, gallery, calendar, timeline, tiles, block, totals, folded, match, filters, colours, sorts, shown, widths, wrapped, opens, on; so “layout: "board"” or “filters: [{"property": "Spec", "test": "this-page"}]”. “this-page” is a test that only a View in a Page can have: a Pages Property links to the Page the View stands in. A line that is left out is as in a new View. One block can have several Views of its Database, as tabs over the rows: “tab: "This month"” starts another one with that name, and the lines after it are its own; “name: "This week"” names the first. “hidesControls: true”, right after the address, shows the rows alone, without the tabs, Filter, Sort and New over them: for a Page that is set up and only to be used. Prefer tabs to several blocks of one Database under each other. The Database\'s name isn\'t shown: where the rows need a title, put a heading before the block. Its rows are never in the text. ' +
   `${aboutNewRows} ${aboutBlocksInText}`;
 
+/** What the tools that write a text say of it from the start; the guide “views” has the rest. */
+export const aboutViewsInShort =
+  "A View of a Database stands in the text as a block of code in the language “view”, whose first line is “database: /pages/<id>”; that alone shows a table. A button for new rows is one in the language “new-row”, and a Custom block that shows no rows, such as a timer, one in “custom-block” with the line “block: /pages/<id>”. Read the guide “views” before you write one with more than that line.";
+
 /** The line that is the block's own, whichever of its Views shows. */
 const hides = "hidesControls";
 

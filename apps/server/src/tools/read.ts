@@ -21,6 +21,7 @@ import type { Pages } from "../pages/pages.ts";
 import { asContent, linkToPage, oneLine, titleIn } from "./content.ts";
 import { coverForAgent } from "./cover.ts";
 import { styleForAgent } from "./page-look.ts";
+import { guideTo } from "./guides.ts";
 import { lookAtBlock } from "./look-at-block.ts";
 import { lookAtPage } from "./look-at-page.ts";
 import type { Places } from "./place.ts";
@@ -64,7 +65,14 @@ export function readTool(
     description:
       "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. The Tasks that link to a Page come after its text. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text; `rows: false` leaves them out, and `under` gives one section alone. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, and those a row holds for a Property links, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
-    run: async ({ page: address, attachment, look, part = 1, under, rows: withRows = true }) => {
+    run: async (given) => {
+      const { page: address, attachment, look, part = 1, under, rows: withRows = true } = given;
+      if (given.guide !== undefined) {
+        if (Object.keys(given).length > 1) {
+          throw new ToolRefusal("A `guide` comes alone. Read the Page with a call of its own.");
+        }
+        return { text: guideTo(given.guide) };
+      }
       if (address === undefined) {
         if (attachment === undefined) {
           throw new ToolRefusal("Name the Page to read, by its address: /pages/<id>.");
@@ -72,6 +80,11 @@ export function readTool(
         return readAttachment(tools, { of: tools.message, attachment, part });
       }
       const asked = sight.page(address);
+      if (look && under !== undefined) {
+        throw new ToolRefusal(
+          "`look` shows the whole Page: leave `under` out, and take a `part` of a long one.",
+        );
+      }
       if (look) return asked.block ? lookAtBlock(asked, tools) : lookAtPage(asked, tools, part);
       const before = textOf(pages, asked.id);
       if (attachment !== undefined) {

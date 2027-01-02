@@ -863,8 +863,8 @@ export const ControlsHiddenInALockedPage = meta.story({
   },
 });
 
-/** The row's dots and tick, and the line between the columns: where each stands. */
-const besideRow = (row: HTMLElement) => {
+/** The row's dots and tick, and the line between the columns, which is in their middle: where each stands. */
+const besideRow = async (row: HTMLElement) => {
   const text = row.closest<HTMLElement>(".page-text")!;
   const [left, right] = [...text.querySelectorAll("[data-column]:has(> *)")]
     .filter((each) => each.parentElement!.parentElement!.matches("[data-columns]"))
@@ -879,11 +879,12 @@ const besideRow = (row: HTMLElement) => {
     ? document.querySelector<HTMLElement>(`[data-beside-row="${row.dataset["row"]}"]`)!
     : row;
   const boxOf = (what: string) => beside.querySelector(what)?.getBoundingClientRect();
+  const lineMiddle = lineEnd - Number.parseFloat(drawn.width) / 2;
+  await expect(lineMiddle).toBeCloseTo((left!.right + right!.left) / 2, 0);
   return {
     left: left!,
     right: right!,
     lineEnd,
-    edge: edge.getBoundingClientRect(),
     dots: boxOf("[data-row-handle]")!,
     // A feed has none.
     tick: boxOf("[role=checkbox]")!,
@@ -911,9 +912,8 @@ export const InAColumn = meta.story({
     const tick = await canvas.findByRole("checkbox", { name: `Select ${mended}` });
     await userEvent.click(tick);
     await expect(row).toHaveClass("picked-row");
-    const at = besideRow(row);
-    await expect(at.lineEnd).toBeGreaterThan(at.left.right);
-    await expect(at.dots.left).toBeGreaterThanOrEqual(at.edge.right);
+    const at = await besideRow(row);
+    await expect(at.tick.left).toBeGreaterThan(at.lineEnd);
     await expect(at.tick.left).toBeGreaterThanOrEqual(at.dots.right);
     // As far from the fill as that is from the words.
     await expect(at.right.left - at.tick.right).toBeCloseTo(8, 0);
@@ -937,8 +937,8 @@ export const AListInAColumn = meta.story({
     title.focus();
     await userEvent.keyboard(" ");
     await expect(row).toHaveClass("picked-row");
-    const at = besideRow(row);
-    await expect(at.dots.left).toBeGreaterThan(at.lineEnd);
+    const at = await besideRow(row);
+    await expect(at.tick.left).toBeGreaterThan(at.lineEnd);
     await expect(at.tick.left).toBeGreaterThanOrEqual(at.dots.right);
     await expect(row.getBoundingClientRect().left - at.tick.right).toBeCloseTo(8, 0);
   },
@@ -957,8 +957,7 @@ export const AFeedInAColumn = meta.story({
   ),
   play: async ({ canvas }) => {
     const title = await canvas.findByRole("link", { name: new RegExp(`^${mended}`) });
-    const at = besideRow(title.closest<HTMLElement>("li")!);
-    await expect(at.dots.left).toBeGreaterThan(at.lineEnd);
+    const at = await besideRow(title.closest<HTMLElement>("li")!);
     await expect(at.dots.right).toBeLessThanOrEqual(title.getBoundingClientRect().left);
   },
 });

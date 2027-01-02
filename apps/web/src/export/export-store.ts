@@ -2,7 +2,7 @@
 // follows. The shell shows the dialog, so every menu and Settings open the same one,
 // and an export goes on when it is closed.
 
-import type { ExportOf, ExportStatus } from "@loom/contract";
+import type { ExportAs, ExportOf, ExportStatus } from "@loom/contract";
 import { t } from "@loom/language";
 import { create } from "zustand";
 import type { TreeMenuItem } from "../shell/tree-menu.tsx";
@@ -15,6 +15,8 @@ interface ExportState {
   open: boolean;
   /** What is asked for, or the last thing that was. */
   of: ExportOf | null;
+  /** What is to come out. */
+  as: ExportAs;
   /** The export the dialog shows, as last heard of. Null while it asks. */
   followed: FollowedExport | null;
   /** The one this window began: it says how that ended, also once the dialog is closed. */
@@ -26,6 +28,7 @@ interface ExportState {
 export const useExport = create<ExportState>()(() => ({
   open: false,
   of: null,
+  as: "loom",
   followed: null,
   own: null,
   opener: null,
@@ -37,6 +40,7 @@ export function askToExport(of: ExportOf): void {
   useExport.setState({
     open: true,
     of,
+    as: "loom",
     followed: followed?.state === "running" ? followed : null,
     opener: focusedNow(),
   });

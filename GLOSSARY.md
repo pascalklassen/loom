@@ -236,12 +236,16 @@ A copy of everything in Loom on one day, chats, Workspaces and Attachments inclu
 _Avoid_: export, snapshot
 
 **Import**:
-Rows made of a CSV file's lines, in a Database that is there or in a new one, by the person or by an agent. It is one act with one Undo, and passes over the lines whose rows are there already.
+What comes into Loom out of a file, in one act with one Undo. The lines of a CSV file become rows, in a Database that is there or in a new one, by the person or by an agent; those whose rows are there already are passed over. The Pages of a Loom file come back exactly as they were, as new ones, by the person alone.
 _Avoid_: upload, sync (it reads the file once and never looks at it again)
 
 **Export**:
-A Page, a Project or all Pages, written out as Markdown files that read without Loom. Loom doesn't read them back.
+A Page, a Project or all Pages, written out by the person: as a Loom file, to import again, or as Markdown files that read without Loom, which doesn't read them back.
 _Avoid_: backup, download, sync
+
+**Loom file**:
+One file, ending in `.loom`, with all that Pages are but for their history: text, look, Attachments, and Databases with their Properties, Views, Templates and rows. A Loom imports them from it.
+_Avoid_: archive, package, backup (that is all of Loom, and replaces all of it)
 
 ## Look
 
@@ -346,6 +350,7 @@ What Loom calls these things when it speaks German. A word that isn't here is th
 | History       | der Verlauf                |                                                       |
 | Trash         | der Papierkorb             |                                                       |
 | Backup        | das Backup                 | die Backups                                           |
+| Loom file     | die Loom-Datei             |                                                       |
 | Home | der Start | "Zum Start" |
 | Inbox | der Posteingang | |
 | Favorites | die Favoriten | |

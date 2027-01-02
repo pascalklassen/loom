@@ -1,4 +1,4 @@
-import type { ExportOf, ExportStarted, ExportStatus } from "@loom/contract";
+import type { ExportAs, ExportOf, ExportStarted, ExportStatus } from "@loom/contract";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, waitFor, within } from "storybook/test";
 import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
@@ -23,6 +23,7 @@ const garden: ExportOf = { kind: "project", id: "garden" };
 const running: ExportStatus = {
   id: "e0000000-0000-4000-8000-000000000001",
   of: garden,
+  as: "loom",
   name: "Garden",
   into: folder,
   state: "running",
@@ -39,7 +40,7 @@ const done: Partial<ExportStatus> = {
   state: "done",
   pages: { done: 340, all: 340 },
   size: 1_310_000_000,
-  folder: `${folder}\\Garden`,
+  folder: `${folder}\\Garden.loom`,
 };
 
 /** Says it as the server does while it goes on. */
@@ -53,7 +54,7 @@ const picked = fn();
 const server = ({
   now = null,
   taken = false,
-  free = "Garden 2",
+  free = "Garden 2.loom",
 }: { now?: ExportStatus | null; taken?: boolean; free?: string } = {}) =>
   seeded((queryClient: QueryClient) => {
     useExport.setState(useExport.getInitialState(), true);
@@ -68,15 +69,20 @@ const server = ({
       mutationFn: async (input: unknown): Promise<ExportStarted> => {
         const {
           of,
+          as,
           folder: into = null,
           anyName,
-        } = input as { of: ExportOf; folder?: string; anyName?: true };
+        } = input as { of: ExportOf; as: ExportAs; folder?: string; anyName?: true };
         asked(input);
         if (taken && !anyName) {
-          return { began: false, folder: `${folder}\\Garden`, free };
+          return {
+            began: false,
+            folder: `${folder}\\${as === "loom" ? "Garden.loom" : "Garden"}`,
+            free,
+          };
         }
         const pages = { done: 0, all: of.kind === "page" ? 2 : 340 };
-        const status = { ...running, of, into, pages };
+        const status = { ...running, of, as, into, pages };
         queryClient.setQueryData(exportQuery.queryKey, status);
         return { began: true, status };
       },
@@ -123,9 +129,13 @@ async function dialogNamed(name: string) {
 }
 /** The one with the word; the other is the × in the corner. */
 const footerClose = (dialog: Canvas) => dialog.getAllByRole("button", { name: "Close" })[0]!;
+/** Picks Markdown files. */
+const toRead = ({ userEvent }: Play, dialog: Canvas) =>
+  userEvent.click(dialog.getByRole("radio", { name: "To read without Loom" }));
 /** Goes on until the export is under way. */
-async function start(play: Play) {
+async function start(play: Play, as: ExportAs = "loom") {
   const dialog = await open(play);
+  if (as === "markdown") await toRead(play, dialog);
   await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
   return dialogNamed("Exporting Garden");
 }
@@ -149,20 +159,23 @@ export const APage = meta.story({
   ...appAt(`/pages/${beds.id}`),
   play: async (play) => {
     const dialog = await open(play, "Export “Beds”");
-    await expect(dialog.getByText(/^The Page and the Page inside it as Markdown/)).toBeVisible();
+    await expect(dialog.getByText("The Page and the Page inside it.")).toBeVisible();
     const choose = dialog.getByRole("button", { name: "Choose a folder…" });
     await waitFor(() => expect(choose).toHaveFocus());
   },
 });
 
-/** A Database's Templates stay out, and the dialog says so. */
+/** A Database's Templates come along in a Loom file. They stay out of Markdown, and the dialog says so. */
 export const ADatabaseWithTemplates = meta.story({
   ...gardenJobs({ templates: [templates.pruning] }),
   play: async (play) => {
     const name = "Jobs in the garden";
     // Its rows have a "…" of their own.
     const dialog = await open(play, `Export “${name}”`);
+    await expect(dialog.getByText("The Page and the 11 Pages inside it.")).toBeVisible();
+    await toRead(play, dialog);
     await expect(dialog.getByText("No Templates")).toBeVisible();
+    await expect(dialog.getByText("The Page and the 10 Pages inside it.")).toBeVisible();
   },
 });
 
@@ -172,7 +185,11 @@ export const APageUnderWay = meta.story({
     const dialog = await open(play, "Export “Beds”");
     await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
     await dialogNamed("Exporting “Beds”");
-    await expect(asked).toHaveBeenCalledWith({ of: { kind: "page", id: beds.id }, folder });
+    await expect(asked).toHaveBeenCalledWith({
+      of: { kind: "page", id: beds.id },
+      as: "loom",
+      folder,
+    });
   },
 });
 
@@ -180,11 +197,10 @@ export const APageUnderWay = meta.story({
 export const AProject = meta.story({
   play: async (play) => {
     const dialog = await open(play);
-    await expect(dialog.getByText("3 Pages as Markdown, to read without Loom.")).toBeVisible();
+    await expect(dialog.getByText("3 Pages.")).toBeVisible();
+    await expect(dialog.getByRole("radio", { name: "To import into Loom" })).toBeChecked();
     await expect(
-      dialog.getByText(
-        "No chats, no code, no Templates, no notes on what Workspaces changed, and nothing from the Trash",
-      ),
+      dialog.getByText("No Versions, no chats, no code, and nothing from the Trash"),
     ).toBeVisible();
     picked.mockResolvedValue(null);
     await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
@@ -194,6 +210,22 @@ export const AProject = meta.story({
     const more = await cornerMore(play.canvas);
     await waitFor(() => expect(more).toHaveFocus());
     await open(play);
+  },
+});
+
+/** As files for any other program, which Loom can't import. */
+export const ToReadWithoutLoom = meta.story({
+  play: async (play) => {
+    const dialog = await open(play);
+    await toRead(play, dialog);
+    await expect(
+      dialog.getByText(
+        "No chats, no code, no Templates, no notes on what Workspaces changed, and nothing from the Trash",
+      ),
+    ).toBeVisible();
+    await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
+    await dialogNamed("Exporting Garden");
+    await expect(asked).toHaveBeenCalledWith({ of: garden, as: "markdown", folder });
   },
 });
 
@@ -216,8 +248,8 @@ export const Everything = meta.story({
     const dialog = await dialogNamed("Export everything");
     await userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
     await dialogNamed("Exporting everything");
-    await expect(asked).toHaveBeenCalledWith({ of: { kind: "everything" }, folder });
-    says({ ...done, name: "Loom", folder: `${folder}\\Loom` });
+    await expect(asked).toHaveBeenCalledWith({ of: { kind: "everything" }, as: "loom", folder });
+    says({ ...done, name: "Loom", folder: `${folder}\\Loom.loom` });
     await userEvent.click(
       (await dialogNamed("Exported everything")).getByRole("button", { name: "Done" }),
     );
@@ -240,12 +272,12 @@ export const InGerman = meta.story({
     says({
       ...done,
       name: "Loom",
-      folder: `${folder}\\Loom`,
+      folder: `${folder}\\Loom.loom`,
       unread: ["Beds", "Paths", "Soil", "Wood", "Tools"],
     });
     const ended = await dialogNamed("Alles exportiert");
     await expect(ended.getByRole("status")).toHaveTextContent(
-      `340 Seiten, 1,2 GB, in ${folder}\\Loom`,
+      `340 Seiten, 1,2 GB, in ${folder}\\Loom.loom`,
     );
     await expect(
       ended.getByText(
@@ -274,7 +306,7 @@ export const NothingToExport = meta.story({
   }),
   play: async ({ canvas }) => {
     // The address does so in the app: a story's has no "#export".
-    (await canvas.findByRole("region", { name: "Export" })).scrollIntoView();
+    (await canvas.findByRole("region", { name: "Export and import" })).scrollIntoView();
     await expect(canvas.getByRole("button", { name: "Export everything…" })).toBeDisabled();
     await expect(canvas.getByText("There are no Pages yet.")).toBeVisible();
   },
@@ -300,8 +332,12 @@ export const InABrowser = meta.story({
   beforeEach: inABrowser,
   play: async (play) => {
     const dialog = await open(play);
+    await expect(dialog.getByRole("button", { name: "Save the Loom file" })).toBeVisible();
+    await toRead(play, dialog);
     await expect(dialog.getByText("Your browser saves it all as one zip file.")).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Save the zip file" })).toBeVisible();
+    await play.userEvent.click(dialog.getByRole("button", { name: "Save the zip file" }));
+    await dialogNamed("Exporting Garden");
+    await expect(saved).toHaveBeenCalledWith(`/exports/${running.id}`, "Garden.zip");
   },
 });
 
@@ -310,15 +346,15 @@ export const StoppedInABrowser = meta.story({
   beforeEach: inABrowser,
   play: async (play) => {
     const dialog = await open(play);
-    await play.userEvent.click(dialog.getByRole("button", { name: "Save the zip file" }));
+    await play.userEvent.click(dialog.getByRole("button", { name: "Save the Loom file" }));
     const under = await dialogNamed("Exporting Garden");
-    await expect(asked).toHaveBeenCalledWith({ of: garden });
-    await expect(saved).toHaveBeenCalledWith(`/exports/${running.id}`, "Garden.zip");
+    await expect(asked).toHaveBeenCalledWith({ of: garden, as: "loom" });
+    await expect(saved).toHaveBeenCalledWith(`/exports/${running.id}`, "Garden.loom");
     says(halfway);
     await play.userEvent.click(under.getByRole("button", { name: "Stop" }));
     const stopped = await dialogNamed("Stopped exporting Garden");
     await expect(stopped.getByRole("status")).toHaveTextContent(
-      "What your browser has of Garden.zip doesn't open.",
+      "What your browser has of Garden.loom doesn't open.",
     );
   },
 });
@@ -329,12 +365,12 @@ export const DoneOnAPhone = meta.story({
   globals: phone,
   play: async (play) => {
     const dialog = await open(play);
-    await play.userEvent.click(dialog.getByRole("button", { name: "Save the zip file" }));
+    await play.userEvent.click(dialog.getByRole("button", { name: "Save the Loom file" }));
     await dialogNamed("Exporting Garden");
     says({ ...done, folder: null });
     const ended = await dialogNamed("Exported Garden");
     await expect(ended.getByRole("status")).toHaveTextContent(
-      "340 Pages, 1,2 GB, in Garden.zip, among your downloads",
+      "340 Pages, 1,2 GB, in Garden.loom, among your downloads",
     );
   },
 });
@@ -357,7 +393,7 @@ export const UnderWayOnAPhone = meta.story({
   beforeEach: inABrowser,
   play: async (play) => {
     const dialog = await open(play);
-    await play.userEvent.click(dialog.getByRole("button", { name: "Save the zip file" }));
+    await play.userEvent.click(dialog.getByRole("button", { name: "Save the Loom file" }));
     await dialogNamed("Exporting Garden");
     says(halfway);
     await expect(await body().findByText("128 of 340 Pages, 479,7 MB")).toBeVisible();
@@ -383,7 +419,7 @@ export const Done = meta.story({
     says(done);
     const dialog = await dialogNamed("Exported Garden");
     await expect(dialog.getByRole("status")).toHaveTextContent(
-      `340 Pages, 1,2 GB, in ${folder}\\Garden`,
+      `340 Pages, 1,2 GB, in ${folder}\\Garden.loom`,
     );
     await waitFor(() => expect(dialog.getByRole("button", { name: "Done" })).toHaveFocus());
   },
@@ -402,7 +438,7 @@ export const DoneWithSomeMissing = meta.story({
 /** Loom couldn't read what some Pages say. All others are there, and theirs are named. */
 export const DoneWithoutTheTextOfSomePages = meta.story({
   play: async (play) => {
-    await start(play);
+    await start(play, "markdown");
     const unread = ["Beds", "Paths", "What the frost took in the winter before last", "Soil"];
     says({ ...done, unread: unread.slice(0, 1) });
     const dialog = await dialogNamed("Exported Garden");
@@ -443,7 +479,7 @@ export const DoneWhileClosed = meta.story({
     says({ ...done, missing: 3 });
     const line = await body().findByText("Exported Garden");
     await waitFor(() => expect(line).toBeVisible());
-    await expect(body().getByText(`${folder}\\Garden`)).toBeVisible();
+    await expect(body().getByText(`${folder}\\Garden.loom`)).toBeVisible();
     await expect(body().getByText("3 pictures and files are missing from Loom.")).toBeVisible();
   },
 });
@@ -498,7 +534,7 @@ export const Failed = meta.story({
 export const FailedWithSomethingLeft = meta.story({
   play: async (play) => {
     await start(play);
-    const left = { folder: `${folder}\\Garden (unfinished)`, seen: true };
+    const left = { folder: `${folder}\\Garden (unfinished).loom`, seen: true };
     says({ ...halfway, state: "failed", why: "Loom isn't allowed to write there.", left });
     const dialog = await dialogNamed("Couldn't export Garden");
     await expect(dialog.getByRole("alert")).toHaveTextContent(
@@ -511,7 +547,7 @@ export const FailedWithSomethingLeft = meta.story({
 export const FailedAndOutOfReach = meta.story({
   play: async (play) => {
     await start(play);
-    const left = { folder: `${folder}\\Garden (unfinished)`, seen: false };
+    const left = { folder: `${folder}\\Garden (unfinished).loom`, seen: false };
     says({ ...halfway, state: "failed", why: "The folder isn't there.", left });
     const dialog = await dialogNamed("Couldn't export Garden");
     await expect(dialog.getByRole("alert")).toHaveTextContent(
@@ -525,7 +561,7 @@ export const FailedInABrowser = meta.story({
   beforeEach: inABrowser,
   play: async (play) => {
     const dialog = await open(play);
-    await play.userEvent.click(dialog.getByRole("button", { name: "Save the zip file" }));
+    await play.userEvent.click(dialog.getByRole("button", { name: "Save the Loom file" }));
     await dialogNamed("Exporting Garden");
     says({ state: "failed", why: "Your browser never fetched the file." });
     const ended = await dialogNamed("Couldn't export Garden");
@@ -540,12 +576,12 @@ export const CutOffInABrowser = meta.story({
   beforeEach: inABrowser,
   play: async (play) => {
     const dialog = await open(play);
-    await play.userEvent.click(dialog.getByRole("button", { name: "Save the zip file" }));
+    await play.userEvent.click(dialog.getByRole("button", { name: "Save the Loom file" }));
     await dialogNamed("Exporting Garden");
     says({ ...halfway, state: "failed", why: "The download was cut off." });
     const ended = await dialogNamed("Couldn't export Garden");
     await expect(ended.getByRole("alert")).toHaveTextContent(
-      "The download was cut off. What your browser has of Garden.zip doesn't open.",
+      "The download was cut off. What your browser has of Garden.loom doesn't open.",
     );
   },
 });
@@ -560,36 +596,48 @@ export const LoomWasClosed = meta.story({
   },
 });
 
-/** A folder by its name is there: it stays, and the person picks another name or place. */
+/** A file by its name is there: it stays, and the person picks another name or place. */
 export const ThereAlready = meta.story({
   beforeEach: server({ taken: true }),
   play: async (play) => {
     const dialog = await open(play);
     await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
-    const there = await dialogNamed("“Garden” is there already");
-    await expect(there.getByText(`${folder}\\Garden`)).toBeVisible();
-    await expect(there.getByText(/The new folder would be “Garden 2”\.$/)).toBeVisible();
+    const there = await dialogNamed("“Garden.loom” is there already");
+    await expect(there.getByText(`${folder}\\Garden.loom`)).toBeVisible();
+    await expect(there.getByText(/The new file would be “Garden 2.loom”\.$/)).toBeVisible();
     await expect(there.getByRole("button", { name: "Another folder…" })).toBeEnabled();
-    await expect(there.getByRole("button", { name: "Export as “Garden 2”" })).toBeEnabled();
+    await expect(there.getByRole("button", { name: "Export as “Garden 2.loom”" })).toBeEnabled();
   },
 });
 
 export const ThereAlreadyOnAPhone = ThereAlready.extend({ globals: phone });
 
 /** A long name is cut short on the button, and whole above it. */
-const longName = "Everything we know about the garden, its beds and the fence along it 2";
+const longName = "Everything we know about the garden, its beds and the fence along it 2.loom";
 export const ThereAlreadyWithALongName = meta.story({
   beforeEach: server({ taken: true, free: longName }),
   play: async (play) => {
     const dialog = await open(play);
     await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
-    const there = await dialogNamed("“Garden” is there already");
-    await expect(there.getByText(/The new folder would be/)).toHaveTextContent(longName);
+    const there = await dialogNamed("“Garden.loom” is there already");
+    await expect(there.getByText(/The new file would be/)).toHaveTextContent(longName);
     const box = document.querySelector("[role=dialog]")!;
     const button = there.getByRole("button", { name: `Export as “${longName}”` });
     await expect(button.getBoundingClientRect().right).toBeLessThan(
       box.getBoundingClientRect().right,
     );
+  },
+});
+
+/** So it is with a folder of Markdown. */
+export const AFolderThereAlready = meta.story({
+  beforeEach: server({ taken: true, free: "Garden 2" }),
+  play: async (play) => {
+    const dialog = await open(play);
+    await toRead(play, dialog);
+    await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
+    const there = await dialogNamed("“Garden” is there already");
+    await expect(there.getByText(/The new folder would be “Garden 2”\.$/)).toBeVisible();
   },
 });
 
@@ -599,10 +647,10 @@ export const UnderAnotherName = meta.story({
   play: async (play) => {
     const dialog = await open(play);
     await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
-    const there = await dialogNamed("“Garden” is there already");
-    await play.userEvent.click(there.getByRole("button", { name: "Export as “Garden 2”" }));
+    const there = await dialogNamed("“Garden.loom” is there already");
+    await play.userEvent.click(there.getByRole("button", { name: "Export as “Garden 2.loom”" }));
     await dialogNamed("Exporting Garden");
-    await expect(asked).toHaveBeenLastCalledWith({ of: garden, folder, anyName: true });
+    await expect(asked).toHaveBeenLastCalledWith({ of: garden, as: "loom", folder, anyName: true });
   },
 });
 

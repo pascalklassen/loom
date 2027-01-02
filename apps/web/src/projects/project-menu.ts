@@ -12,6 +12,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { exportItem } from "../export/export-store.ts";
+import { importIntoProjectItem } from "../import/import-store.ts";
 import { usePages } from "../pages/pages-query.ts";
 import { newTemplate } from "../pages/template-changes.ts";
 import { projectSettingsLink } from "../shell/links.ts";
@@ -43,6 +44,7 @@ export function useProjectMenu(): (project: Project) => TreeMenuItem[] {
       label: t("things.projectSettings"),
       run: () => void router.navigate(projectSettingsLink(project.id)),
     },
+    importIntoProjectItem(project),
     exportItem(of, isEmpty(of) ? t("projects.noPages") : null),
     {
       // It asks first when it holds Pages.

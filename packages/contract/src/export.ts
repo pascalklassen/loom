@@ -1,8 +1,9 @@
-// Exports: Pages written out as Markdown files, to be read without Loom. By hand
-// only, and Loom doesn't read them back; what brings Loom back is a backup.
+// Exports: Pages written out by hand, as one of two things. A Loom file has all that a Page
+// is, for a Loom to import exactly as it was (docs/adr/0028-a-loom-file-holds-pages-as-they-are-kept.md,
+// page-import.ts). Markdown files are to be read without Loom, which doesn't read them back.
 //
-// Loom makes one at a time. It goes into a new folder in the one the person picked,
-// or to a browser as one zip file (`exportFileUrl`).
+// Loom makes one at a time. It goes into the folder the person picked, Markdown in a new
+// folder of its own, or to a browser as one file (`exportFileUrl`).
 
 import { z } from "zod";
 import { liveOutput } from "./live.ts";
@@ -19,7 +20,14 @@ export const exportOf = z.discriminatedUnion("kind", [
 ]);
 export type ExportOf = z.infer<typeof exportOf>;
 
-/** The Pages that an export writes out. A Template is none of them, but for one that is exported itself. */
+/** What comes out: one file that Loom imports again, or Markdown files to read without it. */
+export const exportAs = z.enum(["loom", "markdown"]);
+export type ExportAs = z.infer<typeof exportAs>;
+
+/** What the name of a Loom file ends with. */
+export const loomFileEnding = ".loom";
+
+/** The Pages that Markdown files are written for. A Template is none of them, but for one that is exported itself. */
 export function pagesOfExport(of: ExportOf, pages: readonly Page[]): Page[] {
   if (of.kind === "everything") return outsideTemplates(pages);
   if (of.kind === "project") {
@@ -29,10 +37,19 @@ export function pagesOfExport(of: ExportOf, pages: readonly Page[]): Page[] {
   return page ? [page, ...pagesUnder(pagesInReachOf(page, pages), page.id)] : [];
 }
 
+/** The Pages that go into a Loom file: with the Templates in them, which belong to what is exported. */
+export function pagesOfLoomFile(of: ExportOf, pages: readonly Page[]): Page[] {
+  if (of.kind === "everything") return [...pages];
+  if (of.kind === "project") return pages.filter(({ projectId: own }) => own === of.id);
+  const page = pages.find(({ id }) => id === of.id);
+  return page ? [page, ...pagesUnder(pages, page.id)] : [];
+}
+
 export const exportStatus = z.object({
   id: z.uuid(),
   of: exportOf,
-  /** What the folder is called, or the zip file and the folder in it. */
+  as: exportAs,
+  /** What the folder is called, or the file without its ending. */
   name: z.string().min(1),
   /** The folder the new one goes into, as an absolute path on the server; null for a zip file. */
   into: z.string().nullable(),
@@ -47,14 +64,14 @@ export const exportStatus = z.object({
   size: z.int().nonnegative(),
   /** How many pictures and files Loom doesn't have, so that only their names are there. */
   missing: z.int().nonnegative(),
-  /** The titles of the Pages whose text Loom couldn't read: their files say so, and have all the rest. */
+  /** The titles of the Pages whose text Loom couldn't read: all the rest of them is there. */
   unread: z.array(z.string()),
-  /** Once it is done, the folder that was made. */
+  /** Once it is done, the folder or the Loom file that was made. */
   folder: z.string().nullable(),
   /** In a sentence, why it failed. */
   why: z.string().nullable(),
   /**
-   * The folder with a part of it, when that couldn't be removed again. Not `seen`, it
+   * The folder or file with a part of it, when that couldn't be removed again. Not `seen`, it
    * couldn't be reached any more, a drive that was pulled out say: it may be there or not.
    */
   left: z.object({ folder: z.string(), seen: z.boolean() }).nullable(),
@@ -74,7 +91,7 @@ export const exportContract = defineContract({
     liveOutput(exportStatus.nullable(), exportStatus.nullable()),
   ),
   /**
-   * Starts one. With `folder` it goes into a new folder in there, which `status`
+   * Starts one. With `folder` a new folder or file is made in there, which `status`
    * follows. When one by its name is there already nothing begins, unless `anyName`
    * lets it take the next name that is free. Without `folder` it waits for the
    * browser to fetch the file. CONFLICT while another one is under way.
@@ -83,6 +100,7 @@ export const exportContract = defineContract({
     .input(
       z.object({
         of: exportOf,
+        as: exportAs,
         folder: z.string().trim().min(1).optional(),
         anyName: z.literal(true).optional(),
       }),
@@ -94,6 +112,6 @@ export const exportContract = defineContract({
     .output(exportStatus.nullable()),
 });
 
-/** Where a browser fetches an export's zip file, once: the server's own origin. */
+/** Where a browser fetches an export's file, once: the server's own origin. */
 export const exportRoute = "/exports";
 export const exportFileUrl = (id: string): string => `${exportRoute}/${id}`;

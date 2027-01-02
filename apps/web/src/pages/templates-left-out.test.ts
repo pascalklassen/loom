@@ -59,10 +59,10 @@ describe("a Template and what is in it is left out", () => {
   });
 });
 
-test("it is in no export but its own", () => {
+test("it is in no Markdown but its own", () => {
   const known = { pages, projects: [], workspaces: [], sessions: [] };
-  expect(pagesIn({ kind: "everything" }, known)).toBe(2);
-  expect(pagesIn({ kind: "page", id: id(1) }, known)).toBe(3);
+  expect(pagesIn({ kind: "everything" }, "markdown", known)).toBe(2);
+  expect(pagesIn({ kind: "page", id: id(1) }, "markdown", known)).toBe(3);
 });
 
 test("in a Template, what is in the same one is there: a Page made from it has its own", () => {

@@ -150,6 +150,7 @@ test("an export takes them along, and the row's file leads to them", async () =>
   const id = await send(server, loom, "a lamp's bill");
   await give(row, [heldFile({ id, name: "lamp.txt" })]);
   const started = await loom.client.export.start({
+    as: "markdown",
     of: { kind: "page", id: row.id },
     folder: outside,
   });

@@ -119,12 +119,11 @@ async function take(c: Context<GuardEnv>, attachments: Attachments, db: Reader) 
   if (!(Number(c.req.header("content-length") ?? NaN) <= maxAttachmentPartBytes)) {
     return c.text("A part has a length, and is at most 4 MB.", 413);
   }
-  const body = c.req.raw.body as AsyncIterable<Uint8Array> | null;
-  const chunks = body?.[Symbol.asyncIterator]();
+  const chunks = chunksOf(c);
   try {
     const { took, arrival } = await attachments.take(id, {
       ...asked.data,
-      bytes: { [Symbol.asyncIterator]: () => ({ next: () => next(chunks) }) },
+      bytes: { [Symbol.asyncIterator]: () => ({ next: () => nextOf(chunks) }) },
     });
     if (!took) await readToEnd(chunks);
     return c.json(arrival, took ? 200 : 409);
@@ -141,13 +140,17 @@ async function take(c: Context<GuardEnv>, attachments: Attachments, db: Reader) 
 
 type Chunks = AsyncIterator<Uint8Array> | undefined;
 
-const next = async (chunks: Chunks): Promise<IteratorResult<Uint8Array>> =>
+/** What a request brings, a piece at a time. */
+export const chunksOf = (c: Context<GuardEnv>): Chunks =>
+  (c.req.raw.body as AsyncIterable<Uint8Array> | null)?.[Symbol.asyncIterator]();
+
+export const nextOf = async (chunks: Chunks): Promise<IteratorResult<Uint8Array>> =>
   (await chunks?.next()) ?? { done: true, value: undefined };
 
 /** An answer before the end of the request would cut the connection, and never arrive. */
-async function readToEnd(chunks: Chunks): Promise<void> {
+export async function readToEnd(chunks: Chunks): Promise<void> {
   try {
-    while (!(await next(chunks)).done);
+    while (!(await nextOf(chunks)).done);
   } catch {
     // It was cut off.
   }

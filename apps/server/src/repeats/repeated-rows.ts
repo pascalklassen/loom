@@ -85,18 +85,57 @@ export function copyRepeats(tx: WriteTransaction, ids: IdsInCopy): void {
     )
     // One copied by itself doesn't repeat.
     .filter(({ id, home }) => ids.has(id) && ids.has(home));
-  for (const { id: template } of templates) {
-    for (const page of lookedFor(tx, template)) {
-      const copy = { template: ids.get(template)!, page: ids.get(page) ?? page };
-      const day = lookedOn(tx, { template, page });
-      if (day !== null) lookedAt(tx, copy, day);
-      for (const row of rowsOf(tx, { template, page })) {
-        keepRow(tx, copy, {
-          ...row,
-          pageId: ids.get(row.pageId) ?? randomUUID(),
-          madeWith: renamed(row.madeWith, ids),
-        });
-      }
+  for (const { id } of templates) putRepeats(tx, id, repeatsOf(tx, id), ids);
+}
+
+/** What is kept of the rows a Template made, for one row of another Database or for itself. */
+export interface KeptRepeat {
+  /** The row's Page; "" for itself. */
+  page: string;
+  /** Null for one that didn't repeat as it was looked at last. */
+  lookedOn: Day | null;
+  rows: KeptRow[];
+}
+
+/**
+ * All that is kept of a Template's rows, for a copy of it. That the text of one was written
+ * in is known by its Page's version, which a copy has none of: so such a row is theirs there.
+ */
+export const repeatsOf = (db: Reader, template: string): KeptRepeat[] => {
+  const written = new Set(
+    db
+      .all<{ id: string }>(
+        `SELECT page_id AS id FROM repeated_rows JOIN pages ON pages.id = page_id
+         WHERE template_id = ? AND version > 0`,
+        template,
+      )
+      .map(({ id }) => id),
+  );
+  return lookedFor(db, template).map((page) => ({
+    page,
+    lookedOn: lookedOn(db, { template, page }),
+    rows: rowsOf(db, { template, page }).map((row) =>
+      row.state === "made" && written.has(row.pageId) ? { ...row, state: "theirs" } : row,
+    ),
+  }));
+};
+
+/** Has the copy of a Template go on from there. */
+export function putRepeats(
+  tx: WriteTransaction,
+  template: string,
+  repeats: readonly KeptRepeat[],
+  ids: IdsInCopy,
+): void {
+  for (const { page, lookedOn: day, rows } of repeats) {
+    const copy = { template: ids.get(template)!, page: ids.get(page) ?? page };
+    if (day !== null) lookedAt(tx, copy, day);
+    for (const row of rows) {
+      keepRow(tx, copy, {
+        ...row,
+        pageId: ids.get(row.pageId) ?? randomUUID(),
+        madeWith: renamed(row.madeWith, ids),
+      });
     }
   }
 }

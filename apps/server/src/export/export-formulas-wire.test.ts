@@ -32,7 +32,11 @@ const table = (row: string) => `| Title | Hours |\n| --- | --- |\n${row}\n`;
 /** The text of one Page as an export of it alone has it. */
 async function exported(pageId: string, title: string): Promise<string> {
   const folder = mkdtempSync(join(outside, "to-"));
-  const started = await loom.client.export.start({ of: { kind: "page", id: pageId }, folder });
+  const started = await loom.client.export.start({
+    as: "markdown",
+    of: { kind: "page", id: pageId },
+    folder,
+  });
   if (!started.began) throw new Error("It didn't begin");
   for await (const { data } of await loom.client.export.status()) {
     if (data?.id !== started.status.id || data.state === "running") continue;

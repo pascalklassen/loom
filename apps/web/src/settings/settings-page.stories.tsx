@@ -610,7 +610,7 @@ export const InGerman = meta.story({
       "Worktrees",
       "Fotos",
       "Backups",
-      "Export",
+      "Export und Import",
       "Geräte",
       "Fernzugriff",
       "Doctor",

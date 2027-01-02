@@ -876,6 +876,18 @@ export const actions: readonly Action[] = [
     },
   },
   {
+    id: "page.import",
+    title: () => t("actions.titles.pageImport"),
+    group: "New",
+    keywords: () => t("actions.keywords.pageImport"),
+    shortcuts: everywhere(),
+    available: ({ router }) => pagePlaceHere(router) !== null,
+    run: ({ router }) => {
+      const place = pagePlaceHere(router);
+      if (place) askToImport({ place, withPages: true });
+    },
+  },
+  {
     id: "quick-note.open",
     title: () => t("actions.titles.quickNoteOpen"),
     group: "New",

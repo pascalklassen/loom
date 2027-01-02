@@ -27,7 +27,7 @@ export async function lookAtBlock(
 ): Promise<ToolAnswer> {
   if (!tools.pictures) {
     throw new ToolRefusal(
-      "Pictures of a Custom block can only be taken where Loom runs as the desktop app, and never on a copy. Tell the person that you haven't seen it.",
+      "Pictures of a Custom block can only be taken where Loom runs as the desktop app. Tell the person that you haven't seen it.",
     );
   }
   const drew = rowsFor(page, tools);

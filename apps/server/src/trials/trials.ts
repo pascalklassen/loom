@@ -11,6 +11,8 @@ import { addDays } from "@loom/databases";
 import { AttachmentTexts } from "../attachments/attachment-texts.ts";
 import { Attachments } from "../attachments/attachments.ts";
 import { SettableClock, type Clock } from "../clock.ts";
+import type { Pictures } from "../blocks/pictures.ts";
+import { DailyNotes } from "../daily-notes/daily-notes.ts";
 import { Databases } from "../databases/databases.ts";
 import { Imports } from "../databases/imports.ts";
 import { openDatabase, type Database } from "../db/database.ts";
@@ -19,6 +21,7 @@ import { Pages } from "../pages/pages.ts";
 import { Projects } from "../projects/projects.ts";
 import { Reminders } from "../reminders/reminders.ts";
 import { Repeats } from "../repeats/repeats.ts";
+import type { RouterDeps } from "../router.ts";
 import { pagesHolding } from "../search/search-index.ts";
 import { Search } from "../search/search.ts";
 import { Today } from "../today.ts";
@@ -38,9 +41,27 @@ export interface TrialsOptions {
   workspaces: () => readonly Workspace[];
   workspace: (id: string) => Workspace | undefined;
   sessions: ConstructorParameters<typeof Search>[0]["sessions"];
+  /** Takes pictures of the Pages there; undefined where nobody can. */
+  picturesOf?: (its: OfTheCopy) => Pictures | undefined;
   /** So long a copy is kept that an agent may go on with. */
   keptMs?: number;
 }
+
+/** What a window that shows the copy reads in the place of the person's. */
+export type OfTheCopy = Pick<
+  RouterDeps,
+  | "projects"
+  | "pages"
+  | "databases"
+  | "imports"
+  | "repeats"
+  | "reminders"
+  | "dailyNotes"
+  | "search"
+  | "trash"
+  | "today"
+  | "attachments"
+>;
 
 /** What Loom said on a day that was gone to. */
 export interface Said {
@@ -63,6 +84,7 @@ export interface Trial {
     | "holding"
     | "projects"
     | "today"
+    | "pictures"
   > & { coming: Reminders["coming"] };
   /** What the agent knows of the Pages there, from the first time it is asked. */
   known?: KnownPages;
@@ -182,7 +204,7 @@ interface Kept {
 function over(
   db: Database,
   folder: string,
-  { clock: theirs, workspace, workspaces, sessions, attachmentsDir }: TrialsOptions,
+  { clock: theirs, workspace, workspaces, sessions, attachmentsDir, picturesOf }: TrialsOptions,
 ): { trial: Trial; stop: () => void } {
   const clock = new SettableClock(theirs.now());
   const now = () => clock.now();
@@ -225,6 +247,19 @@ function over(
     startsEmpty: true,
   });
   const texts = new AttachmentTexts({ db, attachments });
+  const pictures = picturesOf?.({
+    projects,
+    pages,
+    databases,
+    imports,
+    repeats,
+    reminders,
+    dailyNotes: new DailyNotes({ db, pages, trash, today }),
+    search,
+    trash,
+    today,
+    attachments,
+  });
   return {
     trial: {
       has: {
@@ -238,6 +273,7 @@ function over(
         holding: (id) => pagesHolding(db, id),
         projects: () => projects.list(),
         today: () => today.day,
+        pictures,
         coming: (...of) => reminders.coming(...of),
       },
       made: [],

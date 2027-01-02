@@ -1,5 +1,7 @@
 // Speaks the language this device was last told, before the first render: main.tsx imports
-// it for that. The settings on the server decide (settings/chosen-language.ts).
+// it for that. The settings on the server decide (settings/chosen-language.ts). A window for
+// pictures is told in its address (apps/desktop/src/main/pictures.ts), since it is a new device
+// each time.
 
 import { firstLanguage, languages, speak, type Language } from "@loom/language";
 
@@ -7,7 +9,8 @@ const hintKey = "loom.language";
 
 export function hintedLanguage(): Language {
   try {
-    const hint = localStorage.getItem(hintKey);
+    const told = new URLSearchParams(location.search).get("language");
+    const hint = told ?? localStorage.getItem(hintKey);
     return languages.find((each) => each === hint) ?? firstLanguage;
   } catch {
     // Storage is off.

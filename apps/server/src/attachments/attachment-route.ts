@@ -33,7 +33,9 @@ const part = z.object({
 });
 
 export function attachmentRoutes(app: Hono<GuardEnv>, attachments: Attachments, db: Reader): void {
-  app.get(`${attachmentRoute}/:id/:name`, (c) => serve(c, attachments, db));
+  app.get(`${attachmentRoute}/:id/:name`, (c) =>
+    serve(c, c.get("caller")?.forPictures?.copy?.attachments ?? attachments, db),
+  );
   app.post(`${attachmentRoute}/:id`, (c) => take(c, attachments, db));
 }
 

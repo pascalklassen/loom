@@ -119,7 +119,7 @@ send?.({ type: "language", language: keptLanguage(dataDir) });
 // Only Electron has windows to draw in.
 const drawing = parentPort && send ? takenByHost(send) : null;
 const server = await startLoomServer({
-  ...(drawing ? { pictures: drawing.pictures } : {}),
+  ...(drawing ? { takePictures: drawing.take } : {}),
   onLanguage: (language) => send?.({ type: "language", language }),
   onRemind: (reminder) => send?.({ type: "remind", ...reminder }),
   port,

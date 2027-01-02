@@ -5,6 +5,13 @@ import { randomUUID } from "node:crypto";
 import type { BlockRows } from "@loom/blocks";
 import type { Drawn, HostToServer, PageDrawn, ServerToHost } from "@loom/contract";
 
+/** Takes pictures of a Page in windows that read Loom with this key; null when that couldn't be done. */
+export type TakePictures = (
+  pageId: string,
+  what: Extract<ServerToHost, { type: "draw" }>["what"],
+  key: string,
+) => Promise<Drawn | null>;
+
 /** Takes pictures of it, as far as the agent that asks may see it; null when that couldn't be done. */
 export interface Pictures {
   /** What a Custom block draws of these rows, where a View has it draw any. */
@@ -17,12 +24,12 @@ export interface Pictures {
 const longestMs = 20_000;
 
 export function takenByHost(send: (message: ServerToHost) => void): {
-  pictures: Pictures;
+  take: TakePictures;
   /** Hands on what the host answered. */
   answered: (message: Extract<HostToServer, { type: "drawn" }>) => void;
 } {
   const waiting = new Map<string, (drawn: Drawn | null) => void>();
-  const ask = (pageId: string, what: Extract<ServerToHost, { type: "draw" }>["what"]) =>
+  const take: TakePictures = (pageId, what, key) =>
     new Promise<Drawn | null>((resolve) => {
       const requestId = randomUUID();
       const done = (drawn: Drawn | null) => {
@@ -32,13 +39,29 @@ export function takenByHost(send: (message: ServerToHost) => void): {
       };
       const tooLate = setTimeout(() => done(null), longestMs);
       waiting.set(requestId, done);
-      send({ type: "draw", requestId, pageId, what });
+      send({ type: "draw", requestId, key, pageId, what });
     });
   return {
-    pictures: {
-      block: (pageId, rows) => ask(pageId, { kind: "block", rows: rows && JSON.stringify(rows) }),
-      page: (pageId, asked) => ask(pageId, { kind: "page", ...asked }),
-    },
+    take,
     answered: ({ requestId, drawn }) => waiting.get(requestId)?.(drawn),
+  };
+}
+
+/** Pictures whose windows have a key for as long as they take. */
+export function picturesWith(
+  take: TakePictures,
+  issueKey: () => { key: string; end: () => void },
+): Pictures {
+  const withKey = async (pageId: string, what: Parameters<TakePictures>[1]) => {
+    const { key, end } = issueKey();
+    try {
+      return await take(pageId, what, key);
+    } finally {
+      end();
+    }
+  };
+  return {
+    block: (pageId, rows) => withKey(pageId, { kind: "block", rows: rows && JSON.stringify(rows) }),
+    page: (pageId, asked) => withKey(pageId, { kind: "page", ...asked }),
   };
 }

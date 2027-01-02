@@ -70,7 +70,7 @@ import { Pages } from "./pages/pages.ts";
 import { Restoring } from "./pages/restoring.ts";
 import { Projects } from "./projects/projects.ts";
 import { QuickNotes } from "./quick-notes/quick-notes.ts";
-import { createRecoveryRouter, createRouter } from "./router.ts";
+import { createRecoveryRouter, createRouter, type Copied, type RouterDeps } from "./router.ts";
 import { claimServerFile } from "./server-file.ts";
 import { pagesHolding } from "./search/search-index.ts";
 import { Search } from "./search/search.ts";
@@ -84,7 +84,7 @@ import { Reminders } from "./reminders/reminders.ts";
 import { Repeats } from "./repeats/repeats.ts";
 import { Today } from "./today.ts";
 import { KnownPages } from "./tools/known-pages.ts";
-import type { Pictures } from "./blocks/pictures.ts";
+import { picturesWith, type Pictures, type TakePictures } from "./blocks/pictures.ts";
 import { loomTools, sightOf } from "./tools/loom-tools.ts";
 import { SourceNews } from "./tools/source-news.ts";
 import { Trash } from "./trash/trash.ts";
@@ -129,7 +129,7 @@ export interface LoomServerOptions {
   /** Where pictures on websites, and the titles of their pages, are fetched from. Default: the internet. */
   web?: Web;
   /** Takes pictures of a Page. Default: nobody can. */
-  pictures?: Pictures;
+  takePictures?: TakePictures;
   /** Which Loom this is, for the reports of its crashes. Default: nothing says so. */
   build?: () => Promise<Build>;
   /** Loom stopped to go back to a backup, and couldn't start again. */
@@ -417,6 +417,9 @@ async function startLoom(
     join(absolute(options.dataDir), agentCopiesDir),
   );
   const known = new KnownPages();
+  const { takePictures } = options;
+  const picturesFrom = (copy: () => Copied | null): Pictures | undefined =>
+    takePictures && picturesWith(takePictures, () => credentials.issuePictureKey(copy()));
   const trials = new Trials({
     db: stores.db,
     dataDir: options.dataDir,
@@ -425,6 +428,14 @@ async function startLoom(
     workspaces: () => workspaces.list(),
     workspace: (id) => workspaces.get(id),
     sessions: () => sessions.list(),
+    picturesOf: (its) => {
+      let copy: Copied | undefined;
+      // What is no Page's, such as the settings and the Workspaces, is as it is for the person.
+      return picturesFrom(
+        () =>
+          (copy ??= { router: createRouter({ ...works, ...its }), attachments: its.attachments }),
+      );
+    },
   });
   await trials.tidy();
   /** What decides which Pages a Session sees, for its tools and for what its agent hears. */
@@ -442,6 +453,7 @@ async function startLoom(
   const web = options.web ?? theWeb();
   const pictures = new PictureFetcher(web, attachments);
   const websiteTitles = new WebsiteTitles(web);
+  const ownPictures = picturesFrom(() => null);
   const photos = new Photos(options.dataDir, web, pictures);
   const sessions = new Sessions({
     db: stores.db,
@@ -467,7 +479,7 @@ async function startLoom(
         hasSaid: (id, words) => sessions.hasSaid(id, words),
         offLimits,
         trials,
-        pictures: options.pictures,
+        pictures: ownPictures,
         reminders: {
           coming: (...of) => reminders.coming(...of),
           devices: () => devices.pushTargets().length,
@@ -631,7 +643,7 @@ async function startLoom(
       .recover()
       .catch((error: unknown) => console.error("[workspaces] recover:", error));
   }
-  const router = createRouter({
+  const works: RouterDeps = {
     ticker,
     today,
     projects,
@@ -672,7 +684,7 @@ async function startLoom(
     credentials,
     linkOrigin,
     startedAt,
-  });
+  };
   const front = await openFront({
     port: options.port,
     dataDir: options.dataDir,
@@ -681,7 +693,7 @@ async function startLoom(
     publicOrigins,
     credentials,
     devices,
-    router,
+    router: createRouter(works),
     db: stores.db,
     routes: (app) => {
       // An image tab's bytes, same-origin.

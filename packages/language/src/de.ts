@@ -3396,7 +3396,7 @@ export const de = {
     leftStyle: {
       colour: "die Farbe",
       letters: "die Schrift",
-      title: "das Aussehen des Titels",
+      pageTitle: "das Aussehen des Titels",
       headings: "die Überschriften",
       cards: "die Karten",
       callouts: "die Hinweise",
@@ -4225,7 +4225,7 @@ export const de = {
       parts: {
         colour: "Farbe:",
         letters: "Text:",
-        title: "Titel:",
+        pageTitle: "Titel:",
         headings: "Überschriften:",
         cards: "Karten:",
         callouts: "Hinweise:",

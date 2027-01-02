@@ -481,7 +481,7 @@ const allViews = docOf(
 );
 const tiles: PageStyle = {
   colour: { main: "#0f4a3c", tint: "soft" },
-  title: { colour: "main", size: "larger", weight: "heavy" },
+  pageTitle: { colour: "main", size: "larger", weight: "heavy" },
   cards: { ...cards, corners: 24, shadow: "soft" },
   tables: { colour: "main", fill: "full", line: "none" },
   dividers: { colour: "main", line: "dashed" },
@@ -563,7 +563,7 @@ export const TilesInFullColorOnAPhone = meta.story({
 const rust = "#a3402a";
 const magazine: PageStyle = {
   letters: { font: "serif", size: "normal" },
-  title: { colour: "theme", size: "huge", weight: "light", align: "center" },
+  pageTitle: { colour: "theme", size: "huge", weight: "light", align: "center" },
   headings: { colour: "theme", size: "normal", weight: "light", mark: "none", align: "center" },
   looks: [
     {

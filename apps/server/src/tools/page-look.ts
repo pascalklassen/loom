@@ -46,8 +46,8 @@ export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined):
     const to = { font: font ?? before.font, size: textSize ?? before.size };
     parts.push({ part: "letters", to: isPlain(to, plainParts.letters) ? null : to });
   }
-  for (const part of ["title", "headings"] as const) {
-    const its = asked[part];
+  for (const part of ["pageTitle", "headings"] as const) {
+    const its = asked[part === "pageTitle" ? "title" : part];
     if (its === undefined) continue;
     const { color: colour, ...others } = its ?? {};
     const before: PageTitleLook = was?.[part] ?? plainParts[part];
@@ -205,12 +205,22 @@ export function looksMissing(doc: Node, style: PageStyle | undefined): string {
 
 /** The same as it would give it, in a sentence; empty when nothing is set. */
 export function styleForAgent(style: PageStyle | undefined): string {
-  const { colour, letters, title, headings, cards, callouts, dividers, tables, figures, looks } =
-    style ?? {};
+  const {
+    colour,
+    letters,
+    pageTitle,
+    headings,
+    cards,
+    callouts,
+    dividers,
+    tables,
+    figures,
+    looks,
+  } = style ?? {};
   const said = {
     ...(colour && { color: colour.main, tint: colour.tint }),
     ...(letters && { font: letters.font, textSize: letters.size }),
-    ...(title && { title: wordsForAgent(title) }),
+    ...(pageTitle && { title: wordsForAgent(pageTitle) }),
     ...(headings && { headings: wordsForAgent(headings) }),
     ...(cards && { cards }),
     ...(callouts && { callouts: boxForAgent(callouts) }),

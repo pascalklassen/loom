@@ -258,7 +258,7 @@ test("Claude designs a look in full, the title and single words, and takes value
     ...others,
   };
   expect(await styleOf(pageId)).toEqual({
-    title: { colour: "#0f4a3c", size: "huge", weight: "normal", align: "center" },
+    pageTitle: { colour: "#0f4a3c", size: "huge", weight: "normal", align: "center" },
     headings: { colour: "theme", size: "normal", weight: "normal", mark: "none", font: "mono" },
     cards: { ...cards, shadow: "strong" },
     looks: [

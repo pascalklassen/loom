@@ -576,7 +576,7 @@ const looksSince: SampleVersion[] = [
       title: titled.now,
       doc: first,
       style: {
-        title: { colour: "#b3541e", size: "huge", weight: "heavy", align: "center" },
+        pageTitle: { colour: "#b3541e", size: "huge", weight: "heavy", align: "center" },
         looks: [
           { ...warning, edge: "none" },
           aside,

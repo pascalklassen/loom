@@ -754,7 +754,7 @@ export function pageLook(
   side: Side,
 ): PageLook | undefined {
   if (!Object.values(look).some(Boolean)) return undefined;
-  const { letters, title, headings, cards, callouts } = look;
+  const { letters, pageTitle, headings, cards, callouts } = look;
   const { dividers, tables, figures, looks = [] } = look;
   const { tokens, card, band, heading } = pageTokens(look, theme, side);
   /** Words of a colour that is asked for, on all that they may stand on. */
@@ -774,7 +774,7 @@ export function pageLook(
   if (letters && letters.size !== "normal") {
     style["--text-document"] = textSize(letterSizes[letters.size]);
   }
-  if (title) Object.assign(style, titleStyle(title, wordsIn, theme, side));
+  if (pageTitle) Object.assign(style, titleStyle(pageTitle, wordsIn, theme, side));
   if (headings) {
     style["--heading-color"] = heading;
     style["--heading-band"] = band;

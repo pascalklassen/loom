@@ -3393,7 +3393,7 @@ export const en = {
     leftStyle: {
       colour: "its color",
       letters: "its font",
-      title: "how its title looks",
+      pageTitle: "how its title looks",
       headings: "its headings",
       cards: "its cards",
       callouts: "its callouts",
@@ -4216,7 +4216,7 @@ export const en = {
       parts: {
         colour: "Color:",
         letters: "Text:",
-        title: "Title:",
+        pageTitle: "Title:",
         headings: "Headings:",
         cards: "Cards:",
         callouts: "Callouts:",

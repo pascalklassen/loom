@@ -193,7 +193,7 @@ function saidOf({ part, to }: StylePart): Said | null {
       return colourSaid(to);
     case "letters":
       return lettersSaid(unlessPlain(to));
-    case "title":
+    case "pageTitle":
       return titleSaid(unlessPlain(to));
     case "headings":
       return headingsSaid(unlessPlain(to));
@@ -316,7 +316,7 @@ export function askedLook(style: AskedStyle): AskedLook {
   const asked: Record<WordedPart, Said | null | undefined> = {
     colour: color === undefined && tint === undefined ? undefined : askedColour({ color, tint }),
     letters: font || textSize ? lettersSaid({ font, size: textSize }) : undefined,
-    title: title && titleSaid({ ...title, colour: title.color }),
+    pageTitle: title && titleSaid({ ...title, colour: title.color }),
     headings: headings && headingsSaid({ ...headings, colour: headings.color }),
     cards: cards && cardsSaid(cards),
     callouts: callouts && askedBox(callouts),

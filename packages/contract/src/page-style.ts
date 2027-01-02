@@ -194,12 +194,15 @@ export const pageFigures = z.object({
 });
 export type PageFigures = z.infer<typeof pageFigures>;
 
-/** Every part of a Page's look. Each is changed on its own. */
+/**
+ * Every part of a Page's look. Each is changed on its own. What a Repeat's rows follow is kept by
+ * these names beside "title" and "icon" (repeated-rows.ts), so none of them can be called that.
+ */
 const parts = {
   cover: pageCover,
   colour: pageColour,
   letters: pageLetters,
-  title: pageTitleLook,
+  pageTitle: pageTitleLook,
   headings: pageHeadings,
   cards: pageCards,
   callouts: boxLook,
@@ -218,7 +221,7 @@ export const stylePartNames = Object.keys(parts) as StylePartName[];
 export const wordedParts = [
   "colour",
   "letters",
-  "title",
+  "pageTitle",
   "headings",
   "cards",
   "callouts",
@@ -234,7 +237,7 @@ export const stylePart = z.discriminatedUnion("part", [
   z.object({ part: z.literal("cover"), to: pageCover.nullable() }),
   z.object({ part: z.literal("colour"), to: pageColour.nullable() }),
   z.object({ part: z.literal("letters"), to: pageLetters.nullable() }),
-  z.object({ part: z.literal("title"), to: pageTitleLook.nullable() }),
+  z.object({ part: z.literal("pageTitle"), to: pageTitleLook.nullable() }),
   z.object({ part: z.literal("headings"), to: pageHeadings.nullable() }),
   z.object({ part: z.literal("cards"), to: pageCards.nullable() }),
   z.object({ part: z.literal("callouts"), to: boxLook.nullable() }),
@@ -260,7 +263,7 @@ export const styleEdit = z.discriminatedUnion("part", [
   beforeAndAfter("cover", pageCover),
   beforeAndAfter("colour", pageColour),
   beforeAndAfter("letters", pageLetters),
-  beforeAndAfter("title", pageTitleLook),
+  beforeAndAfter("pageTitle", pageTitleLook),
   beforeAndAfter("headings", pageHeadings),
   beforeAndAfter("cards", pageCards),
   beforeAndAfter("callouts", boxLook),
@@ -274,7 +277,7 @@ export type StyleEdit = z.infer<typeof styleEdit>;
 /** What each part is that nobody has set, for what sets only some of it. */
 export const plainParts = {
   letters: { font: "theme", size: "normal" },
-  title: { colour: "theme", size: "normal", weight: "normal" },
+  pageTitle: { colour: "theme", size: "normal", weight: "normal" },
   headings: { colour: "theme", size: "normal", weight: "normal", mark: "none" },
   cards: { on: ["columns", "views"], fill: "plain", edge: "thin", corners: 12, spacing: "normal" },
   callouts: { colour: "main", fill: "soft", edge: "none", words: "theme" },

@@ -149,13 +149,6 @@ export class ServerHost {
     return reply.reason;
   }
 
-  /** The person's GitHub token from gh, or null; kept by the caller in memory only. */
-  async githubToken(): Promise<string | null> {
-    const reply = await this.#request("github-token");
-    if (reply.type !== "github-token") throw new Error("The server answered something else");
-    return reply.token;
-  }
-
   /** The person opened what a reminder is about, so it goes from every window. */
   reminderSeen(id: string): void {
     const message: HostToServer = { type: "reminder-seen", id };

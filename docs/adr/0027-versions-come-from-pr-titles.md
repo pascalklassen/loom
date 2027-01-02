@@ -20,4 +20,6 @@ Loom has semver versions with release candidates, and nobody picks the number: `
 
 A release whose checks fail has used up its number: the next candidate is one higher. A candidate is a prerelease on GitHub, so an installed final version is never offered one. An installed candidate looks for the final version first (`lookForUpdate` in `apps/desktop/src/main/update-feed.ts`), because electron-updater by itself gives it only further candidates.
 
+The updater reads the releases without signing in to GitHub, so nobody needs the GitHub CLI for it, and the repository has to stay public: a private one would stop every installed Loom from updating. GitHub's public feed also lists a tag that has no release. So while a candidate is being built, or when its checks failed, installed candidates find nothing until it or the next one is published. Final versions aren't affected.
+
 Titles from before this rule have no prefix and count as patches. The first release after v0.2.0 is 0.3.0 all the same, by those that had one.

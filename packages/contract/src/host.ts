@@ -26,12 +26,6 @@ export const serverToHost = z.discriminatedUnion("type", [
   z.object({ type: z.literal("refused"), reason: z.string() }),
   /** Why a restart now would cut work off, or null when nothing would be. */
   z.object({ type: z.literal("busy"), requestId: z.string(), reason: z.string().nullable() }),
-  /** The person's GitHub token from `gh auth token`, or null when gh has none. */
-  z.object({
-    type: z.literal("github-token"),
-    requestId: z.string(),
-    token: z.string().nullable(),
-  }),
   /** A day is near: for a notification of the system's, whose click opens `path`. */
   z.object({
     type: z.literal("remind"),
@@ -82,9 +76,6 @@ export const hostToServer = z.discriminatedUnion("type", [
   z.object({ type: z.literal("login-code"), requestId: z.string() }),
   /** Asks whether work is under way, before an update restarts the app. */
   z.object({ type: z.literal("busy"), requestId: z.string() }),
-  /** Asks for the person's GitHub token, for the updater to read the private
-   * releases. */
-  z.object({ type: z.literal("github-token"), requestId: z.string() }),
   /** The person opened what a reminder is about. */
   z.object({ type: z.literal("reminder-seen"), id: reminded.shape.id }),
   /** Sets the clock of a server started with `--clock`, for tests; milliseconds since the epoch. */

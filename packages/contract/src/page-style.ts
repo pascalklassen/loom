@@ -126,11 +126,30 @@ export const pageTables = z.object({
 });
 export type PageTables = z.infer<typeof pageTables>;
 
+/** What a figure is called, as its View shows it. */
+export const figureCalled = z.string().trim().min(1).max(200);
+/**
+ * A box that can also be all of its colour, with the words in white or in black. Only where
+ * nothing but words stands in it: a tag or a row has a fill of its own, which is made for the
+ * Theme's side and not for a ground like that.
+ */
+export const solidBoxLook = boxLook.extend({ fill: z.enum([...boxFill.options, "full"]) });
+export type SolidBoxLook = z.infer<typeof solidBoxLook>;
+export const maxFigureLooks = 24;
+
 /** The large numbers of the Views in its text. */
 export const pageFigures = z.object({
   colour: z.union([z.enum(["theme", "main"]), styleColour]),
   /** What the one is called that is set off from the others. */
-  standsOut: z.string().trim().min(1).max(200).nullable(),
+  standsOut: figureCalled.nullable(),
+  /** Whether each stands in a card of its own, in place of one around them all. */
+  cards: z.literal(true).optional(),
+  /** Those that look their own way, by their names. */
+  each: z
+    .array(solidBoxLook.extend({ name: figureCalled }))
+    .min(1)
+    .max(maxFigureLooks)
+    .optional(),
 });
 export type PageFigures = z.infer<typeof pageFigures>;
 
@@ -218,6 +237,13 @@ export const plainParts = {
   figures: { colour: "theme", standsOut: null },
 } as const satisfies {
   [Part in Exclude<StylePartName, "cover" | "colour" | "looks">]: PageStyle[Part];
+};
+/** What a figure has of a look of its own that isn't said: it is there to be seen. */
+export const plainFigureLook: BoxLook = {
+  colour: "main",
+  fill: "soft",
+  edge: "none",
+  words: "coloured",
 };
 /** What a new look has that isn't said. */
 export const plainLook = plainParts.callouts;

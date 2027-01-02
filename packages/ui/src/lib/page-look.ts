@@ -3,7 +3,7 @@
 // colour: here it gets lighter or darker until every word reads well (WCAG AA) wherever it
 // may stand, on both sides of every Theme. page-look.test.ts holds that for all of them.
 
-import type { BoxLook, CardColour, PageDividers, PageStyle } from "@loom/contract";
+import type { BoxLook, CardColour, PageDividers, PageStyle, SolidBoxLook } from "@loom/contract";
 import {
   linearSrgbOf,
   mix,
@@ -179,6 +179,26 @@ function coloursAt(
   return { tokens, card, band, heading, tone };
 }
 
+/** The colour that a box asks for. */
+const colourOf = (colour: BoxLook["colour"], page: PageStyle, theirs: Tokens): string =>
+  colour === "quiet"
+    ? toHex(theirs["muted-foreground"]!)
+    : colour === "main"
+      ? (page.colour?.main ?? toHex(theirs["primary"]!))
+      : colour;
+
+/** The colours of a figure that is all of one: that as it was picked, and all words in white or in black. */
+export function solidTokens(
+  colour: BoxLook["colour"],
+  page: PageStyle,
+  theme: Theme,
+  side: Side,
+): { fill: string; words: string; hover: string } {
+  const fill = colourOf(colour, page, theme[side].tokens);
+  const { text, hover } = onButton(fill);
+  return { fill, words: text, hover };
+}
+
 export interface BoxTokens extends PageTokens {
   /** Its line: as strong as its colour gets, or paler. */
   edge: string;
@@ -194,12 +214,7 @@ export function boxTokens(
   side: Side,
 ): BoxTokens {
   const theirs = theme[side].tokens;
-  const main =
-    colour === "quiet"
-      ? toHex(theirs["muted-foreground"]!)
-      : colour === "main"
-        ? (page.colour?.main ?? toHex(theirs["primary"]!))
-        : colour;
+  const main = colourOf(colour, page, theirs);
   // Without a fill it stands on the Page's, which may be tinted.
   const [tint, own] =
     fill === "none" && page.colour
@@ -254,15 +269,25 @@ const boxNames: readonly string[] = [
 ];
 
 /** Tokens that only a box has. */
-const ownNames = ["fill", "words", "edge-color", "edge-width", "side-width", "room"] as const;
+const ownNames = [
+  "fill",
+  "hover",
+  "words",
+  "edge-color",
+  "edge-width",
+  "side-color",
+  "side-width",
+  "room",
+] as const;
 const afterwards = ["heading-color", "heading-band", "card-fill"] as const;
 
-/** What tells a box in a Page's text from the others: the name of its look, or what it is. */
-export type BoxSlot = { look: string } | "callouts" | "figure";
-const slotOf = (slot: BoxSlot): string =>
-  typeof slot === "string"
-    ? slot
-    : `of-${[...slot.look].map((sign) => sign.codePointAt(0)!.toString(36)).join("-")}`;
+/** What tells a box in a Page's text from the others: the name of its look or of the figure, or what it is. */
+export type BoxSlot = { look: string } | { figure: string } | "callouts" | "figure";
+const slotOf = (slot: BoxSlot): string => {
+  if (typeof slot === "string") return slot;
+  const [of, name] = "look" in slot ? ["of", slot.look] : ["figure-of", slot.figure];
+  return `${of}-${[...name].map((sign) => sign.codePointAt(0)!.toString(36)).join("-")}`;
+};
 
 /**
  * What a box is drawn with, for its element: by the look that is set on the Page's (`pageLook`),
@@ -330,6 +355,40 @@ function setBox(
   for (const [name, value] of Object.entries(values)) into[`--${slotOf(slot)}-${name}`] = value;
 }
 
+/**
+ * What a figure with a look of its own is drawn with. What that leaves open is as the others
+ * have it: without a fill it stands on what they stand on, in their words, and without a line it
+ * has theirs, which a fill covers.
+ */
+function setFigure(
+  into: PageLook["style"],
+  { name, ...look }: SolidBoxLook & { name: string },
+  ...[page, theme, side]: [PageStyle, Theme, Side]
+): void {
+  const { colour, edge } = look;
+  const fill = look.fill === "full" ? "none" : look.fill;
+  const box = boxTokens({ ...look, fill }, page, theme, side);
+  const solid = solidTokens(colour, page, theme, side);
+  const values: Tokens = {
+    ...(look.fill === "full"
+      ? { ...solid, background: solid.fill, "muted-foreground": solid.words }
+      : {
+          ...(fill === "none" ? {} : { ...box.tokens, fill: box.tokens["background"]! }),
+          ...(box.words === null ? {} : { words: box.words }),
+        }),
+    ...(edge === "thin" || edge === "strong"
+      ? {
+          "edge-color": box.edge,
+          "edge-width": edgeWidths[edge],
+          "side-width": edgeWidths[edge],
+        }
+      : look.fill !== "none" && { "edge-color": "transparent" }),
+    ...(edge === "side" && { "side-color": box.edge, "side-width": "4px" }),
+  };
+  const slot = slotOf({ figure: name });
+  for (const [value, is] of Object.entries(values)) into[`--${slot}-${value}`] = is;
+}
+
 const letterSizes = { small: 0.9375, normal: 1, large: 1.125 } as const;
 const headingSizes = { small: 0.85, normal: 1, large: 1.2 } as const;
 const headingWeights = { light: 500, normal: 650, heavy: 800 } as const;
@@ -390,6 +449,7 @@ export function pageLook(
     style["--card-room"] = `${room}rem`;
     style["--card-gap"] = `${gap}rem`;
   }
+  if (figures?.cards) style["--card-fill"] = card;
   for (const { name, ...box } of looks) setBox(style, { look: name }, box, look, theme, side);
   if (callouts) setBox(style, "callouts", callouts, look, theme, side);
   if (dividers) Object.assign(style, ruleStyle(dividers, wordsIn));
@@ -410,6 +470,7 @@ export function pageLook(
       const box = { colour, fill: "strong", edge: "none", words: "coloured" } as const;
       setBox(style, "figure", box, look, theme, side);
     }
+    for (const each of figures.each ?? []) setFigure(style, each, look, theme, side);
   }
   return {
     style,

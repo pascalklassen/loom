@@ -4,7 +4,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { plainLook, type Page, type PageStyle, type StylePart } from "@loom/contract";
+import {
+  plainFigureLook,
+  plainLook,
+  type Page,
+  type PageStyle,
+  type StylePart,
+} from "@loom/contract";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { AgentChat } from "../testing/fake-agent.ts";
 import { spawnServer, type SpawnedServer } from "../testing/spawn-server.ts";
@@ -180,6 +186,37 @@ test("Claude defines looks, gives them to blocks, and is told of one that isn't 
   expect((await restyle({ looks: many })).text).toContain("at most 12 looks");
   await restyle(null);
   expect(await styleOf(pageId)).toBeUndefined();
+});
+
+test("Claude designs each figure by its name, one at a time", async () => {
+  const chat = await AgentChat.start(loom, projectId);
+  const { id } = await newPage("Figures");
+  await chat.calls("read", { page: id });
+  const restyle = (figures: object | null) =>
+    chat.calls("edit", { edits: [{ page: id, style: { figures } }] });
+  const made = await restyle({
+    cards: true,
+    each: { "Free beds": { fill: "full" }, Hours: { color: "#b3541e", fill: "none" } },
+  });
+  expect(made).toMatchObject({ isError: false });
+  const free = { name: "Free beds", colour: "main", fill: "full", edge: "none", words: "coloured" };
+  const hours = { name: "Hours", ...plainFigureLook, colour: "#b3541e", fill: "none" };
+  const plain = { colour: "theme", standsOut: null };
+  expect(await styleOf(id)).toEqual({ figures: { ...plain, cards: true, each: [free, hours] } });
+
+  // Those that aren't named stay, and a name is found as the View finds it.
+  await restyle({ each: { "free Beds": { edge: "thin" } } });
+  expect((await styleOf(id))!.figures!.each).toEqual([{ ...free, edge: "thin" }, hours]);
+  expect((await chat.calls("read", { page: id })).text).toContain(
+    '"figures":{"color":"theme","standsOut":null,"cards":true,"each":{"Free beds":{"color":"main","fill":"full","edge":"thin","words":"colored"}',
+  );
+  // All of a color is for figures alone.
+  const callouts = { edits: [{ page: id, style: { callouts: { fill: "full" } } }] };
+  expect(await chat.calls("edit", callouts)).toMatchObject({ isError: true });
+  const many = Object.fromEntries(Array.from({ length: 24 }, (_, at) => [`Figure ${at}`, {}]));
+  expect((await restyle({ each: many })).text).toContain("at most 24 figures");
+  await restyle({ cards: false, each: { "Free beds": null, Hours: null } });
+  expect(await styleOf(id)).toBeUndefined();
 });
 
 test("a tint needs a color, and a look is told before an unread Page gets another", async () => {

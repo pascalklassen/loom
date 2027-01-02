@@ -578,7 +578,12 @@ const looksSince: SampleVersion[] = [
       style: {
         looks: [{ ...warning, edge: "none" }, aside],
         dividers: { colour: "main", line: "dashed" },
-        figures: { colour: "theme", standsOut: "Free" },
+        figures: {
+          colour: "theme",
+          standsOut: "Free",
+          cards: true,
+          each: [{ name: "Spent", colour: "main", fill: "full", edge: "none", words: "coloured" }],
+        },
       },
     },
   },
@@ -595,7 +600,9 @@ export const AChangedLook = meta.story({
     );
     await expect(said).not.toHaveTextContent("Aside");
     await expect(said).toHaveTextContent(/Dividers:\s*main color, dashed/);
-    await expect(said).toHaveTextContent(/Figures:\s*Free stands out/);
+    await expect(said).toHaveTextContent(
+      /Figures:\s*Free stands out, each in a card of its own, Spent \(.*filled all over/,
+    );
   },
 });
 

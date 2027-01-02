@@ -1,4 +1,4 @@
-import { titleColumn, type Page, type PageStyle, type View } from "@loom/contract";
+import { titleColumn, type Page, type PageStyle, type View, type ViewTotal } from "@loom/contract";
 import { newView } from "@loom/databases";
 import { lookOf } from "@loom/pages";
 import { contrastRatio, linearSrgbOf } from "@loom/ui/lib/colour";
@@ -344,6 +344,97 @@ export const LooksForSingleBlocks = meta.story({
     await expect(groundOf(out)).not.toBe(groundOf(other));
   },
 });
+
+const figuresOf = (...named: [label: string, property: string, total: ViewTotal["total"]][]) =>
+  viewOf({
+    layout: "figures",
+    totals: named.map(([label, property, total]) => ({ property, total, label })),
+  });
+const garden = docOf(
+  figuresOf(
+    ["Free until the frost", jobs.hours.id, "sum"],
+    ["Left to do", titleColumn, "count"],
+    ["Next one due", jobs.due.id, "earliest"],
+    ["Who helps", jobs.who.id, "values"],
+  ),
+  heading(1, "Beds"),
+  columns(
+    [heading(2, "Along the fence"), line("Beans go along the south fence, corn behind them.")],
+    [figuresOf(["Hours", jobs.hours.id, "sum"], ["Jobs", titleColumn, "count"])],
+  ),
+);
+const ownCards: PageStyle = {
+  colour: { main: "#3b5bdb", tint: "soft" },
+  cards: { ...cards, on: ["columns", "views"] },
+  figures: {
+    colour: "theme",
+    standsOut: null,
+    cards: true,
+    each: [
+      {
+        name: "Free until the frost",
+        colour: "main",
+        fill: "full",
+        edge: "none",
+        words: "coloured",
+      },
+      { name: "Next one due", colour: "#b3541e", fill: "none", edge: "side", words: "coloured" },
+      { name: "Who helps", colour: "#3f8f5b", fill: "soft", edge: "none", words: "coloured" },
+    ],
+  },
+};
+
+/** Each figure is a card of its own on the Page's ground, and looks as Claude designed it. */
+export const FiguresInCards = meta.story({
+  ...styled(ownCards, garden),
+  play: async ({ canvas }) => {
+    const written = within(await textOf(canvas));
+    const free = await written.findByRole("button", { name: /Free until the frost/ });
+    await expect(groundOf(free)).toBe("rgb(59, 91, 219)");
+    for (const words of within(free).getAllByText(/\S/)) {
+      await expect(colourOf(words)).toBe("rgb(255, 255, 255)");
+    }
+    const other = written.getByRole("button", { name: /Left to do/ });
+    await expect(getComputedStyle(other).borderTopWidth).toBe("1px");
+    await expect(groundOf(other)).not.toBe(groundOf(document.querySelector("[data-look]")!));
+    await expect(free.offsetHeight).toBe(other.offsetHeight);
+    const due = written.getByRole("button", { name: /Next one due/ });
+    await expect(groundOf(due)).toBe(groundOf(other));
+    await expect(getComputedStyle(due).borderInlineStartWidth).toBe("4px");
+    // There is no card around the cards, not even where a column would be one.
+    const around = [...document.querySelectorAll<HTMLElement>(".database-block")];
+    await expect(around.map((view) => getComputedStyle(view).borderTopWidth)).toEqual([
+      "0px",
+      "0px",
+    ]);
+    const column = around[1]!.closest("[data-column]")!;
+    await expect(getComputedStyle(column).borderTopWidth).toBe("0px");
+  },
+});
+
+/** On a phone they stand one under the other or two by two, and take no more than its width. */
+export const FiguresInCardsOnAPhone = meta.story({
+  ...styled(ownCards, garden),
+  ...phone,
+  play: async ({ canvas }) => {
+    await within(await textOf(canvas)).findByRole("button", { name: /Free until the frost/ });
+    const main = canvas.getByRole("main");
+    await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+/** Without anything else of a style, and with a bright color: its words are black then. */
+export const FiguresInCardsOnAPlainPage = meta.story(
+  styled(
+    {
+      figures: {
+        ...ownCards.figures!,
+        each: [{ ...ownCards.figures!.each![0]!, colour: "#ffe600", edge: "thin" }],
+      },
+    },
+    garden,
+  ),
+);
 
 /** The same without a color or a tint for the Page. */
 export const LooksOnAPlainPage = meta.story({ ...styled({ looks }, bills) });

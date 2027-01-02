@@ -13,7 +13,15 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { contrastRatio, linearSrgbOf, over } from "./colour.ts";
 import { readable, surfaceText, textPairs } from "./contrast.ts";
-import { boxStyle, boxTokens, cardStyle, pageLook, pageTokens, standFor } from "./page-look.ts";
+import {
+  boxStyle,
+  boxTokens,
+  cardStyle,
+  pageLook,
+  pageTokens,
+  solidTokens,
+  standFor,
+} from "./page-look.ts";
 import { loomTheme, shippedThemes } from "./theme.ts";
 
 const byte = (value: number) => value.toString(16).padStart(2, "0");
@@ -102,6 +110,19 @@ test.each(
   Object.entries(shippedThemes).flatMap(([name, theme]) =>
     (["light", "dark"] as const).map((side) => ({ name, theme, side })),
   ),
+)("words on all of a color read well in $name, $side", ({ theme, side }) => {
+  for (const colour of [...colours, "main", "quiet"] as const) {
+    const { fill, hover, words } = solidTokens(colour, {}, theme, side);
+    for (const on of [fill, hover]) {
+      expect(ratio(words, on), `${colour} on ${on}`).toBeGreaterThanOrEqual(readable);
+    }
+  }
+});
+
+test.each(
+  Object.entries(shippedThemes).flatMap(([name, theme]) =>
+    (["light", "dark"] as const).map((side) => ({ name, theme, side })),
+  ),
 )("cards of every color read well and can be told apart in $name, $side", ({ theme, side }) => {
   const missed: string[] = [];
   const grounds = cardColours.map((colour) => {
@@ -134,6 +155,46 @@ test("a box asks for the look by its name, and takes nothing from the box around
   expect(asked["--background"]).toBe(`var(${slot}-background, inherit)`);
   expect(style["--callouts-fill" as "--"]).toMatch(/^#/);
   expect(boxStyle({ look: "Income" })["--box-fill"]).not.toBe(asked["--box-fill"]);
+});
+
+test("a figure has of its look what was asked for, and the rest from the card it stands in", () => {
+  const each = [
+    { name: "Free", colour: "main", fill: "full", edge: "none", words: "coloured" },
+    { name: "Open", colour: "#b3541e", fill: "none", edge: "side", words: "coloured" },
+    { name: "Paid", colour: "quiet", fill: "none", edge: "none", words: "theme" },
+  ] as const;
+  const { style } = pageLook(
+    {
+      colour: { main: "#3b5bdb", tint: "soft" },
+      figures: { colour: "theme", standsOut: null, cards: true, each: [...each] },
+    },
+    loomTheme,
+    "light",
+  )!;
+  const [free, open, paid] = each.map(({ name }) => {
+    const slot = /var\((--[^,]+)-fill, initial\)/.exec(
+      boxStyle({ figure: name })["--box-fill"]!,
+    )![1];
+    return (value: string) => style[`${slot}-${value}` as "--"];
+  });
+  expect([free!("fill"), free!("words"), free!("muted-foreground")]).toEqual([
+    // As it was picked.
+    "#3b5bdb",
+    "#ffffff",
+    "#ffffff",
+  ]);
+  expect([free!("edge-color"), free!("edge-width")]).toEqual(["transparent", undefined]);
+  expect([open!("fill"), open!("edge-width"), open!("side-width")]).toEqual([
+    undefined,
+    undefined,
+    "4px",
+  ]);
+  expect(open!("words")).toMatch(/^#/);
+  expect([paid!("fill"), paid!("edge-color"), paid!("edge-width")]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });
 
 const linkOf = (main: string, side: "light" | "dark") =>

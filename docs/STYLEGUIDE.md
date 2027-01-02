@@ -974,7 +974,7 @@ no Save button and nothing that says "saved".
   and one switch for cards. What else a style has is Claude's to set, and a line there says so.
 - Blocks in a box (`styled-view.ts`) are drawn by a look that Claude made for the Page, by its
   name alone: `boxStyle` asks for the values that `pageLook` sets on the Page's element. A
-  callout and the figure that stands out are such boxes too. In a box all tokens are its own,
+  callout and a figure with a look of its own are such boxes too. In a box all tokens are its own,
   so nothing that can stand in one needs to know of it. "Look" in a block's menu gives one of
   the Page's looks or takes it away; without looks it isn't there.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
@@ -1204,7 +1204,10 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   Excel's code with the row and why under its name, and one of no value a dash, but a sum of
   nothing is 0. "Values" of a Text, a Choice, Tags or a Status says what the rows hold, each
   once and five at most, so that a figure can be words: long ones shrink to the size of the
-  text and then go on in a second line. Without totals it counts its rows and has "Add a
+  text and then go on in a second line. Where the Page's style has them in cards, each is a card
+  as the others of the Page (`.figure-card`), they fill the width, and no card is drawn around
+  them; one can be all of its color, as the one number that counts most. A dashboard's tile is
+  a card already, so there they have none. Without totals it counts its rows and has "Add a
   total". There is no Sort and no New: what adds up has no order, and a new row wouldn't
   show. A rule colours the figure that totals the Property it asks about.
 - A chart draws a View's totals, one Group beside the other (`ViewChart`; what is in it says

@@ -193,9 +193,11 @@ function figuresSaid({
   standsOut,
   cards,
   each = [],
+  widths = [],
 }: Partial<Pick<PageFigures, "colour" | "standsOut">> & {
   cards?: boolean | undefined;
   each?: readonly NamedSaid[];
+  widths?: readonly { name: string; width: number | null }[] | undefined;
 }): Said {
   const its = named(colour);
   const out =
@@ -204,7 +206,15 @@ function figuresSaid({
       : standsOut && t("pages.look.said.standsOut", { figure: standsOut });
   const inCards =
     cards !== undefined && t(cards ? "pages.look.said.eachInCard" : "pages.look.said.noneInCard");
-  return { ...its, words: [...its.words, out || undefined, inCards, ...looksSaid(each).words] };
+  const wide = widths.map(({ name, width }) =>
+    width === null
+      ? t("pages.look.said.usualWidth", { name })
+      : t("pages.look.said.width", { name, width }),
+  );
+  return {
+    ...its,
+    words: [...its.words, out || undefined, inCards, ...looksSaid(each).words, ...wide],
+  };
 }
 /** By its name; null for one that is taken away. */
 type NamedSaid = readonly [string, Said | null];
@@ -388,7 +398,12 @@ export function askedLook(style: AskedStyle): AskedLook {
     tables: tables && tablesSaid({ ...tables, colour: tables.color }),
     figures:
       figures &&
-      figuresSaid({ ...figures, colour: figures.color, each: eachAsked(figures.each ?? {}) }),
+      figuresSaid({
+        ...figures,
+        colour: figures.color,
+        each: eachAsked(figures.each ?? {}),
+        widths: Object.entries(figures.widths ?? {}).map(([name, width]) => ({ name, width })),
+      }),
     charts: charts && { words: [charts.join(" – ")] },
     buttons: buttons && buttonsSaid(askedButtons(buttons)),
     looks: looks && looksSaid(eachAsked(looks)),

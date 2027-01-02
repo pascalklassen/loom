@@ -7,8 +7,9 @@ import { t } from "@loom/language";
 import { cn } from "@loom/ui/lib/class-names";
 import { boxStyle } from "@loom/ui/lib/page-look";
 import { StyleAround } from "../pages/page-look.tsx";
-import { use, useState } from "react";
+import { use, useState, type CSSProperties } from "react";
 import type { OpenDatabase } from "./database-query.ts";
+import { halvesOf, spansOf, widthsOfFigures } from "./figure-widths.ts";
 import { standsByNothing, type Layout, type ToDraw } from "./layout.ts";
 import { NoRows } from "./no-rows.tsx";
 import { useSetupStays } from "./only-to-read.ts";
@@ -44,9 +45,17 @@ export function ViewFigures({
   const { setup, valuesOf } = database;
   const isCountAlone = totalsIn(setup, view).length === 0;
   // A tile is a card already.
-  const inCards = use(StyleAround)?.figures?.cards === true && !isTile;
+  const look = isTile ? undefined : use(StyleAround)?.figures;
+  const inCards = look?.cards === true;
+  const widths = widthsOfFigures(
+    figures.map(figureName),
+    (name) => look?.widths?.find((its) => fold(its.name) === fold(name))?.width,
+  );
+  const [spans, halves] = [spansOf(widths ?? []), halvesOf(widths ?? [])];
   return (
-    <div className="flex flex-col items-start gap-2 pb-2">
+    <div
+      className={cn("flex flex-col items-start gap-2", !inCards && "pb-2", widths && "@container")}
+    >
       <ul
         aria-label={label}
         data-figure-cards={inCards || undefined}
@@ -55,13 +64,16 @@ export function ViewFigures({
           inCards
             ? "w-full gap-(--card-gap,0.875rem) [--figure-aside:calc(2*var(--card-room,1rem)+4px)]"
             : "-mx-2.5 w-[calc(100%+1.25rem)] gap-1",
+          // On a phone they share its room as ever.
+          widths && "@min-[28rem]:grid-cols-12",
         )}
       >
-        {figures.map((figure) => (
+        {figures.map((figure, index) => (
           <Figure
             key={figure.column}
             figure={figure}
             inCard={inCards}
+            spans={widths && { half: halves[index]!, full: spans[index]! }}
             open={(at, title) =>
               setBehind({
                 at,
@@ -94,10 +106,13 @@ export function ViewFigures({
 function Figure({
   figure,
   inCard,
+  spans,
   open,
 }: {
   figure: ShownTotal;
   inCard: boolean;
+  /** How much of the grid it takes, where its Page says how wide they are. */
+  spans: { half: number; full: number } | null;
   open: (at: HTMLElement, title: string) => void;
 }) {
   const { words, why, colour, came } = figure;
@@ -111,7 +126,15 @@ function Figure({
   const says = words || "–";
   const isWords = figure.total === "values";
   return (
-    <li className={cn("@container min-w-0", !inCard && "max-w-96")}>
+    <li
+      className={cn(
+        "@container min-w-0",
+        !inCard && !spans && "max-w-96",
+        spans &&
+          "@min-[28rem]:col-[span_var(--half)_/_span_var(--half)] @min-[40rem]:col-[span_var(--full)_/_span_var(--full)]",
+      )}
+      style={spans ? ({ "--half": spans.half, "--full": spans.full } as CSSProperties) : undefined}
+    >
       <button
         type="button"
         // While it waits there is nothing to show yet.

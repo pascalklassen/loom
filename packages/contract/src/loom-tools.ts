@@ -46,6 +46,7 @@ import {
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 import {
   figureLook,
+  figureWidth,
   pageButtons,
   pageCharts,
   pageTitleLook,
@@ -305,6 +306,12 @@ const howItLooks = z.strictObject({
         .optional()
         .describe(
           `Single figures that look their own way, by their names as the View shows them: {"Free this month": {"fill": "full"}, "Still to pay": {"color": "#b3541e", "fill": "none"}}. Those that aren't named stay; null takes one away. At most ${maxFigureLooks}.`,
+        ),
+      widths: z
+        .record(figureCalled, figureWidth.nullable())
+        .optional()
+        .describe(
+          `How wide single figures are, in twelfths of a row, 2 at least, by their names: {"Free this month": 6} beside two others makes that one half as wide as the row and the others a quarter each. Once one has a width, those without take 3. Loom fills each row, and puts fewer side by side where there is less room. null takes one away. At most ${maxFigureLooks}.`,
         ),
     })
     .nullable()

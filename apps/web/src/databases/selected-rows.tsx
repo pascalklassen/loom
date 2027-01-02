@@ -200,7 +200,10 @@ export function TickForAll({ className }: { className: string }) {
   const { most, count } = picked;
   if (most === 0) return null;
   return (
-    <span className={cn(besideRows, !picked.isOn && underPointer("names"), className)}>
+    <span
+      data-tick-beside=""
+      className={cn(besideRows, !picked.isOn && underPointer("names"), className)}
+    >
       <Checkbox
         aria-label={t("databases.selected.all", { count: most })}
         checked={count === most || (count > 0 && "indeterminate")}
@@ -238,6 +241,7 @@ export function ListTick({ row }: { row: Page }) {
   return (
     <>
       <span
+        data-tick-beside=""
         className={cn(
           besideRows,
           "absolute inset-y-0 -left-8 z-10 group-data-filled/row:-left-6 touch:hidden",

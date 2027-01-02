@@ -1,4 +1,11 @@
-import { titleColumn, type Page, type Property, type TrashEntry, type View } from "@loom/contract";
+import {
+  titleColumn,
+  type Page,
+  type PageStyle,
+  type Property,
+  type TrashEntry,
+  type View,
+} from "@loom/contract";
 import { newView } from "@loom/databases";
 import { pageFormat, viewsIn, type ViewAttrs } from "@loom/pages";
 import type { QueryClient } from "@tanstack/react-query";
@@ -941,6 +948,63 @@ export const AListInAColumn = meta.story({
     await expect(at.tick.left).toBeGreaterThan(at.lineEnd);
     await expect(at.tick.left).toBeGreaterThanOrEqual(at.dots.right);
     await expect(row.getBoundingClientRect().left - at.tick.right).toBeCloseTo(8, 0);
+  },
+});
+
+const inCards: PageStyle = {
+  cards: {
+    on: ["columns", "views"],
+    fill: "plain",
+    edge: "thin",
+    corners: 14,
+    spacing: "normal",
+  },
+};
+const besideWordsInCards = (what: Partial<View>) =>
+  planning(
+    docOf(
+      line(before),
+      wideColumns(
+        [3, 9],
+        [heading(1, "Before the frost"), line("The gate first, then what is left of the beds.")],
+        [viewOf({ shown: [state.id], ...what })],
+      ),
+    ),
+    { on: { ...plan, wide: true, style: inCards } },
+  );
+
+/** Cards are as near to each other as ever, and a tick is clear of the line between them too. */
+export const AListInACard = meta.story({
+  ...besideWordsInCards({ layout: "list" }),
+  play: async ({ canvas, userEvent }) => {
+    const title = await canvas.findByRole("link", { name: new RegExp(`^${mended}`) });
+    const row = title.closest<HTMLElement>("li")!;
+    title.focus();
+    await userEvent.keyboard(" ");
+    await expect(row).toHaveClass("picked-row");
+    const at = await besideRow(row);
+    await expect(at.right.left - at.left.right).toBeCloseTo(14, 0);
+    await expect(at.tick.left).toBeGreaterThan(at.lineEnd);
+    await expect(at.tick.left).toBeGreaterThanOrEqual(at.dots.right);
+    await expect(row.getBoundingClientRect().left).toBeGreaterThan(at.tick.right);
+  },
+});
+
+/** The same for a table. */
+export const ATableInACard = meta.story({
+  ...besideWordsInCards({}),
+  play: async ({ canvas, userEvent }) => {
+    const row = (await canvas.findByRole("rowheader", { name: mended })).closest<HTMLElement>(
+      "tr",
+    )!;
+    await userEvent.hover(row);
+    await userEvent.click(await canvas.findByRole("checkbox", { name: `Select ${mended}` }));
+    await expect(row).toHaveClass("picked-row");
+    const at = await besideRow(row);
+    await expect(at.right.left - at.left.right).toBeCloseTo(14, 0);
+    await expect(at.tick.left).toBeGreaterThan(at.lineEnd);
+    await expect(at.tick.left).toBeGreaterThanOrEqual(at.dots.right);
+    await expect(row.getBoundingClientRect().left).toBeGreaterThan(at.tick.right);
   },
 });
 

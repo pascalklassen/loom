@@ -20,6 +20,7 @@ import {
   Code,
   Columns2,
   Columns3,
+  Columns4,
   FileText,
   Globe,
   Heading1,
@@ -79,6 +80,7 @@ type KindId =
   | "page"
   | "columns-2"
   | "columns-3"
+  | "columns-4"
   | "tabs"
   | "synced"
   | "card"
@@ -330,6 +332,11 @@ const ownKinds: readonly OwnKind[] = [
     id: "columns-3",
     sign: Columns3,
     put: newColumns(3),
+  },
+  {
+    id: "columns-4",
+    sign: Columns4,
+    put: newColumns(4),
   },
   {
     id: "synced",

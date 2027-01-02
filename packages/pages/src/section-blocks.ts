@@ -28,7 +28,7 @@ const styled = "styled";
 const synced = "synced";
 
 /** As many columns as have room for words beside each other. */
-export const mostColumns = 3;
+export const mostColumns = 4;
 
 const Fold = Node.create({
   name: "fold",

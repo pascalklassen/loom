@@ -13,6 +13,7 @@ import {
   type Loaded,
 } from "../../.storybook/page-story.ts";
 import preview from "../../.storybook/preview.tsx";
+import { settled } from "../../.storybook/settled.ts";
 import {
   bullets,
   callout,
@@ -123,6 +124,9 @@ export const FromAWebsiteOnAPhone = meta.story({
     await paste(canvas, { "text/html": article });
     await within(await textOf(canvas)).findByRole("heading", { name: "Growing beans" });
     const main = canvas.getByRole("main");
+    // How far it has scrolled by now goes by what came first, the text or the keyboard's row.
+    await settled();
+    main.scrollTop = 0;
     await expect(main.scrollWidth).toBe(main.clientWidth);
   },
 });

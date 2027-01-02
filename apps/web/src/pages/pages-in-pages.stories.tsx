@@ -159,6 +159,9 @@ export const DraggingOntoOne = meta.story({
     pointer("pointermove", code, onRow(code, 0.5));
     await waitFor(() => expect(row).not.toHaveAttribute("data-drop-into"));
     pointer("pointermove", row, onRow(row, 0.5));
+    // Near its lower edge the sidebar scrolled, by as much as there was time for.
+    canvas.getByRole("list", { name: "Projects" }).parentElement!.scrollTop = 0;
+    pointer("pointermove", row, onRow(row, 0.5));
     await waitFor(() => expect(row).toHaveAttribute("data-drop-into"));
   },
 });

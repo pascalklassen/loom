@@ -54,6 +54,8 @@ export async function wroteAsHtmlToo(
     const as = async (type: string) => (await item!.getType(type)).text();
     const html = item!.types.includes("text/html") ? await as("text/html") : null;
     await write(await as("text/plain"), html);
+    // Not at once, like the browser: Sonner would show "Copying…" after "Link copied".
+    await new Promise((done) => setTimeout(done, 20));
   };
   const { clipboard } = navigator;
   Object.defineProperty(navigator, "clipboard", {

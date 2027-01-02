@@ -287,6 +287,54 @@ test("Claude designs a look in full, the title and single words, and takes value
   });
 });
 
+test("Claude designs the charts, the buttons and the tables of a Page, and takes that away", async () => {
+  const chat = await AgentChat.start(loom, projectId);
+  const style = {
+    tables: { color: "#0f4a3c", fill: "full", rows: "none", stripes: true, databases: true },
+    charts: ["#0f4a3c", "#e0a030"],
+    buttons: { kind: "outlined", corners: 16 },
+    looks: { Hero: { fill: "full", charts: ["#ffd9a8"], buttons: { color: "#ffd9a8" } } },
+  };
+  const made = await chat.calls("create", { pages: [{ title: "Numbers", style }] });
+  expect(made).toMatchObject({ isError: false });
+  const pageId = made.pages![0]!.id;
+  const tables = { colour: "#0f4a3c", fill: "full", line: "none" };
+  const hero = { name: "Hero", ...plainLook, fill: "full" };
+  expect(await styleOf(pageId)).toEqual({
+    tables: { ...tables, rows: "none", stripes: true, databases: true },
+    charts: { colours: style.charts },
+    buttons: { colour: "main", kind: "outlined", corners: 16 },
+    looks: [
+      {
+        ...hero,
+        charts: { colours: ["#ffd9a8"] },
+        buttons: { colour: "#ffd9a8", kind: "solid" },
+      },
+    ],
+  });
+  const { text: read } = await chat.calls("read", { page: pageId });
+  expect(read).toContain('"charts":["#0f4a3c","#e0a030"]');
+  expect(read).toContain('"buttons":{"color":"main","kind":"outlined","corners":16}');
+  await chat.calls("edit", {
+    edits: [
+      {
+        page: pageId,
+        style: {
+          tables: { rows: null, stripes: false, databases: false },
+          charts: null,
+          buttons: { corners: null },
+          looks: { Hero: { charts: null, buttons: null } },
+        },
+      },
+    ],
+  });
+  expect(await styleOf(pageId)).toEqual({
+    tables,
+    buttons: { colour: "main", kind: "outlined" },
+    looks: [hero],
+  });
+});
+
 test("a tint needs a color, and a look is told before an unread Page gets another", async () => {
   const { id } = await newPage("Unread");
   const chat = await AgentChat.start(loom, projectId);

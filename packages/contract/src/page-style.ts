@@ -102,6 +102,21 @@ export const pageCards = z.object({
 });
 export type PageCards = z.infer<typeof pageCards>;
 
+/** The colours of a chart, for its bars, lines and parts in their order. Further ones are the Theme's. */
+export const pageCharts = z.object({ colours: z.array(styleColour).min(1).max(4) });
+export type PageCharts = z.infer<typeof pageCharts>;
+
+/** The buttons that stand among its words: New over the rows of a Database, and those the person put there. */
+export const pageButtons = z.object({
+  /** The main colour where it stands, a grey of the Theme's, or one of its own. */
+  colour: z.union([z.enum(["main", "quiet"]), styleColour]),
+  /** All of its colour, a paler one, a line around it, or its words alone. */
+  kind: z.enum(["solid", "soft", "outlined", "plain"]),
+  /** Left out, those of the Theme's. */
+  corners: styleCorners.optional(),
+});
+export type PageButtons = z.infer<typeof pageButtons>;
+
 /** How much of its colour a box is filled with: “full” is all of it, with words that read well on that. */
 export const boxFill = z.enum(["none", "soft", "strong", "full"]);
 
@@ -134,6 +149,9 @@ export const boxLook = z.object({
   size: wordSize.optional(),
   weight: wordWeight.optional(),
   align: wordAlign.optional(),
+  /** Of what stands in it. Left out, those of the Page. */
+  charts: pageCharts.optional(),
+  buttons: pageButtons.optional(),
 });
 export type BoxLook = z.infer<typeof boxLook>;
 
@@ -160,12 +178,18 @@ export const pageDividers = z.object({
 });
 export type PageDividers = z.infer<typeof pageDividers>;
 
-/** The first row of a table, where it has headings. */
+/** A table in the text, and that of a View: the first row, where it has headings, and the rows. */
 export const pageTables = z.object({
   colour: z.union([z.enum(["theme", "main"]), styleColour]),
   fill: boxFill,
   /** Under it. */
   line: z.enum(["none", "thin", "strong"]),
+  /** Between the rows. Left out, as the Theme has them. */
+  rows: z.enum(["none", "thin", "strong"]).optional(),
+  /** Whether every other row has a fill. */
+  stripes: z.literal(true).optional(),
+  /** Whether the tables of Databases look so too, and not just those of the text. */
+  databases: z.literal(true).optional(),
 });
 export type PageTables = z.infer<typeof pageTables>;
 
@@ -209,6 +233,8 @@ const parts = {
   dividers: pageDividers,
   tables: pageTables,
   figures: pageFigures,
+  charts: pageCharts,
+  buttons: pageButtons,
   looks: pageLooks,
 };
 
@@ -228,6 +254,8 @@ export const wordedParts = [
   "dividers",
   "tables",
   "figures",
+  "charts",
+  "buttons",
   "looks",
 ] as const;
 export type WordedPart = (typeof wordedParts)[number];
@@ -244,6 +272,8 @@ export const stylePart = z.discriminatedUnion("part", [
   z.object({ part: z.literal("dividers"), to: pageDividers.nullable() }),
   z.object({ part: z.literal("tables"), to: pageTables.nullable() }),
   z.object({ part: z.literal("figures"), to: pageFigures.nullable() }),
+  z.object({ part: z.literal("charts"), to: pageCharts.nullable() }),
+  z.object({ part: z.literal("buttons"), to: pageButtons.nullable() }),
   z.object({ part: z.literal("looks"), to: pageLooks.nullable() }),
 ]);
 export type StylePart = z.infer<typeof stylePart>;
@@ -270,6 +300,8 @@ export const styleEdit = z.discriminatedUnion("part", [
   beforeAndAfter("dividers", pageDividers),
   beforeAndAfter("tables", pageTables),
   beforeAndAfter("figures", pageFigures),
+  beforeAndAfter("charts", pageCharts),
+  beforeAndAfter("buttons", pageButtons),
   beforeAndAfter("looks", pageLooks),
 ]);
 export type StyleEdit = z.infer<typeof styleEdit>;
@@ -284,8 +316,9 @@ export const plainParts = {
   dividers: { colour: "theme", line: "thin" },
   tables: { colour: "main", fill: "soft", line: "none" },
   figures: { colour: "theme", standsOut: null },
+  buttons: { colour: "main", kind: "solid" },
 } as const satisfies {
-  [Part in Exclude<StylePartName, "cover" | "colour" | "looks">]: PageStyle[Part];
+  [Part in Exclude<StylePartName, "cover" | "colour" | "charts" | "looks">]: PageStyle[Part];
 };
 /** What a figure has of a look of its own that isn't said: it is there to be seen. */
 export const plainFigureLook: FigureLook = {

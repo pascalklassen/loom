@@ -46,6 +46,8 @@ import {
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 import {
   figureLook,
+  pageButtons,
+  pageCharts,
   pageTitleLook,
   maxFigureLooks,
   figureCalled,
@@ -132,6 +134,26 @@ const boxFilled = boxFill
     "How much of that color lies behind it: “full” is all of it, a solid tile whose words Loom sets in white or in black, whichever reads well. “soft” by default.",
   );
 const ofItsOwn = "Null for as it is around it.";
+const chartColors = pageCharts.shape.colours
+  .nullable()
+  .optional()
+  .describe(
+    "The colors of charts, in the order of their bars, lines or parts. Pick ones that are easy to tell apart. Null for the Theme's.",
+  );
+const ofButtons = z
+  .strictObject({
+    color: pageButtons.shape.colour
+      .optional()
+      .describe("“main” for the main color of where it stands, “quiet”, or a color."),
+    kind: pageButtons.shape.kind
+      .optional()
+      .describe("All of that color, a pale one, a line around it, or its words alone."),
+    corners: pageButtons.shape.corners
+      .nullable()
+      .describe("How round they are, in pixels, 28 at most; null for the Theme's."),
+  })
+  .nullable()
+  .optional();
 /** How a look is given: what is left out stays as it was, and is as it is around it for a new one. */
 const aBox = z.strictObject({
   color: boxColour,
@@ -171,6 +193,8 @@ const aBox = z.strictObject({
     ),
   weight: boxLook.shape.weight.nullable().describe(ofItsOwn),
   align: boxLook.shape.align.nullable().describe(ofItsOwn),
+  charts: chartColors,
+  buttons: ofButtons.describe("The buttons in it; null for those of the Page."),
 });
 const aFigure = z.strictObject({
   color: boxColour,
@@ -247,13 +271,23 @@ const howItLooks = z.strictObject({
     .optional(),
   tables: z
     .strictObject({
-      color: pageTables.shape.colour.optional().describe("Of the names, the fill and the line."),
+      color: pageTables.shape.colour
+        .optional()
+        .describe("Of the names over the columns, their fill and their line."),
       fill: boxFill.optional(),
-      line: pageTables.shape.line.optional().describe("The line under them."),
+      line: pageTables.shape.line.optional().describe("The line under the names."),
+      rows: pageTables.shape.rows.nullable().describe("The lines between rows."),
+      stripes: z.boolean().optional().describe("Whether every other row has a fill."),
+      databases: z
+        .boolean()
+        .optional()
+        .describe(
+          "Whether the tables of Databases look so too, and not just those written in the text; false by default. A row that a rule of its View colors keeps that color.",
+        ),
     })
     .nullable()
     .optional()
-    .describe("The names over the columns of the tables in its text, not of Databases."),
+    .describe("The tables in its text: the names over their columns, and their rows."),
   figures: z
     .strictObject({
       color: pageFigures.shape.colour.optional().describe("Of the numbers."),
@@ -276,6 +310,10 @@ const howItLooks = z.strictObject({
     .nullable()
     .optional()
     .describe("The Views in its text that are figures."),
+  charts: chartColors,
+  buttons: ofButtons.describe(
+    "The buttons among its words: “New” over the rows of a Database, and those that were put there; null for the Theme's.",
+  ),
   looks: z
     .record(lookName, aBox.nullable())
     .nullable()

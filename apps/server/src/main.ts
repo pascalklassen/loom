@@ -34,7 +34,6 @@ import { SettableClock } from "./clock.ts";
 import { buildAt } from "./crashes/build.ts";
 import { defaultDataDir } from "./data-dir.ts";
 import { InterruptPolicy } from "./interrupt.ts";
-import { githubToken } from "./git/github-token.ts";
 import { adoptLoginShellPath } from "./login-shell.ts";
 import { takenByHost } from "./blocks/pictures.ts";
 import { startLoomServer } from "./server.ts";
@@ -158,9 +157,6 @@ const onHostMessage = (data: unknown) => {
     send({ type: "login-code", requestId: message.data.requestId, code });
   } else if (message.data.type === "busy") {
     send({ type: "busy", requestId: message.data.requestId, reason: server.busy() });
-  } else if (message.data.type === "github-token") {
-    const { requestId } = message.data;
-    void githubToken().then((token) => send({ type: "github-token", requestId, token }));
   } else if (message.data.type === "reminder-seen") {
     server.reminderSeen(message.data.id);
   } else if (message.data.type === "clock" && testClock) {

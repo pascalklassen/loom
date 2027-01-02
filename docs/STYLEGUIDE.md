@@ -1452,7 +1452,8 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   Esc leaves it as it was, and drops a new one. The way back to the types makes nothing,
   and the line waits there.
 - What a Formula gives looks like any value of that kind, but can only be read; a tick is
-  "Yes" or "No". A press opens its line with that row. Where it can't be worked out,
+  "Yes" or "No". A text that is the name of a value of a Choice, a Status or Tags it reads is
+  that value's tag, in its color (`optionGiven`). A press opens its line with that row. Where it can't be worked out,
   Excel's code stands in secondary text, `#DIV/0!`, with the sentence in its tooltip and,
   after a press, under the line. A list on a narrow screen leaves it out.
 - A Formula that doesn't work any more has a sign at its name (`BrokenSign`, in the

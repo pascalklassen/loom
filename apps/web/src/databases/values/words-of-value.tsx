@@ -5,6 +5,7 @@ import type { Day, Property, StoredValue } from "@loom/contract";
 import {
   filesHeld,
   heldValue,
+  optionGiven,
   optionOf,
   shownType,
   valueInWords,
@@ -31,9 +32,12 @@ export function WordsOfValue({
 }) {
   const titleOf = usePageNames();
   const from = useSaidFrom(today);
-  const isPicked = property.options !== undefined;
-  // One of a Choice or a Status, a list of Tags.
-  const picked = isPicked ? [heldValue(property, value)].flat() : [];
+  const given = failure ? undefined : optionGiven(property, value);
+  const isPicked = property.options !== undefined || given !== undefined;
+  // One of a Choice or a Status, a list of Tags, or the one that a Formula names.
+  const picked = given
+    ? [given]
+    : [heldValue(property, value)].flat().flatMap((id) => optionOf(property, id) ?? []);
   const bar = failure ? null : barBeside(property, value);
   const shown = shownType(property);
   const words = failure?.error ?? valueInWords(property, value, { today: from, titleOf });
@@ -46,10 +50,7 @@ export function WordsOfValue({
       )}
     >
       {isPicked ? (
-        picked.flatMap((id) => {
-          const option = optionOf(property, id);
-          return option ? [<OptionTag key={option.id} option={option} />] : [];
-        })
+        picked.map((option) => <OptionTag key={option.id} option={option} />)
       ) : shown === "files" ? (
         <HeldFiles files={filesHeld(value)} named />
       ) : (

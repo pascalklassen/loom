@@ -3,9 +3,10 @@
 // and why on pointing and in what the press shows. While what it reads is still on its
 // way there is "…", and never a number that would be wrong.
 
-import { shownType, valueInWords } from "@loom/databases";
+import { optionGiven, shownType, valueInWords } from "@loom/databases";
 import { usePageNames } from "../../pages/linked.ts";
 import { barBeside } from "../row-bars.tsx";
+import { OptionTag } from "./option-tag.tsx";
 import type { ValueProps } from "./row-value.tsx";
 import { ValueButton } from "./value-button.tsx";
 
@@ -20,6 +21,7 @@ export function FormulaValue({
   setUp,
 }: ValueProps) {
   const titleOf = usePageNames();
+  const option = failure ? undefined : optionGiven(property, value);
   return (
     <ValueButton
       label={label}
@@ -38,10 +40,12 @@ export function FormulaValue({
       aria-haspopup="dialog"
       onClick={(event) => setUp?.(event.currentTarget)}
     >
-      {failure && (
+      {failure ? (
         <span className="min-w-0 wrap-anywhere text-muted-foreground in-[td]:truncate">
           {failure.error}
         </span>
+      ) : (
+        option && <OptionTag option={option} />
       )}
     </ValueButton>
   );

@@ -64,7 +64,7 @@ export interface LoomToolsOptions {
   known: KnownPages;
   texts: AttachmentTexts;
   attachments: Attachments;
-  photos: Photos | undefined;
+  photos: (Pick<Photos, "search" | "small" | "take"> & Partial<Pick<Photos, "into">>) | undefined;
   /** The Pages that hold an Attachment now. */
   holding: (attachmentId: string) => readonly string[];
   /** Where an open Workspace's Worktree is; throws when there is none. */
@@ -266,8 +266,8 @@ function onCopy(sessionId: string, options: LoomToolsOptions): TryOutOptions["on
         ...options,
         ...has,
         known: trial.known,
-        // What a copy tries out keeps nothing, so nothing is fetched for it.
-        photos: undefined,
+        // One that is taken there goes with the copy; take_over takes it again.
+        photos: options.photos?.into?.(trial.has.attachments),
         reminders: { ...options.reminders, coming },
         // What is done to a copy is no change of the turn, and no news to anyone.
         hasRead: () => {},

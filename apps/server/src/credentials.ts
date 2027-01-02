@@ -3,7 +3,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { signInLinkTtlMs } from "@loom/contract";
 import type { Devices } from "./devices/devices.ts";
-import type { Caller } from "./router.ts";
+import type { Caller, Copied } from "./router.ts";
 
 /** "Open in browser" codes: the desktop opens the link at once. */
 const browserCodeTtlMs = 60_000;
@@ -17,6 +17,8 @@ export class Credentials {
    */
   readonly secret: string;
   readonly #codes = new Map<string, { expires: number; kind: CodeKind }>();
+  /** What the windows read in which pictures are taken, by their keys. */
+  readonly #forPictures = new Map<string, NonNullable<Caller["forPictures"]>>();
   readonly #now: () => number;
   readonly #devices: Devices | null;
 
@@ -60,8 +62,17 @@ export class Credentials {
     const cookie = this.cookieValue(headers.cookie, port);
     if (cookie === undefined) return null;
     if (this.#isSecret(cookie)) return { kind: "person" };
+    const forPictures = this.#forPictures.get(cookie);
+    if (forPictures) return { kind: "person", forPictures };
     const device = this.#devices?.authenticate(cookie, from);
     return device ? { kind: "person", deviceId: device.id } : null;
+  }
+
+  /** A key for windows that take pictures, of the person's Pages or of a copy's, until `end`. */
+  issuePictureKey(copy: Copied | null): { key: string; end: () => void } {
+    const key = randomBytes(32).toString("base64url");
+    this.#forPictures.set(key, { copy });
+    return { key, end: () => void this.#forPictures.delete(key) };
   }
 
   /** A 128-bit code that signs a browser in once, within 60 s ("Open in browser"). */

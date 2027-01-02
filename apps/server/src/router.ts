@@ -63,6 +63,17 @@ export interface Caller {
   kind: CallerKind;
   /** The Device a browser signed in as; absent for the desktop window and the CLI. */
   deviceId?: string;
+  /** A window in which pictures are taken: it reads, and changes nothing. */
+  forPictures?: {
+    /** In the place of the person's own Pages, those of a copy. */
+    copy: Copied | null;
+  };
+}
+
+/** What a window gets of a Loom that runs over a copy of the database (trials/trials.ts). */
+export interface Copied {
+  router: Router<Contract, RpcContext>;
+  attachments: Attachments;
 }
 
 export interface RpcContext {
@@ -122,8 +133,12 @@ export interface RouterDeps {
 const base = implement(contract)
   .$context<RpcContext>()
   .use(async ({ context, procedure, next }) => {
-    if (!callerAllowed(procedure["~orpc"].meta, context.caller.kind)) {
+    const { meta } = procedure["~orpc"];
+    if (!callerAllowed(meta, context.caller.kind)) {
       throw new ORPCError("FORBIDDEN", { message: `Not callable by ${context.caller.kind}` });
+    }
+    if (context.caller.forPictures && meta.permission !== "read") {
+      throw new ORPCError("FORBIDDEN", { message: "Nothing is changed for a picture" });
     }
     try {
       return await next();

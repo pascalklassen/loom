@@ -1,11 +1,14 @@
 // Pictures of a Custom block, or of any other Page, for the agent that wrote it to look at: the
 // web app's pages for that (apps/web/src/blocks/block-picture.tsx and
 // apps/web/src/pages/picture-main.tsx) in windows that are never shown. They draw with what the
-// person sees it drawn with, a block in the same locked frame.
+// person sees it drawn with, a block in the same locked frame. They aren't signed in as the
+// person: the key they get reads the person's Loom or a chat's test copy, and changes nothing.
 
 import type { Drawn, DrawnView, ServerToHost } from "@loom/contract";
-import { BrowserWindow } from "electron";
-import { keepInLoom } from "./loom-page.ts";
+import { randomUUID } from "node:crypto";
+import { BrowserWindow, session, type Session } from "electron";
+import { spoken } from "@loom/language";
+import { keepInLoom, keepPermissions } from "./loom-page.ts";
 
 export type ToDraw = Extract<ServerToHost, { type: "draw" }>["what"];
 
@@ -35,20 +38,37 @@ interface Says {
 
 export async function picturesOf(
   asked: { pageId: string; what: ToDraw },
-  origin: () => string,
+  { origin, signIn }: { origin: () => string; signIn: (windows: Session) => Promise<void> },
 ): Promise<Drawn> {
-  const drawn = await Promise.all(views.map((each) => pictureOf(asked, each, origin)));
-  return {
-    pictures: drawn.flatMap(({ picture }) => (picture ? [picture] : [])),
-    troubles: [...new Set(drawn.flatMap(({ troubles }) => troubles))],
-    parts: Math.max(...drawn.map(({ parts }) => parts)),
-  };
+  const own = idle.pop() ?? emptySession(origin);
+  try {
+    await signIn(own);
+    const drawn = await Promise.all(views.map((each) => pictureOf(asked, each, { origin, own })));
+    return {
+      pictures: drawn.flatMap(({ picture }) => (picture ? [picture] : [])),
+      troubles: [...new Set(drawn.flatMap(({ troubles }) => troubles))],
+      parts: Math.max(...drawn.map(({ parts }) => parts)),
+    };
+  } finally {
+    await own.clearStorageData();
+    idle.push(own);
+  }
+}
+
+/** Sessions no windows use now. Electron keeps each for as long as it runs, so they are used again. */
+const idle: Session[] = [];
+
+/** One in memory alone, apart from the person's windows and from pictures taken at the same time. */
+function emptySession(origin: () => string): Session {
+  const made = session.fromPartition(`pictures-${randomUUID()}`);
+  keepPermissions(made, origin);
+  return made;
 }
 
 async function pictureOf(
   { pageId, what }: { pageId: string; what: ToDraw },
   { view, side }: (typeof views)[number],
-  origin: () => string,
+  { origin, own }: { origin: () => string; own: Session },
 ) {
   const { tallest, ...wide } = sizes[what.kind];
   const width = view === "narrow" ? narrow : wide.width;
@@ -59,14 +79,22 @@ async function pictureOf(
     width,
     height: 600,
     // Drawn into memory, so that it paints without ever being on a screen.
-    webPreferences: { contextIsolation: true, sandbox: true, offscreen: true },
+    webPreferences: {
+      session: own,
+      contextIsolation: true,
+      sandbox: true,
+      offscreen: true,
+      // Each new session would fetch the words for it.
+      spellcheck: false,
+    },
   });
   const tooLate = setTimeout(() => window.destroy(), longestMs);
   try {
     // What is only looked at opens nothing.
     keepInLoom(window, origin, () => {});
     const page = window.webContents;
-    await window.loadURL(`${origin()}/${what.kind}-picture.html?page=${pageId}&side=${side}`);
+    const shows = new URLSearchParams({ page: pageId, side, language: spoken() });
+    await window.loadURL(`${origin()}/${what.kind}-picture.html?${shows}`);
     const draw =
       what.kind === "block"
         ? `drawBlock(${what.rows})`

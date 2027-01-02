@@ -25,7 +25,7 @@ export const lookFirst = ({ pictures }: Pick<SessionTools, "pictures">): string 
 export async function lookAtPage(page: Page, tools: Tools, part: number): Promise<ToolAnswer> {
   if (!tools.pictures) {
     throw new ToolRefusal(
-      "Pictures of a Page can only be taken where Loom runs as the desktop app, and never of a copy. Tell the person that you haven't seen how it looks.",
+      "Pictures of a Page can only be taken where Loom runs as the desktop app. Tell the person that you haven't seen how it looks.",
     );
   }
   const mayDraw = seenWhole(tools);

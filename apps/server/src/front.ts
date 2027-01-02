@@ -24,7 +24,7 @@ import { deviceNameFrom } from "./devices/device-name.ts";
 import type { Devices } from "./devices/devices.ts";
 import { guards, type GuardEnv } from "./guards.ts";
 import { forThePerson } from "./settings/for-the-person.ts";
-import type { RpcContext } from "./router.ts";
+import type { Caller, Copied, RpcContext } from "./router.ts";
 import {
   installFiles,
   loginPage,
@@ -76,8 +76,18 @@ const answersMs = 1_000;
 
 export async function openFront(options: FrontOptions): Promise<Front> {
   const { credentials, devices, publicOrigins } = options;
-  const httpRpc = new FetchRpcHandler(options.router);
-  const wsRpc = new WsRpcHandler(options.router);
+  const handlersOf = (router: FrontOptions["router"]) => ({
+    http: new FetchRpcHandler(router),
+    ws: new WsRpcHandler(router),
+  });
+  const own = handlersOf(options.router);
+  const ofCopies = new WeakMap<Copied, typeof own>();
+  const rpcFor = ({ forPictures }: Caller): typeof own => {
+    if (!forPictures?.copy) return own;
+    const handlers = ofCopies.get(forPictures.copy) ?? handlersOf(forPictures.copy.router);
+    ofCopies.set(forPictures.copy, handlers);
+    return handlers;
+  };
   let port = 0;
 
   const app = new Hono<GuardEnv>();
@@ -134,7 +144,10 @@ export async function openFront(options: FrontOptions): Promise<Front> {
 
   app.all("/rpc/*", async (c) => {
     const context: RpcContext = { caller: c.get("caller")!, db: options.db };
-    const { matched, response } = await httpRpc.handle(c.req.raw, { prefix: "/rpc", context });
+    const { matched, response } = await rpcFor(context.caller).http.handle(c.req.raw, {
+      prefix: "/rpc",
+      context,
+    });
     return matched ? response : c.notFound();
   });
 
@@ -162,7 +175,7 @@ export async function openFront(options: FrontOptions): Promise<Front> {
             deviceSockets.set(id, sockets.add(socket));
             socket.once("close", () => sockets.delete(socket));
           }
-          void wsRpc.upgrade(socket, { context });
+          void rpcFor(caller).ws.upgrade(socket, { context });
         },
       };
     }),

@@ -78,7 +78,7 @@ export interface LoomToolsOptions {
   today: () => Day;
   /** Where an agent tries something out; none on the copy itself. */
   trials?: Pick<Trials, "use">;
-  /** Takes pictures of a Page; absent where there is no window for it, as on the copy. */
+  /** Takes pictures of a Page; absent where there is no window for it. */
   pictures?: Pictures | undefined;
   /** Names the turn a Session is in. */
   turn: (sessionId: string) => string;
@@ -259,8 +259,6 @@ function onCopy(sessionId: string, options: LoomToolsOptions): TryOutOptions["on
         known: trial.known,
         // What a copy tries out keeps nothing, so nothing is fetched for it.
         photos: undefined,
-        // The window shows the Pages themselves, not the copy.
-        pictures: undefined,
         reminders: { ...options.reminders, coming },
         // What is done to a copy is no change of the turn, and no news to anyone.
         hasRead: () => {},

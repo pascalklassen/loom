@@ -13,7 +13,8 @@ import {
   type PageLetters,
   type PageStyle,
   type PageTables,
-  type SolidBoxLook,
+  type PageTitleLook,
+  type BoxLook,
   type StylePart,
   type WordedPart,
 } from "@loom/contract";
@@ -31,7 +32,10 @@ const Colour = ({ is }: { is: string }) => (
   </span>
 );
 
-type Said = { colour?: string | undefined; words: (string | undefined | false)[] };
+/** What is given of it, where null takes one away. */
+type Asked<Part> = { [Key in keyof Part]?: Part[Key] | null | undefined };
+
+type Said = { colour?: string | undefined; words: (string | undefined | null | false)[] };
 
 const colourSaid = ({ main, tint }: Partial<PageColour>): Said => ({
   colour: main,
@@ -40,26 +44,38 @@ const colourSaid = ({ main, tint }: Partial<PageColour>): Said => ({
 const lettersSaid = ({ font, size }: Partial<PageLetters>): Said => ({
   words: [font && t(`pages.look.said.font.${font}`), size && t(`pages.look.said.size.${size}`)],
 });
-function headingsSaid({ colour, size, weight, mark }: Partial<PageHeadings>): Said {
+/** How words are set. What is taken away is as around them, which needs no word. */
+const setSaid = ({ font, size, weight, align }: Asked<BoxLook>): Said["words"] => [
+  font ? t(`pages.look.said.font.${font}`) : undefined,
+  size ? t(`pages.look.said.size.${size}`) : undefined,
+  weight ? t(`pages.look.said.weight.${weight}`) : undefined,
+  align ? t(`pages.look.said.align.${align}`) : undefined,
+];
+function titleSaid({ colour, ...others }: Asked<PageTitleLook>): Said {
   const isOwn = colour?.startsWith("#");
   const named = colour as "theme" | "main" | "quiet" | undefined;
   return {
-    colour: isOwn ? colour : undefined,
-    words: [
-      !isOwn && named && t(`pages.look.said.headingColor.${named}`),
-      size && t(`pages.look.said.size.${size}`),
-      weight && t(`pages.look.said.weight.${weight}`),
-      mark && t(`pages.look.said.mark.${mark}`),
-    ],
+    colour: isOwn ? colour! : undefined,
+    words: [!isOwn && named && t(`pages.look.said.headingColor.${named}`), ...setSaid(others)],
   };
 }
-const cardsSaid = ({ on, fill, edge, corners, spacing }: Partial<PageCards>): Said => ({
+function headingsSaid({ mark, ...others }: Asked<PageHeadings>): Said {
+  const { colour, words } = titleSaid(others);
+  return {
+    colour,
+    words: [...words, mark && t(`pages.look.said.mark.${mark}`)],
+  };
+}
+const cornersSaid = (corners: number | null | undefined) =>
+  corners == null ? undefined : t("pages.look.said.corners", { pixels: String(corners) });
+const cardsSaid = ({ on, fill, edge, corners, spacing, shadow }: Asked<PageCards>): Said => ({
   words: [
     ...(on ?? []).map((each) => t(`pages.look.said.on.${each}`)),
     fill && t(`pages.look.said.fill.${fill}`),
     edge && t(`pages.look.said.edge.${edge}`),
-    corners !== undefined && t("pages.look.said.corners", { pixels: String(corners) }),
+    cornersSaid(corners),
     spacing && t(`pages.look.said.spacing.${spacing}`),
+    shadow && t(`pages.look.said.shadow.${shadow}`),
   ],
 });
 
@@ -70,19 +86,34 @@ const named = (colour: string | undefined): Said => {
   if (colour === "quiet") return { words: [t("pages.look.said.gray")] };
   return { words: [t(`pages.look.said.headingColor.${colour as "theme" | "main"}`)] };
 };
-function boxSaid({ colour, fill, edge, words }: Partial<SolidBoxLook>): Said {
-  const its = named(colour);
+function boxSaid({
+  colour,
+  fill,
+  gradient,
+  edge,
+  words,
+  corners,
+  shadow,
+  spacing,
+  ...others
+}: Asked<BoxLook>): Said {
+  const its = named(colour ?? undefined);
   return {
     ...its,
     words: [
       ...its.words,
-      fill && t(`pages.look.said.boxFill.${fill}`),
+      gradient && t("pages.look.said.gradient", { colors: gradient.colours.join(" – ") }),
+      !gradient && fill && t(`pages.look.said.boxFill.${fill}`),
       edge && edge !== "none"
         ? edge === "side"
           ? t("pages.look.said.side")
           : t(`pages.look.said.edge.${edge}`)
         : undefined,
       words === "coloured" && t("pages.look.said.words"),
+      cornersSaid(corners),
+      shadow && t(`pages.look.said.shadow.${shadow}`),
+      spacing && t(`pages.look.said.spacing.${spacing}`),
+      ...setSaid(others),
     ],
   };
 }
@@ -126,7 +157,7 @@ const looksSaid = (looks: readonly NamedSaid[]): Said => ({
   }),
 });
 
-const boxNamed = ({ name, ...look }: SolidBoxLook & { name: string }): NamedSaid => [
+const boxNamed = ({ name, ...look }: BoxLook & { name: string }): NamedSaid => [
   name,
   boxSaid(look),
 ];
@@ -148,6 +179,8 @@ function saidOf({ part, to }: StylePart): Said | null {
       return colourSaid(to);
     case "letters":
       return lettersSaid(unlessPlain(to));
+    case "title":
+      return titleSaid(unlessPlain(to));
     case "headings":
       return headingsSaid(unlessPlain(to));
     case "cards":
@@ -229,11 +262,13 @@ export function ChangedLooks({ was, is }: Record<"was" | "is", PageStyle | undef
 type AskedStyle = NonNullable<LoomToolInput<"edit">["edits"][number]["style"]>;
 
 type AskedFigures = NonNullable<AskedStyle["figures"]>;
-type AskedBox = NonNullable<NonNullable<AskedFigures["each"]>[string]>;
+type AskedBox = NonNullable<AskedStyle["callouts"]>;
+type AskedFigure = NonNullable<NonNullable<AskedFigures["each"]>[string]>;
 /** All that is asked of a box: what is as the Theme has it too, since it may be another now. */
-function askedBox({ color, words, edge, ...others }: AskedBox): Said {
+function askedBox({ color, words, edge, gradient, angle, ...others }: AskedBox): Said {
   const { words: said, ...its } = boxSaid({
     ...others,
+    gradient: gradient && { colours: gradient, angle: angle ?? 135 },
     edge,
     colour: color,
     words: words === "colored" ? "coloured" : words,
@@ -247,7 +282,7 @@ function askedBox({ color, words, edge, ...others }: AskedBox): Said {
     ],
   };
 }
-const eachAsked = (looks: Record<string, AskedBox | null>): NamedSaid[] =>
+const eachAsked = (looks: Record<string, AskedBox | AskedFigure | null>): NamedSaid[] =>
   Object.entries(looks).map(([name, look]) => [name, look && askedBox(look)]);
 
 function askedColour({ color, tint }: Pick<AskedStyle, "color" | "tint">): Said | null {
@@ -261,11 +296,12 @@ export type AskedLook = readonly { part: WordedPart; said: Said | null }[];
 
 /** What Claude asks to set, as it gives it: only that is said. */
 export function askedLook(style: AskedStyle): AskedLook {
-  const { color, tint, font, textSize, headings, cards } = style;
+  const { color, tint, font, textSize, title, headings, cards } = style;
   const { callouts, dividers, tables, figures, looks } = style;
   const asked: Record<WordedPart, Said | null | undefined> = {
     colour: color === undefined && tint === undefined ? undefined : askedColour({ color, tint }),
     letters: font || textSize ? lettersSaid({ font, size: textSize }) : undefined,
+    title: title && titleSaid({ ...title, colour: title.color }),
     headings: headings && headingsSaid({ ...headings, colour: headings.color }),
     cards: cards && cardsSaid(cards),
     callouts: callouts && askedBox(callouts),

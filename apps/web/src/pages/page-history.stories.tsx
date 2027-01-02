@@ -576,7 +576,20 @@ const looksSince: SampleVersion[] = [
       title: titled.now,
       doc: first,
       style: {
-        looks: [{ ...warning, edge: "none" }, aside],
+        title: { colour: "#b3541e", size: "huge", weight: "heavy", align: "center" },
+        looks: [
+          { ...warning, edge: "none" },
+          aside,
+          {
+            ...warning,
+            name: "Hero",
+            edge: "none",
+            gradient: { colours: ["#0f4a3c", "#2f7f79"], angle: 135 },
+            corners: 24,
+            shadow: "soft",
+            size: "large",
+          },
+        ],
         dividers: { colour: "main", line: "dashed" },
         figures: {
           colour: "theme",
@@ -598,6 +611,10 @@ export const AChangedLook = meta.story({
     await expect(said).toHaveTextContent(
       /Looks:\s*Warning \(#b3541e, soft fill, thick line at the side\)\s*Warning \(#b3541e, soft fill\)/,
     );
+    await expect(said).toHaveTextContent(
+      /Hero \(.*gradient of #0f4a3c – #2f7f79, corners of 24 px, soft shadow, large\)/,
+    );
+    await expect(said).toHaveTextContent(/Title:\s*#b3541e, very large, heavy, in the middle/);
     await expect(said).not.toHaveTextContent("Aside");
     await expect(said).toHaveTextContent(/Dividers:\s*main color, dashed/);
     await expect(said).toHaveTextContent(

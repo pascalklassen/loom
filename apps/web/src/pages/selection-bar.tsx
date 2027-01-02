@@ -12,7 +12,7 @@ import {
 } from "@loom/ui/components/dropdown-menu";
 import { Kbd } from "@loom/ui/components/kbd";
 import { Withheld } from "@loom/ui/components/withheld";
-import { isActive } from "@tiptap/core";
+import { getMarkAttributes, isActive } from "@tiptap/core";
 import type { EditorState } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { useEditorState, type Editor } from "@tiptap/react";
@@ -24,6 +24,7 @@ import {
   Highlighter,
   Italic,
   Link,
+  PaintBucket,
   Strikethrough,
   type LucideIcon,
 } from "lucide-react";
@@ -46,6 +47,7 @@ import { kindOf, nameOfKind } from "./block-kinds.ts";
 import { held } from "./blocks.ts";
 import { addressingIn, askForAddress, selectedWords } from "./link-editing.ts";
 import type { PagesAround } from "./linked-pages.ts";
+import { StyleAround } from "./page-look.tsx";
 import { SendingBlocksContext } from "./sending-blocks.ts";
 import { seenOf } from "./seen-of.ts";
 
@@ -84,6 +86,7 @@ export function SelectionBar({
   });
   const [pressed, setPressed] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [lookMenu, setLookMenu] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<CSSProperties>();
 
@@ -103,7 +106,7 @@ export function SelectionBar({
 
   const { state, typing } = now;
   const words = typing ? addressingIn(state) : selectedWords(state);
-  const shows = words !== null && (typing || menu || (now.isFocused && !pressed));
+  const shows = words !== null && (typing || menu || lookMenu || (now.isFocused && !pressed));
   const { from, to } = words ?? { from: 0, to: 0 };
 
   useLayoutEffect(() => {
@@ -167,6 +170,7 @@ export function SelectionBar({
           >
             <Link />
           </LookButton>
+          <LookMenu editor={editor} open={lookMenu} onOpenChange={setLookMenu} />
           <AskAboutWords editor={editor} />
         </>
       )}
@@ -202,6 +206,57 @@ function LookButton({
     >
       {children}
     </Button>
+  );
+}
+
+/** The looks that Claude made for this Page, for these words. Without any it isn't there. */
+function LookMenu({
+  editor,
+  open,
+  onOpenChange,
+}: {
+  editor: Editor;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const ofPage = use(StyleAround)?.looks ?? [];
+  const now = getMarkAttributes(editor.state, "looking")["look"] as string | undefined;
+  if (ofPage.length === 0 && now === undefined) return null;
+  // One that the Page has no more is there to be taken away.
+  const names = new Set([...ofPage.map(({ name }) => name), ...(now === undefined ? [] : [now])]);
+  const pick = (look: string | null) =>
+    look === null
+      ? editor.commands.unsetMark("looking")
+      : editor.commands.setMark("looking", { look });
+  return (
+    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="choice"
+          size="icon-sm"
+          tabIndex={-1}
+          aria-label={t("pages.block.look")}
+          aria-pressed={now !== undefined}
+          title={t("pages.block.look")}
+        >
+          <PaintBucket />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          editor.view.focus();
+        }}
+      >
+        {[null, ...names].map((look) => (
+          <DropdownMenuItem key={look ?? ""} onSelect={() => pick(look)}>
+            {look ?? t("pages.block.noLook")}
+            {look === (now ?? null) && <Check aria-label={t("shell.now")} className="ml-auto" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

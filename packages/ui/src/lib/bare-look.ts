@@ -19,7 +19,7 @@ export function bareTokens(theme: Theme, side: Side, look?: PageLook): string {
   const values = Object.entries(theme[side].tokens).map(
     ([name, value]) => `--${name}:${own?.[`--${name}`] ?? value};`,
   );
-  return `:root{color-scheme:${side};${values.join("")}}`;
+  return `:root{color-scheme:${own?.["--page-scheme"] ?? side};${values.join("")}}`;
 }
 
 /** The fonts Loom brings that the Theme uses. One that can't be fetched is left out. */

@@ -10,7 +10,7 @@ import { toast } from "@loom/ui/components/sonner";
 import { useShownTheme } from "@loom/ui/lib/document-theme";
 import { pageLook, type PageLook } from "@loom/ui/lib/page-look";
 import type { Node } from "@tiptap/pm/model";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { BlockOnItsPage } from "../blocks/block-on-its-page.tsx";
 import { useDatabase, useToday } from "../databases/database-query.ts";
@@ -23,7 +23,7 @@ import { host } from "../host.ts";
 import { CoverStrip } from "../pages/cover-strip.tsx";
 import { PageOfTextContext } from "../pages/linked.ts";
 import { PickedIcon } from "../pages/page-icon.tsx";
-import { LookAround, lookOnPaper, StyleAround } from "../pages/page-look.tsx";
+import { BoxesInBoxes, LookAround, lookOn, lookOnPaper, StyleAround } from "../pages/page-look.tsx";
 import { MarkedText } from "../pages/marked-text.tsx";
 import { usePages } from "../pages/pages-query.ts";
 import { TextOf } from "../pages/text-of.ts";
@@ -54,6 +54,7 @@ export function PrintedPage(printed: Printed) {
 
 function Sheet({ page, title, icon, text, code, view, to }: Printed & { to: PrintTo }) {
   const sheet = useRef<HTMLDivElement>(null);
+  const id = useId();
   const [doc] = useState(text);
   const name = pageTitle({ title });
   const theme = useShownTheme();
@@ -79,7 +80,8 @@ function Sheet({ page, title, icon, text, code, view, to }: Printed & { to: Prin
     };
   }, []);
   return createPortal(
-    <div ref={sheet} data-print-sheet="" aria-hidden inert {...look}>
+    <div ref={sheet} data-print-sheet="" aria-hidden inert {...lookOn(look, id)}>
+      <BoxesInBoxes look={look} id={id} />
       <InItsLookOnPaper look={look} style={page.style}>
         <OnlyToRead value={true}>
           <article className="flex flex-col gap-4">
@@ -93,7 +95,9 @@ function Sheet({ page, title, icon, text, code, view, to }: Printed & { to: Prin
                 <PickedIcon icon={icon} className="size-11" />
               </p>
             )}
-            <h1 className="font-page text-page-title wrap-break-word text-strong">{name}</h1>
+            <h1 className="page-title font-page text-page-title wrap-break-word text-strong">
+              {name}
+            </h1>
             <Properties row={page} />
             {page.database ? (
               <DatabaseRows page={page} viewId={view} mayAdd={false} startsAtNew={false} />

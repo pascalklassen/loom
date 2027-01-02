@@ -195,7 +195,7 @@ function AsItStood({ page, version }: { page: Page; version: OpenedVersion }) {
           is={content.icon ?? null}
           database={!!content.setup}
         />
-        <h1 className="font-page text-page-title wrap-break-word text-strong">
+        <h1 className="page-title font-page text-page-title wrap-break-word text-strong">
           {!content.title && !before?.title && (
             <span className="text-muted-foreground">{t("common.untitled")}</span>
           )}

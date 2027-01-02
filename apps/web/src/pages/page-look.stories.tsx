@@ -1,9 +1,10 @@
 import { titleColumn, type Page, type PageStyle, type View, type ViewTotal } from "@loom/contract";
 import { newView } from "@loom/databases";
-import { lookOf } from "@loom/pages";
+import { lookOf, looksIn } from "@loom/pages";
 import { contrastRatio, linearSrgbOf } from "@loom/ui/lib/colour";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fireEvent, screen, waitFor, within } from "storybook/test";
+import { select } from "../../.storybook/link-story.ts";
 import {
   caretIn,
   serverOf,
@@ -34,10 +35,14 @@ import {
   heading,
   inLook,
   line,
+  lineWith,
   linked,
   pageIds,
   samplePage,
   table,
+  website,
+  wideColumns,
+  wordsInLook,
 } from "./page-samples.ts";
 import { pagesQuery } from "./pages-query.ts";
 
@@ -436,6 +441,211 @@ export const FiguresInCardsOnAPlainPage = meta.story(
   ),
 );
 
+const chart = viewOf({
+  layout: "chart",
+  groups: { property: picked.state.id },
+  totals: [{ property: jobs.hours.id, total: "sum", label: "Hours" }],
+});
+const allViews = docOf(
+  wideColumns(
+    [8, 4],
+    [
+      inLook(
+        "Hero",
+        line("Left for the garden"),
+        heading(1, "2.400 €"),
+        lineWith(
+          "As of ",
+          wordsInLook("Key word", "Friday"),
+          ", see ",
+          website("the accounts", "https://example.com/accounts"),
+        ),
+        divider,
+        checklist(["Pay the nursery", true], ["Order the wire", false]),
+      ),
+    ],
+    [inLook("Warm", heading(2, "Next"), line("Frost from the 12th"), callout("🧤", "Gloves"))],
+  ),
+  columns(
+    [inLook("Dark", heading(2, "Hours by state"), chart)],
+    [
+      inLook(
+        "Dawn",
+        heading(2, "Jobs"),
+        viewOf({ shown: [jobs.due.id, picked.state.id] }),
+        code("ts", "const rows = 4;"),
+        table(["Bed", "What"], ["North", "Peas"]),
+      ),
+    ],
+  ),
+);
+const tiles: PageStyle = {
+  colour: { main: "#0f4a3c", tint: "soft" },
+  title: { colour: "main", size: "larger", weight: "heavy" },
+  cards: { ...cards, corners: 24, shadow: "soft" },
+  tables: { colour: "main", fill: "full", line: "none" },
+  dividers: { colour: "main", line: "dashed" },
+  looks: [
+    {
+      name: "Hero",
+      colour: "#0f4a3c",
+      fill: "full",
+      edge: "none",
+      words: "theme",
+      size: "larger",
+      corners: 24,
+      spacing: "roomy",
+      shadow: "strong",
+    },
+    { name: "Warm", colour: "#ffd9a8", fill: "full", edge: "none", words: "theme", corners: 24 },
+    { name: "Dark", colour: "#26221c", fill: "full", edge: "none", words: "theme", corners: 24 },
+    {
+      name: "Dawn",
+      colour: "main",
+      fill: "full",
+      gradient: { colours: ["#c4e6d4", "#ffe9c9"], angle: 160 },
+      edge: "none",
+      words: "theme",
+      corners: 24,
+    },
+    {
+      name: "Key word",
+      colour: "#b3541e",
+      fill: "none",
+      edge: "none",
+      words: "coloured",
+      weight: "heavy",
+    },
+  ],
+};
+
+/** Tiles that are all of a color or of several: all that stands in them is drawn for that ground. */
+export const TilesInFullColor = meta.story({
+  ...styled(tiles, allViews),
+  play: async ({ canvas }) => {
+    const written = within(await textOf(canvas));
+    const hero = await written.findByRole("group", { name: "Hero" });
+    await expect(groundOf(hero)).toBe("rgb(15, 74, 60)");
+    const inIt = within(hero);
+    const number = inIt.getByRole("heading", { name: "2.400 €" });
+    await expect(Number.parseFloat(getComputedStyle(number).fontSize)).toBeGreaterThan(40);
+    for (const words of [
+      number,
+      inIt.getByText("Left for the garden"),
+      // Its color is made for the Page, and is another one in here.
+      inIt.getByText("Friday"),
+      inIt.getByRole("link", { name: "the accounts" }),
+    ]) {
+      await expect(contrastOf(words, hero)).toBeGreaterThanOrEqual(4.5);
+    }
+    const warm = written.getByRole("group", { name: "Warm" });
+    await expect(contrastOf(within(warm).getByText("Frost from the 12th"), warm)).toBeGreaterThan(
+      4.5,
+    );
+    // Beside each other they are of a height, and there is no card around them.
+    await expect(hero.offsetHeight).toBe(warm.offsetHeight);
+    await expect(getComputedStyle(hero.closest("[data-column]")!).padding).toBe("0px");
+    const title = canvas.getByRole("textbox", { name: "Page title" });
+    await expect(getComputedStyle(title).fontWeight).toBe("850");
+  },
+});
+
+export const TilesInFullColorOnAPhone = meta.story({
+  ...styled(tiles, allViews),
+  ...phone,
+  play: async ({ canvas }) => {
+    await within(await textOf(canvas)).findByRole("group", { name: "Hero" });
+    const main = canvas.getByRole("main");
+    await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+const rust = "#a3402a";
+const magazine: PageStyle = {
+  letters: { font: "serif", size: "normal" },
+  title: { colour: "theme", size: "huge", weight: "light", align: "center" },
+  headings: { colour: "theme", size: "normal", weight: "light", mark: "none", align: "center" },
+  looks: [
+    {
+      name: "Number",
+      colour: rust,
+      fill: "none",
+      edge: "none",
+      words: "coloured",
+      size: "huge",
+      align: "center",
+    },
+    { name: "Rule", colour: rust, fill: "none", edge: "strong", words: "theme" },
+    { name: "Dots", colour: "quiet", fill: "none", edge: "dotted", words: "theme" },
+    {
+      name: "Section",
+      colour: rust,
+      fill: "none",
+      edge: "top",
+      words: "coloured",
+      font: "sans",
+      size: "small",
+      weight: "heavy",
+      align: "start",
+    },
+    { name: "Aside", colour: rust, fill: "none", edge: "bottom", words: "theme", align: "center" },
+    { name: "Marker", colour: "#ffe08a", fill: "full", edge: "none", words: "theme" },
+    {
+      name: "Loud",
+      colour: rust,
+      fill: "none",
+      edge: "none",
+      words: "coloured",
+      size: "large",
+      weight: "heavy",
+    },
+  ],
+};
+const article = docOf(
+  inLook("Number", line("2.400 €")),
+  inLook("Rule", divider),
+  lineWith(
+    "What is left ",
+    wordsInLook("Marker", "until the frost"),
+    " pays for the wire, and for ",
+    wordsInLook("Loud", "nothing else"),
+    ".",
+  ),
+  inLook("Section", heading(1, "Beds")),
+  line("Beans go along the south fence, corn behind them."),
+  inLook("Aside", callout("💧", "Water in the evening.")),
+  heading(2, "Seeds"),
+  line("Peas first."),
+  inLook("Dots", divider),
+  line("The rest can wait."),
+);
+
+/** Single headings, words, a callout and dividers, each with a look and without a box around it. */
+export const ALookOnAnyElement = meta.story({
+  ...styled(magazine, article),
+  play: async ({ canvas }) => {
+    const written = within(await textOf(canvas));
+    const number = await written.findByText("2.400 €");
+    await expect(getComputedStyle(number).textAlign).toBe("center");
+    await expect(getComputedStyle(number).fontSize).toBe("44px");
+    await expect(colourOf(number)).toBe("rgb(163, 64, 42)");
+    const marked = written.getByText("until the frost");
+    await expect(groundOf(marked)).toBe("rgb(255, 224, 138)");
+    const section = written.getByRole("group", { name: "Section" });
+    await expect(getComputedStyle(section).borderTopWidth).toBe("2px");
+    await expect(getComputedStyle(section).borderBottomWidth).toBe("0px");
+    await expect(getComputedStyle(within(section).getByRole("heading")).fontWeight).toBe("800");
+    const rule = written.getByRole("group", { name: "Rule" });
+    await expect(getComputedStyle(rule).borderTopWidth).toBe("0px");
+    await expect(getComputedStyle(within(rule).getByRole("separator")).backgroundSize).toBe(
+      "100% 3px",
+    );
+    // The words of a callout in the middle stay in one line.
+    const water = written.getByText("Water in the evening.");
+    await expect(water.getBoundingClientRect().height).toBeLessThan(40);
+  },
+});
+
 /** The same without a color or a tint for the Page. */
 export const LooksOnAPlainPage = meta.story({ ...styled({ looks }, bills) });
 
@@ -462,6 +672,26 @@ export const GivingALook = meta.story({
     await pick("None");
     await waitFor(() => expect(written.queryByRole("group")).toBeNull());
     await waitFor(() => expect(kept()).toEqual([null, null, null]));
+  },
+});
+
+/** Words get a look from the bar over them, and lose it there. */
+export const GivingWordsALook = meta.story({
+  ...styled({ looks }, docOf(line("Prune the trees"))),
+  play: async ({ canvas, loaded, userEvent }) => {
+    await within(await textOf(canvas)).findByText("Prune the trees");
+    const pick = async (look: string) => {
+      await select(canvas, "Prune");
+      const bar = within(await canvas.findByRole("toolbar", { name: "Selected text" }));
+      await userEvent.click(await bar.findByRole("button", { name: "Look" }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: new RegExp(`^${look}`) }));
+    };
+    const kept = () => [...looksIn(serverOf(loaded, plain.id).doc)];
+    await pick("Income");
+    await waitFor(() => expect(kept()).toEqual(["Income"]));
+    await expect(canvas.getByText("Prune")).toHaveClass("looking");
+    await pick("None");
+    await waitFor(() => expect(kept()).toEqual([]));
   },
 });
 

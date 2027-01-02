@@ -41,6 +41,7 @@ export { lineBreakAttribute, saysBreak } from "./line-break.ts";
 export { openingOf } from "./opening.ts";
 export * from "./lines-said.ts";
 export * from "./links.ts";
+export { looksIn, lookOfWords } from "./looking-words.ts";
 export * from "./marked-changes.ts";
 export * from "./picture-lines.ts";
 export * from "./parts.ts";
@@ -49,7 +50,6 @@ export * from "./schema-kept.ts";
 export {
   headingLevelOf,
   lookOf,
-  looksIn,
   mostColumns,
   syncedIdOf,
   type FoldLevel,

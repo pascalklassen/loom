@@ -53,7 +53,7 @@ export function PagePicture({
               )}
             >
               <IconThen was={page.icon} is={page.icon} database={page.database} />
-              <h1 className="font-page text-page-title wrap-break-word text-strong">
+              <h1 className="page-title font-page text-page-title wrap-break-word text-strong">
                 {pageTitle(page)}
               </h1>
             </div>

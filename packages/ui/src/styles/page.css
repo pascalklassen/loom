@@ -33,6 +33,24 @@
   color: var(--heading-color, var(--strong));
   font-weight: var(--heading-weight, 650);
   letter-spacing: -0.012em;
+  font-family: var(--heading-font, inherit);
+  text-align: var(--heading-align, inherit);
+}
+/* The title over the text, typed in a field or not, with a copy where something is found in it. */
+.page-title,
+.page-title > :is(textarea, div) {
+  color: var(--title-color, var(--strong));
+  font-family: var(--title-font, var(--page-font));
+  font-size: min(
+    calc(var(--text-page-title) * var(--title-size, 1)),
+    max(var(--text-page-title), 13vw)
+  );
+  font-weight: var(--title-weight, var(--text-page-title--font-weight));
+  text-align: var(--title-align, start);
+}
+/* The tails of large letters reach further below their line than the field does by itself. */
+.page-title > textarea {
+  padding-bottom: max(0.25rem, 0.12em);
 }
 .page-text h1 {
   margin-top: 2.25rem;
@@ -134,13 +152,17 @@
 
 /* -- a callout, and code: each drawn by a component (callout-view.tsx, code-view.tsx) */
 .page-text .callout {
-  padding: 0.75rem 1rem 0.75rem 0.5rem;
-  border: solid var(--box-edge-color, transparent);
-  border-width: var(--box-edge-width, 0);
-  border-inline-start-width: var(--box-side-width, 0);
-  border-radius: var(--radius-lg);
+  padding: var(--box-room, 0.75rem) var(--box-room-beside, 1rem);
+  padding-inline-start: calc(var(--box-room-beside, 1rem) / 2);
+  border-radius: var(--box-corners, var(--radius-lg));
   background-color: var(--box-fill, var(--card));
-  color: var(--box-words, var(--foreground));
+}
+/* Its icon goes with its words where those aren't at the start. */
+.page-text .callout > [data-node-view-wrapper] {
+  justify-content: var(--page-align, start);
+}
+.page-text .callout [data-node-view-content] {
+  flex: var(--callout-grow, 1) 1 auto;
 }
 /* The icon stands beside the middle of the first line. */
 .page-text .callout-icon {
@@ -174,6 +196,12 @@
   color: var(--shiki-dark);
   font-style: var(--shiki-dark-font-style);
   font-weight: var(--shiki-dark-font-weight);
+}
+/* In a box that is drawn by the other side of the Theme, code is too. */
+@supports (color: light-dark(#fff, #000)) {
+  .page-text :is(.styled, .card-box) pre span {
+    color: light-dark(var(--shiki-light), var(--shiki-dark));
+  }
 }
 
 /*
@@ -342,7 +370,9 @@
   border: var(--card-edge, 1px) solid var(--border);
   border-radius: var(--card-corners, var(--radius-lg));
   background-color: var(--card-fill, var(--background));
+  box-shadow: var(--card-shadow, none);
   color: var(--foreground);
+  color-scheme: var(--page-scheme);
 }
 .page-text .card-box[data-colour] {
   border-color: transparent;
@@ -1398,11 +1428,22 @@ del.page-change + ins.page-change {
 [data-cards~="views"]
   .page-text
   .database-block:not(.new-row-block, .card-block *):where(:not(:has([data-figure-cards]))) {
-  --background: var(--card-fill);
-  padding: var(--card-room);
-  border: var(--card-edge) solid var(--border);
+  --background: var(--within-ground, var(--card-fill));
+  padding: var(--within-room, var(--card-room));
+  border: var(--within-edge, var(--card-edge)) solid var(--border);
   border-radius: var(--card-corners);
-  background-color: var(--card-fill);
+  background-color: var(--within-fill, var(--card-fill));
+}
+[data-cards~="columns"]
+  .page-text
+  [data-column]:where(:not(.database-block *, .card-block *, .styled *)),
+[data-cards~="folds"] .page-text .fold:not(.fold .fold, .card-block .fold, .styled .fold),
+[data-cards~="views"]
+  .page-text
+  .database-block:not(.new-row-block, .card-block *, .styled *, [data-column] *, .fold *):where(
+    :not(:has([data-figure-cards]))
+  ) {
+  box-shadow: var(--card-shadow, none);
 }
 [data-cards~="columns"] .page-text [data-columns] {
   --column-gap: var(--card-gap);
@@ -1413,7 +1454,7 @@ del.page-change + ins.page-change {
   row-gap: var(--card-gap);
 }
 [data-cards~="folds"] .page-text .fold:not(.fold .fold, .card-block .fold) {
-  --fold-room: var(--card-room);
+  --fold-room: var(--within-room, var(--card-room));
   padding-inline-start: calc(1.5rem + var(--fold-room));
 }
 [data-cards~="columns"] .page-text [data-column] :is(.fold, .database-block),
@@ -1439,6 +1480,7 @@ del.page-change + ins.page-change {
 [data-cards] .page-text .tabs-block:not(.card-block *) {
   --background: var(--card-fill);
   background-color: var(--card-fill);
+  box-shadow: var(--card-shadow, none);
 }
 [data-cards~="columns"] .page-text [data-column] .tabs-block,
 [data-cards~="folds"] .page-text .fold .tabs-block,
@@ -1463,14 +1505,87 @@ del.page-change + ins.page-change {
  * (styled-view.ts): each part of it falls back to nothing, for a look the Page doesn't have.
  */
 .page-text .styled {
-  padding: var(--box-room, 0px);
-  padding-inline: calc(var(--box-room, 0px) * 4 / 3);
-  border: solid var(--box-edge-color, transparent);
-  border-width: var(--box-edge-width, 0px);
-  border-inline-start-width: var(--box-side-width, 0px);
-  border-radius: var(--card-corners, var(--radius-lg));
+  /* For words that are to fit in it (below). */
+  container-type: inline-size;
+  padding: var(--box-room, 0px) var(--box-room-beside, 0px);
+  border-radius: var(--box-corners, var(--card-corners, var(--radius-lg)));
   background-color: var(--box-fill, transparent);
+}
+.page-text :is(.styled, .callout) {
+  border: var(--box-edge-style, solid) var(--box-edge-color, transparent);
+  border-width: var(--box-edge-width, 0px);
+  border-block-start-width: var(--box-top-width, 0px);
+  border-block-end-width: var(--box-bottom-width, 0px);
+  border-inline-start-width: var(--box-side-width, 0px);
+  background-image: var(--box-image, none);
+  box-shadow: var(--box-shadow, none);
   color: var(--box-words, var(--foreground));
+  color-scheme: var(--page-scheme);
+  font-family: var(--page-font);
+  font-size: var(--text-document);
+  font-weight: var(--page-weight, inherit);
+  line-height: var(--text-document--line-height);
+  text-align: var(--page-align, inherit);
+}
+/* Very large words get smaller where the box is narrow, and only then go on in another line. */
+.page-text .styled > :is(p, ul, ol) {
+  font-size: min(var(--text-document), 22cqi);
+}
+.page-text .styled > h1 {
+  font-size: min(calc(1.75rem * var(--text-scale) * var(--heading-size, 1)), 22cqi);
+}
+.page-text .styled > h2 {
+  font-size: min(calc(var(--text-section) * var(--heading-size, 1)), 22cqi);
+}
+/* A View sets its own words. */
+.page-text :is(.styled, .callout) .database-block {
+  font-weight: 400;
+  text-align: start;
+}
+/*
+ * Around one callout or one divider it is how that looks, and no box around it; and a heading has
+ * the room over it that it has without.
+ */
+.page-text .styled[data-alone="callout"] {
+  padding-inline-start: calc(var(--box-room-beside, 0px) / 2);
+}
+.page-text .styled[data-alone="callout"] > .callout {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.page-text .styled[data-alone="horizontalRule"] {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.page-text .styled[data-alone="horizontalRule"] > hr {
+  background-image: var(
+    --box-rule-image,
+    var(--rule-image, linear-gradient(var(--input), var(--input)))
+  );
+  background-size: var(--box-rule-size, var(--rule-size, 100% 1px));
+}
+.page-text > * + .styled[data-alone="heading"] {
+  margin-top: 1.75rem;
+}
+/* Words in a line with a look (looking-words.ts). */
+.page-text .looking {
+  padding: 0.05em var(--box-room-in-line, 0px);
+  border: var(--box-edge-style, solid) var(--box-edge-color, transparent);
+  border-width: var(--box-edge-width, 0px);
+  border-block-start-width: var(--box-top-width, 0px);
+  border-block-end-width: var(--box-bottom-width, 0px);
+  border-radius: min(var(--box-corners, 0.3em), 0.75em);
+  background: var(--box-image, none) var(--box-fill, transparent);
+  box-decoration-break: clone;
+  color: var(--box-words, var(--box-ink, inherit));
+  font-family: var(--box-font, inherit);
+  font-size: calc(1em * var(--box-size, 1));
+  font-weight: var(--box-weight, inherit);
+  line-height: var(--box-line-height, inherit);
 }
 .page-text .styled > .fold .fold-title {
   color: var(--box-words, var(--strong));
@@ -1488,6 +1603,8 @@ del.page-change + ins.page-change {
 .page-text [data-column]:has(> .styled:only-child):where(:not(.database-block *)) {
   padding: 0;
   border: 0;
+  background-color: transparent;
+  box-shadow: none;
 }
 .page-text [data-column] > .styled:only-child {
   height: 100%;
@@ -1498,6 +1615,7 @@ del.page-change + ins.page-change {
   padding: 0;
   border: 0;
   background-color: transparent;
+  box-shadow: none;
 }
 .page-text [data-column] > .card-block:only-child {
   height: 100%;
@@ -1533,6 +1651,7 @@ del.page-change + ins.page-change {
   border-width: var(--figure-edge);
   border-radius: var(--card-corners, var(--radius-lg));
   background-color: var(--figure-ground);
+  box-shadow: var(--card-shadow, none);
 }
 .figure-card:hover {
   background-image: linear-gradient(var(--accent), var(--accent));

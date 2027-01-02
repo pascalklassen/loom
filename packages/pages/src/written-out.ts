@@ -20,6 +20,7 @@ import { embedIn } from "./embed-block.ts";
 import { leafWords } from "./leaf-words.ts";
 import { saysBreak } from "./line-break.ts";
 import { linkTargetOf } from "./links.ts";
+import { isLookOfWords } from "./looking-words.ts";
 import { textMarkdown } from "./markdown.ts";
 import { customBlockIn } from "./custom-block-in-text.ts";
 import { newRowIn } from "./new-row-block.ts";
@@ -117,6 +118,7 @@ export function writtenOut(doc: Node, how: WrittenOut): Block[] {
       return wordsWritten(node.text!, marksOf(node));
     }
     const { content: _, ...own } = node.toJSON() as JSONContent;
+    if (own.marks) own.marks = marksOf(node);
     if (node.type.name === "heading") {
       own.attrs = { ...own.attrs, level: oneBelow(headingLevelOf(node)) };
     }
@@ -169,7 +171,9 @@ const titleWritten = (title: Node, how: WrittenOut): Block => ({
   ),
 });
 
-const marksOf = (node: Node): Marks => node.marks.map((mark) => mark.toJSON() as Marks[number]);
+/** How words look by a look of their Page's isn't written out. */
+const marksOf = (node: Node): Marks =>
+  node.marks.map((mark) => mark.toJSON() as Marks[number]).filter((mark) => !isLookOfWords(mark));
 
 function attachmentWritten(kind: string, file: FileAttrs, address: string | null): Block[] {
   const { caption = "" } = file as Partial<PictureAttrs>;

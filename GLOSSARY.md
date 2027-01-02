@@ -266,7 +266,7 @@ The part of a Page's style that stands across the top, over the title: a picture
 _Avoid_: banner, header, heading picture
 
 **Look**:
-A way to draw blocks that Claude makes for one Page, under a name that says what it is for, such as "Warning". It is a part of the Page's style. Blocks that have it stand in a box together.
+A way to draw blocks or words that Claude makes for one Page, under a name that says what it is for, such as "Warning". It is a part of the Page's style. Blocks that have it stand in a box together; a heading, a callout, a divider or words in a line are drawn that way themselves.
 _Avoid_: style (of a block), class, variant, callout type
 
 ## Workspace lifecycle

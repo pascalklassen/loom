@@ -5,7 +5,7 @@ import type { Node } from "@tiptap/pm/model";
 import { expect, test } from "vitest";
 import { pageSchema } from "./format.ts";
 import { docOf, pageMarkdown, readMarkdown } from "./markdown.ts";
-import { looksIn } from "./section-blocks.ts";
+import { looksIn } from "./looking-words.ts";
 
 const read = (text: string): Node => docOf(readMarkdown(text));
 const written = (doc: Node): string => pageMarkdown(doc, () => "Link");

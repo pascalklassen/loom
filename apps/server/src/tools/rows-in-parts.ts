@@ -9,6 +9,7 @@ import {
   type DatabaseSetup,
   type Page,
   type RowValues,
+  type View,
   type ViewSettings,
 } from "@loom/contract";
 import {
@@ -20,10 +21,11 @@ import {
   hasDays,
   untilOf,
   sortsOf,
+  tilesOf,
   toldIn,
   type WorkedOut,
 } from "@loom/databases";
-import { viewsIn, viewsOfBlock, type ViewInBlock } from "@loom/pages";
+import { viewsIn, viewsOfBlock } from "@loom/pages";
 import type { Node } from "@tiptap/pm/model";
 import { inParts, partLength } from "../text-parts.ts";
 import { linkToPage } from "./content.ts";
@@ -32,10 +34,10 @@ import { knownValues, rowsAsTable, type LinkOf } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
 import { goesByUnseen } from "./sight.ts";
 import { totalsForAgent } from "./view-totals.ts";
-import { databasesSeen, type SeenDatabase } from "./views-in-text.ts";
+import { databasesSeen } from "./views-in-text.ts";
 
 /** A row that a part of an answer tells of, with what it says the row holds. */
-interface Told {
+export interface RowTold {
   row: Page;
   /** The Properties it tells of. */
   of: DatabaseSetup["properties"];
@@ -45,7 +47,7 @@ interface Told {
 interface Parts {
   parts: string[];
   /** The rows each part tells of. */
-  shown: Told[][];
+  shown: RowTold[][];
 }
 
 /** Rows under what is said about them. Without any, `about` stands alone. */
@@ -104,74 +106,115 @@ export function textInParts(text: string, views: readonly RowsTold[]): Parts {
  * the person asks for it, so of that it says only how many rows it has. Of one whose Database
  * the Session doesn't see it says no more than of one whose Database is gone.
  */
-export function rowsOfViews(
-  tools: Pick<SessionTools, "sight" | "databases" | "today">,
-  page: Page,
-  doc: Node,
-  linkOf: LinkOf,
-): RowsTold[] {
+export function rowsOfViews(tools: Tools, page: Page, doc: Node, linkOf: LinkOf): RowsTold[] {
   const blocks = viewsIn(doc);
   if (blocks.length === 0) return [];
   const databaseOf = databasesSeen(tools);
-  const seen = tools.sight.pages();
-  const seeing = new Set(seen.map(({ id }) => id));
-  const sees = (id: string) => seeing.has(id);
-  const untold = (about: string): RowsTold => ({
-    about,
-    worked: {
-      setup: { properties: [], views: [] },
-      valuesOf: () => ({}),
-      failureOf: () => undefined,
-    },
-    rows: [],
-    held: new Map(),
-    linkOf,
-  });
   return blocks.flatMap((block, index) => {
     const it = blocks.length === 1 ? "The View in the text" : `View ${index + 1} in the text`;
     const database = databaseOf(block.database);
     if (!database) {
       return untold(
         `(${it}, of ${pageAddressOf(block.database)}: this chat sees no such Database. ${tools.sight.whyUnseen()})`,
+        linkOf,
       );
     }
-    return viewsOfBlock(block).map((view, at) => toldOf(view, database, { it, at }));
+    return viewsOfBlock(block).map((view, at) =>
+      viewTold(tools, view, {
+        database: database.page,
+        linkOf,
+        page,
+        which: at > 0 ? `${it}, its tab “${view.name}”` : it,
+        isBehind: at > 0,
+      }),
+    );
   });
-  function toldOf(
-    view: ViewInBlock,
-    database: SeenDatabase,
-    { it, at }: { it: string; at: number },
-  ): RowsTold {
-    const isBehind = at > 0;
-    const which = isBehind ? `${it}, its tab “${view.name}”` : it;
-    const held = tools.databases.valuesOfRows(database.page.id);
-    const worked = tools.databases.workedOut(database.page.id, { sees, held })!;
-    const { setup, valuesOf } = worked;
-    const all = rowsIn(seen, database.page);
-    const days = hasDays(view.layout) ? daysFrom(setup, view).on : null;
-    const until = view.layout === "timeline" ? untilOf(setup, view) : null;
-    const goesBy = [
-      ...[...conditionsOf(setup, view), ...sortsOf(setup, view)].map(({ property }) => property),
-      ...[days, until].flatMap((each) => each?.id ?? []),
-    ];
-    if (goesBy.some((property) => goesByUnseen(worked, property, all))) {
-      return untold(
-        `(${which}, of ${linkToPage(database.page)}, goes by a Formula that reads Pages this chat doesn't see, so which rows it shows can't be said.)`,
-      );
-    }
-    const today = tools.today();
-    const fitting = rowsOf(all, { setup, view, valuesOf, today, page });
-    const isSummed = addsUp(view.layout);
-    const rows = isSummed || isBehind ? [] : rowsAsDrawn(fitting, { setup, view, valuesOf });
-    const totals = totalsForAgent(view, { worked, today, seen, database: database.page, page });
-    return {
-      about: `(${which}, of ${linkToPage(database.page)}, ${isSummed ? "adds up" : "shows"} ${fitting.length === 0 ? "no rows" : counted(fitting.length, "row")}${tools.sight.asFarAsSeen(database.page)} now. ${isBehind && !isSummed ? "It stands behind the first tab, so its rows aren't listed here." : "Rows are no part of the text: change one by its own address."})${totals.map((line) => `\n- ${line}`).join("")}`,
-      worked: { ...worked, setup: asShown(setup, view) },
-      rows,
-      held,
+}
+
+/** What one View of a Database shows now; of a dashboard each View on it, with what fits both. */
+export function rowsOfView(
+  tools: Tools,
+  { database, setup, view }: { database: Page; setup: DatabaseSetup; view: View },
+  linkOf: LinkOf,
+): RowsTold[] {
+  const told = (each: View, which: string, within?: View) =>
+    viewTold(tools, each, { database, linkOf, which, within });
+  if (view.layout !== "dashboard") return [told(view, `The View “${view.name}”`)];
+  return tilesOf(setup, view).map(({ view: tile }) =>
+    told(tile, `On the dashboard “${view.name}” the View “${tile.name}”`, view),
+  );
+}
+
+type Tools = Pick<SessionTools, "sight" | "databases" | "today">;
+
+const untold = (about: string, linkOf: LinkOf): RowsTold => ({
+  about,
+  worked: {
+    setup: { properties: [], views: [] },
+    valuesOf: () => ({}),
+    failureOf: () => undefined,
+  },
+  rows: [],
+  held: new Map(),
+  linkOf,
+});
+
+interface AboutView {
+  database: Page;
+  linkOf: LinkOf;
+  /** What it is called where it is told of. */
+  which: string;
+  /** Whether the person sees it only once they ask for it. */
+  isBehind?: boolean;
+  /** The Page in whose text it stands. */
+  page?: Page;
+  /** The dashboard it is on. */
+  within?: View | undefined;
+}
+
+function viewTold(
+  tools: Tools,
+  view: ViewSettings,
+  { database, linkOf, which, isBehind = false, page, within }: AboutView,
+): RowsTold {
+  const seen = tools.sight.pages();
+  const held = tools.databases.valuesOfRows(database.id);
+  const worked = tools.databases.workedOut(database.id, { sees: tools.sight.seeing(), held })!;
+  const { setup, valuesOf } = worked;
+  const all = rowsIn(seen, database);
+  const days = hasDays(view.layout) ? daysFrom(setup, view).on : null;
+  const until = view.layout === "timeline" ? untilOf(setup, view) : null;
+  const goesBy = [
+    ...[
+      ...conditionsOf(setup, view),
+      ...sortsOf(setup, view),
+      ...(within ? conditionsOf(setup, within) : []),
+    ].map(({ property }) => property),
+    ...[days, until].flatMap((each) => each?.id ?? []),
+  ];
+  if (goesBy.some((property) => goesByUnseen(worked, property, all))) {
+    return untold(
+      `(${which}, of ${linkToPage(database)}, goes by a Formula that reads Pages this chat doesn't see, so which rows it shows can't be said.)`,
       linkOf,
-    };
+    );
   }
+  const today = tools.today();
+  const among = within
+    ? rowsOf(all, { setup, view: { ...within, sorts: [] }, valuesOf, today })
+    : all;
+  const fitting = rowsOf(among, { setup, view, valuesOf, today, page });
+  const isSummed = addsUp(view.layout);
+  const rows = isSummed || isBehind ? [] : rowsAsDrawn(fitting, { setup, view, valuesOf });
+  const totals = totalsForAgent(view, { worked, today, seen, database, page, over: fitting });
+  return {
+    about:
+      `(${which}, of ${linkToPage(database)}, ${isSummed ? "adds up" : "shows"} ${fitting.length === 0 ? "no rows" : counted(fitting.length, "row")}${tools.sight.asFarAsSeen(database)} now. ${isBehind && !isSummed ? "It stands behind the first tab, so its rows aren't listed here." : page ? "Rows are no part of the text: change one by its own address." : ""}`.trimEnd() +
+      `)${totals.map((line) => `\n- ${line}`).join("")}`,
+    worked: { ...worked, setup: asShown(setup, view) },
+    rows,
+    held,
+    linkOf,
+  };
 }
 
 /** The setup with the Properties alone that a View shows, in its order. */

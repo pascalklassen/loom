@@ -407,8 +407,8 @@ function holds(
   return has === (test === "is");
 }
 
-/** An address has them as it is shown, or as it is when it is copied. */
-function hasWords(property: Property, held: StoredValue | null, words: string): boolean {
+/** Whether a value has these words in it; an address as it is shown, or as it is when it is copied. */
+export function hasWords(property: Property, held: StoredValue | null, words: string): boolean {
   if (contains(valueInWords(property, held), words)) return true;
   if (shownType(property) !== "web" || typeof held !== "string") return false;
   const short = siteOf(asLine(words));

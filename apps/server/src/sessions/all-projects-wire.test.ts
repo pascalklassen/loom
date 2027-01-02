@@ -489,6 +489,12 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       in: [{ in: out }],
       where: [{ in: `/pages/${list}`, where: [{ property: "From", is: out }] }],
       after: [{ words: out, after: 1 }],
+      match: [{ in: `/pages/${list}`, match: "any", where: [{ property: "From", words: out }] }],
+      sorts: [{ in: `/pages/${list}`, sorts: [{ property: out }] }],
+      totals: [{ in: `/pages/${list}`, totals: [{ property: out, total: "count" }] }],
+      groups: [{ in: `/pages/${list}`, groups: { property: out } }],
+      tasks: [{ in: out, tasks: {} }],
+      changedSince: [{ in: out, changedSince: "2027-01-01" }],
     },
     read: {
       page: [{ page: out }],
@@ -497,6 +503,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       part: [{ page: out, part: 2 }],
       under: [{ page: out, under: "Top" }],
       rows: [{ page: out, rows: false }],
+      view: [{ page: `/pages/${list}`, view: out }],
       guide: [{ page: out, guide: "views" }],
     },
     create: {

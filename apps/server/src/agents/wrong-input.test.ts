@@ -9,7 +9,7 @@ function wrongWith(tool: LoomToolName, input: unknown): string[] {
 
 test("a parameter that isn't there is answered with those that are", () => {
   expect(wrongWith("find", { word: "quay" })).toEqual([
-    "- There is no parameter `word` here. It takes: words, in, where, after.",
+    "- There is no parameter `word` here. It takes: words, in, where, match, sorts, totals, groups, tasks, changedSince, after.",
   ]);
   const [line, ...others] = wrongWith("change_database", {
     database: "/pages/1",

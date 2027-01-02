@@ -35,6 +35,7 @@ import {
 } from "@loom/contract";
 import {
   waitsOf,
+  askedTitle,
   asLine,
   dueDateOf,
   filesHeld,
@@ -43,6 +44,8 @@ import {
   formulasAmong,
   plansDays,
   hasOptions,
+  hasWords,
+  isTitleNamed,
   linksToSprints,
   type KnowsSprints,
   heldValue,
@@ -82,11 +85,13 @@ import {
   setsInWords,
   setsOf,
   startOf,
+  testsOf,
   titleNameOf,
   typeName,
   valueInWords,
   shownType,
   withGives,
+  withTitle,
   type Condition,
   type NewProperty,
   type WorkedOut,
@@ -232,17 +237,21 @@ export function valuesGiven(
 
 type Where = NonNullable<LoomToolInput<"find">["where"]>;
 
-/** Whether a row holds what all of these conditions ask for, its Formulas' values included. */
+/** Whether a row holds what all or any of these conditions ask for, its Formulas' values included. */
 export function rowsWhere(
   worked: WorkedOut<DatabaseSetup>,
-  where: Where,
+  { where, match }: { where: Where; match: "all" | "any" },
   reading: ReadingValues,
 ): (row: Page) => boolean {
   const { setup, valuesOf } = worked;
-  const conditions = where.map(({ property: name, is, not, from, to }) => {
-    const property = propertyNamed(propertiesOf(setup), name);
-    if (is === undefined && not === undefined && from === undefined && to === undefined) {
-      throw new ToolRefusal("Say what the values have to be, with `is`, `not`, `from` or `to`.");
+  const conditions = where.map(({ property: name, is, not, from, to, words }) => {
+    const property = isTitleNamed(name, setup)
+      ? askedTitle(setup)
+      : propertyNamed(propertiesOf(setup), name);
+    if ([is, not, from, to, words].every((each) => each === undefined)) {
+      throw new ToolRefusal(
+        "Say what the values have to be, with `is`, `not`, `from`, `to` or `words`.",
+      );
     }
     const type = shownType(property);
     if (type === "button") {
@@ -257,6 +266,11 @@ export function rowsWhere(
     }
     if ((from !== undefined || to !== undefined) && !["number", "date", "id"].includes(type)) {
       throw new ToolRefusal("`from` and `to` are for a Number, a Date or an ID.");
+    }
+    if (words !== undefined && !testsOf(property, false).includes("contains")) {
+      throw new ToolRefusal(
+        `\`words\` is for a Text, a Web address, files or the title, and this is a ${typeName(type)}. Ask for its value with \`is\`.\n${asContent(property.name)}`,
+      );
     }
     // What a Formula gives is read as a value of that type is.
     const asked = { ...property, type };
@@ -278,17 +292,21 @@ export function rowsWhere(
       from: bound(from),
       to: bound(to),
     };
-    return { id: property.id, condition };
+    return { property, condition, words };
   });
-  return (row) =>
-    conditions.every(({ id, condition }) => {
-      if (goesByUnseen(worked, id, [row])) {
+  return (row) => {
+    const values = withTitle(valuesOf(row.id), row.title);
+    const isSo = ({ property, condition, words }: (typeof conditions)[number]) => {
+      if (goesByUnseen(worked, property.id, [row])) {
         throw new ToolRefusal(
           "One of these Formulas reads Pages this chat doesn't see, so rows can't be picked by it.",
         );
       }
-      return fits(valuesOf(row.id)[id] ?? null, condition);
-    });
+      const held = values[property.id] ?? null;
+      return fits(held, condition) && (words === undefined || hasWords(property, held, words));
+    };
+    return match === "any" ? conditions.some(isSo) : conditions.every(isSo);
+  };
 }
 
 /** The Property of this name, to be the due date; of a setup with what each Formula gives. */

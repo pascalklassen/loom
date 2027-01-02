@@ -11,17 +11,26 @@ import {
   type Page,
   type RowValues,
 } from "@loom/contract";
-import { filesHeld, propertiesOf, repeatOf, statusOf, valueInWords } from "@loom/databases";
+import {
+  filesHeld,
+  propertiesOf,
+  repeatOf,
+  statusOf,
+  valueInWords,
+  viewNamed,
+  viewsOf,
+} from "@loom/databases";
 import { blocksUnder, fileLinksIn, linksIn, titledBlocks, type NameOf } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
 import { Fragment, type Node } from "@tiptap/pm/model";
-import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
+import { loomTool, ToolRefusal, type AgentTool, type ToolAnswer } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
 import { asContent, linkToPage, oneLine, titleIn } from "./content.ts";
 import { coverForAgent } from "./cover.ts";
 import { styleForAgent } from "./page-look.ts";
 import { guideTo } from "./guides.ts";
+import type { Known } from "./known-pages.ts";
 import { lookAtBlock } from "./look-at-block.ts";
 import { lookAtPage } from "./look-at-page.ts";
 import type { Places } from "./place.ts";
@@ -37,11 +46,17 @@ import {
   valuesAsList,
 } from "./row-values.ts";
 import type { SessionTools } from "./session-tools.ts";
-import { rowsOfViews, textInParts, tableInParts } from "./rows-in-parts.ts";
+import {
+  rowsOfView,
+  rowsOfViews,
+  textInParts,
+  tableInParts,
+  type RowTold,
+} from "./rows-in-parts.ts";
 import { howItIsDoing, type Sight } from "./sight.ts";
 import { titleTold } from "./template-titles.ts";
 import { totalsForAgent } from "./view-totals.ts";
-import { viewsForAgent } from "./view-words.ts";
+import { viewForAgent, viewsForAgent } from "./view-words.ts";
 import { viewWords } from "./views-in-text.ts";
 
 export function readTool(
@@ -63,7 +78,7 @@ export function readTool(
   const { sight, pages, databases, places, known } = tools;
   return loomTool("read", {
     description:
-      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. The Tasks that link to a Page come after its text. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text; `rows: false` leaves them out, and `under` gives one section alone. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, and those a row holds for a Property links, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
+      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. `view` gives what one of its Views shows instead. The Tasks that link to a Page come after its text. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text; `rows: false` leaves them out, and `under` gives one section alone. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, and those a row holds for a Property links, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
     run: async (given) => {
       const { page: address, attachment, look, part = 1, under, rows: withRows = true } = given;
@@ -84,6 +99,13 @@ export function readTool(
         throw new ToolRefusal(
           "`look` shows the whole Page: leave `under` out, and take a `part` of a long one.",
         );
+      }
+      if (given.view !== undefined) {
+        const other = (["look", "attachment", "under", "rows"] as const).find(
+          (name) => given[name] !== undefined,
+        );
+        if (other === undefined) return readView(tools, asked, { name: given.view, part });
+        throw new ToolRefusal(`\`view\` gives the rows of one View: leave \`${other}\` out.`);
       }
       if (look) return asked.block ? lookAtBlock(asked, tools) : lookAtPage(asked, tools, part);
       const before = textOf(pages, asked.id);
@@ -129,14 +151,7 @@ export function readTool(
             ),
             withRows ? rowsOfViews(tools, page, textAsked, linkOf) : [],
           );
-      const text = parts[part - 1];
-      if (text === undefined) {
-        throw new ToolRefusal(
-          parts.length === 1
-            ? "This Page has only one part."
-            : `This Page has only ${parts.length} parts.`,
-        );
-      }
+      const text = partOf(parts, part);
       const values = around ? databases.values(page.id) : {};
       known.set(page.id, {
         title: page.title,
@@ -145,12 +160,7 @@ export function readTool(
         setup: setup ?? undefined,
       });
       if (under === undefined) tools.hasRead(page.id, part, parts.length);
-      for (const { row, of, values: told } of shown[part - 1] ?? []) {
-        const others = [...(known.get(row.id)?.values ?? [])].filter(
-          ([id]) => !of.some((property) => property.id === id),
-        );
-        known.saw(row, new Map([...others, ...told]));
-      }
+      sawRows(known, shown[part - 1]);
       const inside = setup ? 0 : seen.filter(({ parentId }) => parentId === page.id).length;
       const head = [
         `${pageAddressOf(page.id)}, last changed ${new Date(page.updatedAt).toISOString()}.`,
@@ -215,6 +225,58 @@ export function readTool(
       };
     },
   });
+}
+
+/** What one View of a Database shows, without how the Database is set up: that the agent doesn't know by it. */
+function readView(
+  tools: Pick<SessionTools, "sight" | "databases" | "places" | "known" | "today">,
+  page: Page,
+  { name, part }: { name: string; part: number },
+): ToolAnswer {
+  const { sight, databases, places, known } = tools;
+  const held = databases.setup(page.id);
+  if (!held) throw new ToolRefusal("`view` needs as `page` the address of a Database.");
+  const setup = databases.gives(page.id, held);
+  const view = viewNamed(name, setup);
+  if (!view) {
+    const names = viewsOf(setup).map((each) => `- ${each.name}`);
+    throw new ToolRefusal(
+      `This Database has no such View. It has these:\n${asContent(names.join("\n"))}`,
+    );
+  }
+  const seen = sight.pages();
+  const about = `# ${titleIn(page)}\nIn ${places().of(page, seen)}\n\n${viewForAgent(setup, view)}`;
+  const told = rowsOfView(tools, { database: page, setup, view }, linksSeen(sight));
+  const { parts, shown } = textInParts(about, told);
+  const text = partOf(parts, part);
+  known.saw(page);
+  sawRows(known, shown[part - 1]);
+  const more =
+    part < parts.length ? `\nThe table goes on: call read again with part: ${part + 1}.` : "";
+  return {
+    text: `${pageAddressOf(page.id)}, one View of it alone.${parts.length > 1 ? ` Part ${part} of ${parts.length}.` : ""}\n${asContent(text)}${more}`,
+    pages: [{ id: page.id, title: pageTitle(page), ...rowOf(seen, page) }],
+  };
+}
+
+function partOf(parts: readonly string[], part: number): string {
+  const text = parts[part - 1];
+  if (text !== undefined) return text;
+  throw new ToolRefusal(
+    parts.length === 1
+      ? "This Page has only one part."
+      : `This Page has only ${parts.length} parts.`,
+  );
+}
+
+/** The agent knows by now what these rows hold, beside what it knew of them. */
+function sawRows(known: Known, rows: readonly RowTold[] = []): void {
+  for (const { row, of, values } of rows) {
+    const others = [...(known.get(row.id)?.values ?? [])].filter(
+      ([id]) => !of.some((property) => property.id === id),
+    );
+    known.saw(row, new Map([...others, ...values]));
+  }
 }
 
 /** How many titles are named where none is the one asked for. */

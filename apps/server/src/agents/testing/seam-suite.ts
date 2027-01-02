@@ -548,7 +548,7 @@ export function agentSeamSuite(label: string, makeAdapter: () => AgentAdapter): 
       expect(await log.until("tool-result")).toMatchObject({
         isError: true,
         output:
-          "This call isn't right:\n- where[0]: There is no parameter `si` here. It takes: property, is, not, from, to.",
+          "This call isn't right:\n- where[0]: There is no parameter `si` here. It takes: property, is, not, from, to, words.",
       });
       await log.until("turn-ended");
     });

@@ -34,12 +34,14 @@ export interface TotalsOf {
   database: Page;
   /** Where the View stands, for one in a Page's text. */
   page?: ThisPage;
+  /** The rows to go over, where others than the View's filter picked them. */
+  over?: readonly Page[];
 }
 
 /** The lines under what is said of a View: its totals, then each group with its own. None for a View without either. */
 export function totalsForAgent(
   view: ViewSettings,
-  { worked, today, seen, database, page }: TotalsOf,
+  { worked, today, seen, database, page, over: picked }: TotalsOf,
 ): string[] {
   const { setup, valuesOf } = worked;
   const totals = totalsShown(setup, view);
@@ -50,7 +52,7 @@ export function totalsForAgent(
   const goesBy = [...conditionsOf(setup, view), ...sortsOf(setup, view)];
   if (from.by) goesBy.push({ property: from.by.id, down: false });
   if (goesBy.some(({ property }) => goesByUnseen(worked, property, all))) return [];
-  const rows = rowsOf(all, { setup, view, valuesOf, today, page });
+  const rows = picked ?? rowsOf(all, { setup, view, valuesOf, today, page });
   const over = (some: readonly Page[]) =>
     totals.map((total) => {
       const came = workTotal(some, total, worked);

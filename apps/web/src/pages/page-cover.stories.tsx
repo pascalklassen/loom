@@ -174,6 +174,8 @@ export const OwnPicture = meta.story({
     await waitFor(() => expect(cover.naturalWidth).toBeGreaterThan(0));
     const { arrived } = loaded.attachments as SampleAttachmentServer;
     await waitFor(() => expect(arrived.size).toBe(1));
+    // Loom's own copy takes its place.
+    await waitFor(() => expect(cover.naturalWidth).toBeGreaterThan(0));
   },
 });
 

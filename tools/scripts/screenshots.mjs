@@ -120,6 +120,9 @@ const result = spawnSync(
     // Vitest never writes a reference under CI, only compares.
     "--env",
     `CI=${values.update ? "" : "1"}`,
+    // One story too slow for its time would leave every picture as it was.
+    "--env",
+    "LOOM_RETRY=1",
     // Chromium needs more shared memory than Docker's default 64 MB.
     "--ipc=host",
     image,

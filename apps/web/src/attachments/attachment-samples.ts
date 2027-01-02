@@ -102,8 +102,9 @@ export class SampleAttachmentServer implements AttachmentServer {
     if (!options?.save && name.endsWith(".mov")) return samplePhoto;
     if (!options?.save && name.endsWith(".webm")) return sampleVideo;
     if (!options?.save && name.endsWith(".ogg")) return sampleSound;
-    if (!imageTypeOf(name) || options?.save) return attachmentUrl(id, name, options);
-    return arrived ? URL.createObjectURL(arrived) : samplePhoto;
+    const type = imageTypeOf(name);
+    if (!type || options?.save) return attachmentUrl(id, name, options);
+    return arrived ? URL.createObjectURL(new Blob([arrived], { type })) : samplePhoto;
   };
 }
 

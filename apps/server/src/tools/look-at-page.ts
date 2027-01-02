@@ -43,7 +43,7 @@ export async function lookAtPage(page: Page, tools: Tools, part: number): Promis
   const views = pictures.map(({ view }) => viewInWords[view]).join("; ");
   const more = parts > 1 ? ` Part ${part} of ${parts}, from its top.` : "";
   return {
-    text: `How ${pageAddressOf(page.id)} looks to the person: ${views}.${more} It shows as only to read, so without the buttons to change it.`,
+    text: `How ${pageAddressOf(page.id)} looks to the person: ${views}.${more} Of tabs all show here, each other one under its name; the person sees one at a time. Sections that fold are open here, and start shut for the person.`,
     images: pictures.map(({ data }) => ({ mediaType: "image/png", data })),
     pages: [{ id: page.id, title: pageTitle(page) }],
   };

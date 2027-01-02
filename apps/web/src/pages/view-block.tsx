@@ -46,6 +46,7 @@ import {
   useWhyNoRows,
 } from "./database-block.tsx";
 import { isShutAway } from "./folds.ts";
+import { EachTab } from "./may-draw.tsx";
 import { usePages } from "./pages-query.ts";
 import { TextOf } from "./text-of.ts";
 
@@ -149,19 +150,24 @@ function Shown({
   return (
     <OnlyToRead value={!usable}>
       <SetupStays value={!editable}>
-        <Views
-          editor={editor}
-          getPos={getPos}
-          page={page}
-          database={database}
-          block={block}
-          today={today}
-          editable={editable}
-          usable={usable}
-          here={here}
-          items={items}
-          nth={nth}
-        />
+        <EachTab names={viewsOfBlock(block).map(nameOnTab)}>
+          {(tab) => (
+            <Views
+              editor={editor}
+              getPos={getPos}
+              page={page}
+              database={database}
+              block={block}
+              today={today}
+              editable={editable}
+              usable={usable}
+              here={here}
+              items={items}
+              nth={nth}
+              only={tab}
+            />
+          )}
+        </EachTab>
       </SetupStays>
     </OnlyToRead>
   );
@@ -180,6 +186,7 @@ function Views({
   here,
   items,
   nth,
+  only,
 }: InText & {
   /** The Database's. */
   page: Page;
@@ -195,6 +202,8 @@ function Views({
   items: InPage["items"];
   /** How many blocks of this Database stand above it. */
   nth: number;
+  /** The one of its Views to show, where that isn't the one the person turned to. */
+  only: number | null;
 }) {
   const { setup } = database;
   const mayAdd = useWhyNoRows(page) === null;
@@ -208,7 +217,7 @@ function Views({
   const [asRead, setAsRead] = useState<Readonly<Record<number, ViewPatch>>>({});
   const views = viewsOfBlock(block);
   // The one that showed may be gone since.
-  const at = turnedTo < views.length ? turnedTo : 0;
+  const at = only ?? (turnedTo < views.length ? turnedTo : 0);
   const settings = views[at]!;
   const title = pageTitle(page);
   const wayTo = useWayTo(page);
@@ -272,7 +281,7 @@ function Views({
     ...(editable ? {} : asRead[at]),
     id: at === 0 ? id : `${id} ${at}`,
     // By it a screen reader tells the blocks of one Database apart.
-    name: title + (nth > 0 ? ` ${nth + 1}` : ""),
+    name: title + (nth > 0 ? ` ${nth + 1}` : "") + (only ? `: ${nameOnTab(settings)}` : ""),
     position: 0,
   };
   return (
@@ -287,7 +296,7 @@ function Views({
       }
       today={today}
       mayAdd={mayAdd && usable}
-      tabs={tabs}
+      {...(!only && { tabs })}
       inPage={{
         page: here,
         open: wayTo,

@@ -872,7 +872,8 @@ no Save button and nothing that says "saved".
   device's own (`shown-tabs.ts`) and no change to the Page: the first, until the person turns to
   another. The caret, a match of Find in Page and a link to a block in one show it, and so does a
   dragged block that rests on its name. An old Version, a changed passage and an export show all
-  of them, each under its name. On a locked Page they only switch.
+  of them, each under its name; a picture of the Page for Claude has the first under the pills and
+  the others so, those of a View too (`EachTab`). On a locked Page they only switch.
 - A quote and a callout hold lines and lists, and nothing else. An item in one has its own
   grip; what it becomes, when that isn't a line or a list, stands between two of them.
 - A callout is its icon, a button for another, beside its lines, on the soft

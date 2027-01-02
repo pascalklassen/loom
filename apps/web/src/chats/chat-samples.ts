@@ -1864,6 +1864,39 @@ export const chatsChangingRows = {
     ],
     working,
   ),
+  /** Some of the steps it did on a copy it did for the person, and one of them was refused. */
+  takingOver: sampleChat(
+    "c0000000-0000-4000-8000-0000000000a7",
+    "A Database of jobs",
+    [
+      ...asked("Make a Database of the garden's jobs, and check it first.", rowsTurn),
+      ...usedLoom("t-7", "try_out", stepsAsked, []),
+      ...usedLoom("t-8", "take_over", { steps: [1, 2] }, [databaseMade]),
+      {
+        type: "tool-call",
+        toolCallId: "t-9",
+        name: loomToolId("take_over"),
+        input: { steps: [9] },
+      },
+      {
+        type: "tool-result",
+        toolCallId: "t-9",
+        isError: true,
+        output: "There is no step 9: 3 steps were done on the copy.",
+      },
+    ],
+    working,
+  ),
+  askedToTakeOver: sampleChat(
+    "c0000000-0000-4000-8000-0000000000a8",
+    "A Database of jobs",
+    [
+      ...asked("Make a Database of the garden's jobs, and check it first."),
+      ...usedLoom("t-10", "try_out", stepsAsked, []),
+      ...asksFirst("t-11", { steps: [1, 3] }, "take_over"),
+    ],
+    needsYou,
+  ),
   askedToTryOut: sampleChat(
     "c0000000-0000-4000-8000-0000000000a5",
     "Does the Button work?",

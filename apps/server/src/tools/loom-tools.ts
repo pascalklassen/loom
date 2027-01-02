@@ -41,6 +41,7 @@ import type { SessionTools } from "./session-tools.ts";
 import { Sight } from "./sight.ts";
 import type { Trials } from "../trials/trials.ts";
 import { toolSetWords } from "./tool-set-words.ts";
+import { stampsOf, takeOverTool } from "./take-over.ts";
 import { tryOutTool, type TryOutOptions } from "./try-out.ts";
 
 export interface LoomToolsOptions {
@@ -252,6 +253,7 @@ function onCopy(sessionId: string, options: LoomToolsOptions): TryOutOptions["on
     if (!options.trials) throw new ToolRefusal("There is no copy of a copy.");
     return options.trials.use(sessionId, { goOn }, (trial) => {
       trial.known ??= options.known.copyFor(sessionId);
+      trial.asOf ??= stampsOf(trial.has.pages.list());
       const { coming, ...has } = trial.has;
       const tools = toolsOf(sessionId, {
         ...options,
@@ -273,6 +275,8 @@ function onCopy(sessionId: string, options: LoomToolsOptions): TryOutOptions["on
 export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTools {
   const tools = toolsOf(sessionId, options);
   const chat = options.session(sessionId);
+  const all = makers.map((make) => make(tools));
+  const copy = { onCopy: onCopy(sessionId, options) };
   return {
     instructions:
       (chat?.projectId === null ? acrossProjects : inOneProject) +
@@ -280,9 +284,10 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
       (chat?.workspaceId ? inWorkspace(chat.workspaceId) : "") +
       toolSetWords[chat?.toolSet ?? "everything"],
     tools: [
-      ...makers.map((make) => make(tools)),
+      ...all,
       ...(tools.photos ? [findPhotosTool({ photos: tools.photos })] : []),
-      tryOutTool(tools, { onCopy: onCopy(sessionId, options) }),
+      tryOutTool(tools, copy),
+      takeOverTool({ ...copy, all, pages: options.pages }),
     ],
   };
 }

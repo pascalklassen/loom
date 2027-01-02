@@ -190,7 +190,7 @@ That a Date Property, or a Formula that gives a Date, says when a row's day is n
 _Avoid_: alarm, alert, notification (that is how it reaches a Device)
 
 **Trial**:
-A copy of all Pages on which Claude tries something out, with rows it makes up, Buttons it presses and days that go by. The person never sees it, nothing in it changes theirs, and it is gone ten minutes after Claude last used it.
+A copy of all Pages on which Claude tries something out, with rows it makes up, Buttons it presses and days that go by. The person never sees it, nothing in it changes theirs, and it is gone ten minutes after Claude last used it. What worked there Claude can take over: it does the same steps again in the person's Pages.
 _Avoid_: sandbox, dry run, test mode
 
 **Daily note**:

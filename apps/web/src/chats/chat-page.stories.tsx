@@ -1419,6 +1419,31 @@ export const TryingOutADatabase = meta.story({
   },
 });
 
+/** What worked on a copy, done for the person: what it made folds open, as of any other call. */
+export const TakingOverFromACopy = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.takingOver.session.id },
+  play: async ({ canvas, userEvent }) => {
+    await openSteps(canvas, userEvent);
+    const line = await canvas.findByRole("button", { name: /^Took over 2 steps from a copy/ });
+    await userEvent.click(line);
+    await expect(canvas.getByRole("link", { name: "Open Database" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: /^Couldn't take over 1 step/ }));
+    await expect(canvas.getByText(/^There is no step 9/)).toBeVisible();
+  },
+});
+
+/** Asked first, the person reads which steps those are. */
+export const AskedToTakeOver = meta.story({
+  ...withRows(tenRows),
+  args: { chatId: rowsBy.askedToTakeOver.session.id },
+  play: async ({ canvas }) => {
+    const card = await canvas.findByRole("region", { name: "Approval" });
+    await expect(card).toHaveTextContent(/^Do this for you, as on the copy\?2 steps from a copy/);
+    await expect(card).toHaveTextContent("Steps 1 and 3 of what it did on the copy");
+  },
+});
+
 /** A rule of the person's own has Claude ask first. */
 export const AskedToTryOutADatabase = meta.story({
   ...withRows(tenRows),

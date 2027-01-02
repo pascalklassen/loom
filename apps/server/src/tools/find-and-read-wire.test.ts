@@ -922,6 +922,8 @@ describe("a Session sees nothing of another Project", () => {
       reminders: () => elsewhere().map((database) => ({ database, reminders: 366 })),
       rows: () => elsewhere().map((row) => ({ database: list.id, reminders: 31, rows: [row] })),
     },
+    // The steps before these are refused on the copy already.
+    take_over: { steps: () => [{ steps: [1] }, { steps: [1, 2, 3] }] },
   };
   const intoHidden = (more: Record<string, unknown>) =>
     Object.values(hidden).map((database) => ({

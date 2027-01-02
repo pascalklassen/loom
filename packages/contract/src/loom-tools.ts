@@ -1424,6 +1424,13 @@ export const loomToolInputs = {
       .optional()
       .describe("Only for these rows. Without it for all of them, the first 20 in full."),
   }),
+  take_over: z.strictObject({
+    steps: z
+      .array(z.int().positive())
+      .min(1)
+      .max(200)
+      .describe("The steps to do, by their numbers in the answers of try_out, such as [1, 4]."),
+  }),
 };
 
 export type LoomToolName = keyof typeof loomToolInputs;

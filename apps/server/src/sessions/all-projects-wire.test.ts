@@ -495,6 +495,8 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       attachment: [{ attachment: out }, { page: page.id, attachment: out }],
       look: [{ page: out, look: true }],
       part: [{ page: out, part: 2 }],
+      under: [{ page: out, under: "Top" }],
+      rows: [{ page: out, rows: false }],
     },
     create: {
       pages: [

@@ -310,6 +310,74 @@ test("Claude writes sections and columns, and changes words in them while the pe
   await says(window, "At the Top\nBills\nRent is paid.\nIncome\nCosts\nRent");
 });
 
+const fold = (title: string, words: string) =>
+  `<details>\n<summary>${title}</summary>\n\n${words}\n\n</details>`;
+test("folding sections become tabs by their tags alone, and a tag can't be left alone", async () => {
+  const projectId = await project("Orchard");
+  const page = await writtenPage(loom, { projectId }, "Trees", ["Top"]);
+  const chat = await AgentChat.start(loom, projectId);
+  await did(chat, "read", { page: page.id });
+  const edit = (...passages: { old?: string; new: string }[]) => ({
+    edits: [{ page: page.id, passages }],
+  });
+  await did(chat, "edit", edit({ new: `${fold("Apples", "Prune")}\n\n${fold("Pears", "Pick")}` }));
+  const window = await open(page.id);
+  await says(window, "Top\nApples\nPrune\nPears\nPick");
+
+  const first = {
+    old: "<details>\n<summary>Apples</summary>",
+    new: '<tabs>\n<tab title="Apples">',
+  };
+  const second = {
+    old: "</details>\n\n<details>\n<summary>Pears</summary>",
+    new: '</tab>\n<tab title="Pears">',
+  };
+  const alone = await refused(chat, "edit", edit(first));
+  expect(alone).toContain("without the tag that belongs to it");
+  expect(window.text).toBe("Top\nApples\nPrune\nPears\nPick");
+
+  // The person writes in one of them, which no passage names.
+  window.putCaret(window.state.doc.content.size - 2);
+  window.type(" soon");
+  await serverSays(page.id, "Top\nApples\nPrune\nPears\nPick soon");
+  await did(chat, "read", { page: page.id });
+  const last = { old: "Pick soon\n\n</details>", new: "Pick soon\n\n</tab>\n</tabs>" };
+  await did(chat, "edit", edit(first, second, last));
+  const tabs =
+    '<tabs>\n<tab title="Apples">\n\nPrune\n\n</tab>\n<tab title="Pears">\n\nPick soon\n\n</tab>\n</tabs>';
+  expect((await did(chat, "read", { page: page.id })).text).toContain(tabs);
+  expect((await did(chat, "read", { page: page.id, under: "Pears" })).text).not.toContain("Prune");
+});
+
+test("a refused Edit says what others changed, and the next one needs no other read", async () => {
+  const projectId = await project("Harbour");
+  const page = await writtenPage(loom, { projectId }, "Boats", ["Blue skiff", "Red punt", "Raft"]);
+  const chat = await AgentChat.start(loom, projectId);
+  await did(chat, "read", { page: page.id });
+  const edit = (...all: [old: string, words: string][]) => ({
+    edits: [{ page: page.id, passages: all.map(([old, words]) => ({ old, new: words })) }],
+  });
+  const window = await open(page.id);
+  window.putCaret(1 + "Blue skiff".length);
+  window.type(" for two");
+  await serverSays(page.id, "Blue skiff for two\nRed punt\nRaft");
+
+  const why = await refused(chat, "edit", edit(["Raft", "Canoe"], ["Blue skiff\n", "Skiff\n"]));
+  expect(why).toContain("Passage 2: This passage was changed since you read it");
+  expect(why).toContain("- Blue skiff\n+ Blue skiff for two\n  Red punt");
+  // What the call would have done isn't among it.
+  expect(why).not.toContain("Canoe");
+  await did(chat, "edit", edit(["Blue skiff for two", "Skiff for two"], ["Raft", "Canoe"]));
+  await says(window, "Skiff for two\nRed punt\nCanoe");
+
+  expect(await refused(chat, "edit", edit(["Skiff for two people", "Skiff"]))).toMatch(
+    /differ at " people".*\n<page-content-\w+>\nSkiff for two\n\nRed punt/,
+  );
+  expect(await refused(chat, "edit", edit(["Red punt", "Punt"], ["Red", "Green"]))).toContain(
+    "until an earlier passage of this call changed them",
+  );
+});
+
 test("Edit changes a title and an icon, but not a title that was changed since", async () => {
   const projectId = await project("Shed");
   const page = await writtenPage(loom, { projectId }, "Tools", ["A rake"]);
@@ -550,9 +618,9 @@ test("what the person typed during a turn stays in a Version, however late the t
   const page = await writtenPage(loom, { projectId }, "Bushes", ["Box", "Yew", "Ivy"]);
   const chat = await AgentChat.start(loom, projectId);
   const read = ["read", { page: page.id }] as const;
-  const passages = (...all: [old: string, words: string][]) => {
-    const edit = { page: page.id, passages: all.map(([old, words]) => ({ old, new: words })) };
-    return ["edit", { edits: [edit] }] as const;
+  const changes = (...all: [old: string, words: string][]) => {
+    const edits = all.map(([old, words]) => ({ page: page.id, passages: [{ old, new: words }] }));
+    return ["edit", { edits }] as const;
   };
   const window = await open(page.id);
   /** The person writes at the end of the first line, while the turn waits. */
@@ -563,14 +631,14 @@ test("what the person typed during a turn stays in a Version, however late the t
     await serverSays(page.id, then.replace(first, first + words));
   };
 
-  // One call: its first passage is elsewhere, its second has their words in it.
+  // One call: its first edit is elsewhere, its second has their words in it.
   const once = await chat.upToAsking(
     turnOf(
       read,
       change(page, "Ivy", "Fern"),
       "ask",
       read,
-      passages(["Fern", "Moss"], ["Box tree", "Oak"]),
+      changes(["Fern", "Moss"], ["Box tree", "Oak"]),
     ),
   );
   await typeFirst("Box", " tree", "Box\nYew\nFern");

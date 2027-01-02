@@ -12,13 +12,13 @@ import {
   type RowValues,
 } from "@loom/contract";
 import { filesHeld, propertiesOf, repeatOf, statusOf, valueInWords } from "@loom/databases";
-import { fileLinksIn, linksIn } from "@loom/pages";
+import { blocksUnder, fileLinksIn, linksIn, titledBlocks, type NameOf } from "@loom/pages";
 import { pageMarkdown } from "@loom/pages/markdown";
-import type { Node } from "@tiptap/pm/model";
+import { Fragment, type Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import { PageError } from "../pages/page-error.ts";
 import type { Pages } from "../pages/pages.ts";
-import { asContent, linkToPage, titleIn } from "./content.ts";
+import { asContent, linkToPage, oneLine, titleIn } from "./content.ts";
 import { coverForAgent } from "./cover.ts";
 import { styleForAgent } from "./page-look.ts";
 import { lookAtBlock } from "./look-at-block.ts";
@@ -62,9 +62,9 @@ export function readTool(
   const { sight, pages, databases, places, known } = tools;
   return loomTool("read", {
     description:
-      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. The Tasks that link to a Page come after its text. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, and those a row holds for a Property links, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
+      "Reads one Page: its title, where it is, and its text as Markdown. Of a row it gives the values of its Properties too, and a Database with its Properties and Views, then as a table of all its rows in the order by hand: the person puts them in it, so the top one is what they mean by the first. The Tasks that link to a Page come after its text. A View of a Database in a Page's text is a block of code in the language “view”, and the rows it shows now come after the text; `rows: false` leaves them out, and `under` gives one section alone. What is long comes in parts; the answer says how many there are. The pictures and files of a Page are lines with an address, and those a row holds for a Property links, /attachments/…: with that as `attachment` you see the picture, or get the text of the PDF or text file. So you do for what came with a message of the person's, without a `page`.",
     readOnly: true,
-    run: async ({ page: address, attachment, look, part = 1 }) => {
+    run: async ({ page: address, attachment, look, part = 1, under, rows: withRows = true }) => {
       if (address === undefined) {
         if (attachment === undefined) {
           throw new ToolRefusal("Name the Page to read, by its address: /pages/<id>.");
@@ -88,25 +88,33 @@ export function readTool(
       const doc = textOf(pages, page.id);
       const linkOf = linksSeen(sight);
       const rows = setup ? rowsIn(seen, page) : [];
+      if (setup && under !== undefined) {
+        throw new ToolRefusal(
+          "A Database has no text of its own, so nothing stands `under` a title.",
+        );
+      }
       const asFarAsSeen = sight.asFarAsSeen(page);
       const none = asFarAsSeen ? "This chat sees no rows of it." : "It has no rows yet.";
+      const noTable = rows.length === 0 ? none : "Its rows are left out.";
+      const nameOf = sight.linkWords(files);
+      const textAsked = under === undefined ? doc : underTitle(doc, under, nameOf);
       const held = setup ? databases.valuesOfRows(page.id) : new Map<string, RowValues>();
       const worked = setup && databases.workedOut(page.id, { sees, held });
       const { parts, shown } = worked
         ? tableInParts({
-            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup, (view) => totalsForAgent(view, { worked, today: tools.today(), seen, database: page }))}${templatesForAgent(tools, worked.setup, page)}${rows.length === 0 ? `\n\n(${none})` : ""}`,
+            about: `${propertiesForAgent(worked, seen)}\n${viewsForAgent(worked.setup, (view) => totalsForAgent(view, { worked, today: tools.today(), seen, database: page }))}${templatesForAgent(tools, worked.setup, page)}${rows.length === 0 || !withRows ? `\n\n(${noTable})` : ""}`,
             worked,
-            rows,
+            rows: withRows ? rows : [],
             held,
             linkOf,
           })
         : textInParts(
             pageMarkdown(
-              doc,
-              sight.linkWords(files),
+              textAsked,
+              nameOf,
               viewWords(tools, () => []),
             ),
-            rowsOfViews(tools, page, doc, linkOf),
+            withRows ? rowsOfViews(tools, page, textAsked, linkOf) : [],
           );
       const text = parts[part - 1];
       if (text === undefined) {
@@ -123,7 +131,7 @@ export function readTool(
         values: around && knownValues(around, values, { cut: false }),
         setup: setup ?? undefined,
       });
-      tools.hasRead(page.id, part, parts.length);
+      if (under === undefined) tools.hasRead(page.id, part, parts.length);
       for (const { row, of, values: told } of shown[part - 1] ?? []) {
         const others = [...(known.get(row.id)?.values ?? [])].filter(
           ([id]) => !of.some((property) => property.id === id),
@@ -158,6 +166,7 @@ export function readTool(
           : page.template === undefined
             ? []
             : [`It is in the Template ${pageAddressOf(page.template)}.`]),
+        ...(under === undefined ? [] : ["This is only what stands under the title you named."]),
         ...(parts.length > 1 ? [`Part ${part} of ${parts.length}.`] : []),
         ...(inside > 0
           ? [
@@ -179,7 +188,10 @@ export function readTool(
         workspaces.length > 0
           ? `\nWorkspaces it links to, and how they are now:\n${asContent(workspaces.join("\n"))}`
           : "";
-      const split = part === 1 ? tasksFrom(page, seen, { databases, places: places() }) : "";
+      const split =
+        part === 1 && under === undefined
+          ? tasksFrom(page, seen, { databases, places: places() })
+          : "";
       const more =
         part < parts.length
           ? `\n${setup ? "The table" : "The text"} goes on: call read again with part: ${part + 1}.`
@@ -190,6 +202,27 @@ export function readTool(
       };
     },
   });
+}
+
+/** How many titles are named where none is the one asked for. */
+const titlesNamed = 60;
+
+/** What stands under a title; of several with that title, those under each. */
+function underTitle(doc: Node, title: string, nameOf: NameOf): Node {
+  const all = titledBlocks(doc, nameOf);
+  const found = blocksUnder(all, title);
+  // Only to be read: a tab without its tabs is no text a Page could have.
+  if (found.length > 0) return doc.copy(Fragment.from(found.flatMap(({ blocks }) => blocks)));
+  if (all.length === 0) {
+    throw new ToolRefusal(
+      "This Page's text has no headings, folding sections or tabs. Read all of it.",
+    );
+  }
+  const titles = all.slice(0, titlesNamed).map((each) => `- ${oneLine(each.title)}`);
+  const more = all.length - titles.length;
+  throw new ToolRefusal(
+    `Nothing in this Page has that title. These are there${more > 0 ? `, and ${more} more` : ""}:\n${asContent(titles.join("\n"))}`,
+  );
 }
 
 /** How many Tasks are named that link to a Page. */

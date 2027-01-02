@@ -2,6 +2,9 @@
 // cover (cover.ts), whose pictures have to be brought first.
 
 import {
+  fold,
+  maxFigureLooks,
+  plainFigureLook,
   plainParts,
   withStylePart,
   wordedParts,
@@ -11,7 +14,9 @@ import {
   type LoomToolInput,
   type NamedLook,
   type PageCover,
+  type PageFigures,
   type PageStyle,
+  type SolidBoxLook,
   type StylePart,
 } from "@loom/contract";
 import { looksIn } from "@loom/pages";
@@ -23,7 +28,8 @@ export type AskedStyle = NonNullable<LoomToolInput<"edit">["edits"][number]["sty
 /** The parts that this sets, on top of how the Page looks. Null for all of them as the Theme has them. */
 export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined): StylePart[] {
   if (asked === null) return wordedParts.map((part) => ({ part, to: null }));
-  const { color, tint, font, textSize, headings, cards, callouts, looks } = asked;
+  const { color, tint, font, textSize, headings, cards } = asked;
+  const { callouts, figures, looks } = asked;
   const parts: StylePart[] = [];
   if (color === null) {
     if (tint) throw new ToolRefusal("`tint` is a tint of the `color`: leave it out without one.");
@@ -55,7 +61,7 @@ export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined):
     parts.push({ part: "callouts", to: callouts && boxFrom(callouts, before) });
   }
   // A color is a color in all of these.
-  for (const part of ["dividers", "tables", "figures"] as const) {
+  for (const part of ["dividers", "tables"] as const) {
     const its = asked[part];
     if (its === undefined) continue;
     const { color: colour, ...others } = given(its ?? {});
@@ -67,6 +73,9 @@ export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined):
     const isNone = its === null || (part !== "tables" && isPlain(to, plainParts[part]));
     parts.push({ part, to: isNone ? null : to } as StylePart);
   }
+  if (figures !== undefined) {
+    parts.push({ part: "figures", to: figures && figuresFrom(figures, was?.figures) });
+  }
   if (looks !== undefined) {
     const to = looks && looksFrom(looks, was?.looks ?? []);
     parts.push({ part: "looks", to: to?.length ? to : null });
@@ -76,7 +85,10 @@ export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined):
 
 type AskedBox = NonNullable<AskedStyle["callouts"]>;
 
-function boxFrom(asked: AskedBox, before: BoxLook): BoxLook {
+function boxFrom<Look extends SolidBoxLook>(
+  asked: Omit<AskedBox, "fill"> & { fill?: Look["fill"] | undefined },
+  before: Look,
+): Look {
   const { color: colour, words, ...others } = given(asked);
   return {
     ...before,
@@ -84,6 +96,33 @@ function boxFrom(asked: AskedBox, before: BoxLook): BoxLook {
     ...(colour === undefined ? {} : { colour }),
     ...(words === undefined ? {} : { words: words === "colored" ? "coloured" : "theme" }),
   };
+}
+
+/** Null for figures as the Theme has them. */
+function figuresFrom(
+  { color, standsOut, cards, each }: NonNullable<AskedStyle["figures"]>,
+  was: PageFigures = plainParts.figures,
+): PageFigures | null {
+  const looks = new Map(was.each?.map(({ name, ...look }): [string, SolidBoxLook] => [name, look]));
+  for (const [asked, look] of Object.entries(each ?? {})) {
+    // As a View finds them: in any case.
+    const name = [...looks.keys()].find((its) => fold(its) === fold(asked)) ?? asked;
+    if (look === null) looks.delete(name);
+    else looks.set(name, boxFrom(look, looks.get(name) ?? plainFigureLook));
+  }
+  if (looks.size > maxFigureLooks) {
+    throw new ToolRefusal(
+      `A Page has at most ${maxFigureLooks} figures with a look of their own: take one away with null first.`,
+    );
+  }
+  const to: PageFigures = {
+    colour: color ?? was.colour,
+    standsOut: standsOut === undefined ? was.standsOut : standsOut,
+    ...((cards ?? was.cards) ? { cards: true } : {}),
+    ...(looks.size > 0 ? { each: [...looks].map(([name, look]) => ({ name, ...look })) } : {}),
+  };
+  const isNone = !to.cards && !to.each && isPlain(to, plainParts.figures);
+  return isNone ? null : to;
 }
 
 /** The looks of a Page with these changed, added or, by null, taken away. */
@@ -102,12 +141,15 @@ function looksFrom(
   return [...looks].map(([name, look]) => ({ name, ...look }));
 }
 
-const boxForAgent = ({ colour, fill, edge, words }: BoxLook) => ({
+const boxForAgent = ({ colour, fill, edge, words }: SolidBoxLook) => ({
   color: colour,
   fill,
   edge,
   words: words === "coloured" ? "colored" : words,
 });
+
+const byName = (looks: readonly (SolidBoxLook & { name: string })[]) =>
+  Object.fromEntries(looks.map((look) => [look.name, boxForAgent(look)]));
 
 /** The look of a new Page; undefined for none of its own. */
 export function newStyle(
@@ -156,10 +198,15 @@ export function styleForAgent(style: PageStyle | undefined): string {
     ...(callouts && { callouts: boxForAgent(callouts) }),
     ...(dividers && { dividers: { color: dividers.colour, line: dividers.line } }),
     ...(tables && { tables: { color: tables.colour, fill: tables.fill, line: tables.line } }),
-    ...(figures && { figures: { color: figures.colour, standsOut: figures.standsOut } }),
-    ...(looks && {
-      looks: Object.fromEntries(looks.map((look) => [look.name, boxForAgent(look)])),
+    ...(figures && {
+      figures: {
+        color: figures.colour,
+        standsOut: figures.standsOut,
+        ...(figures.cards && { cards: true }),
+        ...(figures.each && { each: byName(figures.each) }),
+      },
     }),
+    ...(looks && { looks: byName(looks) }),
   };
   return Object.keys(said).length === 0 ? "" : `Its style is ${JSON.stringify(said)}.`;
 }

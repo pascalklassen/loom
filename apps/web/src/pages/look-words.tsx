@@ -4,7 +4,6 @@
 import {
   partOf,
   wordedParts,
-  type BoxLook,
   type LoomToolInput,
   type PageCards,
   type PageColour,
@@ -14,6 +13,7 @@ import {
   type PageLetters,
   type PageStyle,
   type PageTables,
+  type SolidBoxLook,
   type StylePart,
   type WordedPart,
 } from "@loom/contract";
@@ -70,7 +70,7 @@ const named = (colour: string | undefined): Said => {
   if (colour === "quiet") return { words: [t("pages.look.said.gray")] };
   return { words: [t(`pages.look.said.headingColor.${colour as "theme" | "main"}`)] };
 };
-function boxSaid({ colour, fill, edge, words }: Partial<BoxLook>): Said {
+function boxSaid({ colour, fill, edge, words }: Partial<SolidBoxLook>): Said {
   const its = named(colour);
   return {
     ...its,
@@ -98,22 +98,38 @@ function tablesSaid({ colour, fill, line }: Partial<PageTables>): Said {
   ];
   return { ...its, words: [...its.words, ...how] };
 }
-function figuresSaid({ colour, standsOut }: Partial<PageFigures>): Said {
+function figuresSaid({
+  colour,
+  standsOut,
+  cards,
+  each = [],
+}: Partial<Pick<PageFigures, "colour" | "standsOut">> & {
+  cards?: boolean | undefined;
+  each?: readonly NamedSaid[];
+}): Said {
   const its = named(colour);
   const out =
     standsOut === null
       ? t("pages.look.said.noneStandsOut")
       : standsOut && t("pages.look.said.standsOut", { figure: standsOut });
-  return { ...its, words: [...its.words, out || undefined] };
+  const inCards =
+    cards !== undefined && t(cards ? "pages.look.said.eachInCard" : "pages.look.said.noneInCard");
+  return { ...its, words: [...its.words, out || undefined, inCards, ...looksSaid(each).words] };
 }
-/** Each by its name; null for one that is taken away. */
-const looksSaid = (looks: readonly (readonly [string, Said | null])[]): Said => ({
+/** By its name; null for one that is taken away. */
+type NamedSaid = readonly [string, Said | null];
+const looksSaid = (looks: readonly NamedSaid[]): Said => ({
   words: looks.map(([name, said]) => {
     if (said === null) return t("pages.look.said.noLook", { name });
     const how = [said.colour, ...said.words].filter(Boolean).join(", ");
     return how ? t("pages.look.said.look", { name, how }) : name;
   }),
 });
+
+const boxNamed = ({ name, ...look }: SolidBoxLook & { name: string }): NamedSaid => [
+  name,
+  boxSaid(look),
+];
 
 /** Of a part that is there, what is as the Theme has it goes without saying. */
 const unlessPlain = <Part extends object>(part: Part): Partial<Part> =>
@@ -143,9 +159,13 @@ function saidOf({ part, to }: StylePart): Said | null {
     case "tables":
       return tablesSaid(to);
     case "figures":
-      return figuresSaid(unlessPlain(to));
+      return figuresSaid({
+        ...unlessPlain(to),
+        cards: to.cards,
+        each: to.each?.map(boxNamed) ?? [],
+      });
     case "looks":
-      return looksSaid(to.map(({ name, ...look }) => [name, boxSaid(look)]));
+      return looksSaid(to.map(boxNamed));
   }
 }
 
@@ -208,7 +228,8 @@ export function ChangedLooks({ was, is }: Record<"was" | "is", PageStyle | undef
 
 type AskedStyle = NonNullable<LoomToolInput<"edit">["edits"][number]["style"]>;
 
-type AskedBox = NonNullable<AskedStyle["callouts"]>;
+type AskedFigures = NonNullable<AskedStyle["figures"]>;
+type AskedBox = NonNullable<NonNullable<AskedFigures["each"]>[string]>;
 /** All that is asked of a box: what is as the Theme has it too, since it may be another now. */
 function askedBox({ color, words, edge, ...others }: AskedBox): Said {
   const { words: said, ...its } = boxSaid({
@@ -226,6 +247,9 @@ function askedBox({ color, words, edge, ...others }: AskedBox): Said {
     ],
   };
 }
+const eachAsked = (looks: Record<string, AskedBox | null>): NamedSaid[] =>
+  Object.entries(looks).map(([name, look]) => [name, look && askedBox(look)]);
+
 function askedColour({ color, tint }: Pick<AskedStyle, "color" | "tint">): Said | null {
   if (color !== null) return colourSaid({ main: color, tint });
   if (tint === undefined) return null;
@@ -247,10 +271,10 @@ export function askedLook(style: AskedStyle): AskedLook {
     callouts: callouts && askedBox(callouts),
     dividers: dividers && dividersSaid({ ...dividers, colour: dividers.color }),
     tables: tables && tablesSaid({ ...tables, colour: tables.color }),
-    figures: figures && figuresSaid({ ...figures, colour: figures.color }),
-    looks:
-      looks &&
-      looksSaid(Object.entries(looks).map(([name, look]) => [name, look && askedBox(look)])),
+    figures:
+      figures &&
+      figuresSaid({ ...figures, colour: figures.color, each: eachAsked(figures.each ?? {}) }),
+    looks: looks && looksSaid(eachAsked(looks)),
   };
   return wordedParts.flatMap((part) => {
     const said = asked[part];

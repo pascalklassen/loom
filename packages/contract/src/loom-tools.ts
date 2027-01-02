@@ -45,6 +45,9 @@ import {
 } from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 import {
+  solidBoxLook,
+  maxFigureLooks,
+  figureCalled,
   boxFill,
   boxLook,
   cardsOn,
@@ -131,6 +134,16 @@ const aBox = z.strictObject({
     .optional()
     .describe("Whether the words are in that color too."),
 });
+const aFigure = aBox.extend({
+  fill: solidBoxLook.shape.fill
+    .optional()
+    .describe(
+      "How much of its color lies behind it: “full” for all of it, with the words in white or in black, whichever reads well. “soft” by default.",
+    ),
+  words: aBox.shape.words.describe(
+    "Whether the number is in that color too; “colored” by default.",
+  ),
+});
 const howItLooks = z.strictObject({
   color: styleColour
     .nullable()
@@ -198,6 +211,18 @@ const howItLooks = z.strictObject({
       standsOut: pageFigures.shape.standsOut
         .optional()
         .describe("The one figure that matters most, by its name as the View shows it."),
+      cards: z
+        .boolean()
+        .optional()
+        .describe(
+          "Whether each figure stands in a card of its own, beside the others, in place of one card around them all. The cards look as `cards` says.",
+        ),
+      each: z
+        .record(figureCalled, aFigure.nullable())
+        .optional()
+        .describe(
+          `Single figures that look their own way, by their names as the View shows them: {"Free this month": {"fill": "full"}, "Still to pay": {"color": "#b3541e", "fill": "none"}}. Those that aren't named stay; null takes one away. At most ${maxFigureLooks}.`,
+        ),
     })
     .nullable()
     .optional()

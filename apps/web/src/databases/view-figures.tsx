@@ -43,16 +43,25 @@ export function ViewFigures({
   const [behind, setBehind] = useState<Behind | null>(null);
   const { setup, valuesOf } = database;
   const isCountAlone = totalsIn(setup, view).length === 0;
+  // A tile is a card already.
+  const inCards = use(StyleAround)?.figures?.cards === true && !isTile;
   return (
     <div className="flex flex-col items-start gap-2 pb-2">
       <ul
         aria-label={label}
-        className="-mx-2.5 grid w-[calc(100%+1.25rem)] grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-1"
+        data-figure-cards={inCards || undefined}
+        className={cn(
+          "grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]",
+          inCards
+            ? "w-full gap-(--card-gap,0.875rem) [--figure-aside:calc(2*var(--card-room,1rem)+4px)]"
+            : "-mx-2.5 w-[calc(100%+1.25rem)] gap-1",
+        )}
       >
         {figures.map((figure) => (
           <Figure
             key={figure.column}
             figure={figure}
+            inCard={inCards}
             open={(at, title) =>
               setBehind({
                 at,
@@ -84,20 +93,25 @@ export function ViewFigures({
 
 function Figure({
   figure,
+  inCard,
   open,
 }: {
   figure: ShownTotal;
+  inCard: boolean;
   open: (at: HTMLElement, title: string) => void;
 }) {
   const { words, why, colour, came } = figure;
   const name = figureName(figure);
-  const standsOut = use(StyleAround)?.figures?.standsOut;
+  const { standsOut, each } = use(StyleAround)?.figures ?? {};
+  const isThis = (called: string) => fold(called) === fold(name);
+  const own = each?.find((look) => isThis(look.name));
+  const slot = own ? { figure: own.name } : standsOut != null && isThis(standsOut) && "figure";
   // A rule of the View says more than how the Page looks.
-  const isOut = !colour && standsOut != null && fold(standsOut) === fold(name);
+  const isOut = !colour && slot !== false;
   const says = words || "–";
   const isWords = figure.total === "values";
   return (
-    <li className="@container max-w-96 min-w-0">
+    <li className={cn("@container min-w-0", !inCard && "max-w-96")}>
       <button
         type="button"
         // While it waits there is nothing to show yet.
@@ -105,11 +119,14 @@ function Figure({
         aria-haspopup="dialog"
         title={why ?? (isWords ? words || undefined : undefined)}
         className={cn(
-          "flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
+          "flex w-full flex-col items-start text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          inCard ? "figure-card h-full" : "rounded-lg px-2.5 py-1.5 hover:bg-accent",
           colour && colouredFigure[colour],
           isOut && "figure-out",
         )}
-        style={isOut ? outStyle : undefined}
+        // One that is faint has no fill of its own.
+        data-ruled={(colour && colour !== "faint") || undefined}
+        style={isOut ? boxStyle(slot) : undefined}
         onClick={({ currentTarget }) => open(currentTarget, `${name}: ${says}`)}
       >
         <span
@@ -137,12 +154,10 @@ function Figure({
   );
 }
 
-const outStyle = boxStyle("figure");
-
 /** The size at which it fits its place, down to that of the text: a digit is wider than a comma, and an emoji than both. */
 const fitting = (words: string): string => {
   const ems = [...words].reduce((sum, sign) => sum + widthOf(sign), 0);
-  return `clamp(var(--text-row), calc((100cqi - 1.25rem) / ${ems.toFixed(2)}), var(--text-figure))`;
+  return `clamp(var(--text-row), calc((100cqi - var(--figure-aside, 1.25rem)) / ${ems.toFixed(2)}), var(--text-figure))`;
 };
 
 const widthOf = (sign: string): number => {

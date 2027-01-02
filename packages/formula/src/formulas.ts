@@ -7,7 +7,7 @@ import { lostName, Names } from "./names.ts";
 import type { Part } from "./parts.ts";
 import type { DatabaseSetup, FormulaPlace } from "./setup.ts";
 import { completions, type Suggestions } from "./suggest.ts";
-import { asWanted } from "./tied.ts";
+import { asWanted, endsOf } from "./tied.ts";
 import { inBrackets, inQuotes, meaningKept, tokensOf, valueKept, type Token } from "./tokens.ts";
 import { maxLength, treeOf } from "./tree.ts";
 import {
@@ -41,6 +41,8 @@ export interface Formula {
   readonly kind: KindName;
   /** For Pages: the Database they are all in, when it is always the same one. */
   readonly database?: string | undefined;
+  /** The Choice, Status or Tags whose values all its texts are, but for those that stand in the line. */
+  readonly values?: string | undefined;
   /** What the line itself names. */
   readonly reads: Reads;
   /** That, and what the Formulas it reads go on to read. */
@@ -204,11 +206,13 @@ class Reader implements Formulas {
   #check(tokens: readonly Token[], line: string, place: FormulaPlace, asSetUp = false): Read {
     try {
       const { part, reads, readsInAll } = this.#part(tokens, line, place, asSetUp);
+      const { values } = endsOf(part);
       const formula: Formula = {
         stored: keep(tokens, line),
         line,
         kind: whole(part),
         ...(part.kind.database === undefined ? {} : { database: part.kind.database }),
+        ...(values === undefined ? {} : { values }),
         reads,
         readsInAll,
       };

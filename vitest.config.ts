@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { defineConfig } from "vitest/config";
 import FlakyAnnotations from "./tools/vitest/flaky-annotations.mjs";
-import { retry } from "./tools/vitest/retry.mjs";
+import { retry, testTimeout } from "./tools/vitest/retry.mjs";
 
 // One project per workspace package, named after the package.
 const packageDirs = ["apps", "packages"].flatMap((group) =>
@@ -28,6 +28,7 @@ export default defineConfig({
             root,
             environment: "node",
             retry,
+            testTimeout,
             include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
             // The server starts every child through native/loom-job, and `loom serve` is it.
             globalSetup: ["@loom/server", "@loom/cli"].includes(name)

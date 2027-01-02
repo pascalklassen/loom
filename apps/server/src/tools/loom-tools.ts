@@ -41,6 +41,7 @@ import type { SessionTools } from "./session-tools.ts";
 import { Sight } from "./sight.ts";
 import type { Trials } from "../trials/trials.ts";
 import { toolSetWords } from "./tool-set-words.ts";
+import { restoreTool, type WaysBack } from "./restore.ts";
 import { stampsOf, takeOverTool } from "./take-over.ts";
 import { tryOutTool, type TryOutOptions } from "./try-out.ts";
 
@@ -85,6 +86,8 @@ export interface LoomToolsOptions {
   turn: (sessionId: string) => string;
   /** A Session's agent was given one part of a Page's text, of so many. */
   hasRead: (sessionId: string, pageId: string, part: number, parts: number) => void;
+  /** What brings back what was; none on a copy. */
+  waysBack?: Pick<WaysBack, "restoring" | "undo" | "atOnce">;
   /** Rows of a file came into a Database in this turn. */
   importedInto: (databaseId: string, turn: string) => void;
   /** A Session's agent wrote on these Pages. */
@@ -285,6 +288,15 @@ export function loomTools(sessionId: string, options: LoomToolsOptions): AgentTo
       toolSetWords[chat?.toolSet ?? "everything"],
     tools: [
       ...all,
+      ...(options.waysBack
+        ? [
+            restoreTool(tools, {
+              ...options.waysBack,
+              sessionId,
+              turn: () => options.turn(sessionId),
+            }),
+          ]
+        : []),
       ...(tools.photos ? [findPhotosTool({ photos: tools.photos })] : []),
       tryOutTool(tools, copy),
       takeOverTool({ ...copy, all, pages: options.pages }),

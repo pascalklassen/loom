@@ -1887,6 +1887,42 @@ export const chatsChangingRows = {
     ],
     working,
   ),
+  /** It brought back what it had deleted, went back to a Version, and undid what it did before. */
+  restoring: sampleChat(
+    "c0000000-0000-4000-8000-0000000000a9",
+    "The ropes are gone",
+    [
+      ...asked("Where are the ropes? Bring them back, and the quay wall as it was.", rowsTurn),
+      ...usedLoom("t-12", "find", { list: "trash", words: "rope" }, [], 1),
+      ...usedLoom("t-13", "restore", { pages: [{ page: `/pages/${ropes.id}` }] }, [
+        nowSays(ropes, { type: "restored", along: 2 }),
+      ]),
+      ...usedLoom("t-14", "restore", { pages: [{ page: `/pages/${quayWall.id}`, version: 12 }] }, [
+        nowSays(quayWall, {
+          type: "restored",
+          along: 0,
+          at: new Date("2026-12-14T09:05:00").getTime(),
+        }),
+      ]),
+      ...usedLoom("t-15", "restore", { lastTurn: true }, []),
+    ],
+    working,
+  ),
+  askedToRestore: sampleChat(
+    "c0000000-0000-4000-8000-0000000000aa",
+    "The ropes are gone",
+    [
+      ...asked("Bring the ropes back, and the quay wall as it was."),
+      ...asksFirst(
+        "t-16",
+        {
+          pages: [{ page: `/pages/${ropes.id}` }, { page: `/pages/${quayWall.id}`, version: 12 }],
+        },
+        "restore",
+      ),
+    ],
+    needsYou,
+  ),
   askedToTakeOver: sampleChat(
     "c0000000-0000-4000-8000-0000000000a8",
     "A Database of jobs",

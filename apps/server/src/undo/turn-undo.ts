@@ -3,7 +3,7 @@
 // Nothing anyone else did since is touched; what has to stay for it is named.
 //
 // Here is decided whether a Page is there at all: one the turn made goes into
-// the Trash, one it deleted comes out of it. What changed in a Page is taken
+// the Trash, one it deleted comes out of it, and one it took out of there goes back. What changed in a Page is taken
 // back where Pages are kept (`takeBack`, src/pages/page-undo.ts), so what a Page
 // gains there (a row's values, a Database's Properties: #87) is undone from here
 // as it is. Every Undo and Redo is a turn of its own, by the person, and a Redo is
@@ -58,6 +58,8 @@ export interface UndoAsked {
 /** What a turn did to a Page, and what became of it by Undo and Redo. */
 interface Did {
   made: boolean;
+  /** Whether it took it out of the Trash, where it had been before. */
+  restored: boolean;
   /** Whether it changed how the Page is set up as a Database. */
   setUp: boolean;
   /** Whether it did no more to it than followed from a change to its Database's setup. */
@@ -68,9 +70,12 @@ interface Did {
   undone: boolean;
   /** The turns of its Undos and Redos, in order. */
   undos: string[];
-  /** The Page's newest change after the last of them. */
+  /** The Page's newest change after the last of them, or as the turn took it out of the Trash. */
   changeId: number;
 }
+
+/** Whether the Page wasn't there before the turn. */
+const cameIn = ({ made, restored }: Did): boolean => made || restored;
 
 interface UndoRow {
   page_id: string;
@@ -79,6 +84,7 @@ interface UndoRow {
   undos: string;
   deleted: number;
   imported: number;
+  restored_by: string | null;
   change_id: number;
 }
 
@@ -107,6 +113,61 @@ export class TurnUndo {
     );
   }
 
+  /** The Session's turn took these Pages out of the Trash, where something else had put them. */
+  restoredIn(
+    pageIds: readonly string[],
+    { sessionId, turn }: Pick<UndoAsked, "sessionId" | "turn">,
+  ): void {
+    const { db, pages, now } = this.#options;
+    db.write((tx) => {
+      for (const id of pageIds) {
+        tx.run(
+          `INSERT INTO turn_undos
+             (turn, page_id, turn_at, undone, undos, deleted, restored_by, change_id)
+           VALUES (?, ?, ?, 0, '[]', 0, ?, ?)
+           ON CONFLICT (turn, page_id) DO UPDATE
+             SET restored_by = excluded.restored_by, change_id = excluded.change_id`,
+          turn,
+          id,
+          now(),
+          sessionId,
+          pages.newestChange(id),
+        );
+      }
+    });
+  }
+
+  /**
+   * The Session's last turn but this one of whose changes to Pages some are there, and the
+   * Pages these are in; undefined when there is none whose Undo isn't over. An Undo that
+   * the Session did is no turn of its own.
+   */
+  last(sessionId: string, but: string): { turn: string; pageIds: string[] } | undefined {
+    const { db, now } = this.#options;
+    const turns = db.all<{ turn: string }>(
+      `WITH did AS (
+         SELECT turn, at FROM page_changes WHERE author = 'session' AND author_id = ?1
+         UNION ALL
+         SELECT turn, at FROM trash WHERE author = 'session' AND author_id = ?1
+         UNION ALL
+         SELECT turn, turn_at FROM turn_undos WHERE restored_by = ?1
+       )
+       SELECT turn FROM did
+       WHERE turn IS NOT NULL AND turn != ?2
+         AND turn NOT IN (SELECT undos.value FROM turn_undos, json_each(turn_undos.undos) AS undos)
+       GROUP BY turn HAVING min(at) >= ?3 ORDER BY max(at) DESC`,
+      sessionId,
+      but,
+      keptWholeSince(now()),
+    );
+    for (const { turn } of turns) {
+      const { did } = this.#didIn(sessionId, turn);
+      const pageIds = [...did].filter(([, { undone }]) => !undone).map(([id]) => id);
+      if (pageIds.length > 0) return { turn, pageIds };
+    }
+    return undefined;
+  }
+
   /**
    * Takes back what the turn did in these Pages, or does it again: all of it at
    * once. Answers with every Page it was about, those that go with them included.
@@ -127,7 +188,7 @@ export class TurnUndo {
     const { did, at } = this.#didIn(sessionId, turn);
     const about = this.#withThoseAlong(pageIds ?? [...did.keys()], did, again, turn);
     /** Those that are to be there afterwards. The others are to be in the Trash. */
-    const stays = (id: string) => (again ? !did.get(id)!.deleted : !did.get(id)!.made);
+    const stays = (id: string) => (again ? !did.get(id)!.deleted : !cameIn(did.get(id)!));
     const allTurns = (id: string) => new Set([turn, ...did.get(id)!.undos, undo]);
     const left = new Map<string, LeftAlone[]>(about.map((id) => [id, []]));
 
@@ -146,9 +207,10 @@ export class TurnUndo {
     });
     const toGo = about.filter((id) => !stays(id) && !trash.entryOf(id));
     const goingFrom = (list: readonly Page[]) =>
-      this.#going(list, toGo, (id) =>
-        pages.othersWrote(id, allTurns(id), again ? did.get(id)!.changeId : 0),
-      );
+      this.#going(list, toGo, (id) => {
+        const { changeId, restored } = did.get(id)!;
+        return pages.othersWrote(id, allTurns(id), again || restored ? changeId : 0);
+      });
     const leftIn = pages.together(by, (together) =>
       together.takeBack({ turns: new Map(turns), going: (list) => goingFrom(list).pages }),
     );
@@ -189,7 +251,8 @@ export class TurnUndo {
       throw new TurnUndoError("conflict", () => t("refused.others.turnTooOld"));
     }
     const did = new Map<string, Did>();
-    const add = (pageId: string, what: Pick<Did, "made" | "setUp" | "settled" | "deleted">) => {
+    type What = Pick<Did, "made" | "setUp" | "settled" | "deleted">;
+    const add = (pageId: string, what: What) => {
       const row = undone.get(pageId);
       did.set(pageId, {
         made: what.made,
@@ -197,6 +260,7 @@ export class TurnUndo {
         settled: what.settled,
         deleted: what.deleted || row?.deleted === 1,
         imported: row?.imported === 1,
+        restored: row !== undefined && row.restored_by !== null,
         undone: row?.undone === 1,
         undos: row ? (JSON.parse(row.undos) as string[]) : [],
         changeId: row?.change_id ?? 0,
@@ -239,9 +303,10 @@ export class TurnUndo {
       const entry = trash.entryOf(id);
       if (entry?.turn && [turn, ...what.undos].includes(entry.turn)) {
         for (const along of removed.get(entry.id) ?? []) add(along.id);
-      } else if (!entry && (again ? what.deleted : what.made)) {
+      } else if (!entry && (again ? what.deleted : cameIn(what))) {
         for (const { id: inside } of pagesUnder(list, id)) {
-          if (again ? did.get(inside)?.deleted : did.get(inside)?.made) add(inside);
+          const its = did.get(inside);
+          if (its && (again ? its.deleted : cameIn(its))) add(inside);
         }
       } else if (!entry && what.setUp) {
         for (const row of rowsAndTemplatesIn(list, { id })) {

@@ -7,6 +7,7 @@ import { imageTypeOf, type LoomToolName, type ToolPage } from "@loom/contract";
 import { t } from "@loom/language";
 import { Link } from "@tanstack/react-router";
 import {
+  ArchiveRestore,
   BookOpen,
   FileCheck2,
   FileInput,
@@ -18,6 +19,7 @@ import {
   Search,
   Settings2,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import { usePageTitle } from "../pages/page-link.tsx";
 import { pageLink } from "../shell/links.ts";
@@ -45,19 +47,24 @@ const making: ToolWords = { icon: FilePlus2, does: "making" };
 const editing: ToolWords = { icon: FilePen, does: "editing" };
 const moving: ToolWords = { icon: FolderInput, does: "moving" };
 const deleting: ToolWords = { icon: Trash2, does: "deleting" };
+const restoring: ToolWords = { icon: ArchiveRestore, does: "restoring" };
+const undoing: ToolWords = { icon: Undo2, does: "undoing" };
+const listingOthers: ToolWords = { icon: Search, does: "listingOthers" };
 const settingUp: ToolWords = { icon: Settings2, does: "settingUp" };
 const importing: ToolWords = { icon: FileInput, does: "importing" };
 const trying: ToolWords = { icon: FlaskConical, does: "trying" };
 const takingOver: ToolWords = { icon: FileCheck2, does: "takingOver" };
 
 const wordsFor: { [Name in LoomToolName]: (subject: CallSubject) => ToolWords } = {
-  find: ({ words }) => (words === null ? listing : searching),
+  find: ({ words, file }) =>
+    file !== undefined ? listingOthers : words === null ? listing : searching,
   find_photos: () => findingPhotos,
   read: ({ file }) => (file && imageTypeOf(file) ? looking : reading),
   create: () => making,
   edit: () => editing,
   move: () => moving,
   delete: () => deleting,
+  restore: ({ pages }) => (pages.length === 0 ? undoing : restoring),
   change_database: () => settingUp,
   // Without its columns it only looks at the file.
   import_csv: ({ looks }) => (looks ? reading : importing),

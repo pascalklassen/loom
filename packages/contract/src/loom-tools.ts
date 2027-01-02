@@ -955,6 +955,12 @@ export const loomToolInputs = {
     changedSince: day
       .optional()
       .describe("Only Pages that were changed on this day or later, the last one first."),
+    list: z
+      .enum(["trash", "chats", "workspaces"])
+      .optional()
+      .describe(
+        "Something else than the Pages that are there, the newest first: “trash” what Claude deleted of them, which restore can bring back, “chats” the person's other chats with you, “workspaces” the Workspaces and how each is doing. Goes with `words`, which their names have to have, and `after` alone.",
+      ),
     after: whole
       .nonnegative()
       .optional()
@@ -996,6 +1002,16 @@ export const loomToolInputs = {
       .optional()
       .describe(
         "Leaves out rows: those that the Views in a Page's text show, and a Database's own. What is left is the text alone, or how the Database is set up. Do so when you are after the text, or read it again.",
+      ),
+    versions: z
+      .literal(true)
+      .optional()
+      .describe("Its history instead of its text: which Versions it has, and who made each."),
+    version: whole
+      .positive()
+      .optional()
+      .describe(
+        "What the Page said in this Version, by its number from `versions`: to compare it, or to take a passage from it. restore goes back to it.",
       ),
     guide: z
       .enum(loomGuides)
@@ -1132,6 +1148,29 @@ export const loomToolInputs = {
   }),
   delete: z.strictObject({
     pages: z.array(pageAddress("A Page to delete")).min(1).max(pagesAtOnce),
+  }),
+  restore: z.strictObject({
+    pages: z
+      .array(
+        z.strictObject({
+          page: pageAddress("The Page to bring back"),
+          version: whole
+            .positive()
+            .optional()
+            .describe(
+              "The Version it is to say again, by its number from read's `versions`. Left out, the Page comes out of the Trash.",
+            ),
+        }),
+      )
+      .min(1)
+      .max(pagesAtOnce)
+      .optional(),
+    lastTurn: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Instead of `pages`: takes back all you changed in Pages the last time you did before this message of the person's. Called again, the time before that.",
+      ),
   }),
   change_database: z.strictObject({
     database: pageAddress("The Database to change"),
@@ -1544,6 +1583,12 @@ export const toolPageChange = z.discriminatedUnion("type", [
   }),
   /** With everything inside it: `along` Pages. */
   z.object({ type: z.literal("deleted"), along: z.int().nonnegative() }),
+  /** Out of the Trash, with the `along` Pages that went there with it; or to the Version of `at`. */
+  z.object({
+    type: z.literal("restored"),
+    along: z.int().nonnegative(),
+    at: z.int().nonnegative().optional(),
+  }),
 ]);
 export type ToolPageChange = z.infer<typeof toolPageChange>;
 

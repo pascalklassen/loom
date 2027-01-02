@@ -495,6 +495,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       groups: [{ in: `/pages/${list}`, groups: { property: out } }],
       tasks: [{ in: out, tasks: {} }],
       changedSince: [{ in: out, changedSince: "2027-01-01" }],
+      list: [{ list: "chats", words: out }],
     },
     read: {
       page: [{ page: out }],
@@ -505,6 +506,8 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       rows: [{ page: out, rows: false }],
       view: [{ page: `/pages/${list}`, view: out }],
       guide: [{ page: out, guide: "views" }],
+      versions: [{ page: page.id, versions: true }],
+      version: [{ page: page.id, version: 1 }],
     },
     create: {
       pages: [
@@ -598,6 +601,10 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       rows: [{ database: list, reminders: 31, rows: [out] }],
     },
     take_over: { steps: [{ steps: [1] }] },
+    restore: {
+      pages: [{ pages: [{ page: out }] }, { pages: [{ page: page.id, version: 1 }] }],
+      lastTurn: [{ lastTurn: true }],
+    },
   };
   const written = new Set([page.id]);
   for (const [tool, by] of Object.entries(tries)) {

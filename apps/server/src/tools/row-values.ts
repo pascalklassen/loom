@@ -934,6 +934,20 @@ export function valuesAsList({ setup, valuesOf, failureOf }: Rows, row: string, 
     .join("\n");
 }
 
+/** What a row held once, by the Properties its Database had then; nothing for the empty ones. */
+export const valuesThen = (
+  properties: readonly Property[],
+  values: RowValues,
+  linkOf: LinkOf,
+): string =>
+  properties
+    .filter((property) => holdsValues(property) && property.type !== "formula")
+    .flatMap((property) => {
+      const words = asGiven(property, values[property.id], linkOf);
+      return words ? [`- ${property.name} (${typeName(property.type)}): ${words}`] : [];
+    })
+    .join("\n");
+
 const line = (cells: readonly string[]) =>
   `| ${cells.map((cell) => cell.replaceAll("|", "\\|")).join(" | ")} |`;
 

@@ -786,6 +786,12 @@ describe("a Session sees nothing of another Project", () => {
         { changedSince: "2000-01-01", words: "marzipan" },
         ...Object.values(hidden).map((address) => ({ in: address, changedSince: "2000-01-01" })),
       ],
+      list: () =>
+        ["trash", "chats", "workspaces"].flatMap((of) => [
+          { list: of },
+          { list: of, words: "a" },
+          { list: of, words: "sugar" },
+        ]),
     },
     read: {
       page: () =>
@@ -798,6 +804,8 @@ describe("a Session sees nothing of another Project", () => {
       rows: () => elsewhere().map((page) => ({ page, rows: false })),
       view: () => elsewhere().map((page) => ({ page, view: "All" })),
       guide: () => elsewhere().map((page) => ({ page, guide: "views" })),
+      versions: () => elsewhere().map((page) => ({ page, versions: true })),
+      version: () => elsewhere().map((page) => ({ page, version: 1 })),
       attachment: () =>
         [
           attachment,
@@ -921,6 +929,11 @@ describe("a Session sees nothing of another Project", () => {
       button: () => elsewhere().map((database) => ({ database, button: "Sugar" })),
       reminders: () => elsewhere().map((database) => ({ database, reminders: 366 })),
       rows: () => elsewhere().map((row) => ({ database: list.id, reminders: 31, rows: [row] })),
+    },
+    restore: {
+      pages: () =>
+        elsewhere().flatMap((page) => [{ pages: [{ page }] }, { pages: [{ page, version: 1 }] }]),
+      lastTurn: () => [{ lastTurn: true }],
     },
     // The steps before these are refused on the copy already.
     take_over: { steps: () => [{ steps: [1] }, { steps: [1, 2, 3] }] },

@@ -22,6 +22,7 @@ import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { Search } from "../search/search.ts";
 import { dayAt, momentAt } from "../today.ts";
 import { asContent, linkToPage, titleIn } from "./content.ts";
+import { listOthers } from "./list-others.ts";
 import { openTasksSeen } from "./open-tasks-seen.ts";
 import type { Places } from "./place.ts";
 import {
@@ -50,12 +51,24 @@ export function findTool({
   known,
   databases,
   today,
-}: Pick<SessionTools, "sight" | "search" | "places" | "known" | "databases" | "today">): AgentTool {
+  trash,
+}: Pick<
+  SessionTools,
+  "sight" | "search" | "places" | "known" | "databases" | "today" | "trash"
+>): AgentTool {
   return loomTool("find", {
     description:
-      "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged, of a Database's rows only how many there are. With `in` it looks only inside that one Page. In a Database that is its rows: `where` picks those whose values fit, `sorts` orders them, and `totals` adds them up, so have Loom count and add instead of reading all rows for it. `tasks` has what is open or due in all Databases, and `changedSince` what is new. A Template, which new Pages can be made from with create, is marked as one. Read a Page for all of its text.",
+      "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged, of a Database's rows only how many there are. With `in` it looks only inside that one Page. In a Database that is its rows: `where` picks those whose values fit, `sorts` orders them, and `totals` adds them up, so have Loom count and add instead of reading all rows for it. `tasks` has what is open or due in all Databases, `changedSince` what is new, and `list` the Trash, the chats and the Workspaces. A Template, which new Pages can be made from with create, is marked as one. Read a Page for all of its text.",
     readOnly: true,
     run: ({ after = 0, ...asked }) => {
+      const { list } = asked;
+      if (list !== undefined) {
+        const other = Object.keys(asked).find((name) => name !== "list" && name !== "words");
+        if (other === undefined) return listOthers({ sight, trash }, { ...asked, list, after });
+        throw new ToolRefusal(
+          `\`list\` goes with \`words\` and \`after\` alone, not with \`${other}\`.`,
+        );
+      }
       const seen = sight.pages();
       const parent = asked.in === undefined ? null : sight.page(asked.in);
       const inside = parent ? pagesUnder(seen, parent.id) : seen;

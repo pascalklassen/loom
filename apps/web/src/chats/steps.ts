@@ -112,6 +112,7 @@ const loomTools: Record<LoomToolName, Counted> = {
   edit: "changedPages",
   move: "changedPages",
   delete: "changedPages",
+  restore: "changedPages",
   change_database: "changedPages",
   import_csv: "changedPages",
   try_out: "triedOut",
@@ -130,6 +131,8 @@ function countedAs({ id, name, input, edits }: ToolRow): { as: Counted; thing: s
   if (loomTool === "import_csv" && input.columns === undefined) {
     return { as: "lookedAt", thing: String(input.file) };
   }
+  // The Trash, the chats and the Workspaces are no Pages to search.
+  if (loomTool === "find" && input.list !== undefined) return { as: "searched", thing: id };
   if (loomTool) return { as: loomTools[loomTool], thing: id };
   if (edits?.length) return { as: "edited", thing: edits[0]!.path };
   const as = agentTools[name] ?? "used";

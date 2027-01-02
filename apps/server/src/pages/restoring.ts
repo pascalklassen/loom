@@ -68,7 +68,9 @@ export class Restoring {
     const page = this.#pages.find(pageId);
     if (!page) throw new PageError("conflict", () => t("refused.pages.inTrash"));
     const { at, content } = version;
-    const made: ChangedBy = { ...by, turn: randomUUID(), reason: { type: "restored", at } };
+    // In a turn of Claude's it is one of the turn's changes, and undone with them.
+    const turn = by.turn ?? randomUUID();
+    const made: ChangedBy = { ...by, turn, reason: { type: "restored", at } };
     try {
       return this.#pages.together(made, (pages) => {
         const left = [

@@ -843,10 +843,10 @@ no Save button and nothing that says "saved".
   in the outline: "Folding heading" in "/" and "Turn into", or "# " at the title's start. A
   heading turned into a section takes in what is under it, up to the next one that isn't smaller.
 - Columns are two or three beside each other, equally wide at first, 2rem apart and without a
-  line between them. Under a mouse the gap shows an edge (`columns-view.ts`), right beside the
-  column on its left: the rest of the gap is for the grip, the dots and the ticks beside what
-  stands on its right, and none of them lies on that line. For a table, a list or a feed there the gap is
-  3.75rem, in cards too as far as their padding doesn't have that room. The edge goes
+  line between them. Under a mouse the gap shows an edge (`columns-view.ts`), a line in its
+  middle. The grip and a row's dots come in the gap too, but go while the pointer is on the edge, and
+  ticks, which stay while rows are picked, stand clear of the line. For a table or a feed on its right
+  the gap is 3.75rem, for a list 4.5rem, and in cards 3.75rem less what their padding has of it. The edge goes
   along with the pointer. Let go, it glides to the nearest twelfth of the room, and no column
   gets less than two of them; a double-click makes them equal again, and Esc lets go. "Column width" in the menu of a block in one has the quarters, thirds and half. Where the text is narrower than 28rem, or 40rem for three, they stand under
   each other in the same order, so also on a phone. "Add a column" and "Stack the columns" are

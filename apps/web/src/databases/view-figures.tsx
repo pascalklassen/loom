@@ -95,6 +95,7 @@ function Figure({
   // A rule of the View says more than how the Page looks.
   const isOut = !colour && standsOut != null && fold(standsOut) === fold(name);
   const says = words || "–";
+  const isWords = figure.total === "values";
   return (
     <li className="@container max-w-96 min-w-0">
       <button
@@ -102,7 +103,7 @@ function Figure({
         // While it waits there is nothing to show yet.
         disabled={came === undefined}
         aria-haspopup="dialog"
-        title={why}
+        title={why ?? (isWords ? words || undefined : undefined)}
         className={cn(
           "flex w-full flex-col items-start rounded-lg px-2.5 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
           colour && colouredFigure[colour],
@@ -113,13 +114,21 @@ function Figure({
       >
         <span
           className={cn(
-            "max-w-full truncate text-figure",
+            "flex max-w-full items-center text-figure",
             why === undefined && words ? "figure-number" : "text-muted-foreground",
           )}
           // The names under them stand in one line, however small a number is.
-          style={{ fontSize: fitting(says), lineHeight: "calc(var(--text-figure) * 1.2)" }}
+          style={{ fontSize: fitting(says), minHeight: "calc(var(--text-figure) * 1.2)" }}
         >
-          {says}
+          <span
+            className={cn(
+              "min-w-0",
+              // Words that are too long even when small go on in a second line.
+              isWords ? "line-clamp-2 wrap-anywhere" : "truncate",
+            )}
+          >
+            {says}
+          </span>
         </span>
         <span className="max-w-full text-row wrap-anywhere text-muted-foreground">{name}</span>
         {why && <span className="text-xs wrap-anywhere text-muted-foreground">{why}</span>}
@@ -130,10 +139,15 @@ function Figure({
 
 const outStyle = boxStyle("figure");
 
-/** The size at which it fits its place, down to that of the text: a digit is wider than a comma. */
+/** The size at which it fits its place, down to that of the text: a digit is wider than a comma, and an emoji than both. */
 const fitting = (words: string): string => {
-  const ems = [...words].reduce((sum, sign) => sum + (/[.,\s'’:]/.test(sign) ? 0.32 : 0.66), 0);
+  const ems = [...words].reduce((sum, sign) => sum + widthOf(sign), 0);
   return `clamp(var(--text-row), calc((100cqi - 1.25rem) / ${ems.toFixed(2)}), var(--text-figure))`;
+};
+
+const widthOf = (sign: string): number => {
+  if (/[.,\s'’:]/.test(sign)) return 0.32;
+  return /\p{Extended_Pictographic}/u.test(sign) ? 1.4 : 0.66;
 };
 
 function DrawFigures(of: ToDraw) {

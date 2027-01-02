@@ -91,9 +91,9 @@ const theRows: CountingTotal = { property: null, total: "count" };
 /** Those whose groups together are the whole. */
 const addsUp: ReadonlySet<TotalKind> = new Set(["count", "filled", "empty", "ticked", "sum"]);
 
-/** What a total's numbers are of: two of one kind can stand on one scale. Null for a day. */
+/** What a total's numbers are of: two of one kind can stand on one scale. Null for a day and for words. */
 const kindOfNumber = ({ property, total }: CountingTotal): NumberLook | "number" | "rows" | null =>
-  total === "earliest" || total === "latest"
+  total === "earliest" || total === "latest" || total === "values"
     ? null
     : property && looksLikeValues(total)
       ? (property.look ?? "number")
@@ -124,7 +124,9 @@ export function seriesOf(
     if (isAlike(total)) return [];
     return isNumber(total)
       ? t("databases.chart.anotherKind", { total: figureName(total), first: figureName(first) })
-      : t("databases.chart.isADay", { total: figureName(total) });
+      : t(total.total === "values" ? "databases.chart.isWords" : "databases.chart.isADay", {
+          total: figureName(total),
+        });
   });
   if (alike.length > mostSeries) notes.push(t("databases.chart.onlyFirst", { most: mostSeries }));
   return { series: alike.slice(0, mostSeries), notes };
@@ -189,7 +191,9 @@ export function chartOf<Row extends { id: string }>(
   if (none) {
     const refused = isParts
       ? t("databases.chart.noWhole", { total: figureName(none) })
-      : t("databases.chart.onlyDays", { total: figureName(none) });
+      : t(none.total === "values" ? "databases.chart.onlyWords" : "databases.chart.onlyDays", {
+          total: figureName(none),
+        });
     return { ...chart, places: [], refused };
   }
   return isParts ? inParts(chart, series[0]!) : chart;

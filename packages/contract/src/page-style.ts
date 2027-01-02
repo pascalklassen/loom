@@ -201,6 +201,8 @@ export const figureLook = boxLook
   .extend({ edge: z.enum(["none", "thin", "strong", "side"]) });
 export type FigureLook = z.infer<typeof figureLook>;
 export const maxFigureLooks = 24;
+/** How much of its row a figure takes, in twelfths as columns are. */
+export const figureWidth = z.number().int().min(2).max(12);
 
 /** The large numbers of the Views in its text. */
 export const pageFigures = z.object({
@@ -212,6 +214,12 @@ export const pageFigures = z.object({
   /** Those that look their own way, by their names. */
   each: z
     .array(figureLook.extend({ name: figureCalled }))
+    .min(1)
+    .max(maxFigureLooks)
+    .optional(),
+  /** Those that are wider or narrower than a quarter of a row, by their names. */
+  widths: z
+    .array(z.object({ name: figureCalled, width: figureWidth }))
     .min(1)
     .max(maxFigureLooks)
     .optional(),

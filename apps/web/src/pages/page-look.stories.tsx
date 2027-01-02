@@ -784,3 +784,117 @@ export const WritingInALook = meta.story({
     await expect(canvas.getByRole("group", { name: "Warning" })).toHaveTextContent("PruneMulch");
   },
 });
+
+const mosaic: PageStyle = {
+  ...ownCards,
+  looks: [
+    { name: "Big", colour: "main", fill: "full", edge: "none", words: "coloured" },
+    { name: "Quiet", colour: "main", fill: "soft", edge: "none", words: "theme" },
+  ],
+  figures: {
+    ...ownCards.figures!,
+    widths: [{ name: "Free until the frost", width: 6 }],
+  },
+};
+const tile = (look: string, title: string, words: string) =>
+  inLook(look, heading(2, title), line(words));
+const fourTiles = columns(
+  [tile("Big", "Beans", "Along the fence")],
+  [tile("Quiet", "Peas", "Behind them")],
+  [tile("Quiet", "Squash", "From May on")],
+  [tile("Quiet", "Kale", "Until the frost")],
+);
+const partsOfAllSizes = docOf(
+  heading(1, "This spring"),
+  figuresOf(
+    ["Free until the frost", jobs.hours.id, "sum"],
+    ["Left to do", titleColumn, "count"],
+    ["Planned", jobs.due.id, "filled"],
+    ["Who helps", jobs.who.id, "values"],
+  ),
+  wideColumns(
+    [6, 6],
+    [tile("Quiet", "Tools", "Oiled, and back in the shed.")],
+    [tile("Quiet", "Compost", "Turned twice before April.")],
+  ),
+  wideColumns(
+    [3, 9],
+    [tile("Big", "Before the frost", "The gate first, then what is left of the beds.")],
+    [tile("Quiet", "Seeds", "Ordered, and due on Friday.")],
+  ),
+  fourTiles,
+  wideColumns(
+    [5, 7],
+    [heading(2, "Along the fence"), line("Beans go along the south fence, corn behind them.")],
+    [viewOf({ layout: "list", shown: [jobs.hours.id] })],
+  ),
+);
+
+const boxOf = (element: Element) => element.getBoundingClientRect();
+/** The room between each box and the next, where they stand beside each other. */
+const gapsIn = (boxes: readonly Element[]) =>
+  boxes.slice(1).map((box, index) => Math.round(boxOf(box).left - boxOf(boxes[index]!).right));
+
+/** Large and small parts on one grid: the gaps are even everywhere, and the edges in line. */
+export const PartsOfAllSizes = meta.story({
+  ...styled(mosaic, partsOfAllSizes),
+  play: async ({ canvas }) => {
+    const written = await textOf(canvas);
+    const figure = async (name: RegExp) => within(written).findByRole("button", { name });
+    const free = await figure(/Free until the frost/);
+    const [left, planned] = [await figure(/Left to do/), await figure(/Planned/)];
+    await expect(Math.abs(free.offsetWidth - 2 * left.offsetWidth)).toBeLessThan(20);
+    await expect(gapsIn([free, left, planned])).toEqual([14, 14]);
+    const figures = written.querySelector("[data-figure-cards]")!;
+    const rows = [...written.querySelectorAll("[data-columns]")];
+    await expect(rows.map((row) => gapsIn([...row.firstElementChild!.children]))).toEqual([
+      [14],
+      [14],
+      [14, 14, 14],
+      [14],
+    ]);
+    // One under the other as far as beside each other.
+    for (const [index, row] of rows.slice(1).entries()) {
+      await expect(Math.round(boxOf(row).top - boxOf(rows[index]!).bottom)).toBe(14);
+    }
+    // Those of four are in line with those of two, and with one that is a quarter wide.
+    const edges = rows.map((row) => [...row.firstElementChild!.children].map((of) => boxOf(of)));
+    const [half, quarter, fourth] = edges;
+    await expect(Math.abs(half![1]!.left - fourth![2]!.left)).toBeLessThan(1);
+    await expect(Math.abs(quarter![0]!.right - fourth![0]!.right)).toBeLessThan(1);
+    await expect(Math.abs(boxOf(free).right - half![0]!.right)).toBeLessThan(1);
+    await expect(Math.round(boxOf(rows[0]!).top - boxOf(figures).bottom)).toBe(14);
+    // All of them end where the others do.
+    const ends = [planned, ...rows.map((row) => row.firstElementChild!.lastElementChild!)];
+    for (const end of ends) {
+      await expect(Math.abs(boxOf(end).right - boxOf(rows[0]!).right)).toBeLessThan(1);
+    }
+  },
+});
+
+/** Small ones stand one under the other there, and nothing is wider than it is. */
+export const PartsOfAllSizesOnAPhone = meta.story({
+  ...styled(mosaic, partsOfAllSizes),
+  ...phone,
+  play: async ({ canvas }) => {
+    const written = await textOf(canvas);
+    await within(written).findByRole("button", { name: /Free until the frost/ });
+    const [first, second] = written.querySelectorAll("[data-column]");
+    await expect(Math.round(boxOf(second!).top - boxOf(first!).bottom)).toBe(14);
+    const main = canvas.getByRole("main");
+    await expect(main.scrollWidth).toBe(main.clientWidth);
+  },
+});
+
+/** Without cards too, boxes in columns stand as near to each other as cards would. */
+export const TilesOnAPlainPage = meta.story({
+  ...styled(
+    { looks: mosaic.looks! },
+    docOf(heading(1, "What grows where"), fourTiles, line("End")),
+  ),
+  play: async ({ canvas }) => {
+    const written = await textOf(canvas);
+    await within(written).findByText("Kale");
+    await expect(gapsIn([...written.querySelectorAll(".styled")])).toEqual([14, 14, 14]);
+  },
+});

@@ -502,6 +502,9 @@ export const TheColumnsMenu = meta.story({
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Add a column" }));
     await becomes(loaded, "Top", "| Beans", "  Peas", "| Compost", "|", "End");
     menu = await openMenu(canvas, "Beans");
+    await userEvent.click(within(menu).getByRole("menuitem", { name: "Add a column" }));
+    await becomes(loaded, "Top", "| Beans", "  Peas", "| Compost", "|", "|", "End");
+    menu = await openMenu(canvas, "Beans");
     await expect(within(menu).getByRole("menuitem", { name: /^Add a column/ })).toHaveAttribute(
       "aria-disabled",
       "true",
@@ -750,27 +753,29 @@ export const HeldBesideABlock = meta.story({
 
 /** Pulled out to the left it comes before the other one. One more goes between them or behind, up to three. */
 export const DraggedBesideOthers = meta.story({
-  ...writing([line("Beans"), line("Peas"), line("Compost"), line("Squash")]),
+  ...writing([line("Beans"), line("Peas"), line("Compost"), line("Squash"), line("Kale")]),
   play: async ({ canvas, loaded, userEvent }) => {
     await caretBehind(canvas, "Peas");
     await dropBeside(canvas, "Peas", "Beans", "right");
-    await becomes(loaded, "| Beans", "| Peas", "Compost", "Squash");
+    await becomes(loaded, "| Beans", "| Peas", "Compost", "Squash", "Kale");
     // It is one step to take back.
     await userEvent.keyboard("{Control>}z{/Control}");
-    await becomes(loaded, "Beans", "Peas", "Compost", "Squash");
+    await becomes(loaded, "Beans", "Peas", "Compost", "Squash", "Kale");
     await dropBeside(canvas, "Peas", "Beans", "left");
-    await becomes(loaded, "| Peas", "| Beans", "Compost", "Squash");
+    await becomes(loaded, "| Peas", "| Beans", "Compost", "Squash", "Kale");
     await dropBeside(canvas, "Compost", "Peas", "right");
-    await becomes(loaded, "| Peas", "| Compost", "| Beans", "Squash");
-    // There is no room for a fourth, but they change places.
-    const grip = await gripOf(canvas, "Squash");
+    await becomes(loaded, "| Peas", "| Compost", "| Beans", "Squash", "Kale");
+    await dropBeside(canvas, "Squash", "Peas", "left");
+    await becomes(loaded, "| Squash", "| Peas", "| Compost", "| Beans", "Kale");
+    // There is no room for a fifth, but they change places.
+    const grip = await gripOf(canvas, "Kale");
     const { right, top } = (await words(canvas, "Beans")).getBoundingClientRect();
     await fireEvent.pointerDown(grip, { ...mouse, ...middleOf(grip) });
     await fireEvent.pointerMove(grip, { ...mouse, clientX: right - 4, clientY: top + 8 });
     await waitFor(() => expect(landing()!.offsetWidth).toBeGreaterThan(landing()!.offsetHeight));
     await userEvent.keyboard("{Escape}");
     await dropBeside(canvas, "Peas", "Beans", "right");
-    await becomes(loaded, "| Compost", "| Beans", "| Peas", "Squash");
+    await becomes(loaded, "| Squash", "| Compost", "| Beans", "| Peas", "Kale");
   },
 });
 

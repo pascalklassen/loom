@@ -358,12 +358,6 @@
  * -- a card (card-view.tsx): a box around its blocks, by itself. Where the Page's style has
  * cards it is one of those. With a colour, that is the ground of all that stands in it.
  */
-.page-text .card-block {
-  margin-bottom: 1.25rem;
-}
-.page-text .card-block:not(:first-child) {
-  margin-top: 1.25rem;
-}
 .page-text .card-box {
   height: 100%;
   padding: var(--card-room, 1rem);
@@ -406,11 +400,18 @@
    */
   --gap-beside-rows: 3.75rem;
   --gap-beside-list: 4.5rem;
+  /*
+   * Columns share what the gaps leave of the room. On the grid of twelve (1) each takes the gaps
+   * that are within its own twelfths, so its edges are in line with those of other columns.
+   */
+  --on-grid: 0;
+  --gaps-out: calc((var(--gaps) - var(--on-grid) * (var(--gaps) + 1)) * var(--column-gap));
+  --gap-in-each: calc(var(--on-grid) * var(--column-gap));
   position: relative;
   container-type: inline-size;
   margin-bottom: 1.25rem;
 }
-.page-text [data-columns]:not(:first-child) {
+.page-text [data-columns]:where(:not(:first-child)) {
   margin-top: 1.25rem;
 }
 .page-text [data-columns] > div {
@@ -431,9 +432,18 @@
     display: block;
   }
 }
+/* Four stand two and two first. */
+@container (min-width: 28rem) and (max-width: 39.99rem) {
+  .page-text [data-columns] > div:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @container (min-width: 40rem) {
   .page-text [data-columns] > div:has(> :nth-child(3)) {
     grid-template-columns: var(--widths, repeat(3, minmax(0, 1fr)));
+  }
+  .page-text [data-columns] > div:has(> :nth-child(4)) {
+    grid-template-columns: var(--widths, repeat(4, minmax(0, 1fr)));
   }
   .page-text [data-columns] > div:has(> :nth-child(3)) ~ .column-edge {
     display: block;
@@ -464,8 +474,8 @@
   position: absolute;
   inset-block: -0.5rem;
   left: calc(
-    (100% - var(--gaps) * var(--column-gap)) * var(--before) + var(--index) * var(--column-gap) +
-      (var(--column-gap) - var(--edge-width)) / 2
+    (100% - var(--gaps-out)) * var(--before) - (var(--index) + 1) * var(--gap-in-each) +
+      var(--index) * var(--column-gap) + (var(--column-gap) - var(--edge-width)) / 2
   );
   width: var(--edge-width);
   cursor: col-resize;
@@ -1536,14 +1546,67 @@ del.page-change + ins.page-change {
   ) {
   box-shadow: var(--card-shadow, none);
 }
-[data-cards~="columns"] .page-text [data-columns] {
-  --column-gap: var(--card-gap);
-  /* A part of what stands beside rows is within their card. */
-  --gap-beside-rows: max(var(--card-gap), 3.75rem - var(--card-room));
-  --gap-beside-list: var(--gap-beside-rows);
+/*
+ * Between boxes every gap is the same, beside each other and one under the other: columns that are
+ * cards, or that hold nothing but boxes (columns-view.ts), and what else is drawn as one. What
+ * stands beside rows is over the gap then, and over the room in the card before, which is empty
+ * too. A tick stays there while rows are picked. It is a little nearer to them here, and a card of
+ * theirs has as much room at its sides as keeps it clear of the line in the middle of the gap.
+ */
+.page-text
+  [data-columns]:is(
+    [data-columns="boxes"],
+    [data-cards~="columns"] :not(.card-block *, .tabs-block *)
+  ) {
+  --on-grid: 1;
+  --box-gap: var(--card-gap, 0.875rem);
+  --column-gap: var(--box-gap);
+  --gap-beside-rows: var(--box-gap);
+  --gap-beside-list: var(--box-gap);
+  > div {
+    row-gap: var(--box-gap);
+  }
+  @variant not-touch {
+    &:has([data-rows-beside]) {
+      --room-beside-rows: calc(1.4375rem - var(--box-gap) / 2);
+    }
+    :is([data-column]:not(:has(> .styled, > .card-block)), .styled, .card-box):has(
+      [data-rows-beside="list"]
+    ) {
+      --room-beside-rows: calc(1.9375rem - var(--box-gap) / 2);
+    }
+    :is([data-column]:not(:has(> .styled, > .card-block)), .styled, .card-box):has(
+      [data-rows-beside]
+    ) {
+      padding-inline: max(var(--box-room-beside, var(--card-room, 1rem)), var(--room-beside-rows));
+    }
+    [data-beside-row],
+    [data-tick-beside] {
+      translate: 0.25rem;
+    }
+  }
 }
-[data-cards~="columns"] .page-text [data-columns] > div {
-  row-gap: var(--card-gap);
+.page-text.page-text
+  :where(
+    [data-columns="boxes"],
+    [data-cards~="columns"] .page-text > [data-columns],
+    [data-cards~="views"] .page-text > .database-block:not(.new-row-block),
+    .styled:not([data-alone="heading"]),
+    .card-block,
+    .tabs-block
+  ) {
+  margin-block: var(--card-gap, 0.875rem);
+  &:first-child {
+    margin-top: 0;
+  }
+  &:is([data-column] > :last-child) {
+    margin-bottom: 0;
+  }
+  /* Words keep their distance. */
+  & + :is(p, ul, ol, blockquote, pre),
+  :is(p, ul, ol, blockquote, pre) + & {
+    margin-top: 1.25rem;
+  }
 }
 [data-cards~="folds"] .page-text .fold:not(.fold .fold, .card-block .fold) {
   --fold-room: var(--within-room, var(--card-room));

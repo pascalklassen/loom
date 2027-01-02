@@ -126,13 +126,13 @@ const wordsAsked = { colored: "coloured", theme: "theme" } as const;
 
 /** Null for figures as the Theme has them. */
 function figuresFrom(
-  { color, standsOut, cards, each }: NonNullable<AskedStyle["figures"]>,
+  { color, standsOut, cards, each, widths }: NonNullable<AskedStyle["figures"]>,
   was: PageFigures = plainParts.figures,
 ): PageFigures | null {
   const looks = new Map(was.each?.map(({ name, ...look }): [string, FigureLook] => [name, look]));
+  const wide = new Map(was.widths?.map(({ name, width }): [string, number] => [name, width]));
   for (const [asked, look] of Object.entries(each ?? {})) {
-    // As a View finds them: in any case.
-    const name = [...looks.keys()].find((its) => fold(its) === fold(asked)) ?? asked;
+    const name = asIn(looks, asked);
     if (look === null) looks.delete(name);
     else {
       const { color: colour, words, ...others } = look;
@@ -140,9 +140,13 @@ function figuresFrom(
       looks.set(name, changed(before, { ...others, colour, words: words && wordsAsked[words] }));
     }
   }
-  if (looks.size > maxFigureLooks) {
+  for (const [asked, width] of Object.entries(widths ?? {})) {
+    if (width === null) wide.delete(asIn(wide, asked));
+    else wide.set(asIn(wide, asked), width);
+  }
+  if (looks.size > maxFigureLooks || wide.size > maxFigureLooks) {
     throw new ToolRefusal(
-      `A Page has at most ${maxFigureLooks} figures with a look of their own: take one away with null first.`,
+      `A Page has at most ${maxFigureLooks} figures with a ${looks.size > maxFigureLooks ? "look" : "width"} of their own: take one away with null first.`,
     );
   }
   const to: PageFigures = {
@@ -150,10 +154,15 @@ function figuresFrom(
     standsOut: standsOut === undefined ? was.standsOut : standsOut,
     ...((cards ?? was.cards) ? { cards: true } : {}),
     ...(looks.size > 0 ? { each: [...looks].map(([name, look]) => ({ name, ...look })) } : {}),
+    ...(wide.size > 0 ? { widths: [...wide].map(([name, width]) => ({ name, width })) } : {}),
   };
-  const isNone = !to.cards && !to.each && isPlain(to, plainParts.figures);
+  const isNone = !to.cards && !to.each && !to.widths && isPlain(to, plainParts.figures);
   return isNone ? null : to;
 }
+
+/** What a figure is called in there, which a View finds in any case. */
+const asIn = (named: ReadonlyMap<string, unknown>, asked: string): string =>
+  [...named.keys()].find((its) => fold(its) === fold(asked)) ?? asked;
 
 /** The looks of a Page with these changed, added or, by null, taken away. */
 function looksFrom(
@@ -258,6 +267,9 @@ export function styleForAgent(style: PageStyle | undefined): string {
         standsOut: figures.standsOut,
         ...(figures.cards && { cards: true }),
         ...(figures.each && { each: byName(figures.each) }),
+        ...(figures.widths && {
+          widths: Object.fromEntries(figures.widths.map(({ name, width }) => [name, width])),
+        }),
       },
     }),
     ...(charts && { charts: charts.colours }),

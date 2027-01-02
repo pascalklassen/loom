@@ -298,10 +298,11 @@ test("a block put beside another one makes columns of both", () => {
 test("beside columns it is one more of them, as long as there is room", () => {
   const places = [0, 1, 2].map((index) => after("x [a|b]", "x", beside("a", index)));
   expect(places).toEqual(["[x|a|b]", "[a|x|b]", "[a|b|x]"]);
-  expect(after("x [a|b|c]", "x", beside("a", 1))).toBe("x [a|b|c]");
+  expect(after("x [a|b|c]", "x", beside("a", 1))).toBe("[a|x|b|c]");
+  expect(after("x [a|b|c|d]", "x", beside("a", 1))).toBe("x [a|b|c|d]");
   // One that is all of its column takes that along, so there is room.
-  const moved = [0, 1, 2, 3].map((index) => after("[a|x|c]", "x", beside("a", index)));
-  expect(moved).toEqual(["[x|a|c]", "[a|x|c]", "[a|x|c]", "[a|c|x]"]);
+  const moved = [0, 1, 2, 3].map((index) => after("[a|x|c|d]", "x", beside("a", index)));
+  expect(moved).toEqual(["[x|a|c|d]", "[a|x|c|d]", "[a|x|c|d]", "[a|c|x|d]"]);
   expect(after("[x|a]", "x", beside("a", 2))).toBe("[a|x]");
   expect(after("[a x|b]", "x", beside("a", 2))).toBe("[a|b|x]");
   // The words of the others stay selected as well.

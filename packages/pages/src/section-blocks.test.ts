@@ -146,15 +146,16 @@ test("what an agent writes otherwise keeps its words", () => {
     "doc",
     ["fold", "foldTitle: ", "paragraph: No title."],
   ]);
-  // One column is none, and a fourth goes on in the third.
+  // One column is none, and a fifth goes on in the fourth.
   expect(outline(read(of("a")))).toEqual(["doc", "paragraph: a"]);
-  expect(outline(read(of("a", "b", "c", "d")))).toEqual([
+  expect(outline(read(of("a", "b", "c", "d", "e")))).toEqual([
     "doc",
     [
       "columns",
       ["column", "paragraph: a"],
       ["column", "paragraph: b"],
-      ["column", "paragraph: c", "paragraph: d"],
+      ["column", "paragraph: c"],
+      ["column", "paragraph: d", "paragraph: e"],
     ],
   ]);
   expect(read("<details>\n<summary>Never ends</summary>\n\nWords").textContent).toContain("Words");

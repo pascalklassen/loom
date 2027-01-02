@@ -51,6 +51,16 @@ export function glideWidths(columns: HTMLElement, change: () => void): void {
   }
 }
 
+/** The track of a column so many twelfths wide, of the room that page.css says there is for them. */
+const trackOf = (twelfths: number): string =>
+  `calc((100% - var(--gaps-out)) * ${twelfths / columnParts} - var(--gap-in-each))`;
+
+/** Whether there is nothing in any of them but boxes, which stand as near to each other as cards do. */
+const holdsBoxes = (columns: Node): boolean =>
+  columns.children.every(({ children }) =>
+    children.every(({ type }) => type.name === "styled" || type.name === "card"),
+  );
+
 export const columnsView: NodeViewRenderer = ({ node, view, getPos }) => {
   let now: Node = node;
   let held: Held | null = null;
@@ -62,11 +72,12 @@ export const columnsView: NodeViewRenderer = ({ node, view, getPos }) => {
 
   const show = () => {
     const own = held?.drawn ?? ownWidths(now);
-    const tracks = own?.map((each) => `minmax(0, ${each}fr)`).join(" ");
+    const tracks = own?.map(trackOf).join(" ");
     if (tracks) contentDOM.style.setProperty("--widths", tracks);
     else contentDOM.style.removeProperty("--widths");
     while (edges.length >= now.childCount) edges.pop()!.remove();
     while (edges.length < now.childCount - 1) edges.push(edgeAt(edges.length));
+    dom.dataset["columns"] = holdsBoxes(now) ? "boxes" : "";
     dom.style.setProperty("--gaps", String(edges.length));
     const widths = held?.drawn ?? widthsOf(now);
     edges.forEach((edge, index) => {
@@ -110,7 +121,10 @@ export const columnsView: NodeViewRenderer = ({ node, view, getPos }) => {
       for (const each of [contentDOM, ...edges]) settled(each);
       const from = widthsOf(now);
       const column = contentDOM.children[index]!.getBoundingClientRect();
-      const part = column.width / from[index]!;
+      const { columnGap } = getComputedStyle(contentDOM);
+      const isOnGrid = getComputedStyle(dom).getPropertyValue("--on-grid").trim() === "1";
+      const width = column.width + (isOnGrid ? Number.parseFloat(columnGap) : 0);
+      const part = width / from[index]!;
       held = { edge, index, x: event.clientX, part, from, drawn: from, widths: from };
       window.addEventListener("keydown", cancel, { capture: true });
     });

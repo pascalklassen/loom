@@ -842,19 +842,24 @@ no Save button and nothing that says "saved".
 - Its title can be as large as one of the three headings and then looks and counts as one, also
   in the outline: "Folding heading" in "/" and "Turn into", or "# " at the title's start. A
   heading turned into a section takes in what is under it, up to the next one that isn't smaller.
-- Columns are two or three beside each other, equally wide at first, 2rem apart and without a
+- Columns are two to four beside each other, equally wide at first, 2rem apart and without a
   line between them. Under a mouse the gap shows an edge (`columns-view.ts`), a line in its
   middle. The grip and a row's dots come in the gap too, but go while the pointer is on the edge, and
   ticks, which stay while rows are picked, stand clear of the line. For a table or a feed on its right
-  the gap is 3.75rem, for a list 4.5rem, and in cards 3.75rem less what their padding has of it. The edge goes
+  the gap is 3.75rem, for a list 4.5rem. The edge goes
   along with the pointer. Let go, it glides to the nearest twelfth of the room, and no column
   gets less than two of them; a double-click makes them equal again, and Esc lets go. "Column width" in the menu of a block in one has the quarters, thirds and half. Where the text is narrower than 28rem, or 40rem for three, they stand under
-  each other in the same order, so also on a phone. "Add a column" and "Stack the columns" are
+  each other in the same order, so also on a phone; four stand two and two in between. "Add a column" and "Stack the columns" are
   in the menu of the columns; there is no "+" between two of them. A drag lands in the
   column under the pointer, and `Alt` with an arrow goes through them one after the other.
   While a block is dragged, and at no other time, each column of the Page has a pale ground, over
   half of `accent`: no line and no frame, which would read as a table. Those that a Page's style
   draws as cards need none.
+- Boxes stand on a grid of twelve: columns that a Page's style draws as cards, those that hold
+  nothing but boxes (`data-columns="boxes"`), and figures in cards. Beside each other and one under
+  the other they are `--card-gap` apart, 0.875rem without cards, so the edges of a row are in line
+  with those of the next (`--on-grid` in `page.css`). Ticks and dots of rows have the room in the
+  card then, and a card with a list has a little more of it at its sides. Words keep 1.25rem from a box.
 - A block that is dragged to the right edge of another one, or pulled out to the left of it, comes
   to stand beside it (`side-landing.ts`), and a line on end shows where. The two are in columns
   then; beside columns it is one more of them, and one that has a column to itself takes it along.
@@ -1216,7 +1221,9 @@ to 72rem wide, or all there is with "Full width", so that a table has room; a ro
   once and five at most, so that a figure can be words: long ones shrink to the size of the
   text and then go on in a second line. Where the Page's style has them in cards, each is a card
   as the others of the Page (`.figure-card`), they fill the width, and no card is drawn around
-  them; one can be all of its color, as the one number that counts most. A dashboard's tile is
+  them; one can be all of its color, as the one number that counts most. The style can also say how
+  wide single ones are, in twelfths: every row is filled then, and no more than two stand side by
+  side where there is less room (`figure-widths.ts`). A dashboard's tile is
   a card already, so there they have none. Without totals it counts its rows and has "Add a
   total". There is no Sort and no New: what adds up has no order, and a new row wouldn't
   show. A rule colours the figure that totals the Property it asks about.

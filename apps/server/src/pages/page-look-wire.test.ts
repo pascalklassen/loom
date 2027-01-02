@@ -218,6 +218,25 @@ test("Claude designs each figure by its name, one at a time", async () => {
   expect(await styleOf(id)).toBeUndefined();
 });
 
+test("Claude gives figures a width, one at a time", async () => {
+  const chat = await AgentChat.start(loom, projectId);
+  const { id } = await newPage("Wide figures");
+  await chat.calls("read", { page: id });
+  const restyle = (figures: object | null) =>
+    chat.calls("edit", { edits: [{ page: id, style: { figures } }] });
+  await restyle({ widths: { "Free beds": 6, Hours: 4 } });
+  const plain = { colour: "theme", standsOut: null };
+  const hours = { name: "Hours", width: 4 };
+  const widths = [{ name: "Free beds", width: 6 }, hours];
+  expect(await styleOf(id)).toEqual({ figures: { ...plain, widths } });
+  await restyle({ widths: { "free beds": null } });
+  expect(await styleOf(id)).toEqual({ figures: { ...plain, widths: [hours] } });
+  expect((await chat.calls("read", { page: id })).text).toContain('"widths":{"Hours":4}');
+  expect(await restyle({ widths: { Hours: 1 } })).toMatchObject({ isError: true });
+  await restyle({ widths: { Hours: null } });
+  expect(await styleOf(id)).toBeUndefined();
+});
+
 test("Claude designs a look in full, the title and single words, and takes values of it away", async () => {
   const chat = await AgentChat.start(loom, projectId);
   const text =

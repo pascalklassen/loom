@@ -756,7 +756,36 @@ describe("a Session sees nothing of another Project", () => {
           .flatMap((address) => [
             { in: address, where: [{ property: "Kilos", not: null }] },
             { in: address, words: "a", where: [{ property: "Kilos", from: 1 }] },
+            { in: address, where: [{ property: "Title", words: "a" }] },
           ]),
+      match: () =>
+        Object.values(hidden).map((address) => ({
+          in: address,
+          match: "any",
+          where: [
+            { property: "Kilos", not: null },
+            { property: "Kilos", is: null },
+          ],
+        })),
+      sorts: () =>
+        Object.values(hidden).map((address) => ({ in: address, sorts: [{ property: "Title" }] })),
+      totals: () =>
+        Object.values(hidden).flatMap((address) => [
+          { in: address, totals: [{ property: "Title", total: "count" }] },
+          { in: address, totals: [{ property: "Kilos", total: "sum" }] },
+        ]),
+      groups: () =>
+        Object.values(hidden).map((address) => ({ in: address, groups: { property: "Kilos" } })),
+      tasks: () => [
+        { tasks: {} },
+        { tasks: { from: "2000-01-01", to: "2100-01-01" } },
+        ...Object.values(hidden).map((address) => ({ in: address, tasks: {} })),
+      ],
+      changedSince: () => [
+        { changedSince: "2000-01-01" },
+        { changedSince: "2000-01-01", words: "marzipan" },
+        ...Object.values(hidden).map((address) => ({ in: address, changedSince: "2000-01-01" })),
+      ],
     },
     read: {
       page: () =>
@@ -767,6 +796,7 @@ describe("a Session sees nothing of another Project", () => {
       part: () => [1, 2, 99].map((part) => ({ page: hidden.page, part })),
       under: () => elsewhere().map((page) => ({ page, under: "marzipan" })),
       rows: () => elsewhere().map((page) => ({ page, rows: false })),
+      view: () => elsewhere().map((page) => ({ page, view: "All" })),
       guide: () => elsewhere().map((page) => ({ page, guide: "views" })),
       attachment: () =>
         [
@@ -918,7 +948,7 @@ describe("a Session sees nothing of another Project", () => {
         const answered = await chat.calls(tool, input);
         const said = JSON.stringify(answered);
         expect(`${JSON.stringify(input)}: ${secret.exec(said)?.[0]}`).toMatch(/: undefined$/);
-        for (const { id } of answered.pages ?? []) expect(id).toBe(mine.id);
+        for (const { id } of answered.pages ?? []) expect([mine.id, list.id]).toContain(id);
       }
       expect(await everyPage()).toEqual(before);
     },

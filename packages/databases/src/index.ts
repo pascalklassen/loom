@@ -407,6 +407,7 @@ export {
   rowsOf,
   titleAndProperties,
   withTitle,
+  hasWords,
   skippedBecause,
   sortsOf,
   sortWays,

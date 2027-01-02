@@ -907,6 +907,12 @@ export const loomToolInputs = {
           not: givenValue.nullable().optional().describe("Anything but this; null for filled in."),
           from: givenValue.optional().describe("This Number or day, or a later one."),
           to: givenValue.optional().describe("This Number or day, or an earlier one."),
+          words: z
+            .string()
+            .min(1)
+            .max(maxWordsAsked)
+            .optional()
+            .describe("Of a Text, a Web address, files or the title: has this somewhere in it."),
         }),
       )
       .min(1)
@@ -915,6 +921,40 @@ export const loomToolInputs = {
       .describe(
         `With \`in\` a Database: only its rows whose values fit all of these conditions. ${howValues} “today” works for a Date.`,
       ),
+    match: filterMatch
+      .optional()
+      .describe("“any” for the rows that fit at least one of the conditions in `where`."),
+    sorts: z
+      .array(z.strictObject({ property: propertyName, down: z.boolean().optional() }))
+      .min(1)
+      .max(10)
+      .optional()
+      .describe(
+        "With `in` a Database: its rows in this order, by these Properties or “Title”; `down` for the largest, the latest or Z first. Empty ones come last.",
+      ),
+    totals: z
+      .array(z.strictObject({ property: propertyName, total: totalKind }))
+      .min(1)
+      .max(20)
+      .optional()
+      .describe(
+        "With `in` a Database: what these come to over all its rows, or those that `where` and `words` leave, instead of the rows. “count” is for “Title”, “sum”, “average”, “smallest” and “largest” for a Number, “earliest” and “latest” for a Date, “ticked” for a Checkbox, “filled”, “empty” and “values”, what they hold, each once, for the others.",
+      ),
+    groups: z
+      .strictObject({ property: propertyName, step: groupStep.optional() })
+      .optional()
+      .describe(
+        "The same for each value of a Status, a Choice, a Checkbox, a Date or a Pages Property with `single`, with how many rows that has; of a Date for each `step`, a month without one.",
+      ),
+    tasks: z
+      .strictObject({ from: day.optional(), to: day.optional() })
+      .optional()
+      .describe(
+        "The open Tasks of all Databases at once, the first due first: every row whose Status isn't done. {} for all of them, with `from` or `to` those due on these days; without `from` the overdue ones too. Goes with `in` and `after` alone.",
+      ),
+    changedSince: day
+      .optional()
+      .describe("Only Pages that were changed on this day or later, the last one first."),
     after: whole
       .nonnegative()
       .optional()
@@ -945,6 +985,11 @@ export const loomToolInputs = {
       .optional()
       .describe(
         "Only what stands under this title in the Page's text: a heading, with all up to the next one as large, a folding section or a tab. For a Page you know already, and want to see one place of.",
+      ),
+    view: viewName
+      .optional()
+      .describe(
+        "With a Database as `page`: only what this View of it shows now, by its name: the rows that fit it, in its order, with the Properties it shows and what its totals come to.",
       ),
     rows: z
       .literal(false)

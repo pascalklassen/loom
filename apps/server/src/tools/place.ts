@@ -26,8 +26,14 @@ export class Places {
     const project = this.#projects.get(projectId)?.name ?? "";
     const workspace = this.#workspaces.get(workspaceId ?? "");
     if (!workspace) return project;
-    const closed = workspaceStateFacts[workspace.state].ended ? " (closed)" : "";
+    const closed = this.isClosed({ workspaceId }) ? " (closed)" : "";
     return `${project} › the Workspace “${workspace.title}”${closed}`;
+  }
+
+  /** Whether a Page is in a Workspace that is closed. */
+  isClosed({ workspaceId }: Pick<Page, "workspaceId">): boolean {
+    const workspace = this.#workspaces.get(workspaceId ?? "");
+    return workspace !== undefined && workspaceStateFacts[workspace.state].ended;
   }
 
   /** The way down to a Page, without the Page itself. `seen` are the Pages the Session sees. */

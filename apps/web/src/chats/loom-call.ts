@@ -20,12 +20,15 @@ import { capitalized } from "../words.ts";
 import { saidOf, unsaid, type AskedLine, type CallSubject, type Says } from "./asked-line.ts";
 import {
   givenInWords,
+  groupsInWords,
   lookOf,
   newInWords,
   newSaid,
   setupSaid,
+  sortsInWords,
   startsFrom,
   titleIn,
+  totalInWords,
   type Around,
 } from "./setup-asked.ts";
 
@@ -233,6 +236,7 @@ function thingsOf(tool: LoomToolName, input: Input, around: Around): AskedLine[]
         look: () => t("chats.asked.asPictures"),
         under: (title) => t("chats.asked.onlyUnder", { title }),
         rows: () => t("chats.asked.withoutRows"),
+        view: (view) => t("chats.asked.onlyView", { view }),
         guide: inSubject,
       });
     case "try_out": {
@@ -351,12 +355,23 @@ type Where = NonNullable<LoomToolInput<"find">["where"]>[number];
 const findSays = (around: Around): Says<LoomToolInput<"find">> => ({
   words: inSubject,
   in: (place) => (pageIdFrom(place) === null ? capitalized(placeIn("in", place, around)) : []),
-  where: (conditions) =>
+  where: (conditions, { match = "all" }) =>
     t("chats.asked.findWhere", {
       conditions: conditions
-        .flatMap((condition) => whereInWords(around, condition))
-        .join(t("databases.holds.and")),
+        .map((condition) => whereInWords(around, condition).join(t("databases.holds.and")))
+        .join(t(match === "all" ? "databases.holds.and" : "databases.holds.or")),
     }),
+  match: (match, { where = [] }) => (where.length > 1 ? [] : t(`chats.asked.findMatch.${match}`)),
+  sorts: (sorts) => t("chats.asked.findSorted", { properties: sortsInWords(sorts) }),
+  totals: (totals) => t("chats.asked.findTotals", { totals: totals.map(totalInWords).join(", ") }),
+  groups: (groups) => t("chats.asked.findGroups", { groups: groupsInWords(groups) }),
+  tasks: ({ from, to }) => {
+    const [first, last] = [from, to].map((each) => each && dayInWords(each));
+    if (first && last) return t("chats.asked.findTasks.between", { from: first, to: last });
+    if (first) return t("chats.asked.findTasks.from", { from: first });
+    return last ? t("chats.asked.findTasks.until", { to: last }) : t("chats.asked.findTasks.all");
+  },
+  changedSince: (day) => t("chats.asked.findChanged", { day: dayInWords(day) }),
   after: (count) => t("chats.asked.findAfter", { count }),
 });
 
@@ -371,6 +386,7 @@ function whereInWords(around: Around, asked: Where): string[] {
     not: (not) => (not === null ? tested("filled") : tested("not", givenInWords(not, around))),
     from: (from) => t("chats.asked.fromOn", { property, value: givenInWords(from, around) }),
     to: (to) => t("chats.asked.upTo", { property, value: givenInWords(to, around) }),
+    words: (title) => [property, testInWords("contains"), t("common.quoted", { title })].join(" "),
   }) as string[];
   return said.length > 0 ? said : [property];
 }

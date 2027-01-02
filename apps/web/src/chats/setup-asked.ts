@@ -324,8 +324,20 @@ const conditionInWords = (asked: Condition): string =>
 const conditionsInWords = (asked: Required<Pick<View, "match" | "filters">>): string =>
   filterInWords<Condition>(asked, conditionInWords);
 
+/** "Hours (the other way around), then Title" */
+export const sortsInWords = (sorts: NonNullable<View["sorts"]>): string =>
+  sorts
+    .map(({ property, down }) => (down ? t("chats.asked.view.otherWay", { property }) : property))
+    .join(t("databases.holds.next"));
+
+/** "the month of Due", "State" */
+export const groupsInWords = ({ property, step }: NonNullable<View["groups"]>): string =>
+  step
+    ? t("databases.holds.stepOf", { step: t(`databases.stepsWithin.${step}`), property })
+    : property;
+
 /** "Sum Hours", "Count (as “Jobs”)" */
-function totalInWords({ property, total, label }: Item<View["totals"]>): string {
+export function totalInWords({ property, total, label }: Item<View["totals"]>): string {
   const kind = totalKindName(total);
   const words =
     total === "count" && property === "Title"
@@ -356,16 +368,10 @@ function viewSaid({ titleOf }: Around, asked: View): AskedLine[] {
       property === null
         ? t("chats.asked.view.noSubItems", { view })
         : t("chats.asked.view.subItems", { view, property }),
-    groups: (groups) => {
-      if (groups === null) return t("chats.asked.view.ungrouped", { view });
-      const { property, step } = groups;
-      return t("chats.asked.view.grouped", {
-        view,
-        groups: step
-          ? t("databases.holds.stepOf", { step: t(`databases.stepsWithin.${step}`), property })
-          : property,
-      });
-    },
+    groups: (groups) =>
+      groups === null
+        ? t("chats.asked.view.ungrouped", { view })
+        : t("chats.asked.view.grouped", { view, groups: groupsInWords(groups) }),
     folded: (folded) =>
       folded.length === 0
         ? t("chats.asked.view.noneFolded", { view })
@@ -425,11 +431,7 @@ function viewSaid({ titleOf }: Around, asked: View): AskedLine[] {
         ? t("chats.asked.view.byHand", { view })
         : t("chats.asked.view.sorted", {
             view,
-            properties: sorts
-              .map(({ property, down }) =>
-                down ? t("chats.asked.view.otherWay", { property }) : property,
-              )
-              .join(t("databases.holds.next")),
+            properties: sortsInWords(sorts),
           }),
     totals: (totals) =>
       totals.length === 0

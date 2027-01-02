@@ -490,6 +490,7 @@ async function startLoom(
         turn: (id) => sessions.turnOf(id),
         hasRead: (...read) => sourceNews.hasRead(...read),
         importedInto: (...into) => undo.importedInto(...into),
+        widened: (...widened) => undo.widened(...widened),
         waysBack: { restoring, undo, atOnce: (work) => stores.db.write(work) },
         wroteOn: (id, pageIds) => sessions.wroteOn(id, pageIds),
       }),

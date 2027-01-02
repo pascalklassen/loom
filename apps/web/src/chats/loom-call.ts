@@ -345,6 +345,7 @@ const madeSaid = (around: Around, asked: Made): AskedLine[] =>
     from: (from) => startsFrom(from, "from", around),
     cover: coverSaid,
     style: (style) => ({ is: "look", look: askedLook(style) }),
+    wide: widthSaid,
     database: (database) => [
       t("chats.asked.aDatabase"),
       ...saidOf<typeof database>(database, {
@@ -364,10 +365,13 @@ const editSaid = (around: Around, asked: Edit): AskedLine[] =>
     cover: (cover) => (cover === null ? t("chats.asked.withoutCover") : coverSaid(cover)),
     style: (style) =>
       style === null ? t("chats.asked.withoutStyle") : { is: "look", look: askedLook(style) },
+    wide: widthSaid,
     values: (values) => valuesSaid(around, values),
     passages: (passages) =>
       passages.map(({ old, new: words }) => ({ is: "passage", old, new: words })),
   });
+
+const widthSaid = (wide: boolean): string => t(`chats.changed.${wide ? "wide" : "notWide"}`);
 
 /** A row's values as Claude gives them, by Property. */
 const valuesSaid = (around: Around, values: NonNullable<Edit["values"]>): string[] =>

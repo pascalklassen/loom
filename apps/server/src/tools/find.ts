@@ -52,13 +52,14 @@ export function findTool({
   databases,
   today,
   trash,
+  pages: kept,
 }: Pick<
   SessionTools,
-  "sight" | "search" | "places" | "known" | "databases" | "today" | "trash"
+  "pages" | "sight" | "search" | "places" | "known" | "databases" | "today" | "trash"
 >): AgentTool {
   return loomTool("find", {
     description:
-      "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged, of a Database's rows only how many there are. With `in` it looks only inside that one Page. In a Database that is its rows: `where` picks those whose values fit, `sorts` orders them, and `totals` adds them up, so have Loom count and add instead of reading all rows for it. `tasks` has what is open or due in all Databases, `changedSince` what is new, and `list` the Trash, the chats and the Workspaces. A Template, which new Pages can be made from with create, is marked as one. Read a Page for all of its text.",
+      "Finds Pages: what the person keeps in Loom, such as notes, specs and decisions. With `words` it searches titles and text, the best match first: parts of words match, and every word has to be there, so try fewer or other words when nothing comes. Without `words` it lists the Pages as they are arranged, of a Database's rows only how many there are. With `in` it looks only inside that one Page. In a Database that is its rows: `where` picks those whose values fit, `sorts` orders them, and `totals` adds them up, so have Loom count and add instead of reading all rows for it. `tasks` has what is open or due in all Databases, `changedSince` what is new, and `list` the Trash, the chats and the Workspaces. A Template, which new Pages can be made from with create, is marked as one, and so is the Database that keeps the daily notes. Read a Page for all of its text.",
     readOnly: true,
     run: ({ after = 0, ...asked }) => {
       const { list } = asked;
@@ -160,7 +161,7 @@ export function findTool({
           changedSince === undefined
             ? ""
             : `, changed ${momentAt(page.updatedAt).replace("T", " at ")}`;
-        return `${values ? ` (${values})` : ""}${changed}`;
+        return `${page.database && kept.keepsDailyNotes(page.id) ? ", keeps the daily notes" : ""}${values ? ` (${values})` : ""}${changed}`;
       };
       const looked: LookedThrough = {
         seen,

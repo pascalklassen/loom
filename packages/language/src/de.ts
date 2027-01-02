@@ -3430,6 +3430,8 @@ export const de = {
       withoutValues: "Ohne die Werte für {{names}}, die nach dem Zurückverschieben wieder da sind",
       trashed: "In den Papierkorb verschoben.",
       trashedWith: "In den Papierkorb verschoben, und mit ihr {{inside}}.",
+      wide: "Volle Breite",
+      notWide: "Nicht in voller Breite",
       untrashed: "Aus dem Papierkorb zurückgeholt.",
       untrashedWith: "Aus dem Papierkorb zurückgeholt, und mit ihr {{inside}}.",
       toVersion: "Zurück zur Version: {{when}}.",

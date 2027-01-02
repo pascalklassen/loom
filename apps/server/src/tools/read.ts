@@ -179,6 +179,10 @@ export function readTool(
         ...(page.icon === null ? [] : [`Its icon is ${page.icon}.`]),
         ...(page.style?.cover ? [coverForAgent(page.style.cover)] : []),
         ...[styleForAgent(page.style)].filter(Boolean),
+        ...(page.wide ? ["It has all the width there is."] : []),
+        ...(pages.keepsDailyNotes(page.id)
+          ? ["It keeps the daily notes, one row for each day."]
+          : []),
         ...(setup ? [`It is a Database with ${counted(rows.length, "row")}${asFarAsSeen}.`] : []),
         ...(page.block
           ? ["It is a Custom block: the person sees what its code draws, not this text."]

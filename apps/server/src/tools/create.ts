@@ -99,7 +99,18 @@ export function createTool(tools: SessionTools): AgentTool {
           .map((each, index) => ({ ...each, about: `Page ${index + 1} of these` }))
           .map((each) =>
             part(each.about, () => {
-              const { title, text, icon, cover, in: where, database, block, from, template } = each;
+              const {
+                title,
+                text,
+                icon,
+                cover,
+                wide,
+                in: where,
+                database,
+                block,
+                from,
+                template,
+              } = each;
               const looks = newStyle(cover ? coverFrom(cover, null) : null, each.style);
               const { values = {} } = each;
               const own = typeof from === "string" ? loomTemplateNamed(from) : undefined;
@@ -142,6 +153,7 @@ export function createTool(tools: SessionTools): AgentTool {
                 title: asTitle(title) || (copyOf ? calledAsCopy(sight, copyOf, place) : ""),
                 icon: iconIn(icon ?? null) ?? ready?.icon,
                 style: looks,
+                wide,
                 doc,
                 setup,
                 block,

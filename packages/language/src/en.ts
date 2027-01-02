@@ -3427,6 +3427,8 @@ export const en = {
       withoutValues: "Without its values for {{names}}, which it has again once it is back",
       trashed: "Went into the Trash.",
       trashedWith: "Went into the Trash, with {{inside}}.",
+      wide: "Full width",
+      notWide: "Not at full width",
       untrashed: "Came back out of the Trash.",
       untrashedWith: "Came back out of the Trash, with {{inside}}.",
       toVersion: "Went back to the Version of {{when}}.",

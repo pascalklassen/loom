@@ -628,7 +628,9 @@ export const ALookOnAnyElement = meta.story({
     const number = await written.findByText("2.400 €");
     await expect(getComputedStyle(number).textAlign).toBe("center");
     await expect(getComputedStyle(number).fontSize).toBe("44px");
-    await expect(colourOf(number)).toBe("rgb(163, 64, 42)");
+    // As it was picked in light, and lighter in dark.
+    await expect(colourOf(number)).toBe(colourOf(written.getByText("nothing else")));
+    await expect(colourOf(number)).not.toBe(colourOf(written.getByText("Peas first.")));
     const marked = written.getByText("until the frost");
     await expect(groundOf(marked)).toBe("rgb(255, 224, 138)");
     const section = written.getByRole("group", { name: "Section" });

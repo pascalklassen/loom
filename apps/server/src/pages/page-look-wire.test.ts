@@ -210,13 +210,81 @@ test("Claude designs each figure by its name, one at a time", async () => {
   expect((await chat.calls("read", { page: id })).text).toContain(
     '"figures":{"color":"theme","standsOut":null,"cards":true,"each":{"Free beds":{"color":"main","fill":"full","edge":"thin","words":"colored"}',
   );
-  // All of a color is for figures alone.
-  const callouts = { edits: [{ page: id, style: { callouts: { fill: "full" } } }] };
-  expect(await chat.calls("edit", callouts)).toMatchObject({ isError: true });
+  // Its size comes from the place it has, not from its look.
+  expect(await restyle({ each: { Free: { size: "huge" } } })).toMatchObject({ isError: true });
   const many = Object.fromEntries(Array.from({ length: 24 }, (_, at) => [`Figure ${at}`, {}]));
   expect((await restyle({ each: many })).text).toContain("at most 24 figures");
   await restyle({ cards: false, each: { "Free beds": null, Hours: null } });
   expect(await styleOf(id)).toBeUndefined();
+});
+
+test("Claude designs a look in full, the title and single words, and takes values of it away", async () => {
+  const chat = await AgentChat.start(loom, projectId);
+  const text =
+    '<styled look="Hero">\n\n# 2.400 €\n\n</styled>\n\nOnly <words look="Key word">until Friday</words>, <words look="Gone">then</words> no more.';
+  const hero = {
+    gradient: ["#0f4a3c", "#2f7f79"],
+    words: "theme",
+    corners: 24,
+    shadow: "soft",
+    spacing: "roomy",
+    font: "serif",
+    size: "huge",
+    weight: "heavy",
+    align: "center",
+  };
+  const made = await chat.calls("create", {
+    pages: [
+      {
+        title: "Designed",
+        text,
+        style: {
+          title: { color: "#0f4a3c", size: "huge", align: "center" },
+          headings: { font: "mono" },
+          cards: { shadow: "strong" },
+          looks: { Hero: hero, "Key word": { fill: "none", words: "colored", weight: "heavy" } },
+        },
+      },
+    ],
+  });
+  expect(made).toMatchObject({ isError: false });
+  expect(made.text).toContain('It has no look called "Gone"');
+  const pageId = made.pages![0]!.id;
+  const { gradient, words: _words, ...others } = hero;
+  const kept = {
+    name: "Hero",
+    ...plainLook,
+    gradient: { colours: gradient, angle: 135 },
+    ...others,
+  };
+  expect(await styleOf(pageId)).toEqual({
+    pageTitle: { colour: "#0f4a3c", size: "huge", weight: "normal", align: "center" },
+    headings: { colour: "theme", size: "normal", weight: "normal", mark: "none", font: "mono" },
+    cards: { ...cards, shadow: "strong" },
+    looks: [
+      kept,
+      { ...plainLook, name: "Key word", fill: "none", words: "coloured", weight: "heavy" },
+    ],
+  });
+  const { text: read } = await chat.calls("read", { page: pageId });
+  expect(read).toContain(
+    '<words look="Key word">until Friday</words>, <words look="Gone">then</words>',
+  );
+  expect(read).toContain('"Hero":{"color":"main","gradient":["#0f4a3c","#2f7f79"],"angle":135');
+
+  const restyle = (style: object | null) =>
+    chat.calls("edit", { edits: [{ page: pageId, style }] });
+  await restyle({
+    title: { align: null, size: "normal", color: "theme" },
+    headings: { font: null },
+    cards: { shadow: null },
+    looks: { Hero: { fill: "full", shadow: null, size: "large", align: null }, "Key word": null },
+  });
+  const { gradient: _gradient, shadow: _shadow, align: _align, ...left } = kept;
+  expect(await styleOf(pageId)).toEqual({
+    cards,
+    looks: [{ ...left, fill: "full", size: "large" }],
+  });
 });
 
 test("a tint needs a color, and a look is told before an unread Page gets another", async () => {

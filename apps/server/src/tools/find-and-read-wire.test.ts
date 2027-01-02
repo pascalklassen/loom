@@ -212,6 +212,17 @@ test("Read gives every kind of block as Markdown", async () => {
     { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Beds" }] },
     line("First line"),
     {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Water " },
+        {
+          type: "text",
+          text: "every evening",
+          marks: [{ type: "looking", attrs: { look: "Key word" } }],
+        },
+      ],
+    },
+    {
       type: "bulletList",
       content: [
         item("listItem", "Beans", { type: "bulletList", content: [item("listItem", "Poles")] }),
@@ -341,6 +352,8 @@ In Blocks
 ## Beds
 
 First line
+
+Water <words look="Key word">every evening</words>
 
 - Beans
   - Poles

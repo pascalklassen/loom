@@ -43,7 +43,7 @@ export function PageTitle({
     remember();
   });
   return (
-    <h1 className="grid grid-cols-1 *:col-start-1 *:row-start-1">
+    <h1 className="page-title grid grid-cols-1 *:col-start-1 *:row-start-1">
       <Textarea
         ref={field}
         variant="title"

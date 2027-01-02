@@ -58,6 +58,20 @@
   flex-shrink: 0;
 }
 /* A shadow would show on the sheet before, too. */
+[data-print-sheet]
+  .page-text
+  :is(
+    .styled,
+    .callout,
+    .card-box,
+    .figure-card,
+    .fold,
+    .tabs-block,
+    .database-block,
+    [data-column]
+  ) {
+  box-shadow: none;
+}
 [data-print-sheet] .shadow-card {
   border: 1px solid var(--border);
   box-shadow: none;

@@ -26,8 +26,9 @@ import {
   type Extensions,
   type Node,
   type NodeViewRenderer,
+  type Mark,
 } from "@tiptap/core";
-import { boxStyle } from "@loom/ui/lib/page-look";
+import { boxName, boxStyle } from "@loom/ui/lib/page-look";
 import { ListKeymap } from "@tiptap/extension-list";
 import { Placeholder, UndoRedo } from "@tiptap/extensions";
 import type { Node as PageNode } from "@tiptap/pm/model";
@@ -62,7 +63,7 @@ import { PageLinkView } from "./page-link-view.tsx";
 import { PhonePanel } from "./phone-panel.ts";
 import { SentBlocks } from "./sending-blocks.ts";
 import { ShownTabs } from "./shown-tabs.ts";
-import { styledView } from "./styled-view.ts";
+import { lookingWordsView, styledView } from "./styled-view.ts";
 import { SyncedEditing } from "./synced-editing.ts";
 import { SyncedView } from "./synced-view.tsx";
 import { StillUnderPointer } from "./still-under-pointer.ts";
@@ -135,10 +136,11 @@ const drawn: Record<string, (block: AnyExtension) => AnyExtension> = {
   callout: viewed(
     ReactNodeViewRenderer(CalloutView, {
       className: "callout",
-      attrs: { style: calloutStyle },
+      attrs: { style: calloutStyle, "data-box": boxName("callouts") },
     }),
   ),
   styled: viewed(styledView),
+  looking: (words) => (words as Mark).extend({ addMarkView: () => lookingWordsView }),
   synced: viewed(ReactNodeViewRenderer(SyncedView, { className: "synced" })),
   card: viewed(ReactNodeViewRenderer(CardView, { className: "card-block" })),
   codeBlock: viewed(ReactNodeViewRenderer(CodeView, { className: "code-block" })),

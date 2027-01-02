@@ -56,7 +56,7 @@ export function PagePicture({
             className={cn("flex flex-col gap-4", cover && page.icon !== null && "relative -mt-12")}
           >
             <IconThen was={page.icon} is={page.icon} database={page.database} />
-            <h1 className="font-page text-page-title wrap-break-word text-strong">
+            <h1 className="page-title font-page text-page-title wrap-break-word text-strong">
               {pageTitle(page)}
             </h1>
           </div>

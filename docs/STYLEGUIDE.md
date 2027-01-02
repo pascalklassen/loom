@@ -38,7 +38,7 @@ shows only where it says something. Areas are set off by tone and hairlines.
 | Modified, added | `modified`, `added` | git status `M`; git status `A` and `U`, added lines' count |
 | Changed lines | `added-line`, `removed-line`, each with its `-edge` | a diff's line fill, and the edge at its start; what an old Version of a Page changed |
 | Coloured rows | `row-red`, `row-amber`, `row-green`, and `row-faint`, each a utility | a row, a card, a calendar entry or a figure that a rule of its View colours, and nothing else; `row-colours.ts` lays them on |
-| Highlight | `highlight` | under words the person highlights in a Page, and nothing else; there is one, so a Page stays calm. What is written on it is `foreground`, captions too, and a link keeps its colour |
+| Highlight | `highlight` | under words the person highlights in a Page, and nothing else; there is one, so a Page stays calm: words in another color have a look that Claude made for the Page. What is written on it is `foreground`, captions too, and a link keeps its colour |
 | Coloured values | `tag-red`, `tag-orange`, `tag-yellow`, `tag-green`, `tag-teal`, `tag-blue`, `tag-purple`, `tag-pink` | the tag of a Choice's or a Tag's value that the person gave a colour (`OptionTag`), and the parts of a diagram in a Page that Mermaid tells apart, each with `foreground` on it, and nothing else. In a `row-faint` they are all `chip` |
 | Icons | `icon-red`, `icon-orange`, `icon-yellow`, `icon-green`, `icon-teal`, `icon-blue`, `icon-purple`, `icon-pink` | one of Loom's own icons, of a Page or a callout, that the person gave a colour (`iconColours`), and nothing else: never words. `tokens.test.ts` holds each at 3:1 on what it stands on |
 | Project marks | `project-1` … `project-6` | the swatch behind a Project's initial, picked by its id; the initial is `strong` |
@@ -976,8 +976,12 @@ no Save button and nothing that says "saved".
 - Blocks in a box (`styled-view.ts`) are drawn by a look that Claude made for the Page, by its
   name alone: `boxStyle` asks for the values that `pageLook` sets on the Page's element. A
   callout and a figure with a look of its own are such boxes too. In a box all tokens are its own,
-  so nothing that can stand in one needs to know of it. "Look" in a block's menu gives one of
-  the Page's looks or takes it away; without looks it isn't there.
+  so nothing that can stand in one needs to know of it. One that is all of a color is drawn by the
+  side of the Theme that suits it, light or dark (`full-fill.ts`), so never ask in a component
+  which side shows: take the tokens, and `color-scheme` for what the browser draws. Around a
+  single heading, callout or divider a look is how that one looks, without a box around it. Words
+  in a line have a look in the same way. "Look" in a block's menu, and in the bar over selected
+  words, gives one of the Page's looks or takes it away; without looks it isn't there.
 - What belongs to it but isn't its text stands at its very end (`PageEnd`),
   under a hairline, in quiet lines folded shut: "2 Pages inside", "Linked from
   3 Pages".

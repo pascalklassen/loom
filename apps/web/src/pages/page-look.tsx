@@ -3,11 +3,12 @@
 
 import type { CardColour, PageStyle } from "@loom/contract";
 import { useShownSide, useShownTheme } from "@loom/ui/lib/document-theme";
-import { cardStyle, lookInBox, pageLook, type PageLook } from "@loom/ui/lib/page-look";
+import { cardStyle, insideRules, lookInBox, pageLook, type PageLook } from "@loom/ui/lib/page-look";
 import {
   createContext,
   use,
   useCallback,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -21,6 +22,17 @@ export const LookAround = createContext<PageLook | undefined>(undefined);
 /** The style itself, for what goes by more of it than its colours. */
 export const StyleAround = createContext<PageStyle | undefined>(undefined);
 
+/** What the element around a Page has for its look. */
+export function lookOn(look: PageLook | undefined, id: string) {
+  if (!look) return {};
+  const { inside: _inside, ...attributes } = look;
+  return { ...attributes, "data-look": id };
+}
+
+/** How the boxes of the Page in the element with `id` look in each other. */
+export const BoxesInBoxes = ({ look, id }: { look: PageLook | undefined; id: string }) =>
+  look?.inside && <style>{insideRules(look.inside, id)}</style>;
+
 export function InItsLook({
   style,
   children,
@@ -31,6 +43,7 @@ export function InItsLook({
   const theme = useShownTheme();
   const side = useShownSide();
   const look = useMemo(() => style && pageLook(style, theme, side), [style, theme, side]);
+  const id = useId();
   const inside = useRef<HTMLDivElement>(null);
   const ground = look?.style["--background"];
   // Each time, as the Page comes to scroll by itself once something is beside it.
@@ -47,7 +60,8 @@ export function InItsLook({
   return (
     <LookAround value={look}>
       <StyleAround value={style}>
-        <div ref={inside} {...look}>
+        <div ref={inside} {...lookOn(look, id)}>
+          <BoxesInBoxes look={look} id={id} />
           {children}
         </div>
       </StyleAround>

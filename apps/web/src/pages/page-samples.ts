@@ -138,6 +138,12 @@ export const inLook = (look: string, ...content: Block[]): Block => ({
   attrs: { look },
   content,
 });
+/** Words in a line with this look of their Page's. */
+export const wordsInLook = (look: string, words: string): Block => ({
+  type: "text",
+  text: words,
+  marks: [{ type: "looking", attrs: { look } }],
+});
 /** Blocks that stand in every Page with one of this id. */
 export const synced = (id: string, ...content: Block[]): Block => ({
   type: "synced",

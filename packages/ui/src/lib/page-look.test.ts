@@ -7,6 +7,7 @@ import {
   cardsOn,
   plainLook,
   styleTint,
+  type BoxLook,
   type PageStyle,
 } from "@loom/contract";
 import { readFileSync } from "node:fs";
@@ -14,9 +15,13 @@ import { expect, test } from "vitest";
 import { contrastRatio, linearSrgbOf, over } from "./colour.ts";
 import { readable, surfaceText, textPairs } from "./contrast.ts";
 import {
+  boxName,
   boxStyle,
   boxTokens,
   cardStyle,
+  insideRules,
+  lookInBox,
+  noBoxStyle,
   pageLook,
   pageTokens,
   solidTokens,
@@ -80,7 +85,7 @@ test.each(
   for (const page of pages) {
     const paper = { ...theme[side].tokens, ...pageTokens(page, theme, side).tokens };
     for (const colour of [...colours, "main", "quiet"] as const) {
-      for (const fill of boxFill.options) {
+      for (const fill of boxFill.exclude(["full"]).options) {
         for (const words of ["theme", "coloured"] as const) {
           const look = { colour, fill, edge: "side", words } as const;
           const { tokens, band, heading, card, words: said } = boxTokens(look, page, theme, side);
@@ -137,6 +142,107 @@ test.each(
   });
   expect(missed).toEqual([]);
   expect(new Set([theme[side].tokens["background"], ...grounds]).size).toBe(cardColours.length + 1);
+});
+
+/** Each of these colours alone, and running into the next ones. */
+const fullBoxes = colours.flatMap((colour, at): BoxLook[] => {
+  const after = (by: number) => colours[(at + by) % colours.length]!;
+  const look = { colour, fill: "full", edge: "strong", words: "coloured" } as const;
+  return [
+    look,
+    { ...look, gradient: { colours: [colour, after(21)], angle: 90 } },
+    { ...look, gradient: { colours: [colour, after(7), after(43)], angle: 135 } },
+  ];
+});
+
+// The side of the Theme that shows around it doesn't count: it is drawn by the one that suits it.
+test.each(Object.entries(shippedThemes).map(([name, theme]) => ({ name, theme })))(
+  "every word reads well in a box that is all of a color in $name",
+  ({ theme }) => {
+    const missed: string[] = [];
+    const page: PageStyle = {
+      headings: { colour: "#ffe600", size: "normal", weight: "normal", mark: "band" },
+    };
+    for (const look of fullBoxes) {
+      const { tokens, band, heading, card, grounds, words } = boxTokens(look, page, theme, "light");
+      const what = JSON.stringify(look);
+      if (ratio(heading, band) < readable) missed.push(`heading on its band: ${what}`);
+      for (const background of new Set([...grounds, card])) {
+        if (ratio(heading, background) < readable) missed.push(`heading: ${what}`);
+        if (ratio(words!, background) < readable) missed.push(`words: ${what}`);
+        for (const pair of textPairs(new Map(Object.entries({ ...tokens, background })))) {
+          if (pair.ratio >= readable) continue;
+          missed.push(`${pair.text} on ${pair.row ?? pair.on}, ${pair.ratio}: ${what}`);
+        }
+      }
+    }
+    expect(missed.slice(0, 5)).toEqual([]);
+  },
+);
+
+const full = (colour: string) =>
+  boxTokens({ colour, fill: "full", edge: "none", words: "theme" }, {}, loomTheme, "light");
+
+test("a full box stays as it was picked where words read well on it, and gets little darker where not", () => {
+  expect(full("#0f4a3c")).toMatchObject({ side: "dark", full: { stops: ["#0f4a3c"] } });
+  expect(full("#ffd9a8")).toMatchObject({ side: "light", full: { stops: ["#ffd9a8"] } });
+  expect(full("#3d7ea6").full!.stops).toEqual(["#3b7aa1"]);
+});
+
+test("what is open in a full box takes its colors from there, and the Page's tables and dividers too", () => {
+  const page: PageStyle = {
+    looks: [
+      { name: "Hero", colour: "#0f4a3c", fill: "full", edge: "none", words: "theme" },
+      { name: "Key word", colour: "#a3402a", fill: "none", edge: "none", words: "coloured" },
+    ],
+    dividers: { colour: "main", line: "thick" },
+    tables: { colour: "main", fill: "none", line: "thin" },
+  };
+  const look = pageLook(page, loomTheme, "light")!;
+  const word = Object.entries(look.style).find(
+    ([name]) => name.endsWith("-words") && look.inside![name.slice(2, -6)] === undefined,
+  )!;
+  const inHero = lookInBox(look, { look: "Hero" }).style;
+  const hero = inHero["--background"]!;
+  expect(hero).toBe("#0f4a3c");
+  expect(ratio(word[1], hero)).toBeLessThan(readable);
+  expect(ratio(inHero[word[0] as "--"]!, hero)).toBeGreaterThanOrEqual(readable);
+  expect(ratio(inHero["--names-color"]!, hero)).toBeGreaterThanOrEqual(readable);
+  expect(insideRules(look.inside!, "here")).toContain(
+    `[data-look="here"] [data-box="${boxName({ look: "Hero" })}"]{`,
+  );
+  // Without a full box there is nothing to say.
+  expect(pageLook({ ...page, looks: [page.looks![1]!] }, loomTheme, "light")).not.toHaveProperty(
+    "inside",
+  );
+});
+
+test("a look says only what was asked for of its words, and a callout in it has none of its own", () => {
+  const plain = {
+    name: "Plain",
+    colour: "main",
+    fill: "soft",
+    edge: "none",
+    words: "theme",
+  } as const;
+  const large = { ...plain, name: "Large", size: "huge", align: "center", corners: 24 } as const;
+  const { style } = pageLook({ looks: [plain, large] }, loomTheme, "light")!;
+  const of = (look: string, value: string) => style[`--${boxName({ look })}-${value}` as "--"];
+  expect([of("Plain", "size"), of("Plain", "page-align"), of("Plain", "corners")]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect([of("Large", "size"), of("Large", "page-align"), of("Large", "corners")]).toEqual([
+    "2.75",
+    "center",
+    "24px",
+  ]);
+  expect(Object.keys(noBoxStyle("callouts"))).toEqual(
+    expect.arrayContaining(
+      Object.values(boxStyle("callouts")).map((value) => /var\((--[^,]+),/.exec(value)![1]),
+    ),
+  );
 });
 
 test("a box asks for the look by its name, and takes nothing from the box around it", () => {

@@ -52,18 +52,40 @@ export type PageColour = z.infer<typeof pageColour>;
 export const styleFont = z.enum(["theme", "sans", "serif", "mono"]);
 export const styleSize = z.enum(["small", "normal", "large"]);
 
+/** How large words can be that are set off from the others. */
+export const wordSize = z.enum(["small", "normal", "large", "larger", "huge"]);
+export type WordSize = z.infer<typeof wordSize>;
+export const wordWeight = z.enum(["light", "normal", "heavy"]);
+export const wordAlign = z.enum(["start", "center", "end"]);
+
 export const pageLetters = z.object({ font: styleFont, size: styleSize });
 export type PageLetters = z.infer<typeof pageLetters>;
 
-export const pageHeadings = z.object({
-  /** As the Theme has them, in the main colour, set back, or in one of their own. */
+/** How the title over the text looks. */
+export const pageTitleLook = z.object({
+  /** As the Theme has it, in the main colour, set back, or in one of its own. */
   colour: z.union([z.enum(["theme", "main", "quiet"]), styleColour]),
-  size: styleSize,
-  weight: z.enum(["light", "normal", "heavy"]),
+  size: wordSize,
+  weight: wordWeight,
+  /** One of its own; left out, that of the Page. */
+  font: styleFont.optional(),
+  /** Left out, where a line starts. */
+  align: wordAlign.optional(),
+});
+export type PageTitleLook = z.infer<typeof pageTitleLook>;
+
+export const pageHeadings = pageTitleLook.extend({
   /** A line under each, or a band behind it. */
   mark: z.enum(["none", "line", "band"]),
 });
 export type PageHeadings = z.infer<typeof pageHeadings>;
+
+/** What a box or a card throws on the page behind it. */
+export const styleShadow = z.enum(["none", "soft", "strong"]);
+/** The room between an edge and what is inside. */
+export const styleSpacing = z.enum(["tight", "normal", "roomy"]);
+/** How round corners are, in pixels. */
+export const styleCorners = z.int().min(0).max(28);
 
 /** What can stand in cards: columns, sections that fold, and the Views of Databases. */
 export const cardsOn = z.enum(["columns", "folds", "views"]);
@@ -73,24 +95,45 @@ export const pageCards = z.object({
   /** The page's own colour, raised a little from a tinted one, or a tint. */
   fill: z.enum(["plain", "tinted"]),
   edge: z.enum(["none", "thin", "strong"]),
-  /** How round they are, in pixels. */
-  corners: z.int().min(0).max(28),
-  spacing: z.enum(["tight", "normal", "roomy"]),
+  corners: styleCorners,
+  spacing: styleSpacing,
+  /** Left out, none. */
+  shadow: styleShadow.optional(),
 });
 export type PageCards = z.infer<typeof pageCards>;
 
-/** How much of its colour a box is filled with. */
-export const boxFill = z.enum(["none", "soft", "strong"]);
+/** How much of its colour a box is filled with: “full” is all of it, with words that read well on that. */
+export const boxFill = z.enum(["none", "soft", "strong", "full"]);
 
-/** How a box around words is drawn. */
+/**
+ * How a box is drawn, and the words in it: around blocks, around words in a line, or around a
+ * figure. What may be left out is as it is around the box.
+ */
 export const boxLook = z.object({
   /** The Page's main colour, a grey of the Theme's, or one of its own. */
   colour: z.union([z.enum(["main", "quiet"]), styleColour]),
   fill: boxFill,
-  /** A line around it, or a thick one down its side. */
-  edge: z.enum(["none", "thin", "strong", "side"]),
+  /** A line around it, a thick one down its side, or one over or under it. */
+  edge: z.enum(["none", "thin", "strong", "dashed", "dotted", "side", "top", "bottom"]),
   /** Whether its words and headings are in its colour too. */
   words: z.enum(["theme", "coloured"]),
+  /** Colours that run into each other, in place of the fill. */
+  gradient: z
+    .object({
+      colours: gradientColours,
+      /** Where it leads, as that of a cover. */
+      angle: z.int().min(0).max(359),
+    })
+    .optional(),
+  /** Left out, those of the Page's cards. */
+  corners: styleCorners.optional(),
+  shadow: styleShadow.optional(),
+  /** Left out, normal, and none for a box that nothing shows of. */
+  spacing: styleSpacing.optional(),
+  font: styleFont.optional(),
+  size: wordSize.optional(),
+  weight: wordWeight.optional(),
+  align: wordAlign.optional(),
 });
 export type BoxLook = z.infer<typeof boxLook>;
 
@@ -128,13 +171,11 @@ export type PageTables = z.infer<typeof pageTables>;
 
 /** What a figure is called, as its View shows it. */
 export const figureCalled = z.string().trim().min(1).max(200);
-/**
- * A box that can also be all of its colour, with the words in white or in black. Only where
- * nothing but words stands in it: a tag or a row has a fill of its own, which is made for the
- * Theme's side and not for a ground like that.
- */
-export const solidBoxLook = boxLook.extend({ fill: z.enum([...boxFill.options, "full"]) });
-export type SolidBoxLook = z.infer<typeof solidBoxLook>;
+/** What a figure can look like: a number takes its size and place from the card it stands in. */
+export const figureLook = boxLook
+  .pick({ colour: true, fill: true, words: true })
+  .extend({ edge: z.enum(["none", "thin", "strong", "side"]) });
+export type FigureLook = z.infer<typeof figureLook>;
 export const maxFigureLooks = 24;
 
 /** The large numbers of the Views in its text. */
@@ -146,18 +187,22 @@ export const pageFigures = z.object({
   cards: z.literal(true).optional(),
   /** Those that look their own way, by their names. */
   each: z
-    .array(solidBoxLook.extend({ name: figureCalled }))
+    .array(figureLook.extend({ name: figureCalled }))
     .min(1)
     .max(maxFigureLooks)
     .optional(),
 });
 export type PageFigures = z.infer<typeof pageFigures>;
 
-/** Every part of a Page's look. Each is changed on its own. */
+/**
+ * Every part of a Page's look. Each is changed on its own. What a Repeat's rows follow is kept by
+ * these names beside "title" and "icon" (repeated-rows.ts), so none of them can be called that.
+ */
 const parts = {
   cover: pageCover,
   colour: pageColour,
   letters: pageLetters,
+  pageTitle: pageTitleLook,
   headings: pageHeadings,
   cards: pageCards,
   callouts: boxLook,
@@ -176,6 +221,7 @@ export const stylePartNames = Object.keys(parts) as StylePartName[];
 export const wordedParts = [
   "colour",
   "letters",
+  "pageTitle",
   "headings",
   "cards",
   "callouts",
@@ -191,6 +237,7 @@ export const stylePart = z.discriminatedUnion("part", [
   z.object({ part: z.literal("cover"), to: pageCover.nullable() }),
   z.object({ part: z.literal("colour"), to: pageColour.nullable() }),
   z.object({ part: z.literal("letters"), to: pageLetters.nullable() }),
+  z.object({ part: z.literal("pageTitle"), to: pageTitleLook.nullable() }),
   z.object({ part: z.literal("headings"), to: pageHeadings.nullable() }),
   z.object({ part: z.literal("cards"), to: pageCards.nullable() }),
   z.object({ part: z.literal("callouts"), to: boxLook.nullable() }),
@@ -216,6 +263,7 @@ export const styleEdit = z.discriminatedUnion("part", [
   beforeAndAfter("cover", pageCover),
   beforeAndAfter("colour", pageColour),
   beforeAndAfter("letters", pageLetters),
+  beforeAndAfter("pageTitle", pageTitleLook),
   beforeAndAfter("headings", pageHeadings),
   beforeAndAfter("cards", pageCards),
   beforeAndAfter("callouts", boxLook),
@@ -229,6 +277,7 @@ export type StyleEdit = z.infer<typeof styleEdit>;
 /** What each part is that nobody has set, for what sets only some of it. */
 export const plainParts = {
   letters: { font: "theme", size: "normal" },
+  pageTitle: { colour: "theme", size: "normal", weight: "normal" },
   headings: { colour: "theme", size: "normal", weight: "normal", mark: "none" },
   cards: { on: ["columns", "views"], fill: "plain", edge: "thin", corners: 12, spacing: "normal" },
   callouts: { colour: "main", fill: "soft", edge: "none", words: "theme" },
@@ -239,7 +288,7 @@ export const plainParts = {
   [Part in Exclude<StylePartName, "cover" | "colour" | "looks">]: PageStyle[Part];
 };
 /** What a figure has of a look of its own that isn't said: it is there to be seen. */
-export const plainFigureLook: BoxLook = {
+export const plainFigureLook: FigureLook = {
   colour: "main",
   fill: "soft",
   edge: "none",

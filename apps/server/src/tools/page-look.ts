@@ -13,10 +13,12 @@ import {
   type BoxLook,
   type LoomToolInput,
   type NamedLook,
+  type PageCards,
   type PageCover,
   type PageFigures,
   type PageStyle,
-  type SolidBoxLook,
+  type PageTitleLook,
+  type FigureLook,
   type StylePart,
 } from "@loom/contract";
 import { looksIn } from "@loom/pages";
@@ -28,7 +30,7 @@ export type AskedStyle = NonNullable<LoomToolInput<"edit">["edits"][number]["sty
 /** The parts that this sets, on top of how the Page looks. Null for all of them as the Theme has them. */
 export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined): StylePart[] {
   if (asked === null) return wordedParts.map((part) => ({ part, to: null }));
-  const { color, tint, font, textSize, headings, cards } = asked;
+  const { color, tint, font, textSize, cards } = asked;
   const { callouts, figures, looks } = asked;
   const parts: StylePart[] = [];
   if (color === null) {
@@ -44,16 +46,18 @@ export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined):
     const to = { font: font ?? before.font, size: textSize ?? before.size };
     parts.push({ part: "letters", to: isPlain(to, plainParts.letters) ? null : to });
   }
-  if (headings === null) parts.push({ part: "headings", to: null });
-  else if (headings) {
-    const { color: colour, ...others } = given(headings);
-    const before = was?.headings ?? plainParts.headings;
-    const to = { ...before, ...others, ...(colour === undefined ? {} : { colour }) };
-    parts.push({ part: "headings", to: isPlain(to, plainParts.headings) ? null : to });
+  for (const part of ["pageTitle", "headings"] as const) {
+    const its = asked[part === "pageTitle" ? "title" : part];
+    if (its === undefined) continue;
+    const { color: colour, ...others } = its ?? {};
+    const before: PageTitleLook = was?.[part] ?? plainParts[part];
+    const to = changed(before, { ...others, colour });
+    const isNone = its === null || (!to.font && !to.align && isPlain(to, plainParts[part]));
+    parts.push({ part, to: isNone ? null : to } as StylePart);
   }
   if (cards === null) parts.push({ part: "cards", to: null });
   else if (cards) {
-    const { on, ...others } = { ...(was?.cards ?? plainParts.cards), ...given(cards) };
+    const { on, ...others } = changed<PageCards>(was?.cards ?? plainParts.cards, cards);
     parts.push({ part: "cards", to: { on: [...new Set(on)], ...others } });
   }
   if (callouts !== undefined) {
@@ -85,30 +89,34 @@ export function partsFrom(asked: AskedStyle | null, was: PageStyle | undefined):
 
 type AskedBox = NonNullable<AskedStyle["callouts"]>;
 
-function boxFrom<Look extends SolidBoxLook>(
-  asked: Omit<AskedBox, "fill"> & { fill?: Look["fill"] | undefined },
-  before: Look,
-): Look {
-  const { color: colour, words, ...others } = given(asked);
-  return {
-    ...before,
-    ...others,
-    ...(colour === undefined ? {} : { colour }),
-    ...(words === undefined ? {} : { words: words === "colored" ? "coloured" : "theme" }),
-  };
+function boxFrom(
+  { color: colour, words, gradient, angle, ...others }: AskedBox,
+  before: BoxLook,
+): BoxLook {
+  const was = before.gradient;
+  const colours = gradient === undefined ? was?.colours : gradient;
+  // Another fill takes its place, unless it is given along with that.
+  const isFilledAnew = gradient === undefined && angle === undefined && others.fill !== undefined;
+  const runs = colours && !isFilledAnew ? { colours, angle: angle ?? was?.angle ?? 135 } : null;
+  return changed(before, { ...others, colour, words: words && wordsAsked[words], gradient: runs });
 }
+const wordsAsked = { colored: "coloured", theme: "theme" } as const;
 
 /** Null for figures as the Theme has them. */
 function figuresFrom(
   { color, standsOut, cards, each }: NonNullable<AskedStyle["figures"]>,
   was: PageFigures = plainParts.figures,
 ): PageFigures | null {
-  const looks = new Map(was.each?.map(({ name, ...look }): [string, SolidBoxLook] => [name, look]));
+  const looks = new Map(was.each?.map(({ name, ...look }): [string, FigureLook] => [name, look]));
   for (const [asked, look] of Object.entries(each ?? {})) {
     // As a View finds them: in any case.
     const name = [...looks.keys()].find((its) => fold(its) === fold(asked)) ?? asked;
     if (look === null) looks.delete(name);
-    else looks.set(name, boxFrom(look, looks.get(name) ?? plainFigureLook));
+    else {
+      const { color: colour, words, ...others } = look;
+      const before = looks.get(name) ?? plainFigureLook;
+      looks.set(name, changed(before, { ...others, colour, words: words && wordsAsked[words] }));
+    }
   }
   if (looks.size > maxFigureLooks) {
     throw new ToolRefusal(
@@ -141,15 +149,22 @@ function looksFrom(
   return [...looks].map(([name, look]) => ({ name, ...look }));
 }
 
-const boxForAgent = ({ colour, fill, edge, words }: SolidBoxLook) => ({
+const boxForAgent = ({ colour, fill, edge, words, gradient, ...others }: BoxLook) => ({
   color: colour,
-  fill,
+  ...(gradient ? { gradient: gradient.colours, angle: gradient.angle } : { fill }),
   edge,
   words: words === "coloured" ? "colored" : words,
+  ...others,
+});
+const wordsForAgent = ({ colour, size, weight, ...others }: PageTitleLook) => ({
+  color: colour,
+  size,
+  weight,
+  ...others,
 });
 
-const byName = (looks: readonly (SolidBoxLook & { name: string })[]) =>
-  Object.fromEntries(looks.map((look) => [look.name, boxForAgent(look)]));
+const byName = (looks: readonly (BoxLook & { name: string })[]) =>
+  Object.fromEntries(looks.map(({ name, ...look }) => [name, boxForAgent(look)]));
 
 /** The look of a new Page; undefined for none of its own. */
 export function newStyle(
@@ -167,6 +182,15 @@ const given = <Asked extends object>(asked: Asked) =>
     [Key in keyof Asked]?: Exclude<Asked[Key], undefined>;
   };
 
+/** The values of a part with those that are given in their place; null takes one away. */
+const changed = <Part extends object>(
+  before: Part,
+  asked: { [Key in keyof Part]?: Part[Key] | null | undefined },
+): Part =>
+  Object.fromEntries(
+    Object.entries({ ...before, ...given(asked) }).filter(([, value]) => value !== null),
+  ) as Part;
+
 const isPlain = <Part extends object>(part: Part, plain: Part) =>
   (Object.keys(plain) as (keyof Part)[]).every((key) => part[key] === plain[key]);
 
@@ -181,19 +205,23 @@ export function looksMissing(doc: Node, style: PageStyle | undefined): string {
 
 /** The same as it would give it, in a sentence; empty when nothing is set. */
 export function styleForAgent(style: PageStyle | undefined): string {
-  const { colour, letters, headings, cards, callouts, dividers, tables, figures, looks } =
-    style ?? {};
+  const {
+    colour,
+    letters,
+    pageTitle,
+    headings,
+    cards,
+    callouts,
+    dividers,
+    tables,
+    figures,
+    looks,
+  } = style ?? {};
   const said = {
     ...(colour && { color: colour.main, tint: colour.tint }),
     ...(letters && { font: letters.font, textSize: letters.size }),
-    ...(headings && {
-      headings: {
-        color: headings.colour,
-        size: headings.size,
-        weight: headings.weight,
-        mark: headings.mark,
-      },
-    }),
+    ...(pageTitle && { title: wordsForAgent(pageTitle) }),
+    ...(headings && { headings: wordsForAgent(headings) }),
     ...(cards && { cards }),
     ...(callouts && { callouts: boxForAgent(callouts) }),
     ...(dividers && { dividers: { color: dividers.colour, line: dividers.line } }),

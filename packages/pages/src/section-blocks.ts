@@ -295,17 +295,6 @@ export function syncedAround(doc: ProseNode, pos: number): string | null {
   return null;
 }
 
-/** The names of the looks a text asks for. */
-export function looksIn(doc: ProseNode): Set<string> {
-  const found = new Set<string>();
-  doc.descendants((node) => {
-    const look = lookOf(node);
-    if (look !== null) found.add(look);
-    return !node.isTextblock;
-  });
-  return found;
-}
-
 export const sectionBlocks = [Fold, FoldTitle, Columns, Column, Styled, Synced];
 
 // ---------------------------------------------------------------- as Markdown

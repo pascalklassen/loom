@@ -26,6 +26,7 @@ import { Highlight } from "./highlight.ts";
 import { Embed } from "./embed-block.ts";
 import { LineBreak } from "./line-break.ts";
 import { linkBlocks } from "./links.ts";
+import { LookingWords } from "./looking-words.ts";
 import { CustomBlockInText } from "./custom-block-in-text.ts";
 import { NewRowBlock } from "./new-row-block.ts";
 import { sectionBlocks } from "./section-blocks.ts";
@@ -250,5 +251,6 @@ export const pageBlocks: Extensions = [
   ...equationKinds,
   WebLink,
   Highlight,
+  LookingWords,
   ...looks,
 ];

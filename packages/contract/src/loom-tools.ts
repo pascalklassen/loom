@@ -45,7 +45,8 @@ import {
 } from "./database-setup.ts";
 import { maxPageIcon, maxPageTitle } from "./page-limits.ts";
 import {
-  solidBoxLook,
+  figureLook,
+  pageTitleLook,
   maxFigureLooks,
   figureCalled,
   boxFill,
@@ -121,29 +122,73 @@ const cover = z.strictObject({
       "Which part of a picture shows, since it is cut to a wide strip: 0 its top, 50 its middle, 100 its bottom. Look at the picture first.",
     ),
 });
+const colored = z.enum(["theme", "colored"]).optional();
+const boxColour = boxLook.shape.colour
+  .optional()
+  .describe("“main” for the main color, “quiet” for a gray, or a color; “main” by default.");
+const boxFilled = boxFill
+  .optional()
+  .describe(
+    "How much of that color lies behind it: “full” is all of it, a solid tile whose words Loom sets in white or in black, whichever reads well. “soft” by default.",
+  );
+const ofItsOwn = "Null for as it is around it.";
+/** How a look is given: what is left out stays as it was, and is as it is around it for a new one. */
 const aBox = z.strictObject({
-  color: boxLook.shape.colour
-    .optional()
-    .describe("“main” for the main color, “quiet” for a gray, or a color; “main” by default."),
-  fill: boxFill.optional().describe("How much of it lies behind the words; “soft” by default."),
-  edge: boxLook.shape.edge
-    .optional()
-    .describe("A line around it, or “side” for a thick one down its left; “none” by default."),
-  words: z
-    .enum(["theme", "colored"])
-    .optional()
-    .describe("Whether the words are in that color too."),
-});
-const aFigure = aBox.extend({
-  fill: solidBoxLook.shape.fill
+  color: boxColour,
+  fill: boxFilled,
+  gradient: gradientColours
+    .nullable()
     .optional()
     .describe(
-      "How much of its color lies behind it: “full” for all of it, with the words in white or in black, whichever reads well. “soft” by default.",
+      "In place of the fill, two to four colors that run into each other: [“#0f4a3c”, “#2f7f79”]. Words on it stay readable. Null for none.",
     ),
-  words: aBox.shape.words.describe(
-    "Whether the number is in that color too; “colored” by default.",
+  angle: z
+    .int()
+    .min(0)
+    .max(359)
+    .optional()
+    .describe(
+      "Where the gradient leads, in degrees: 90 is to the right, 180 down. 135 by default.",
+    ),
+  edge: boxLook.shape.edge
+    .optional()
+    .describe(
+      "A line around it, a thick one down its “side”, or one across its “top” or its “bottom”; “none” by default. A divider with this look is drawn by it too: thin, strong, dashed or dotted.",
+    ),
+  words: colored.describe(
+    "Whether its words and headings are in that color too; “theme” by default.",
   ),
+  corners: boxLook.shape.corners
+    .nullable()
+    .describe(`How round they are, in pixels, 28 at most. ${ofItsOwn}`),
+  shadow: boxLook.shape.shadow.nullable().describe("What it throws on the page; none by default."),
+  spacing: boxLook.shape.spacing.nullable().describe("The room between its edge and its words."),
+  font: boxLook.shape.font.nullable().describe(ofItsOwn),
+  size: boxLook.shape.size
+    .nullable()
+    .describe(
+      `Of its words and its headings: “huge” is for a few words or one number. ${ofItsOwn}`,
+    ),
+  weight: boxLook.shape.weight.nullable().describe(ofItsOwn),
+  align: boxLook.shape.align.nullable().describe(ofItsOwn),
 });
+const aFigure = z.strictObject({
+  color: boxColour,
+  fill: boxFilled,
+  edge: figureLook.shape.edge
+    .optional()
+    .describe("A line around it, or “side” for a thick one down its left; “none” by default."),
+  words: colored.describe("Whether the number is in that color too; “colored” by default."),
+});
+const ofWords = {
+  color: pageTitleLook.shape.colour
+    .optional()
+    .describe("“theme”, “main” for the main color, “quiet”, or a color."),
+  size: pageTitleLook.shape.size.optional(),
+  weight: pageTitleLook.shape.weight.optional(),
+  font: pageTitleLook.shape.font.nullable().describe("Null for that of the Page."),
+  align: pageTitleLook.shape.align.nullable(),
+};
 const howItLooks = z.strictObject({
   color: styleColour
     .nullable()
@@ -156,20 +201,23 @@ const howItLooks = z.strictObject({
     .describe("How much of that color lies in the page behind the words; “soft” by default."),
   font: styleFont.optional().describe("Of its title and its text; “theme” for the Theme's."),
   textSize: styleSize.optional(),
+  title: z
+    .strictObject(ofWords)
+    .nullable()
+    .optional()
+    .describe("The Page's title, over its text; null for the Theme's."),
   headings: z
     .strictObject({
-      color: pageHeadings.shape.colour
-        .optional()
-        .describe("“theme”, “main” for the main color, “quiet”, or a color."),
-      size: styleSize.optional(),
-      weight: pageHeadings.shape.weight.optional(),
+      ...ofWords,
       mark: pageHeadings.shape.mark
         .optional()
         .describe("A line under each, a band behind it, or none."),
     })
     .nullable()
     .optional()
-    .describe("The headings in its text; null for the Theme's."),
+    .describe(
+      "All headings in its text; null for the Theme's. A single one gets a look from `looks`, as any block does.",
+    ),
   cards: z
     .strictObject({
       on: z
@@ -184,6 +232,7 @@ const howItLooks = z.strictObject({
       edge: pageCards.shape.edge.optional(),
       corners: pageCards.shape.corners.optional().describe("How round they are, in pixels."),
       spacing: pageCards.shape.spacing.optional(),
+      shadow: pageCards.shape.shadow.nullable(),
     })
     .nullable()
     .optional()
@@ -232,7 +281,7 @@ const howItLooks = z.strictObject({
     .nullable()
     .optional()
     .describe(
-      `Looks of this Page's own, by names that say what they are for: {"Warning": {"color": "#b3541e", "edge": "side"}}. Give one to blocks in the text by <styled look="Warning">, with a line of its own for each tag, an empty line, the blocks, an empty line and </styled>. Those that aren't named stay; null takes one away. At most ${maxLooks}.`,
+      `Looks of this Page's own, by names that say what they are for: {"Warning": {"color": "#b3541e", "edge": "side"}, "Most important": {"color": "#0f4a3c", "fill": "full", "size": "larger", "corners": 24}}. Design each freely: Loom keeps the gaps even and every word readable, in light and in dark. Any of them fits any element. Give one to blocks in the text by <styled look="Warning">, with a line of its own for each tag, an empty line, the blocks, an empty line and </styled>: around a single heading, callout or divider that one takes the look itself, and all that is in a <column> becomes a tile. Give one to words in a line by <words look="Warning">these words</words>. Those that aren't named stay; null takes one away. At most ${maxLooks}.`,
     ),
 });
 const insideOf = z

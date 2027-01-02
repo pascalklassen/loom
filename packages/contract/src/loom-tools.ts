@@ -799,6 +799,19 @@ export const loomToolInputs = {
       .positive()
       .optional()
       .describe("Which part of a long Page, or of a long file in it. The first by default."),
+    under: z
+      .string()
+      .max(500)
+      .optional()
+      .describe(
+        "Only what stands under this title in the Page's text: a heading, with all up to the next one as large, a folding section or a tab. For a Page you know already, and want to see one place of.",
+      ),
+    rows: z
+      .literal(false)
+      .optional()
+      .describe(
+        "Leaves out rows: those that the Views in a Page's text show, and a Database's own. What is left is the text alone, or how the Database is set up. Do so when you are after the text, or read it again.",
+      ),
   }),
   create: z.strictObject({
     pages: z
@@ -904,7 +917,9 @@ export const loomToolInputs = {
             )
             .max(100)
             .optional()
-            .describe("Passages to replace, one after the other."),
+            .describe(
+              "Passages to replace, all at once: each is looked for in the text as you read it. So one can have the opening tag of a section and another its closing tag.",
+            ),
         }),
       )
       .min(1)

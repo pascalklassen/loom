@@ -65,6 +65,11 @@ const viewOf = (database: Pick<Page, "id">, settings: Partial<ViewBlockSettings>
   type: "view",
   attrs: { database: database.id, ...plainView, shown: [], ...settings },
 });
+const heading = (text: string): Block => ({
+  type: "heading",
+  attrs: { level: 2 },
+  content: [{ type: "text", text }],
+});
 /** One as Claude writes it. */
 const written = (...lines: string[]) => ["```view", ...lines, "```"].join("\n");
 
@@ -126,6 +131,65 @@ const pageOf = async (id: string) => (await allPages()).find((page) => page.id =
 
 /** Everything of a Database that must not be told to a Session that doesn't see it. */
 const secrets = /ledger|phase|berth|quay|hull|splice|oars/i;
+
+test("Read gives a Page's text without the rows of its Views, and one section alone", async () => {
+  const projectId = await project("Rows left out");
+  const spec = await writtenPage(loom, { projectId }, "Hull");
+  const { database } = await jobs(projectId, "Jobs", spec);
+  const page = await writtenPage(loom, { projectId }, "Plan", [
+    heading("Todo"),
+    viewOf(database),
+    heading("Notes"),
+    "Bring tar",
+  ]);
+  const chat = await AgentChat.start(loom, projectId);
+  const read = async (more: object) => (await did(chat, "read", { page: page.id, ...more })).text;
+  expect(await read({})).toContain("Splice ropes");
+
+  const alone = await read({ rows: false });
+  expect(alone).toContain(`database: ${address(database)}`);
+  expect(alone).toContain("Bring tar");
+  expect(alone).not.toContain("Splice ropes");
+
+  const notes = await read({ under: "## notes" });
+  expect(notes).toContain("## Notes\n\nBring tar");
+  expect(notes).not.toMatch(/Todo|Splice/);
+  const todo = await read({ under: "Todo" });
+  expect(todo).toContain("Splice ropes");
+  expect(todo).not.toContain("Bring tar");
+  expect(await refused(chat, "read", { page: page.id, under: "Costs" })).toMatch(
+    /has that title[^]*- Todo\n- Notes/,
+  );
+
+  const setup = (await did(chat, "read", { page: database.id, rows: false })).text;
+  expect(setup).toContain("Its rows are left out");
+  expect(setup).toContain("Berth");
+  expect(setup).not.toContain("Splice ropes");
+  expect(await refused(chat, "read", { page: database.id, under: "Todo" })).toContain(
+    "no text of its own",
+  );
+});
+
+test("a refused Edit says which setting of a View was changed", async () => {
+  const projectId = await project("Widths");
+  const spec = await writtenPage(loom, { projectId }, "Hull");
+  const { database } = await jobs(projectId, "Jobs", spec);
+  const page = await writtenPage(loom, { projectId }, "Plan", ["Top", viewOf(database)]);
+  const chat = await AgentChat.start(loom, projectId);
+  const view = /```view[^]*?```/.exec(await readBy(chat, page))![0];
+
+  const window = await open(page);
+  window.eraseBlock("view");
+  window.insert(viewOf(database, { widths: { title: 321 } }));
+  await vi.waitFor(async () => expect((await viewsOn(page))[0]?.widths).toEqual({ title: 321 }));
+  const edit = (old: string) => ({ edits: [{ page: page.id, passages: [{ old, new: "Gone" }] }] });
+  const why = await refused(chat, "edit", edit(view));
+  expect(why).toContain("This passage was changed since you read it");
+  expect(why).toContain('+ widths: {"Title":321}');
+  // It knows the View with that now.
+  await did(chat, "edit", edit(view.replace(/\n```$/, '\nwidths: {"Title":321}\n```')));
+  expect(await viewsOn(page)).toEqual([]);
+});
 
 describe("a View Claude sees the Database of", () => {
   let projectId: string;

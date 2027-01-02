@@ -229,6 +229,8 @@ function thingsOf(tool: LoomToolName, input: Input, around: Around): AskedLine[]
         attachment: (address) => (attachmentNameFrom(address) === null ? address : []),
         part: inSubject,
         look: () => t("chats.asked.asPictures"),
+        under: (title) => t("chats.asked.onlyUnder", { title }),
+        rows: () => t("chats.asked.withoutRows"),
       });
     case "try_out": {
       const asked = read("try_out");

@@ -3531,6 +3531,8 @@ export const de = {
       upTo: "{{property}} ist {{value}} oder weniger",
       findAfter: "Ohne die ersten {{count}}",
       asPictures: "Als Bilder davon, wie sie aussieht",
+      onlyUnder: "Nur „{{title}}“",
+      withoutRows: "Ohne Zeilen",
       photosIn: "Vor allem in {{color}}",
       photoColors: {
         red: "Rot",

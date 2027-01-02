@@ -55,7 +55,7 @@ test("a passage is changed in the text as it is now, and only where it stands as
   known.set("page", { title: "Plan", text: text("One\n\nTwo\n\nThree") });
   const now = text("One\n\nTheirs\n\nThree");
   const write = (old: string | undefined, words: string, about = "") =>
-    known.write("page", { old, new: words }, { now, about });
+    known.write("page", [{ old, new: words }], { now, about: () => about }).did;
   expect(() => write("Two", "2", "Passage 1: ")).toThrow(
     "Passage 1: This passage was changed since you read it",
   );

@@ -752,6 +752,8 @@ describe("a Session sees nothing of another Project", () => {
           .map((page) => ({ page })),
       look: () => elsewhere().map((page) => ({ page, look: true })),
       part: () => [1, 2, 99].map((part) => ({ page: hidden.page, part })),
+      under: () => elsewhere().map((page) => ({ page, under: "marzipan" })),
+      rows: () => elsewhere().map((page) => ({ page, rows: false })),
       attachment: () =>
         [
           attachment,

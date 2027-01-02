@@ -12,10 +12,10 @@ import type { ViewWords } from "@loom/pages/markdown";
 import {
   addAtEnd,
   PassageError,
-  replacePassage,
-  type NotReplaced,
+  replacePassages,
+  standsIn,
   type Passage,
-  type ReplacedPassage,
+  type ReplacedPassages,
 } from "@loom/pages/passages";
 import type { Node } from "@tiptap/pm/model";
 import { ToolRefusal } from "../agents/agent-tool.ts";
@@ -27,6 +27,19 @@ import {
   type SetupPart,
 } from "./known-setup.ts";
 import { areOfView } from "./views-in-text.ts";
+
+/** Where passages are changed, and how that is said when it is refused. */
+export interface WrittenAt {
+  /** The Page's text as it is. */
+  now: Node;
+  views?: ViewWords;
+  /** What comes before the words about one of them, counted from 0. */
+  about?: (nth: number) => string;
+  /** What others changed in the Page since the agent read it. */
+  changes?: () => string;
+  /** An excerpt of the Page as the agent may read it. */
+  excerpt?: (text: string) => string;
+}
 
 /** What a row holds, by Property, null for empty; one it wasn't told is missing. */
 export type KnownValues = ReadonlyMap<string, StoredValue | null>;
@@ -56,15 +69,19 @@ export interface Known {
   /** Its call gave a row these values. */
   gave(rowId: string, values: Readonly<Record<string, StoredValue | null>>): void;
   /**
-   * Has a passage of a Page, whose text is `now`, say something else, or adds one at its end;
-   * the agent knows the text with it. Refused where the passage doesn't stand as it knows it,
-   * with `about` before the words.
+   * Has passages of a Page say something else, or adds one at its end; the agent knows the text
+   * with them. It takes as many from the first on as go together, and says how many that were.
+   * Refused where one doesn't stand as the agent knows it.
    */
   write(
     pageId: string,
-    passage: Passage,
-    at: { now: Node; views?: ViewWords; about: string },
-  ): ReplacedPassage;
+    passages: readonly Passage[],
+    at: WrittenAt,
+  ): { took: number; did: ReplacedPassages };
+  /** What it knew of the Page before the call that is under way. */
+  beforeCall(pageId: string): KnownPage | undefined;
+  /** It was told how the text is now: it knows that, also when nothing comes of its call. */
+  wasTold(pageId: string, text: Node): void;
   /**
    * Refuses to change a part of a Database that the agent knows, where that was set up
    * otherwise as the call began (`was`). What the call itself did since is no news.
@@ -94,11 +111,7 @@ export class KnownPages {
     let learnt: Map<string, KnownPage> | null = null;
     const get = (pageId: string) => learnt?.get(pageId) ?? this.#kept.get(key(sessionId, pageId));
     const brought = (attachmentId: string) => this.#seen.set(key(sessionId, attachmentId), true);
-    const set = (pageId: string, known: KnownPage) => {
-      if (learnt) {
-        learnt.set(pageId, known);
-        return;
-      }
+    const keep = (pageId: string, known: KnownPage) => {
       this.#kept.set(key(sessionId, pageId), known);
       known.text?.descendants((node) => {
         const file = attachmentOf(node);
@@ -106,6 +119,11 @@ export class KnownPages {
         return !node.isTextblock;
       });
     };
+    const set = (pageId: string, known: KnownPage) => {
+      if (learnt) learnt.set(pageId, known);
+      else keep(pageId, known);
+    };
+    const beforeCall = (pageId: string) => this.#kept.get(key(sessionId, pageId));
     return {
       get,
       set,
@@ -139,11 +157,17 @@ export class KnownPages {
         const row = get(rowId)!;
         set(rowId, { ...row, values: new Map([...(row.values ?? []), ...Object.entries(given)]) });
       },
-      write: (pageId, passage, at) => {
+      write: (pageId, passages, at) => {
         const page = get(pageId)!;
-        const { did, text } = written(page.text, passage, at);
+        const before = beforeCall(pageId)?.text ?? null;
+        const { took, did, text } = written(page.text, passages, { ...at, before });
         set(pageId, { ...page, text });
-        return did;
+        return { took, did };
+      },
+      beforeCall,
+      wasTold: (pageId, text) => {
+        const page = beforeCall(pageId);
+        if (page) keep(pageId, { ...page, text });
       },
       mayChange: (databaseId, was, part, id) => {
         const setup = get(databaseId)?.setup;
@@ -189,39 +213,70 @@ export class KnownPages {
   }
 }
 
-/** What a passage's change does to the text as it is, and how the agent knows it then. */
+/** What a change of passages does to the text as it is, and how the agent knows it then. */
 function written(
   known: Node | null,
-  { old, new: words }: Passage,
-  { now, views, about }: { now: Node; views?: ViewWords; about: string },
-): { did: ReplacedPassage; text: Node | null } {
-  if (!old?.trim()) {
-    if (!words.trim()) throw new ToolRefusal(`${about}Say what to add in \`new\`.`);
-    const text = known && addAtEnd(known, words, views).after;
-    return { did: addAtEnd(now, words, views), text };
-  }
-  if (known === null) throw new ToolRefusal("Read this Page first.");
+  passages: readonly Passage[],
+  at: WrittenAt & { before: Node | null },
+): { took: number; did: ReplacedPassages; text: Node | null } {
+  const { now, views, about = () => "" } = at;
+  const atEnd = passages.findIndex(({ old }) => !old?.trim());
   try {
-    const { now: did, known: text } = replacePassage(known, now, { old, new: words }, views);
-    return { did, text };
+    if (atEnd === 0) {
+      const { new: words } = passages[0]!;
+      if (!words.trim()) throw new ToolRefusal(`${about(0)}Say what to add in \`new\`.`);
+      const text = known && addAtEnd(known, words, views).after;
+      return { took: 1, did: addAtEnd(now, words, views), text };
+    }
+    if (known === null) throw new ToolRefusal("Read this Page first.");
+    const inText = passages
+      .slice(0, atEnd === -1 ? undefined : atEnd)
+      .map(({ old = "", new: words }) => ({ old, new: words }));
+    const { took, now: did, known: text } = replacePassages(known, now, inText, views);
+    return { took, did, text };
   } catch (error) {
     if (!(error instanceof PassageError)) throw error;
-    const isView = error.why === "missing" && areOfView(old);
-    throw new ToolRefusal(about + notReplaced[error.why] + (isView ? aboutViewsGone : ""));
+    throw new ToolRefusal(about(error.nth) + whyNot(error, passages[error.nth]!.old ?? "", at));
   }
 }
 
 const aboutViewsGone =
   " What a View says goes by its Database, so it reads otherwise once a Property or a value there is renamed or deleted: read the Page again after that.";
 
-const notReplaced: Record<NotReplaced, string> = {
-  missing:
-    "The Page didn't have these words when you read it. Give them as read does, or read it again. What a link to a Page says is that Page's title, and changes only with it.",
-  several: "These words stand there more than once. Take in more of what is around them.",
-  changed: "This passage was changed since you read it. Read the Page again, then change it.",
-  unsayable:
-    "This passage can't be changed as Markdown: it is in a table with merged cells, say. Take less of the Page into it, or leave it to the person.",
-};
+/** Why a passage wasn't changed, so that the agent can put it right without reading all of the Page again. */
+function whyNot(
+  { why, closest, tag = "" }: PassageError,
+  old: string,
+  {
+    before,
+    views,
+    changes = () => "Read the Page again, then change it.",
+    excerpt = (text) => text,
+  }: WrittenAt & { before: Node | null },
+): string {
+  switch (why) {
+    case "several":
+      return "These words stand there more than once. Take in more of what is around them.";
+    case "changed":
+      return `This passage was changed since you read it. ${changes()}`;
+    case "unsayable":
+      return "This passage can't be changed as Markdown: it is in a table with merged cells, say. Take less of the Page into it, or leave it to the person.";
+    case "uneven":
+      return `This would leave ${tag} without the tag that belongs to it, and both would become words of the text. Change the two in one call, each in a passage of its own: what is between them stays as it is and needn't be sent.`;
+    case "missing": {
+      if (before && standsIn(before, old, views)) {
+        return "These words stood there until an earlier passage of this call changed them. Say both changes in one passage.";
+      }
+      const view = areOfView(old) ? aboutViewsGone : "";
+      const rule =
+        "Give them as read does. What a link to a Page says is that Page's title, and changes only with it.";
+      if (!closest) {
+        return `The Page didn't have these words when you last read any of it. ${rule} Or read it again.${view}`;
+      }
+      return `The Page didn't have these words when you last read any of it. ${rule}${view} They differ at ${JSON.stringify(closest.asked)}; this is how it goes there:\n${excerpt(closest.there)}`;
+    }
+  }
+}
 
 /** Keeps those used last, up to `mostKept`. */
 class Latest<T> {

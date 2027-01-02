@@ -16,9 +16,12 @@ import {
 } from "@loom/contract";
 import { oneCalled, propertiesOf, sameValue } from "@loom/databases";
 import { pageFormat } from "@loom/pages";
+import { pageMarkdown } from "@loom/pages/markdown";
+import { withLinkNames } from "@loom/pages/passages";
 import type { Node } from "@tiptap/pm/model";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
 import type { GivingPages } from "../pages/pages.ts";
+import { changedLines } from "./changed-lines.ts";
 import { asContent, linkToPage, neverToTest } from "./content.ts";
 import { coverForAgent, coverFrom, coversBrought, type ReadyCover } from "./cover.ts";
 import { iconIn } from "./icon.ts";
@@ -49,6 +52,7 @@ import {
 } from "./session-tools.ts";
 import { lookFirst } from "./look-at-page.ts";
 import { looksMissing, partsFrom, styleForAgent } from "./page-look.ts";
+import { namesSince } from "./source-news.ts";
 import { titleTold } from "./template-titles.ts";
 import { aboutViews, refuseUnseenViews, viewWords } from "./views-in-text.ts";
 
@@ -60,7 +64,7 @@ type Edited = Extract<ToolPageChange, { type: "edited" }>;
 export function editTool(tools: SessionTools): AgentTool {
   const { sight, wroteOn } = tools;
   return loomTool("edit", {
-    description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it. ${aboutFiles} ${aboutEmbeds} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
+    description: `Changes Pages: passages of their text, their title, their icon, their cover and style, and the values of rows; up to ${pagesAtOnce} in one call, all of them or none. Read a Page before you change it. Replace only the words that change, not the Page: the person may be writing in it, and it is refused where they have changed the passage since you read it; it then says what is different. To put other blocks around a part of the Page, or take them away, such as tabs in place of folding sections, replace the tags alone, each in a passage of its own, all in one call: what is between them stays and needn't be sent. ${aboutFiles} ${aboutEmbeds} ${aboutViews} ${neverToTest} It doesn't ask the person first; they see the change at once and find it in the Page's history.`,
     readOnly: false,
     run: async ({ edits: given }) => {
       const texts = await placed(
@@ -97,7 +101,7 @@ export function editTool(tools: SessionTools): AgentTool {
           const page = part(`Page ${index + 1} of these`, () => sight.pageToChange(asked.page));
           return part(named(page), () => {
             if (!before.has(page.id)) before.set(page.id, tools.pages.read(page.id));
-            const { change, title, days } = edit(tools, pages, page, asked);
+            const { change, title, days } = edit(tools, pages, page, asked, before.get(page.id)!);
             const now = { ...page, title };
             const titled = asked.title === undefined ? undefined : titleTold(tools, now);
             const about = [titled, days].filter(Boolean).map((each) => `. ${each}`);
@@ -174,6 +178,8 @@ function edit(
   pages: GivingPages,
   page: Page,
   { title: given, icon: givenIcon, cover: givenCover, style, values = {}, passages = [] }: Asked,
+  /** Its text as the call began. */
+  textBefore: Node,
 ): { change: Edited; title: string; days: string } {
   const { sight, known, pages: kept, databases, today } = tools;
   const names = Object.keys(values);
@@ -266,17 +272,45 @@ function edit(
   const before = kept.read(page.id);
   let now = before;
   const views = viewWords(tools, () => [now, known.get(page.id)?.text ?? null]);
-  for (const [index, passage] of passages.entries()) {
-    const about = passages.length > 1 ? `Passage ${index + 1}: ` : "";
-    const did = known.write(page.id, passage, { now, views, about });
+  for (let done = 0; done < passages.length;) {
+    const { took, did } = known.write(page.id, passages.slice(done), {
+      now,
+      views,
+      about: (nth) => (passages.length > 1 ? `Passage ${done + nth + 1}: ` : ""),
+      changes: () => changesTold(tools, page, textBefore),
+      excerpt: (text) => asContent(withLinkNames(text, namesSince(sight, page, now))),
+    });
+    done += took;
     refuseUnseenLinks(sight, did.after, before);
     refuseUnseenViews(tools, did.after, before);
     pages.write(page.id, did.steps);
     // A synced block that it put in says by now what it says elsewhere.
     now = did.steps.length > 0 ? kept.read(page.id) : did.after;
-    const { before: stood, came } = did.shown;
-    if (did.steps.length > 0) change.passages.push({ before: stood, after: came });
+    if (did.steps.length === 0) continue;
+    change.passages.push(
+      ...did.shown.map(({ before: stood, came }) => ({ before: stood, after: came })),
+    );
   }
   days = [days, looksMissing(now, looks)].filter(Boolean).join(". ");
   return { change, title, days };
+}
+
+/**
+ * What others changed in a Page's text since the agent read it. Once it was told all of that
+ * it knows the text, and can make its call again without another read.
+ */
+function changesTold({ sight, known, databases }: SessionTools, page: Page, now: Node): string {
+  const readAgain = "Read the Page again, then change it.";
+  const was = known.beforeCall(page.id)?.text;
+  if (!was) return readAgain;
+  const nameOf = namesSince(sight, page, now);
+  const views = viewWords({ sight, databases }, () => []);
+  const [old, text] = [was, now].map((doc) => pageMarkdown(doc, nameOf, views)) as [string, string];
+  const { lines, isAll } = changedLines(old, text);
+  if (lines.length === 0) return readAgain;
+  if (isAll) known.wasTold(page.id, now);
+  const next = isAll
+    ? "This is all that is different by now, so make your change to that, without reading the Page again."
+    : "This is some of what is different by now. Read the Page again, then change it.";
+  return `${next} A line with - was there before, a line with + is there now, and … stands for what is still the same:\n${asContent(lines.join("\n"))}`;
 }

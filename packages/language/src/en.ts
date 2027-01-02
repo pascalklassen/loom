@@ -3528,6 +3528,8 @@ export const en = {
       upTo: "{{property}} is {{value}} or less",
       findAfter: "Without the first {{count}}",
       asPictures: "As pictures of how it looks",
+      onlyUnder: "Only “{{title}}”",
+      withoutRows: "Without rows",
       photosIn: "Mostly in {{color}}",
       photoColors: {
         red: "red",

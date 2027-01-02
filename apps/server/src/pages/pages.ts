@@ -171,6 +171,7 @@ import {
   type IdsInCopy,
   type ToCopy,
 } from "./copy-page.ts";
+import { copyRepeats } from "../repeats/repeated-rows.ts";
 import { linkNameIn } from "./link-names.ts";
 import { PageError } from "./page-error.ts";
 import { PageHistory, type MadeBy, type PageAsKept, type ValueChanged } from "./page-history.ts";
@@ -359,6 +360,8 @@ export type NewPage = PagePlace & {
    * Database starts from, null none.
    */
   from?: string | null | undefined;
+  /** Whether `from` may be any Page, which it then is a copy of with all its rows. */
+  copiesAny?: boolean | undefined;
   /**
    * Whether it is written on, now or later: what `doc` says goes after the text of that
    * Template, not in its place, and one for every new row that is a Database is passed over.
@@ -760,7 +763,12 @@ export class Pages {
     if (!template) return make(page, by).page;
     const says = page.doc && !isEmpty(page.doc) ? page.doc : undefined;
     const held = this.#toCopy(template);
-    const [top, ...inside] = withIdsOfTheirOwn(held);
+    const { copies, ids } = copiesOf(held);
+    const [top, ...inside] = copies;
+    const isBeside = template.parentId === page.parentId;
+    const home = isBeside && page.parentId !== null ? setupOf(this.#db, page.parentId) : null;
+    // A row's number is its own.
+    for (const { id, type } of home?.properties ?? []) if (type === "id") delete top!.copied[id];
     const made = make(
       {
         ...page,
@@ -777,14 +785,15 @@ export class Pages {
             : says,
         parts: says && !page.addsToTemplate ? [] : top!.parts,
         setup: top!.setup ?? undefined,
-        copied: template.parentId === page.parentId ? top!.copied : {},
-        ...(page.title || page.template || template.parentId !== page.parentId
+        copied: isBeside ? top!.copied : {},
+        ...(page.title || page.template || !isBeside || !isTemplate(template)
           ? {}
           : { titled: this.titlesFrom(template) }),
       },
       by,
     ).page;
     for (const each of inside) make(insideCopy(each, made), by);
+    if (!isTemplate(template)) this.#db.write((tx) => copyRepeats(tx, ids));
     return made;
   }
 
@@ -820,11 +829,14 @@ export class Pages {
 
   /** The Template a new Page starts from, if it does from any. */
   #templateFor(page: NewPage): Page | undefined {
-    const { from, parentId, template, setup, doc, addsToTemplate = false } = page;
+    const { from, copiesAny, parentId, template, setup, doc, addsToTemplate = false } = page;
     if (from === null) return undefined;
     if (from !== undefined) {
       if (setup) throw new PageError("invalid", () => t("refused.pages.templateSays"));
-      return this.#template(from);
+      if (!copiesAny) return this.#template(from);
+      const row = this.#row(from);
+      this.#refuseInTrash(row);
+      return fromRow(row);
     }
     const around = parentId === null || template || setup ? null : setupOf(this.#db, parentId);
     if (around?.everyTemplate === undefined) return undefined;

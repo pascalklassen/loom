@@ -496,7 +496,11 @@ export const MadeByClaude = meta.story({
   beforeEach: withTemplates().beforeEach,
   render: () => (
     <div className="flex max-w-xl flex-col gap-4">
-      {[{ from: pruning.page.title }, { template: true as const }].map((how, at) => (
+      {[
+        { from: pruning.page.title },
+        { template: true as const },
+        { copyOf: repair.page.title },
+      ].map((how, at) => (
         <PageChanges
           key={at}
           id={at === 0 ? rows[0]!.page.id : repair.page.id}
@@ -520,6 +524,7 @@ export const MadeByClaude = meta.story({
       "From the Template “Prune a tree”",
     );
     await expect(canvas.getByText("A Template")).toBeVisible();
+    await expect(canvas.getByText(/^A copy of/)).toHaveTextContent("A copy of “Repair something”");
   },
 });
 
@@ -547,7 +552,7 @@ export const AskedByClaude = meta.story({
   ),
   play: async ({ canvas }) => {
     for (const words of [
-      "From the Template “Prune a tree”",
+      "Starts as a copy of “Prune a tree”",
       "A Template",
       "From no Template",
       "Every new row: from the Template “Repair something”",

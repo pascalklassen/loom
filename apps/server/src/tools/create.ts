@@ -1,8 +1,11 @@
 // Claude's Create: new Pages, with their text.
 
 import {
+  counted,
   isTemplate,
   pagesAtOnce,
+  pagesIn,
+  pagesUnder,
   pageIdFrom,
   pageTitle,
   type DatabaseSetup,
@@ -23,6 +26,7 @@ import {
 import type { Node } from "@tiptap/pm/model";
 import { randomUUID } from "node:crypto";
 import { loomTool, ToolRefusal, type AgentTool } from "../agents/agent-tool.ts";
+import { titleOfCopy } from "../pages/copy-page.ts";
 import type { TogetherPages } from "../pages/pages.ts";
 import { linkToPage, neverToTest } from "./content.ts";
 import { coverFrom, coversBrought } from "./cover.ts";
@@ -60,7 +64,7 @@ import { aboutViewsInShort, refuseUnseenViews, viewWords } from "./views-in-text
 export function createTool(tools: SessionTools): AgentTool {
   const { sight, known, places, databases, today, wroteOn } = tools;
   return loomTool("create", {
-    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block, and ==words== are highlighted. An equation is TeX, $x^2$ in a line, or with $$ on the lines around it. Code in “mermaid” shows as the diagram it draws. A quote whose first line starts with an emoji, or with one of the icons a Page can have, is a callout: “> 💡 …”, “> :info/blue: …”. Both hold lines and lists alone. ${aboutTagsInShort} ${aboutFiles} ${aboutEmbeds} ${aboutViewsInShort} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. In the title of a Database's Template braces stand for what each new row fills in; the guide “templates” says how. With \`from\` it starts as a copy of a Template, or as a Database from one of Loom's own, by its name: ${loomsInWords}. With \`block\` it makes a Custom block, in a frame with rules of its own: read the guide “custom-blocks” before you write one. ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
+    description: `Makes new Pages, up to ${pagesAtOnce} in one call: all of them or none. They stand on top of what is in their place, in the order you give. The text is Markdown: headings, lists, checklists (“- [ ]”), quotes, code, tables, dividers (“---”), and links, to a website as [words](https://…) and to a Page as [its title](/pages/<id>). A Workspace, a chat and a file have such an address too. “<br>” starts a new line in the same block, and ==words== are highlighted. An equation is TeX, $x^2$ in a line, or with $$ on the lines around it. Code in “mermaid” shows as the diagram it draws. A quote whose first line starts with an emoji, or with one of the icons a Page can have, is a callout: “> 💡 …”, “> :info/blue: …”. Both hold lines and lists alone. ${aboutTagsInShort} ${aboutFiles} ${aboutEmbeds} ${aboutViewsInShort} With \`database\` it makes a Database; a Page \`in\` a Database is a new row of it, and may have \`values\`. In the title of a Database's Template braces stand for what each new row fills in; the guide “templates” says how. With \`from\` it starts as a copy of a Template or of any Page, with all that is in it: so you duplicate a Page or a Database without writing it again. Or it starts as a Database from one of Loom's own, by its name: ${loomsInWords}. With \`block\` it makes a Custom block, in a frame with rules of its own: read the guide “custom-blocks” before you write one. ${neverToTest} It doesn't ask the person first; they see the Pages at once.`,
     readOnly: false,
     run: async ({ pages: wanted }) => {
       const texts = await placed(
@@ -129,10 +133,13 @@ export function createTool(tools: SessionTools): AgentTool {
               const held = Object.fromEntries(
                 given.map(({ property, value }) => [property.id, value]),
               );
+              const source = own || !from ? null : pageToCopy(sight, from);
+              const copyOf = source && !isTemplate(source) ? source : null;
+              if (copyOf) refuseOddCopy(copyOf, { text, isTemplate: template === true });
               const { from: madeFrom, ...page } = pages.create({
                 ...place,
                 position: positionOf(place),
-                title: asTitle(title),
+                title: asTitle(title) || (copyOf ? calledAsCopy(sight, copyOf, place) : ""),
                 icon: iconIn(icon ?? null) ?? ready?.icon,
                 style: looks,
                 doc,
@@ -142,7 +149,8 @@ export function createTool(tools: SessionTools): AgentTool {
                 values: held,
                 template,
                 // Loom's own are no Pages.
-                from: own ? null : from && templateSeen(sight, from).id,
+                from: own || from === null ? null : source?.id,
+                copiesAny: copyOf !== null,
               });
               const knows: KnownPage = madeFrom
                 ? // What came from the Template, the agent may not have read.
@@ -162,14 +170,14 @@ export function createTool(tools: SessionTools): AgentTool {
               // What a Template said of a Date is no news of Loom's.
               const days =
                 around && !madeFrom ? setBesides(around, page.id, Object.keys(held), tools) : "";
-              return { page, doc: says, setup, given, knows, from: madeFrom, own, days };
+              return { page, doc: says, setup, given, knows, from: madeFrom, copyOf, own, days };
             }),
           );
         const seen = sight.pages();
         const now = places();
         return {
           all: seen,
-          done: made.map(({ page, doc, setup, given, knows, from, own, days }): Created => {
+          done: made.map(({ page, doc, setup, given, knows, from, copyOf, own, days }): Created => {
             const values = databases.forThePerson(() => valuesForChat(given, titlesFor(tools)));
             const change: ToolPageChange = {
               type: "created",
@@ -182,16 +190,18 @@ export function createTool(tools: SessionTools): AgentTool {
               ...(values.length > 0 ? { values } : {}),
               ...(page.block ? { block: true } : {}),
               ...(isTemplate(page) ? { template: true } : {}),
-              ...(from ? { from: pageTitle(from) } : {}),
+              ...(copyOf ? { copyOf: pageTitle(copyOf) } : from ? { from: pageTitle(from) } : {}),
               ...(own ? { from: loomTemplates[own].name() } : {}),
             };
             const worked = own && databases.workedOut(page.id, { sees: sight.seeing() });
             const isUnused = own === "daily-notes" && !tools.pages.keepsDailyNotes(page.id);
             const about = worked
               ? `, from Loom's own Template “${loomTemplates[own].name()}”. ${isUnused ? "“Today” doesn't put its notes in this one. " : ""}${propertiesForAgent(worked, seen)}`
-              : from
-                ? `, from the Template ${linkToPage(from)}`
-                : "";
+              : copyOf
+                ? `, a copy of ${linkToPage(copyOf)}${withInside(seen, page)}`
+                : from
+                  ? `, from the Template ${linkToPage(from)}`
+                  : "";
             const titled = titleTold(tools, page);
             const more = [titled, days, looksMissing(doc, page.style)]
               .filter(Boolean)
@@ -206,7 +216,7 @@ export function createTool(tools: SessionTools): AgentTool {
       await rememberLines(tools, new Map(done.map(({ page }) => [page.id, null])));
       const isStyled = done.some(({ page }) => page.style && !page.block);
       const next = isAnyUnread
-        ? "Made. Read one that came from a Template before you change it."
+        ? "Made. Read one that came from a Template or is a copy before you change it."
         : "Made. You know what they say, so you can change them right away.";
       return answered(
         `${next}${isStyled ? lookFirst(tools) : ""}${alongTold(tools, along)}`,
@@ -280,18 +290,43 @@ const loomsInWords = looms
   .map(({ name, about }) => `“${name()}” (${about().charAt(0).toLowerCase()}${about().slice(1)})`)
   .join(", ");
 
-/** The Template at an address: one with all that is in it, since that is copied along. */
-function templateSeen(sight: Sight, address: string): Page {
+/** The Page at an address to start from: one with all that is in it, since that is copied along. */
+function pageToCopy(sight: Sight, address: string): Page {
   if (pageIdFrom(address) === null) {
     throw new ToolRefusal(
-      `\`from\` is the address of a Template, or the name of one of Loom's own: ${namesOfLooms}.`,
+      `\`from\` is the address of a Template or a Page, or the name of one of Loom's own: ${namesOfLooms}.`,
     );
   }
-  const page = sight.pageToChange(address);
-  if (isTemplate(page)) return page;
-  throw new ToolRefusal(
-    "`from` is the address of a Template, and that Page is none. find marks those that are.",
-  );
+  return sight.pageToChange(address);
+}
+
+/** Refuses what would be no copy of a Page that is no Template. */
+function refuseOddCopy(
+  page: Page,
+  { text, isTemplate: asTemplate }: { text: string; isTemplate: boolean },
+): void {
+  if (asTemplate) {
+    throw new ToolRefusal(
+      "A copy of a Page is no Template. Make the Template with its own `text`, or copy one that is a Template.",
+    );
+  }
+  if ((page.database || page.block) && text.trim() !== "") {
+    throw new ToolRefusal(
+      `A copy of a ${page.database ? "Database" : "Custom block"} takes no \`text\`: leave it out.`,
+    );
+  }
+}
+
+/** "Plan (2)", as the person's own duplicate is called. */
+function calledAsCopy(sight: Sight, { title }: Page, place: PagePlace): string {
+  const beside = pagesIn(sight.pages(), place).map((page) => page.title);
+  return beside.includes(title) ? titleOfCopy(title, beside) : title;
+}
+
+/** ", with 4 Pages in it" */
+function withInside(seen: readonly Page[], page: Page): string {
+  const inside = pagesUnder(seen, page.id).length;
+  return inside === 0 ? "" : `, with ${counted(inside, "Page")} in it`;
 }
 
 /** How much of a new Page the chat keeps to show, in letters; the Page has all of it. */

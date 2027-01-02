@@ -230,6 +230,28 @@ test("Claude looks at photos and makes one a cover, by its number", async () => 
   expect((await chat.calls("read", { page: pageId })).text).toContain("a photo by Mara Lind");
 });
 
+test("a photo it found can be tried out on the copy, and is the person's once that is taken over", async () => {
+  const pageId = await newPage();
+  const chat = await chatWith("full-access");
+  photos = [onPexels(21)];
+  await chat.calls("find_photos", { words: "calm sea" });
+  const edit = { edits: [{ page: pageId, cover: { photo: 21 } }] };
+  const tried = await chat.calls("try_out", {
+    steps: [
+      { tool: "read", input: { page: pageId } },
+      { tool: "edit", input: edit },
+      { tool: "read", input: { page: pageId } },
+    ],
+  });
+  expect(tried.text).toContain("a photo by Mara Lind");
+  expect((await pageOf(pageId))?.style?.cover).toBeUndefined();
+  const taken = await chat.calls("take_over", { steps: [2] });
+  expect(taken).toMatchObject({ isError: false });
+  expect((await pageOf(pageId))?.style?.cover).toMatchObject({
+    of: { type: "picture", by: { name: "Mara Lind" } },
+  });
+});
+
 test("Claude's search asks first, as one of the web does, and a no sends nothing", async () => {
   const chat = await chatWith("ask");
   const call = `loom find_photos ${JSON.stringify({ words: "calm sea" })}`;

@@ -11,7 +11,8 @@ import { join } from "node:path";
 import type { FetchedPicture, Photo, PhotoCredit, PhotoTrouble } from "@loom/contract";
 import { writeFileAtomic } from "../atomic-file.ts";
 import { answerFrom } from "../attachments/ask-the-web.ts";
-import type { PictureFetcher } from "../attachments/fetch-picture.ts";
+import type { Attachments } from "../attachments/attachments.ts";
+import { PictureFetcher } from "../attachments/fetch-picture.ts";
 import { pictureHeadBytes, pictureIn } from "../attachments/picture-in.ts";
 import type { Web } from "../attachments/web.ts";
 import { largeOf, searchPexels, smallOf, type FoundPhoto, type PhotoSearch } from "./pexels.ts";
@@ -27,6 +28,8 @@ export interface SmallPicture {
   type: string;
   bytes: Buffer;
 }
+
+type TakenPhoto = FetchedPicture & { by: PhotoCredit };
 
 export class Photos {
   readonly #path: string;
@@ -120,13 +123,27 @@ export class Photos {
   }
 
   /** Loom's own copy of one that was found, with who took it. */
-  async take(
+  take = (id: number, signal?: AbortSignal): Promise<TakenPhoto | null> =>
+    this.#takeWith(this.#pictures, id, signal);
+
+  /** The same photos, but what is taken goes to these Attachments: those of a chat's test copy. */
+  into(attachments: Pick<Attachments, "add">): Pick<Photos, "search" | "small" | "take"> {
+    const pictures = new PictureFetcher(this.#web, attachments);
+    return {
+      search: (...asked) => this.search(...asked),
+      small: (...asked) => this.small(...asked),
+      take: (id, signal) => this.#takeWith(pictures, id, signal),
+    };
+  }
+
+  async #takeWith(
+    pictures: Pick<PictureFetcher, "fetch">,
     id: number,
     signal?: AbortSignal,
-  ): Promise<(FetchedPicture & { by: PhotoCredit }) | null> {
+  ): Promise<TakenPhoto | null> {
     const photo = this.#found.get(id);
     if (!photo) return null;
-    const picture = await this.#pictures.fetch(largeOf(photo), signal);
+    const picture = await pictures.fetch(largeOf(photo), signal);
     return picture && { ...picture, by: photo.by };
   }
 }

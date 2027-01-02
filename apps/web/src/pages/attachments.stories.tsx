@@ -152,6 +152,9 @@ export const VideoAndSound = meta.story({
     await video.play();
     await waitFor(() => expect(video.currentTime).toBeGreaterThan(0.2));
     video.pause();
+    // At one place, however long it played.
+    video.currentTime = 0.2;
+    await waitFor(() => expect(video.seeking).toBe(false));
   },
 });
 

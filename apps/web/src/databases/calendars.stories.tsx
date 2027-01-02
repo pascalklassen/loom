@@ -509,6 +509,9 @@ export const GivenADay = meta.story({
     back.drop();
     await without(canvas, "2 rows");
     await waitFor(() => expect(valueOf(loaded, beans, due)).toBeUndefined());
+    // Near its edges the Page scrolled, by as much as there was time for.
+    const main = canvas.getByRole("main");
+    main.scrollTop = main.scrollHeight;
   },
 });
 

@@ -49,6 +49,7 @@ export function askingAbout(tool: LoomToolName, input: Input): string {
   if (tool === "try_out") {
     return t(input["steps"] ? "chats.asks.tryCopy" : "chats.asks.tryDatabase");
   }
+  if (tool === "take_over") return t("chats.asks.takeOver");
   if (tool === "import_csv") {
     return t(Array.isArray(input["columns"]) ? "chats.asks.importFile" : "chats.asks.readFile");
   }
@@ -127,6 +128,10 @@ export function subjectOf(tool: LoomToolName, input: Input): CallSubject {
     // A Page of the copy is none that could be opened.
     const pages = count === undefined ? [{ id: pageIdFrom(database ?? "") }] : [];
     return { words: null, pages, steps: count, part: 1 };
+  }
+  if (tool === "take_over") {
+    const steps = loomToolAsked("take_over", input)?.steps.length;
+    return { words: null, pages: [], steps: steps ?? 0, part: 1 };
   }
   const pages = askedToChange[tool]?.(input) ?? [{ id: null }];
   if (tool === "import_csv") {
@@ -238,6 +243,11 @@ function thingsOf(tool: LoomToolName, input: Input, around: Around): AskedLine[]
         rows: () => t("chats.asked.withoutRows"),
         view: (view) => t("chats.asked.onlyView", { view }),
         guide: inSubject,
+      });
+    case "take_over":
+      return one("take_over", {
+        steps: (numbers) =>
+          t("chats.asked.takeOver", { steps: listed(numbers.map(String)), count: numbers.length }),
       });
     case "try_out": {
       const asked = read("try_out");

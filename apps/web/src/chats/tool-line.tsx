@@ -57,6 +57,7 @@ type Does =
   | "deleting"
   | "settingUp"
   | "importing"
+  | "takingOver"
   | "trying";
 /** Before it may, while it runs, once it is done, when it failed, and when it was cut off. */
 type Step = "asking" | "running" | "done" | "failed" | "cutOff";

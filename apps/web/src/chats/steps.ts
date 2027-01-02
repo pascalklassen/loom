@@ -115,6 +115,7 @@ const loomTools: Record<LoomToolName, Counted> = {
   change_database: "changedPages",
   import_csv: "changedPages",
   try_out: "triedOut",
+  take_over: "changedPages",
 };
 
 /** What a call counts as, and the thing it counts: the same file read twice is one file. */

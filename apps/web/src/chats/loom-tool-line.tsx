@@ -8,6 +8,7 @@ import { t } from "@loom/language";
 import { Link } from "@tanstack/react-router";
 import {
   BookOpen,
+  FileCheck2,
   FileInput,
   FilePen,
   FilePlus2,
@@ -47,6 +48,7 @@ const deleting: ToolWords = { icon: Trash2, does: "deleting" };
 const settingUp: ToolWords = { icon: Settings2, does: "settingUp" };
 const importing: ToolWords = { icon: FileInput, does: "importing" };
 const trying: ToolWords = { icon: FlaskConical, does: "trying" };
+const takingOver: ToolWords = { icon: FileCheck2, does: "takingOver" };
 
 const wordsFor: { [Name in LoomToolName]: (subject: CallSubject) => ToolWords } = {
   find: ({ words }) => (words === null ? listing : searching),
@@ -60,6 +62,7 @@ const wordsFor: { [Name in LoomToolName]: (subject: CallSubject) => ToolWords } 
   // Without its columns it only looks at the file.
   import_csv: ({ looks }) => (looks ? reading : importing),
   try_out: () => trying,
+  take_over: () => takingOver,
 };
 
 /** What a call is about: the words looked for or the file, and the Page, or how many there are. */
@@ -96,7 +99,11 @@ export function LoomToolSubject({
       {words !== null && <span className={whole}>{t("common.quoted", { title: words })}</span>}
       {steps !== undefined && (
         <span className={name}>
-          {steps > 0 ? t("chats.call.steps", { count: steps }) : t("chats.call.aCopy")}
+          {steps === 0
+            ? t("chats.call.aCopy")
+            : t(tool === "take_over" ? "chats.call.stepsTaken" : "chats.call.steps", {
+                count: steps,
+              })}
         </span>
       )}
       {file !== undefined && (

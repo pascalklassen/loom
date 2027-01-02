@@ -39,7 +39,7 @@ import type { SessionTools } from "./session-tools.ts";
 
 type Tools = Pick<SessionTools, "sight" | "databases" | "reminders" | "today">;
 
-/** One of Loom's tools and all they work with, on a copy. */
+/** Loom's tools and all they work with, on a copy. */
 interface OnCopy {
   tools: SessionTools;
   all: readonly AgentTool[];
@@ -51,6 +51,8 @@ export interface TryOutOptions {
 }
 
 type Step = NonNullable<LoomToolInput<"try_out">["steps"]>[number];
+
+export const copyIsGone = "The copy of your last call is gone, as it is after ten minutes.";
 
 /** How many rows a press is told of, and how many messages. */
 const pressedAtOnce = 20;
@@ -73,7 +75,7 @@ interface Tried {
 export function tryOutTool(real: Tools, { onCopy }: TryOutOptions): AgentTool {
   return loomTool("try_out", {
     description:
-      "Tries something out while the person's Pages stay as they are. With `steps` it takes a copy of all Pages and uses Loom's tools on that, as you say: make rows with made-up values, change values, set up a Database, press its Buttons, let days go by, then find and read what its Formulas, Views and totals give, and see how a Page looks there: `read` with `look` takes pictures of the copy. The person never sees the copy, and it goes away by itself. Do every test here: never put a test value into the person's own Pages, not even to take it out again. So you can also see what a change does before you make it, and check what you built. What works on the copy still has to be done for the person, with the tools themselves. Without `steps` it tells what would happen in a Database as it is, and with them in the copy after them: with `button` what one press would set in each row, and what its Formulas would give then; with `reminders` which reminders come in so many days, when and in which words, for which rows none does and why, and whether they reach a device of the person's. Only the person presses a Button of theirs.",
+      "Tries something out while the person's Pages stay as they are. With `steps` it takes a copy of all Pages and uses Loom's tools on that, as you say: make rows with made-up values, change values, set up a Database, press its Buttons, let days go by, then find and read what its Formulas, Views and totals give, and see how a Page looks there: `read` with `look` takes pictures of the copy. The person never sees the copy, and it goes away by itself. Do every test here: never put a test value into the person's own Pages, not even to take it out again. So you can also see what a change does before you make it, and check what you built. What works on the copy still has to be done for the person: take_over does its steps for them as they are, without your writing them out again. Without `steps` it tells what would happen in a Database as it is, and with them in the copy after them: with `button` what one press would set in each row, and what its Formulas would give then; with `reminders` which reminders come in so many days, when and in which words, for which rows none does and why, and whether they reach a device of the person's. Only the person presses a Button of theirs.",
     readOnly: true,
     run: async (asked) => {
       const { steps, goOn = false, button, reminders } = asked;
@@ -96,9 +98,7 @@ export function tryOutTool(real: Tools, { onCopy }: TryOutOptions): AgentTool {
         });
       } catch (error) {
         if (!(error instanceof NoTrialError)) throw error;
-        throw new ToolRefusal(
-          "The copy of your last call is gone, as it is after ten minutes. Leave `goOn` out and give all the steps again.",
-        );
+        throw new ToolRefusal(`${copyIsGone} Leave \`goOn\` out and give all the steps again.`);
       }
     },
   });
@@ -114,8 +114,9 @@ async function done(
   const images: AgentImage[] = [];
   let left = longestAnswers;
   for (const [index, { tool: name, input }] of steps.entries()) {
-    const about = `Step ${index + 1}, ${name}`;
-    const answer = await step(name, withNew(input, trial), trial, on);
+    const about = `Step ${trial.steps.length + 1}, ${name}`;
+    const asked = withNew(input, trial);
+    const answer = await step(name, asked, trial, on);
     const { text, pages = [], isError } = answer;
     if (isError) {
       const after = steps.length - index - 1;
@@ -124,7 +125,9 @@ async function done(
       );
       return { said, isWhole: false, images };
     }
-    if (name === "create") trial.made.push(...pages.map(({ id }) => id));
+    const made = name === "create" ? pages.map(({ id }) => id) : [];
+    trial.made.push(...made);
+    trial.steps.push({ tool: name, input: asked, made, isTaken: false });
     trial.settle();
     images.push(...(answer.images ?? []));
     said.push(

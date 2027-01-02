@@ -88,12 +88,29 @@ export interface Trial {
   > & { coming: Reminders["coming"] };
   /** What the agent knows of the Pages there, from the first time it is asked. */
   known?: KnownPages;
+  /** When each Page was last changed as it was copied. */
+  asOf?: Map<string, number>;
   /** The Pages that the agent made there, the first one first. */
   made: string[];
+  /** What it did there, for what of it the person is to have (take-over.ts). */
+  steps: TrialStep[];
+  /** What the person has by now of the Pages made there, by the ids these have there. */
+  taken: Map<string, string>;
   /** Has Loom do at once what it does by itself after a change. */
   settle(): void;
   /** Lets the days go by until this one is there, each with what comes on it. */
   goTo(day: Day): Promise<{ came: Page[]; said: Said[] }>;
+}
+
+/** One step that was done on a copy. */
+export interface TrialStep {
+  tool: string;
+  /** With every Page by its address on the copy. */
+  input: unknown;
+  /** The Pages it made there. */
+  made: readonly string[];
+  /** Whether it was done for the person too. */
+  isTaken: boolean;
 }
 
 export class Trials {
@@ -277,6 +294,8 @@ function over(
         coming: (...of) => reminders.coming(...of),
       },
       made: [],
+      steps: [],
+      taken: new Map(),
       settle: () => repeats.look(),
       goTo: async (day) => {
         const there = new Set(pages.list().map(({ id }) => id));

@@ -597,6 +597,7 @@ test("an address in any argument of Loom's tools is asked for by nobody, and is 
       reminders: [{ database: list, reminders: 31 }],
       rows: [{ database: list, reminders: 31, rows: [out] }],
     },
+    take_over: { steps: [{ steps: [1] }] },
   };
   const written = new Set([page.id]);
   for (const [tool, by] of Object.entries(tries)) {

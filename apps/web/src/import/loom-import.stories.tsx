@@ -1,4 +1,5 @@
 import type { ArrivedFile, PagesImported } from "@loom/contract";
+import { t } from "@loom/language";
 import type { QueryClient } from "@tanstack/react-query";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import { appAt, cornerMore, seeded } from "../../.storybook/app-at.ts";
@@ -149,7 +150,7 @@ export const WhatIsInIt = meta.story({
   },
 });
 
-/** It closes the dialog, opens the Page and says so, and one Undo takes back all of it. */
+/** It closes the dialog, opens the Page and says so. */
 export const Imported = meta.story({
   ...inProject(),
   play: async (play) => {
@@ -161,9 +162,18 @@ export const Imported = meta.story({
       into: { place: { projectId: "garden", workspaceId: null, parentId: null } },
     });
     await screen.findByText("Imported 12 Pages");
-    await screen.findByText("On top of Garden.");
+    await screen.findByText("At the top of Garden.");
     await play.canvas.findByRole("heading", { name: "Beds" });
-    await play.userEvent.click(screen.getByRole("button", { name: "Undo" }));
+  },
+});
+
+/** One Undo takes back all of it. */
+export const TakenBack = meta.story({
+  ...inProject(),
+  play: async (play) => {
+    const dialog = await pick(play);
+    await play.userEvent.click(await dialog.findByRole("button", { name: "Import 12 Pages" }));
+    await play.userEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() =>
       expect(asked).toHaveBeenLastCalledWith({ changes: [100, 101], withPages: true }),
     );
@@ -196,7 +206,7 @@ export const IntoADatabase = meta.story({
     await userEvent.click(dialog.getByRole("button", { name: "Import 1 Page" }));
     await isClosed();
     await screen.findByText(
-      "On top of “Jobs in the garden”. There was no place for the values of “Price”.",
+      "At the top of “Jobs in the garden”. There was no place for the values of “Price”.",
     );
   },
 });
@@ -225,24 +235,27 @@ export const IntoNewProjects = meta.story({
     ).toBeVisible();
     await expect(
       dialog.getByText(
-        "They link to 5 Pages that are neither in the file nor here: “Ada”, “What the frost took in the winter before last”, “Untitled” and 2 more.",
+        "Links lead to 5 Pages that are neither in the file nor here: “Ada”, “What the frost took in the winter before last”, “Untitled” and 2 more.",
       ),
     ).toBeVisible();
   },
 });
 
-/** One Undo takes the new Project away again, with its Pages. */
-export const InANewProject = meta.story({
+const inNewProjects = (file: Partial<ArrivedFile>, projects: string[]) => ({
   ...appAt("/settings#export"),
   beforeEach: [
     seeded(seedTrash([])),
-    server({}, { projects: ["docs"] }),
+    server(file, { projects }),
     seeded((queryClient: QueryClient) =>
       queryClient.setMutationDefaults(orpc.project.remove.mutationKey(), {
         mutationFn: async (input: unknown) => asked(input),
       }),
     ),
   ],
+});
+
+export const InANewProject = meta.story({
+  ...inNewProjects({}, ["docs"]),
   play: async (play) => {
     const dialog = await openInSettings(play);
     await play.userEvent.upload(dialog.getByLabelText("Loom file"), fileNamed("House.loom"));
@@ -251,8 +264,20 @@ export const InANewProject = meta.story({
     await isClosed();
     await expect(asked).toHaveBeenCalledWith({ id: arrived.id, into: { projects: "new" } });
     await screen.findByText("In the new Project House.");
-    await play.userEvent.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(asked).toHaveBeenLastCalledWith({ id: "docs" }));
+  },
+});
+
+/** One Undo takes all new Projects away again, with their Pages, and one brings them back. */
+export const NewProjectsTakenBack = meta.story({
+  ...inNewProjects({ projects: ["Garden", "loom-docs"] }, ["garden", "docs"]),
+  play: async (play) => {
+    const dialog = await openInSettings(play);
+    await play.userEvent.upload(dialog.getByLabelText("Loom file"), fileNamed("House.loom"));
+    await play.userEvent.click(await dialog.findByRole("button", { name: "Import 12 Pages" }));
+    await play.userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await screen.findByText(/^Removed (Garden and loom-docs|loom-docs and Garden)$/);
+    await expect(screen.getByText("They are in the Trash.")).toBeInTheDocument();
+    for (const id of ["garden", "docs"]) await expect(asked).toHaveBeenCalledWith({ id });
   },
 });
 
@@ -260,7 +285,7 @@ export const InANewProject = meta.story({
 export const FromSeveralProjects = meta.story({
   ...inProject({ ...whole, missing: 0, elsewhere: [] }),
   play: async (play) => {
-    const dialog = await pick(play);
+    const dialog = await pick(play, fileNamed("Loom.loom"));
     await dialog.findByText(
       "They were in House, Barn and Everything else, and all of them go here.",
     );
@@ -290,11 +315,40 @@ export const OnItsWay = meta.story({
   },
 });
 
+/** The Pages and their pictures take a while to come in. */
+export const UnderWay = meta.story({
+  ...inProject(whole),
+  play: async (play) => {
+    asked.mockReturnValue(new Promise(() => {}));
+    const dialog = await pick(play);
+    await play.userEvent.click(await dialog.findByRole("button", { name: "Import 340 Pages" }));
+    const words = "Making the Pages, with their pictures and files…";
+    await expect(await dialog.findByText(words, {}, { timeout: 5000 })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Import 340 Pages" })).toBeDisabled();
+  },
+});
+
+/** Who closed the dialog meanwhile stays where they are, and hears that it is done. */
+export const DoneWhileClosed = meta.story({
+  ...inProject(),
+  play: async (play) => {
+    const { promise, resolve } = Promise.withResolvers<PagesImported>();
+    asked.mockReturnValue(promise);
+    const dialog = await pick(play);
+    await play.userEvent.click(await dialog.findByRole("button", { name: "Import 12 Pages" }));
+    await play.userEvent.click(dialog.getByRole("button", { name: "Close" }));
+    await isClosed();
+    resolve(made);
+    await screen.findByText("Imported 12 Pages");
+    await expect(await play.canvas.findByRole("heading", { name: "Garden" })).toBeVisible();
+  },
+});
+
 /** The server says why it isn't one, as of an export as Markdown, and another can be picked. */
 export const NoLoomFile = meta.story({
   ...inProject(),
   play: async (play) => {
-    const why = "This is no Loom file.";
+    const why = t("refused.pageImports.noLoomFile");
     sent.mockRejectedValue(new Error(why));
     const dialog = await pick(play, fileNamed("House.zip"));
     await expect(await dialog.findByRole("alert")).toHaveTextContent(why);
@@ -309,6 +363,19 @@ export const MarkdownFile = meta.story({
     const dialog = await pick(play, fileNamed("House.md", "# House"));
     await expect(await dialog.findByRole("alert")).toHaveTextContent(
       "Loom can't import Markdown. Export the Page once more, and pick “To import into Loom”.",
+    );
+    await expect(sent).not.toHaveBeenCalled();
+  },
+});
+
+/** In Settings there is no Database for one, and it says where there is. */
+export const CsvFileInSettings = meta.story({
+  ...inSettings(),
+  play: async (play) => {
+    const dialog = await openInSettings(play);
+    await play.userEvent.upload(dialog.getByLabelText("Loom file"), fileNamed("jobs.csv"));
+    await expect(await dialog.findByRole("alert")).toHaveTextContent(
+      "A CSV file becomes rows of a Database. Pick “Import…” in the “…” of a Database, a Page or a Project.",
     );
     await expect(sent).not.toHaveBeenCalled();
   },

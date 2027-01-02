@@ -223,8 +223,12 @@ export const ToReadWithoutLoom = meta.story({
         "No chats, no code, no Templates, no notes on what Workspaces changed, and nothing from the Trash",
       ),
     ).toBeVisible();
-    await play.userEvent.click(dialog.getByRole("button", { name: "Choose a folder…" }));
-    await dialogNamed("Exporting Garden");
+  },
+});
+
+export const ToReadUnderWay = meta.story({
+  play: async (play) => {
+    await start(play, "markdown");
     await expect(asked).toHaveBeenCalledWith({ of: garden, as: "markdown", folder });
   },
 });
@@ -333,8 +337,25 @@ export const InABrowser = meta.story({
   play: async (play) => {
     const dialog = await open(play);
     await expect(dialog.getByRole("button", { name: "Save the Loom file" })).toBeVisible();
+  },
+});
+
+/** Markdown files are one zip file there. */
+export const ToReadInABrowser = meta.story({
+  beforeEach: inABrowser,
+  play: async (play) => {
+    const dialog = await open(play);
     await toRead(play, dialog);
     await expect(dialog.getByText("Your browser saves it all as one zip file.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Save the zip file" })).toBeVisible();
+  },
+});
+
+export const ToReadSavedInABrowser = meta.story({
+  beforeEach: inABrowser,
+  play: async (play) => {
+    const dialog = await open(play);
+    await toRead(play, dialog);
     await play.userEvent.click(dialog.getByRole("button", { name: "Save the zip file" }));
     await dialogNamed("Exporting Garden");
     await expect(saved).toHaveBeenCalledWith(`/exports/${running.id}`, "Garden.zip");

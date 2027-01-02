@@ -444,7 +444,7 @@ export const de = {
   export: {
     menu: "Exportieren …",
     title: "Export und Import",
-    note: "Alle deine Seiten in einer Datei, aus der ein Loom sie genau so importiert, wie sie sind, oder als Markdown zum Lesen ohne Loom. Chats und Verlauf sind nur in Backups.",
+    note: "Alle deine Seiten in einer Datei, aus der ein Loom sie genau so importiert, wie sie sind, oder als Markdown zum Lesen ohne Loom. Beim Importieren einer solchen Datei entstehen neue Projekte. Chats und Verlauf sind nur in Backups.",
     everything: "Alles exportieren …",
     noPages: "Es gibt noch keine Seiten.",
 
@@ -2673,6 +2673,9 @@ export const de = {
       "Eine Loom-Datei endet auf .loom. „Exportieren …“ legt eine an, wenn du „Zum Importieren in Loom“ wählst.",
     markdown:
       "Loom kann kein Markdown importieren. Exportiere die Seite noch einmal und wähle „Zum Importieren in Loom“.",
+    csvInSettings:
+      "Aus einer CSV-Datei werden Zeilen einer Datenbank. Wähle „Importieren …“ im „…“ einer Datenbank, einer Seite oder eines Projekts.",
+    making: "Die Seiten entstehen, mit ihren Bildern und Dateien …",
     loomHas_one: "„{{name}}“, {{count}} Seite, exportiert {{when}}.",
     loomHas_other: "„{{name}}“, {{count}} Seiten, exportiert {{when}}.",
     newOnes: "Alle kommen als neue Seiten dazu. Was schon hier ist, bleibt, wie es ist.",
@@ -5577,9 +5580,9 @@ export const de = {
     rowsDeleted_other: "{{count}} Zeilen gelöscht",
     rowsDeleteFailed_one: "{{count}} Zeile konnte nicht gelöscht werden",
     rowsDeleteFailed_other: "{{count}} Zeilen konnten nicht gelöscht werden",
-    theyAreInTheTrash: "Im Papierkorb.",
     pageDeleted: "„{{title}}“ gelöscht",
     itsInTheTrash: "Im Papierkorb.",
+    theyAreInTheTrash: "Im Papierkorb.",
     itsInTheTrashWith: "Im Papierkorb, zusammen mit dem Inhalt: {{inside}}.",
     projectRemoved: "{{project}} entfernt",
     filesUntouched: "Im Papierkorb. Die Dateien bleiben unverändert.",

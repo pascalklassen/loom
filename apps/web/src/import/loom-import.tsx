@@ -15,8 +15,8 @@ import { momentInWords } from "../pages/version-words.ts";
 import { orpc } from "../rpc/client.ts";
 import { pageLink, projectLink } from "../shell/links.ts";
 import { useKnown, type Known } from "../shell/trail.ts";
-import { knownNow, removeProject } from "../trash/deleting.ts";
-import { spinnerAfterMs, useAfter } from "../use-after.ts";
+import { knownNow, removeProjects } from "../trash/deleting.ts";
+import { spinnerAfterMs, stageWordsAfterMs, useAfter } from "../use-after.ts";
 import { useNow } from "../workspaces/workspace-age.ts";
 import type { ImportInto } from "./import-store.ts";
 import { fewOf } from "./import-words.ts";
@@ -39,7 +39,8 @@ export function LoomFile({
 }: {
   file: ArrivedFile;
   into: ImportInto;
-  onDone: () => void;
+  /** Closes the dialog. False when the person did so before. */
+  onDone: () => boolean;
   onAnother: () => void;
 }) {
   const known = useKnown();
@@ -48,13 +49,15 @@ export function LoomFile({
   const router = useRouter();
   const importing = useMutation(orpc.pageImport.run.mutationOptions(atOnce));
   const looking = useAfter(importing.isPending, spinnerAfterMs);
+  const isLong = useAfter(importing.isPending, stageWordsAfterMs);
   const to = goesInto(into, known);
   const { name, projects, missing, elsewhere, pages: count } = file;
 
   const run = async () => {
     const made = await importing.mutateAsync({ id: file.id, into: to! });
-    onDone();
+    const isLed = onDone();
     sayItIsIn(queryClient, file, to!, made);
+    if (!isLed) return;
     const [project] = made.projects;
     if (project) return void router.navigate(projectLink(project));
     const page = "databaseId" in into ? into.databaseId : made.pages[0];
@@ -94,7 +97,10 @@ export function LoomFile({
           {whyFailed(importing.error)}
         </p>
       )}
-      <DialogFooter>
+      <DialogFooter className="sm:items-center">
+        <p role="status" className="order-last min-w-0 flex-1 sm:order-none">
+          {isLong && t("imports.making")}
+        </p>
         <Button variant="outline" disabled={importing.isPending} onClick={onAnother}>
           {t("imports.another")}
         </Button>
@@ -126,9 +132,8 @@ function sayItIsIn(
       action: {
         label: t("common.undo"),
         onClick: () => {
-          for (const project of knownNow(queryClient).projects) {
-            if (projects.includes(project.id)) void removeProject(queryClient, project);
-          }
+          const theirs = knownNow(queryClient).projects.filter(({ id }) => projects.includes(id));
+          void removeProjects(queryClient, theirs);
         },
       },
     });

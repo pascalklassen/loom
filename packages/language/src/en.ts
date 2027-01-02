@@ -436,7 +436,7 @@ export const en = {
   export: {
     menu: "Export…",
     title: "Export and import",
-    note: "All your Pages in one file, which a Loom imports exactly as they are, or as Markdown to read without Loom. Chats and history are in backups alone.",
+    note: "All your Pages in one file, which a Loom imports exactly as they are, or as Markdown to read without Loom. Import makes new Projects of such a file. Chats and history are in backups alone.",
     everything: "Export everything…",
     noPages: "There are no Pages yet.",
 
@@ -2682,6 +2682,9 @@ export const en = {
       "A Loom file ends in .loom. “Export…” makes one when you pick “To import into Loom”.",
     markdown:
       "Loom can't import Markdown. Export the Page once more, and pick “To import into Loom”.",
+    csvInSettings:
+      "A CSV file becomes rows of a Database. Pick “Import…” in the “…” of a Database, a Page or a Project.",
+    making: "Making the Pages, with their pictures and files…",
     loomHas_one: "“{{name}}”, {{count}} Page, exported {{when}}.",
     loomHas_other: "“{{name}}”, {{count}} Pages, exported {{when}}.",
     newOnes: "They come in as new Pages. What is here already stays as it is.",
@@ -2693,9 +2696,9 @@ export const en = {
     fromProjects: "They were in {{names}}, and all of them go here.",
     wereMissing_one: "A picture or file was missing when this was exported.",
     wereMissing_other: "{{count}} pictures and files were missing when this was exported.",
-    elsewhere_one: "They link to a Page that is neither in the file nor here: {{names}}.",
+    elsewhere_one: "Links lead to a Page that is neither in the file nor here: {{names}}.",
     elsewhere_other:
-      "They link to {{count}} Pages that are neither in the file nor here: {{names}}.",
+      "Links lead to {{count}} Pages that are neither in the file nor here: {{names}}.",
     /** At the end of a list of names. */
     others_one: "{{count}} more",
     others_other: "{{count}} more",
@@ -2703,8 +2706,8 @@ export const en = {
     doPages_other: "Import {{count}} Pages",
     donePages_one: "Imported {{count}} Page",
     donePages_other: "Imported {{count}} Pages",
-    topOfPage: "On top of “{{page}}”.",
-    topOfProject: "On top of {{project}}.",
+    topOfPage: "At the top of “{{page}}”.",
+    topOfProject: "At the top of {{project}}.",
     inProjects_one: "In the new Project {{names}}.",
     inProjects_other: "In the new Projects {{names}}.",
     noPlaceFor: "There was no place for the values of {{names}}.",
@@ -5519,9 +5522,9 @@ export const en = {
     rowsDeleted_other: "Deleted {{count}} rows",
     rowsDeleteFailed_one: "Couldn't delete {{count}} row",
     rowsDeleteFailed_other: "Couldn't delete {{count}} rows",
-    theyAreInTheTrash: "They are in the Trash.",
     pageDeleted: "Deleted “{{title}}”",
     itsInTheTrash: "It's in the Trash.",
+    theyAreInTheTrash: "They are in the Trash.",
     itsInTheTrashWith: "It's in the Trash, with {{inside}}.",
     projectRemoved: "Removed {{project}}",
     filesUntouched: "It's in the Trash. Its files are untouched.",

@@ -67,8 +67,11 @@ export function ImportDialog() {
           open={open}
           into={into}
           onDone={() => {
+            const now = useImport.getState();
+            if (!now.open || now.times !== times) return false;
             opens.current = true;
             close();
+            return true;
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
@@ -90,7 +93,8 @@ function Import({
   /** It stays there while the dialog fades out, and until it opens again. */
   open: boolean;
   into: ImportInto;
-  onDone: () => void;
+  /** Closes it. False when the person did so before, and isn't to be led to what was made. */
+  onDone: () => boolean;
   onCloseAutoFocus: (event: Event) => void;
 }) {
   const [file, setFile] = useState<CsvFile | null>(null);
@@ -111,7 +115,9 @@ function Import({
     setTrouble(null);
     if (kind === "loom") {
       try {
-        setArrived({ name: picked.name, is: await arrival.mutateAsync(picked) });
+        const is = await arrival.mutateAsync(picked);
+        if (stays.current) setArrived({ name: picked.name, is });
+        else letGo({ id: is.id });
       } catch (error) {
         setTrouble(whyFailed(error));
       }
@@ -121,6 +127,12 @@ function Import({
     if ("trouble" in read) setTrouble(read.trouble);
     else setFile(read);
   };
+  /** Whether the dialog is still open for what is on its way. */
+  const stays = useRef(open);
+  useEffect(() => {
+    stays.current = open;
+    return () => void (stays.current = false);
+  }, [open]);
   const arrivedId = arrived?.is.id;
   // The server need not keep it once the dialog is closed, or has another one.
   useEffect(() => {
@@ -182,8 +194,8 @@ function Import({
       ) : (
         <div
           className={cn(
-            "flex flex-col items-center gap-3 rounded-lg border border-dashed px-4 py-8 text-center text-muted-foreground",
-            over && "border-ring bg-accent",
+            "flex flex-col items-center gap-3 rounded-lg border border-dashed border-input px-4 py-8 text-center text-muted-foreground",
+            over && "border-landing bg-accent",
           )}
         >
           {trouble ? (
@@ -197,7 +209,7 @@ function Import({
             <FileUp />
             {trouble ? t("imports.chooseOther") : t("imports.choose")}
           </Button>
-          <p className="text-2xs">{words.which}</p>
+          {!trouble && <p className="text-2xs">{words.which}</p>}
         </div>
       )}
     </DialogContent>
@@ -268,7 +280,7 @@ interface OpenedProps {
   into: Exclude<ImportInto, { projects: "new" }>;
   /** The Database it goes into; none for a new one. */
   page: Page | undefined;
-  onDone: () => void;
+  onDone: () => boolean;
   onAnother: () => void;
 }
 
@@ -389,7 +401,7 @@ function Preview({
       into: "place" in into ? { ...into.place, title } : { databaseId: into.databaseId, view },
       picked: { header: file.header, picks: { ...picks, columns: targets } },
     });
-    onDone();
+    const isLed = onDone();
     didWithPages(queryClient, databaseId, {
       words: t("imports.done", { rows: rowsCounted(count) }),
       description: page
@@ -399,7 +411,7 @@ function Preview({
     });
     const link = pageLink({ id: databaseId });
     const isHere = router.state.location.pathname === router.buildLocation(link).pathname;
-    if (!isHere) void router.navigate(link);
+    if (isLed && !isHere) void router.navigate(link);
   };
 
   return (

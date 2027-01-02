@@ -20,5 +20,7 @@ export const arriving = { mutationKey: ["import", "arrive"], mutationFn: send };
  */
 export function kindOf({ name }: File, into: ImportInto): "loom" | "csv" | { trouble: string } {
   if (/\.(md|markdown)$/i.test(name)) return { trouble: t("imports.markdown") };
-  return "projects" in into || /\.(loom|zip)$/i.test(name) ? "loom" : "csv";
+  const intoNew = "projects" in into;
+  if (intoNew && /\.(csv|tsv|txt)$/i.test(name)) return { trouble: t("imports.csvInSettings") };
+  return intoNew || /\.(loom|zip)$/i.test(name) ? "loom" : "csv";
 }

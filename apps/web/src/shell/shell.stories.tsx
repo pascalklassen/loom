@@ -431,7 +431,7 @@ export const TheSettingsPage = meta.story({
       "Worktrees",
       "Photos",
       "Backups",
-      "Export",
+      "Export and import",
       "Devices",
       "Remote access",
       "Doctor",
